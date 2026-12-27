@@ -62,7 +62,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
-import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -370,23 +369,17 @@ public class ProgrammingExerciseParticipationResource {
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<SubmissionDTO> getLatestPendingSubmission(@PathVariable Long participationId, @RequestParam(defaultValue = "false") boolean lastGraded) {
-        Optional<ProgrammingSubmission> submissionOpt;
-        try {
-            submissionOpt = submissionService.getLatestPendingSubmission(participationId, lastGraded);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new EntityNotFoundException("participation", participationId);
-        }
-        if (submissionOpt.isEmpty()) {
+        var pending = submissionService.getPendingBuild(participationId, lastGraded);
+        if (pending.isEmpty()) {
             return ResponseEntity.ok(null);
         }
-        ProgrammingSubmission programmingSubmission = submissionOpt.get();
+        var build = pending.get();
         boolean isSubmissionProcessing = false;
         ZonedDateTime buildStartDate = null;
         ZonedDateTime estimatedCompletionDate = null;
         if (sharedQueueManagementService.isPresent()) {
             try {
-                var buildTimingInfo = sharedQueueManagementService.get().isSubmissionProcessing(participationId, programmingSubmission.getCommitHash());
+                var buildTimingInfo = sharedQueueManagementService.get().isSubmissionProcessing(participationId, build.commitHash());
                 if (buildTimingInfo != null) {
                     isSubmissionProcessing = true;
                     buildStartDate = buildTimingInfo.buildStartDate();
@@ -394,14 +387,12 @@ public class ProgrammingExerciseParticipationResource {
                 }
             }
             catch (Exception e) {
-                log.warn("Failed to get build timing info for submission {} of participation {}: {}", programmingSubmission.getCommitHash(), participationId, e.getMessage());
+                log.warn("Failed to get build timing info for submission {} of participation {}: {}", build.commitHash(), participationId, e.getMessage());
             }
         }
 
-        // Remove participation, is not needed in the response.
-        programmingSubmission.setParticipation(null);
-        var submissionDTO = SubmissionMapper.of(programmingSubmission, isSubmissionProcessing, buildStartDate, estimatedCompletionDate);
-        return ResponseEntity.ok(submissionDTO);
+        return ResponseEntity.ok(new SubmissionDTO(build.id(), build.submitted(), build.type(), build.exampleSubmission(), build.submissionDate(), build.commitHash(),
+                build.buildFailed(), null, "programming", isSubmissionProcessing, buildStartDate, estimatedCompletionDate));
     }
 
     /**

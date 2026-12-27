@@ -32,7 +32,8 @@ async function verifyFork({ pull, fetchImpl = fetch }) {
     if (
         matches.length !== 1 ||
         entry.commit?.sha !== pull.head.sha ||
-        entry.branch !== pull.head.ref ||
+        // Sonar names the branch of a fork with its owner, like the label of the pull request.
+        ![pull.head.ref, pull.head.label].includes(entry.branch) ||
         entry.target !== pull.base.ref ||
         typeof entry.analysisDate !== 'string' ||
         !/^\d{4}-\d{2}-\d{2}T/.test(entry.analysisDate) ||

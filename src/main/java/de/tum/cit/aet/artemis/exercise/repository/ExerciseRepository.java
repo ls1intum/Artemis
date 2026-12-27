@@ -567,6 +567,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT DISTINCT e
             FROM Exercise e
                 LEFT JOIN FETCH e.categories
+                LEFT JOIN FETCH e.course
                 LEFT JOIN FETCH e.submissionPolicy
                 LEFT JOIN FETCH e.exerciseVariantGroup
             WHERE e.id = :exerciseId

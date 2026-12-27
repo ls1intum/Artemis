@@ -87,7 +87,7 @@ describe('ExerciseSplitPanelComponent', () => {
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
-                { provide: Router, useValue: { navigate: vi.fn() } },
+                { provide: Router, useValue: { navigate: vi.fn(), lastSuccessfulNavigation: signal(null) } },
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 ChildrenOutletContexts,
@@ -614,7 +614,7 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
-                { provide: Router, useValue: { navigate: vi.fn() } },
+                { provide: Router, useValue: { navigate: vi.fn(), lastSuccessfulNavigation: signal(null) } },
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 ChildrenOutletContexts,
