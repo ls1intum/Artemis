@@ -18,7 +18,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseSubmissionCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -360,48 +360,21 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     long countSubmittedForManualAssessment(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Should be used for exam dashboard to ignore test run submissions
+     * A participation can count once on time and once late, regardless of how many attempts it contains.
      *
-     * @param exerciseIds the exercise id we are interested in
-     * @return a DTO with the number of submissions belonging to the exercise id, which have the submitted flag set to true and the submission date before the exercise due date, or
-     *         no
-     *         exercise due date at all
+     * @param exerciseIds non-programming exercises in the dashboard
+     * @return distinct participation counts per exercise with submitted attempts
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                p.exercise.id,
-                COUNT(DISTINCT p)
-            )
+            SELECT e.id, COUNT(DISTINCT p.id) FILTER (WHERE e.dueDate IS NULL OR s.submissionDate <= e.dueDate),
+                   COUNT(DISTINCT p.id) FILTER (WHERE s.submissionDate > e.dueDate)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN p.exercise e
-            WHERE e.id IN :exerciseIds
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
-            GROUP BY p.exercise.id
-            """)
-    List<ExerciseMapEntryDTO> countByExerciseIdsSubmittedBeforeDueDateIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
-     * @param exerciseIds the exercise ids we are interested in
-     * @return the numbers of submissions belonging to each exercise id, which have the submitted flag set to true and the submission date after the exercise due date
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                e.id,
-                COUNT(DISTINCT p)
-            )
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN p.exercise e
-            WHERE e.id IN :exerciseIds
-                AND s.submitted = TRUE
-                AND p.testRun = FALSE
-                AND s.submissionDate > e.dueDate
+            WHERE e.id IN :exerciseIds AND p.testRun = FALSE AND s.submitted = TRUE
             GROUP BY e.id
             """)
-    List<ExerciseMapEntryDTO> countByExerciseIdsSubmittedAfterDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<ExerciseSubmissionCountsDTO> countSubmittedParticipationsByExercise(Set<Long> exerciseIds);
 
     /**
      * Returns submissions for an exercise. Returns only a submission that has a result with a matching assessor. Since the results list may also contain

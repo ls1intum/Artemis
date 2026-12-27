@@ -45,6 +45,7 @@ import org.springframework.util.StringUtils;
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
+import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -582,6 +583,18 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     List<User> findAllByCourseIdAndRoleAndRegistrationNumberIn(@Param("courseId") long courseId, @Param("role") CourseRole role,
             @Param("registrationNumbers") Set<String> registrationNumbers);
+
+    @Query("""
+            SELECT u.id, u.firstName, u.lastName, u.login,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT) > 0
+            FROM User u
+                JOIN u.courseRoles r
+            WHERE r.course.id = :courseId
+                AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND u.deleted = FALSE
+            GROUP BY u.id, u.firstName, u.lastName, u.login
+            """)
+    List<LeaderboardStaffDTO> findLeaderboardStaff(long courseId);
 
     /**
      * Fetches all non-deleted users enrolled in a course with any of the given roles.
