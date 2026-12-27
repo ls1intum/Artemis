@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
@@ -241,13 +243,62 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             """)
     Optional<QuizSubmission> findWithEagerResultAndFeedbackById(@Param("submissionId") long submissionId);
 
+    // The live client works on the oldest submission, even when a newer one exists.
     @Query("""
-            SELECT DISTINCT s
-            FROM QuizSubmission s
-                LEFT JOIN FETCH s.submittedAnswers
-            WHERE s.participation.id IN :participationIds
+            SELECT MIN(s.id)
+            FROM StudentParticipation p
+                JOIN p.submissions s
+            WHERE p.exercise.id = :exerciseId AND TYPE(s) = QuizSubmission
+            GROUP BY p.id
+            ORDER BY MIN(s.id)
             """)
-    List<QuizSubmission> findWithEagerSubmittedAnswersByParticipationIds(@Param("participationIds") Set<Long> participationIds);
+    List<Long> findLiveSubmissionIds(long exerciseId);
+
+    @Query("""
+            SELECT s
+            FROM QuizSubmission s
+                JOIN FETCH s.participation p
+                LEFT JOIN FETCH p.student
+                LEFT JOIN FETCH p.team
+                LEFT JOIN FETCH s.submittedAnswers a
+                LEFT JOIN FETCH a.quizQuestion
+                LEFT JOIN FETCH s.results
+            WHERE s.id IN :ids AND p.exercise.id = :exerciseId
+            ORDER BY s.id
+            """)
+    List<QuizSubmission> findLiveSubmissionsForGrading(long exerciseId, List<Long> ids);
+
+    /**
+     * Grade live submissions while their answers and participations are managed. The submission cascades the
+     * new result at flush. The caller can publish it with the generated ID once the batch has committed.
+     *
+     * @param quiz quiz with questions and solutions
+     * @param ids  oldest live submission IDs in this batch
+     * @return the newly persisted results with their submissions
+     */
+    @Transactional
+    default List<Result> gradeLiveBatch(QuizExercise quiz, List<Long> ids) {
+        var submissions = findLiveSubmissionsForGrading(quiz.getId(), ids);
+        return submissions.stream().map(submission -> {
+            if (submission.isSubmitted()) {
+                if (submission.getType() == null) {
+                    submission.setType(SubmissionType.MANUAL);
+                }
+            }
+            else if (quiz.isQuizEnded()) {
+                submission.setSubmitted(true);
+                submission.setType(SubmissionType.TIMEOUT);
+                submission.setSubmissionDate(ZonedDateTime.now());
+            }
+            submission.getParticipation().setInitializationState(InitializationState.FINISHED);
+            submission.calculateAndUpdateScores(quiz.getQuizQuestions());
+            var result = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC).completionDate(submission.getSubmissionDate());
+            result.setExerciseId(quiz.getId());
+            result.setScore(quiz.getScoreForPoints(submission.getScoreInPoints()), quiz.getCourseViaExerciseGroupOrCourseMember());
+            submission.addResult(result);
+            return result;
+        }).toList();
+    }
 
     @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
     QuizSubmission findWithEagerSubmittedAnswersById(long submissionId);
