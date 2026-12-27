@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PushNotificationRegisterBody } from '../model/push-notification-register-body';
 import { PushNotificationRegister } from '../model/push-notification-register';
@@ -21,7 +21,7 @@ import { PushNotificationDeviceType } from '../model/push-notification-device-ty
 import { PushNotificationUnregisterRequest } from '../model/push-notification-unregister-request';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PushNotificationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -50,7 +50,8 @@ export class PushNotificationApi {
         appendQueryParam(queryParams, 'token', token);
         appendQueryParam(queryParams, 'deviceType', deviceType);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/notification/push_notification/unregister${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/notification/push_notification/unregister${query}`;
         return this.http.delete<void>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), body: pushNotificationUnregisterRequest });
     }
 

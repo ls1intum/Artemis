@@ -48,7 +48,8 @@ export function getParticipationResultResource(exerciseId: Signal<number | undef
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'submissionId', queryParams.submissionId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/quiz/quiz-exercises/${exerciseIdValue}/participations/${participationIdValue}/result${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/quiz/quiz-exercises/${exerciseIdValue}/participations/${participationIdValue}/result${query}`;
     });
 }

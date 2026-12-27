@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { TextParticipation } from '../model/text-participation';
 import { TextExerciseResponse } from '../model/text-exercise-response';
@@ -22,7 +22,7 @@ import { SearchResultPageDTOTextExerciseListItem } from '../model/search-result-
 import { SortingOrder } from '../model/sorting-order';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextExerciseApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -49,7 +49,8 @@ export class TextExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/participations/${participationId}/text-editor${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/participations/${participationId}/text-editor${query}`;
         return this.http.get<TextParticipation>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -64,7 +65,8 @@ export class TextExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/participations/${participationId}/text-editor/for-staff${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/participations/${participationId}/text-editor/for-staff${query}`;
         return this.http.get<TextParticipation>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -79,7 +81,8 @@ export class TextExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withPlagiarismDetectionConfig', withPlagiarismDetectionConfig);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}${query}`;
         return this.http.get<TextExerciseResponse>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -94,7 +97,8 @@ export class TextExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withPlagiarismDetectionConfig', withPlagiarismDetectionConfig);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/for-exam${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/for-exam${query}`;
         return this.http.get<TextExerciseResponse>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -131,7 +135,8 @@ export class TextExerciseApi {
         appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises${query}`;
         return this.http.get<SearchResultPageDTOTextExerciseListItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

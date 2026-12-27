@@ -47,8 +47,9 @@ export function checkPlagiarismResource(exerciseId: Signal<number | undefined> |
         appendQueryParam(searchParams, 'similarityThreshold', queryParams.similarityThreshold);
         appendQueryParam(searchParams, 'minimumScore', queryParams.minimumScore);
         appendQueryParam(searchParams, 'minimumSize', queryParams.minimumSize);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}/check-plagiarism${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}/check-plagiarism${query}`;
     });
 }
 

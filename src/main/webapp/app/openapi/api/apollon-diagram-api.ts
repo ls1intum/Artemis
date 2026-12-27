@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApollonDiagramUpdate } from '../model/apollon-diagram-update';
 import { ApollonDiagram } from '../model/apollon-diagram';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ApollonDiagramApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

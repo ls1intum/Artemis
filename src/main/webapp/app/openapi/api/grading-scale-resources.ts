@@ -48,8 +48,9 @@ export function getAllGradingScalesInInstructorGroupOnPageResource(params: Signa
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/grading-scales${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/grading-scales${query}`;
     });
 }
 

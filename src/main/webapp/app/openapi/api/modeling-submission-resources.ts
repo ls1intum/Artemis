@@ -47,8 +47,9 @@ export function getAllModelingSubmissionsResource(exerciseId: Signal<number | un
         appendQueryParam(searchParams, 'submittedOnly', queryParams.submittedOnly);
         appendQueryParam(searchParams, 'assessedByMe', queryParams.assessedByMe);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submissions${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submissions${query}`;
     });
 }
 
@@ -127,8 +128,9 @@ export function getModelingSubmissionForAssessmentResource(submissionId: Signal<
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
         appendQueryParam(searchParams, 'withoutResults', queryParams.withoutResults);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/for-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/for-assessment${query}`;
     });
 }
 
@@ -157,8 +159,9 @@ export function getModelingSubmissionWithoutAssessmentResource(exerciseId: Signa
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submission-without-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submission-without-assessment${query}`;
     });
 }
 
@@ -185,8 +188,9 @@ export function getMyAssessedModelingSubmissionsResource(exerciseId: Signal<numb
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submissions/assessed-by-me${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/exercises/${exerciseIdValue}/modeling-submissions/assessed-by-me${query}`;
     });
 }
 

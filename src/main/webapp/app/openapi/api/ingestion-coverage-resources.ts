@@ -57,8 +57,9 @@ export function getLiveCoveragePageResource(params?: Signal<GetLiveCoveragePageP
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/global-search/admin/coverage/page${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/global-search/admin/coverage/page${query}`;
     });
 }
 
@@ -90,7 +91,8 @@ export function getStoredCoverageResource(params?: Signal<GetStoredCoverageParam
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/global-search/admin/coverage${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/global-search/admin/coverage${query}`;
     });
 }
