@@ -136,8 +136,9 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
 
         test('Instructor sees the assessed result in the example-submission import modal', async ({ login, page }) => {
             // The student submission was just assessed and its score is released. Open the example-submission import
-            // modal as an instructor and verify the score renders through jhi-result — the only caller that resolves its own result via getLatestResult. Guards the instructor/assessment-view
-            // rendering of result.component end-to-end.
+            // modal as an instructor and verify the score renders through jhi-result — the only caller that resolves
+            // its own result via getLatestResult. Guards the instructor/assessment-view rendering of result.component
+            // end-to-end.
             const totalPoints = tutorFeedbackPoints + tutorTextFeedbackPoints;
             const percentage = totalPoints * 10;
             await login(instructor, `/course-management/${course.id}/text-exercises/${exercise.id}/example-submissions`);

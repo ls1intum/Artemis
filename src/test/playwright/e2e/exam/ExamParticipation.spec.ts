@@ -81,7 +81,8 @@ test.describe('Exam participation', () => {
                 await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
             }
             await examParticipation.handInEarly();
-            await examStartEnd.openSummary();
+            // The one early hand-in that opens the summary with its button, the others load it directly to save the countdown of the button.
+            await examStartEnd.pressShowSummary();
             for (let j = 0; j < exerciseArray.length; j++) {
                 const exercise = exerciseArray[j];
                 await examParticipation.verifyExerciseTitleOnFinalPage(exercise.id!, exercise.exerciseGroup!.title!);

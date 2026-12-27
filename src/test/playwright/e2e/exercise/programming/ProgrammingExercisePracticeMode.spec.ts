@@ -16,6 +16,9 @@ function modeButton(page: Page, mode: 'practice' | 'graded') {
     return page.getByTestId(`${mode}-mode-button`);
 }
 
+// Has to outlast all attempts of startPracticeFromExercisePage, Playwright's default of 30 s would expire during them.
+const PRACTICE_START_TIMEOUT = 150000;
+
 function isPracticeStart(response: Response, exerciseId: number) {
     return response.url().includes(`/exercises/${exerciseId}/participations/practice`) && response.status() === 201;
 }
@@ -102,10 +105,13 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
             // Starting the first participation moves the student to the page with the editor, which loads the exercise again and selects the
             // mode from the answer. A mode chosen before that answer would be replaced by it.
             let started = false;
-            const editorPageLoaded = page.waitForResponse((response) => {
-                started ||= isPracticeStart(response, exercise.id!);
-                return started && response.url().endsWith(`/exercises/${exercise.id}/details`);
-            });
+            const editorPageLoaded = page.waitForResponse(
+                (response) => {
+                    started ||= isPracticeStart(response, exercise.id!);
+                    return started && response.url().endsWith(`/exercises/${exercise.id}/details`);
+                },
+                { timeout: PRACTICE_START_TIMEOUT },
+            );
             await startPracticeFromExercisePage(page, exercise.id!, 'Practice');
             await (await editorPageLoaded).finished();
 
@@ -158,12 +164,7 @@ async function startPracticeFromExercisePage(page: Page, exerciseId: number, opt
     const startPracticeButton = page.locator(`#start-practice-${exerciseId} button`);
     await startPracticeButton.waitFor({ state: 'visible', timeout: 15000 });
     const popover = page.locator('.start-practice-popover');
-    // The deadline has to outlast the retry loop below, which may spend several attempts before the click
-    // that finally starts the practice mode. Playwright's 30 s default would expire during those retries and report a
-    // missing response for a request that was still to come.
-    const responsePromise = page.waitForResponse((response) => isPracticeStart(response, exerciseId), {
-        timeout: 150000,
-    });
+    const responsePromise = page.waitForResponse((response) => isPracticeStart(response, exerciseId), { timeout: PRACTICE_START_TIMEOUT });
 
     // Opening the popover and picking an option are retried as a pair, because an exercise page that already has a
     // participation routes itself to that participation's editor a moment after the details arrive. That navigation

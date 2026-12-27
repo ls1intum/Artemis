@@ -74,7 +74,7 @@ test.describe.serial('Exam results publication and review period', { tag: '@slow
     test('The results and the complaint form appear at the publication date and the complaint form disappears with the review period', async ({ browser, page, login }) => {
         await login(studentOne, '/courses');
         const { publishedAt, reviewEnd } = await asAdmin(browser, async (adminExamRequests) => {
-            const publishedAt = await adminExamRequests.publishResultsIn(exam, 15);
+            const publishedAt = await adminExamRequests.publishResultsIn(exam, 20);
             const reviewEnd = publishedAt.add(30, 'seconds');
             await adminExamRequests.updateExam(exam, { examStudentReviewEnd: dayjsToString(reviewEnd) });
             return { publishedAt, reviewEnd };
