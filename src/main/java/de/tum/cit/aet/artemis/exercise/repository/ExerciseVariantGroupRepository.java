@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupDTO;
 
 /**
  * Spring Data JPA repository for the {@link ExerciseVariantGroup} entity.
@@ -30,13 +31,12 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
 public interface ExerciseVariantGroupRepository extends ArtemisJpaRepository<ExerciseVariantGroup, Long> {
 
     @Query("""
-            SELECT DISTINCT evg
-            FROM Course c
-                JOIN c.exerciseVariantGroups evg
-                LEFT JOIN FETCH evg.exercises
-            WHERE c.id = :courseId
+            SELECT g.id, g.title, g.maxPoints, g.releaseDate, g.startDate, g.dueDate, g.assessmentDueDate, g.exampleSolutionPublicationDate, e.id
+            FROM ExerciseVariantGroup g
+                LEFT JOIN g.exercises e
+            WHERE g.course.id = :courseId
             """)
-    List<ExerciseVariantGroup> findAllByCourseId(@Param("courseId") Long courseId);
+    List<ExerciseVariantGroupDTO.MemberRowDTO> findMemberRowsByCourseId(@Param("courseId") long courseId);
 
     @Query("""
             SELECT DISTINCT evg

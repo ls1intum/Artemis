@@ -14,7 +14,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -42,6 +44,9 @@ class ProgrammingExerciseLocalVCExportsIntegrationTest extends AbstractProgrammi
 
     @Autowired
     private ZipFileTestUtilService zipFileTestUtilService;
+
+    @Autowired
+    private TeamUtilService teamUtilService;
 
     private ProgrammingExercise exercise;
 
@@ -83,6 +88,29 @@ class ProgrammingExerciseLocalVCExportsIntegrationTest extends AbstractProgrammi
         }
         finally {
             // cleanup extracted folder
+            RepositoryExportTestUtil.deleteDirectoryIfExists(extracted);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void exportByParticipantIdentifiers_findsATeamByItsShortName() throws Exception {
+        exercise.setMode(ExerciseMode.TEAM);
+        exercise = programmingExerciseRepository.save(exercise);
+        var team = teamUtilService.addTeamForExercise(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), TEST_PREFIX);
+        var participation = participationUtilService.addTeamParticipationForProgrammingExercise(exercise, team);
+        RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation);
+        programmingExerciseStudentParticipationTestRepository.save(participation);
+
+        var url = "/api/programming/programming-exercises/" + exercise.getId() + "/export-repos-by-participant-identifiers/" + team.getShortName();
+        var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
+        var file = request.postWithResponseBodyFile(url, exportOptions, HttpStatus.OK);
+
+        Path extracted = zipFileTestUtilService.extractZipFileRecursively(file.getAbsolutePath());
+        try (var stream = Files.walk(extracted)) {
+            assertThat(stream.toList()).anyMatch(path -> path.toString().endsWith(Path.of(team.getShortName(), ".git").toString()));
+        }
+        finally {
             RepositoryExportTestUtil.deleteDirectoryIfExists(extracted);
         }
     }

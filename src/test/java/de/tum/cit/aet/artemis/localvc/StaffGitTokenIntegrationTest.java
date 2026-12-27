@@ -100,7 +100,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         restoreTutorActivity = false;
         tutorActivityBeforeTest = userActivityRepository.findByUserId(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
         course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
-        long exerciseId = programmingExerciseRepository.findAllWithCategoriesByCourseId(course.getId()).getFirst().getId();
+        long exerciseId = programmingExerciseRepository.findIdsByCourseId(course.getId()).getFirst();
         exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesById(exerciseId).orElseThrow();
         // Keep the in-memory course attached so the service can resolve staff without a lazy load in the test.
         exercise.setCourse(course);
@@ -170,6 +170,17 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         });
         // A student of the course must still not receive a staff repository token.
         assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(student.getId(), templateUri)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void cleanupReadsOnlyProgrammingExerciseIdsOfTheSelectedCourse() {
+        var otherCourse = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+
+        var ids = assertThatDb(() -> programmingExerciseRepository.findIdsByCourseId(course.getId())).hasBeenCalledTimes(1);
+
+        assertThat(ids).containsExactly(exercise.getId());
+        assertThat(programmingExerciseRepository.findIdsByCourseId(otherCourse.getId())).hasSize(1).doesNotContain(exercise.getId());
     }
 
     @Test
@@ -591,7 +602,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         // A participation that belongs to a DIFFERENT exercise than the one the caller is authorized for must be rejected, so a valid participation id cannot be paired with an
         // unrelated exercise id to reach a repository the caller was not authorized against.
         Course otherCourse = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
-        long otherExerciseId = programmingExerciseRepository.findAllWithCategoriesByCourseId(otherCourse.getId()).getFirst().getId();
+        long otherExerciseId = programmingExerciseRepository.findIdsByCourseId(otherCourse.getId()).getFirst();
         ProgrammingExercise otherExercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesById(otherExerciseId).orElseThrow();
         ProgrammingExerciseStudentParticipation otherParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise,
                 TEST_PREFIX + "student1");

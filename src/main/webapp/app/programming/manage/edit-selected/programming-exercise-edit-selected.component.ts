@@ -3,12 +3,14 @@ import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FormsModule } from '@angular/forms';
 import { ProgrammingExerciseTimelineComponent } from '../../shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { ProgrammingExerciseAssessmentOptionsComponent } from 'app/programming/shared/programming-exercise-assessment-options/programming-exercise-assessment-options.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -25,6 +27,7 @@ import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
         TranslateDirective,
         ArtemisTranslatePipe,
         FormsModule,
+        ProgrammingExerciseAssessmentOptionsComponent,
         ProgrammingExerciseTimelineComponent,
         ButtonComponent,
         FaIconComponent,
@@ -50,6 +53,9 @@ export class ProgrammingExerciseEditSelectedComponent {
     // eslint-disable-next-line localRules/prefer-signal-template-state -- backs deep [(x)] two-way targets (e.g. [(releaseDate)]="newProgrammingExercise.releaseDate") whose in-place writes come from the child timeline component and cannot be intercepted to commit a signal rebuild
     newProgrammingExercise: ProgrammingExercise = new ProgrammingExercise(undefined, undefined);
 
+    /** Whether the user changed the assessment type. Otherwise every exercise keeps its own, which the dialog cannot show. */
+    private isAssessmentTypeChanged = false;
+
     readonly isSaving = signal(false);
     readonly timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
     savedExercises = 0;
@@ -68,6 +74,12 @@ export class ProgrammingExerciseEditSelectedComponent {
                 untracked(() => {
                     this.notificationText = undefined;
                     this.newProgrammingExercise = new ProgrammingExercise(undefined, undefined);
+                    // The timeline only sets its default when it is created, which happens before the dialog opens.
+                    this.newProgrammingExercise.assessmentType = AssessmentType.AUTOMATIC;
+                    this.isAssessmentTypeChanged = false;
+                    // Without a value until the user changes them: the dialog cannot show the stored values, so the server keeps an option that was not changed.
+                    this.newProgrammingExercise.showTestNamesToStudents = undefined;
+                    this.newProgrammingExercise.releaseTestsWithExampleSolution = undefined;
                     this.savedExercises = 0;
                     this.failedExercises.set([]);
                     this.failureOccurred.set(false);
@@ -76,6 +88,11 @@ export class ProgrammingExerciseEditSelectedComponent {
                 });
             }
         });
+    }
+
+    protected onAssessmentTypeChange(assessmentType: AssessmentType | undefined) {
+        this.newProgrammingExercise.assessmentType = assessmentType;
+        this.isAssessmentTypeChanged = true;
     }
 
     saveAll() {
@@ -114,9 +131,14 @@ export class ProgrammingExerciseEditSelectedComponent {
         programmingExercise.startDate = this.newProgrammingExercise.startDate;
         programmingExercise.dueDate = this.newProgrammingExercise.dueDate;
         programmingExercise.buildAndTestStudentSubmissionsAfterDueDate = this.newProgrammingExercise.buildAndTestStudentSubmissionsAfterDueDate;
-        programmingExercise.assessmentType = this.newProgrammingExercise.assessmentType;
+        programmingExercise.assessmentType = this.isAssessmentTypeChanged ? this.newProgrammingExercise.assessmentType : undefined;
         programmingExercise.assessmentDueDate = this.newProgrammingExercise.assessmentDueDate;
         programmingExercise.exampleSolutionPublicationDate = this.newProgrammingExercise.exampleSolutionPublicationDate;
+        programmingExercise.showTestNamesToStudents = this.newProgrammingExercise.showTestNamesToStudents;
+        programmingExercise.releaseTestsWithExampleSolution = this.newProgrammingExercise.releaseTestsWithExampleSolution;
+        // The dialog does not show the complaint option and the selected exercises do not contain its stored value, so the server has to keep it.
+        // Manual assessment switches it off, as in the exercise form.
+        programmingExercise.allowComplaintsForAutomaticAssessments = this.newProgrammingExercise.assessmentType === AssessmentType.SEMI_AUTOMATIC ? false : undefined;
         return programmingExercise;
     }
 

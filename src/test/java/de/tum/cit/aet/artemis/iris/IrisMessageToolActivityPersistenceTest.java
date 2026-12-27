@@ -137,8 +137,7 @@ class IrisMessageToolActivityPersistenceTest extends AbstractSpringIntegrationIn
         var message = new IrisMessage();
         message.setSender(IrisMessageSender.LLM);
         message.setToolActivity(toolActivity);
-        message.setSession(session);
-        session.getMessages().add(message);
+        session.setMessages(List.of(message));
         return irisSessionRepository.save(session).getId();
     }
 

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.globalsearch.service;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -9,9 +8,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.communication.repository.FaqRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -24,6 +21,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.FaqSearchableEnt
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.PostSearchableEntityDTO;
+import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
 import de.tum.cit.aet.artemis.globalsearch.repository.SearchableEntityPostRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChunker;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
@@ -42,20 +40,15 @@ import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
  * archived or made private), resolves to {@link Optional#empty()} (the dispatcher deletes its row instead).</li>
  * </ul>
  * Because every apply reflects current truth rather than a captured intent, a backed-off or reordered upsert can
- * never resurrect a deleted or hidden entity, and content never goes stale. All the associations the DTOs read
- * (course, lecture, channel, exam) are eager {@code @ManyToOne}s, so a plain {@code findById} materializes them
- * without a fetch join or an open-session-in-view. Post and answer post are the exception: their {@code findById}
- * also drags in unrelated {@code FetchType.EAGER} collections (reactions, and for a post its answers), so those two
- * go through {@link SearchableEntityPostRepository}'s scalar projections instead of {@code findById}.
+ * never resurrect a deleted or hidden entity, and content never goes stale. The metadata reads project the fields used by the index, including the parent ids and visibility
+ * dates. Exercise subtypes retain their dedicated loader.
  */
 @Lazy
 @Service
 @Conditional(WeaviateEnabled.class)
 public class SearchableEntityResolver {
 
-    private final CourseRepository courseRepository;
-
-    private final FaqRepository faqRepository;
+    private final SearchMetadataRepository metadataRepository;
 
     private final SearchableEntityPostRepository searchableEntityPostRepository;
 
@@ -69,11 +62,10 @@ public class SearchableEntityResolver {
 
     private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
 
-    public SearchableEntityResolver(CourseRepository courseRepository, FaqRepository faqRepository, SearchableEntityPostRepository searchableEntityPostRepository,
-            ChannelRepository channelRepository, ExerciseSearchableEntityLoadService exerciseLoadService, Optional<ExamRepositoryApi> examRepositoryApi,
-            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi) {
-        this.courseRepository = courseRepository;
-        this.faqRepository = faqRepository;
+    public SearchableEntityResolver(SearchMetadataRepository metadataRepository, SearchableEntityPostRepository searchableEntityPostRepository, ChannelRepository channelRepository,
+            ExerciseSearchableEntityLoadService exerciseLoadService, Optional<ExamRepositoryApi> examRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi,
+            Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi) {
+        this.metadataRepository = metadataRepository;
         this.searchableEntityPostRepository = searchableEntityPostRepository;
         this.channelRepository = channelRepository;
         this.exerciseLoadService = exerciseLoadService;
@@ -122,17 +114,17 @@ public class SearchableEntityResolver {
 
     private Optional<Map<String, Object>> resolveEntity(String type, long entityId) {
         return switch (type) {
-            case SearchableEntitySchema.TypeValues.COURSE -> courseRepository.findById(entityId).map(course -> CourseSearchableEntityDTO.fromCourse(course).toPropertyMap());
+            case SearchableEntitySchema.TypeValues.COURSE -> metadataRepository.findCourseForIndex(entityId).map(CourseSearchableEntityDTO::toPropertyMap);
             case SearchableEntitySchema.TypeValues.EXERCISE -> exerciseLoadService.loadExerciseDtoForResolve(entityId).map(ExerciseSearchableEntityDTO::toPropertyMap);
             case SearchableEntitySchema.TypeValues.LECTURE ->
-                requireModule(lectureRepositoryApi, "lecture", type, entityId).findById(entityId).map(lecture -> LectureSearchableEntityDTO.fromLecture(lecture).toPropertyMap());
-            case SearchableEntitySchema.TypeValues.LECTURE_UNIT -> requireModule(lectureUnitRepositoryApi, "lecture", type, entityId).findAllByIdsWithLecture(List.of(entityId))
-                    .stream().findFirst().filter(LectureUnitSearchableEntityDTO::isIndexable).map(unit -> LectureUnitSearchableEntityDTO.fromLectureUnit(unit).toPropertyMap());
-            case SearchableEntitySchema.TypeValues.EXAM ->
-                requireModule(examRepositoryApi, "exam", type, entityId).findById(entityId).map(exam -> ExamSearchableEntityDTO.fromExam(exam).toPropertyMap());
-            case SearchableEntitySchema.TypeValues.FAQ -> faqRepository.findById(entityId).map(faq -> FaqSearchableEntityDTO.fromFaq(faq).toPropertyMap());
-            case SearchableEntitySchema.TypeValues.CHANNEL -> channelRepository.findById(entityId).filter(ChannelSearchableEntityDTO::isIndexable)
-                    .map(channel -> ChannelSearchableEntityDTO.fromChannel(channel).toPropertyMap());
+                requireModule(lectureRepositoryApi, "lecture", type, entityId).findLectureForIndex(entityId).map(LectureSearchableEntityDTO::toPropertyMap);
+            case SearchableEntitySchema.TypeValues.LECTURE_UNIT ->
+                requireModule(lectureUnitRepositoryApi, "lecture", type, entityId).findLectureUnitForIndex(entityId).map(LectureUnitSearchableEntityDTO::toPropertyMap);
+            case SearchableEntitySchema.TypeValues.EXAM -> requireModule(examRepositoryApi, "exam", type, entityId).findExamForIndex(entityId)
+                    .map(ExamSearchableEntityDTO::fromMetadata).map(ExamSearchableEntityDTO::toPropertyMap);
+            case SearchableEntitySchema.TypeValues.FAQ -> metadataRepository.findFaqForIndex(entityId).map(FaqSearchableEntityDTO::toPropertyMap);
+            case SearchableEntitySchema.TypeValues.CHANNEL ->
+                metadataRepository.findChannelForIndex(entityId).map(ChannelSearchableEntityDTO::fromMetadata).map(ChannelSearchableEntityDTO::toPropertyMap);
             case SearchableEntitySchema.TypeValues.POST -> searchableEntityPostRepository.findIndexablePostProjection(entityId).map(PostSearchableEntityDTO::toPropertyMap);
             case SearchableEntitySchema.TypeValues.ANSWER_POST ->
                 searchableEntityPostRepository.findIndexableAnswerPostProjection(entityId).map(AnswerPostSearchableEntityDTO::toPropertyMap);

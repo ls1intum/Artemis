@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.course.dto;
 import java.time.ZonedDateTime;
 import java.util.List;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -31,10 +30,8 @@ public record CourseDashboardExerciseDTO(@JsonUnwrapped ExerciseOverviewDTO over
             default -> null;
         };
         ModelingExercise modelingExercise = exercise instanceof ModelingExercise modeling ? modeling : null;
-        List<QuizQuestionWithSolutionDTO> quizQuestions = null;
-        if (exercise instanceof QuizExercise quizExercise && Hibernate.isInitialized(quizExercise.getQuizQuestions())) {
-            quizQuestions = quizExercise.getQuizQuestions().stream().map(QuizQuestionWithSolutionDTO::of).toList();
-        }
+        var questions = exercise instanceof QuizExercise quizExercise ? quizExercise.quizQuestionsIfLoaded() : null;
+        List<QuizQuestionWithSolutionDTO> quizQuestions = questions == null ? null : questions.stream().map(QuizQuestionWithSolutionDTO::of).toList();
         return new CourseDashboardExerciseDTO(ExerciseOverviewDTO.of(exercise), exercise.getProblemStatement(), exercise.getGradingInstructions(), exampleSolution,
                 modelingExercise == null ? null : modelingExercise.getExampleSolutionModel(), modelingExercise == null ? null : modelingExercise.getExampleSolutionExplanation(),
                 exercise.getExampleSolutionPublicationDate(), quizQuestions);

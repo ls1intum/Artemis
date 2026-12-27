@@ -16,12 +16,11 @@ import {
 } from '../lecture-units/tum-live-upload/tum-live-creation';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { AttachmentVideoUnitService } from '../lecture-units/services/attachment-video-unit.service';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { FormsModule } from '@angular/forms';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -29,7 +28,13 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import dayjs, { Dayjs } from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { FormSectionStatus } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { getTimelineInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { LectureTitleChannelNameComponent } from '../lecture-title-channel-name/lecture-title-channel-name.component';
 import { LectureSeriesCreateComponent } from 'app/lecture/manage/lecture-series-create/lecture-series-create.component';
 import { MarkdownEditorHeight, MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
@@ -46,13 +51,11 @@ import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.uti
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { LectureUnsavedChangesComponent } from 'app/lecture/manage/hasLectureUnsavedChanges.guard';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiButtonGroupComponent } from '@tumaet/ui-angular/button-group';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { LectureEditFooterComponent } from 'app/lecture/manage/lecture-update/lecture-edit-footer/lecture-edit-footer.component';
 import { PDF_UPLOAD_CONFIRMATION_STATE_KEY, PdfUploadConfirmation } from 'app/lecture/manage/lecture-update/pdf-upload-confirmation.model';
@@ -60,6 +63,12 @@ import { isSingleLineField } from 'app/lecture/manage/single-line-field.util';
 
 /** Navigation state that carries the time a new lecture was saved to its editor, which the router creates anew for the edit route. */
 const DETAILS_SAVED_AT_STATE_KEY = 'lectureDetailsSavedAt';
+
+/** The sections of the page. The keys of their titles are also the ids of their headings. */
+const GENERAL_SECTION = formSectionKey('general');
+const SCHEDULE_SECTION = formSectionKey('schedule');
+const RECORDING_SECTION = 'artemisApp.tumLiveUpload.optionalRecording';
+const CONTENT_SECTION = 'artemisApp.lecture.sections.units';
 
 export enum LectureCreationMode {
     SINGLE = 'single',
@@ -83,30 +92,29 @@ interface PdfUploadConfirmationText {
 @Component({
     selector: 'jhi-lecture-update',
     templateUrl: './lecture-update.component.html',
-    styleUrls: ['./lecture-update.component.css'],
     // Enter is handled on the host: the sections it saves are no controls themselves, so they take no key handlers.
     host: { '(window:beforeunload)': 'onBeforeUnload($event)', '(keydown.enter)': 'onEnterInDetails($event)' },
     imports: [
         TumAetUiButtonDirective,
+        CdkScrollable,
         FormsModule,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
+        HelpIconComponent,
         TranslateDirective,
         DocumentationButtonComponent,
         LectureTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         LectureTimelineComponent,
-        FaIconComponent,
         LectureUpdateUnitsComponent,
         ArtemisTranslatePipe,
         LectureSeriesCreateComponent,
         CourseTitleBarTitleDirective,
         CourseTitleBarActionsDirective,
-        TumAetUiButtonComponent,
-        TumAetUiButtonGroupComponent,
         TumAetUiCheckboxComponent,
         TumAetUiConfirmDialogComponent,
         TumAetUiMessageComponent,
         TumAetUiSelectButtonComponent,
-        TumAetUiTooltipDirective,
         ArtemisDatePipe,
         LectureEditFooterComponent,
         TumLiveFilePickerComponent,
@@ -136,33 +144,35 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     private readonly navigationInfo = this.router.currentNavigation()?.extras.info;
 
     protected readonly documentationType: DocumentationType = 'Lecture';
-    protected readonly faCircleInfo = faCircleInfo;
     protected readonly faCircleCheck = faCircleCheck;
-    protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly MarkdownEditorHeight = MarkdownEditorHeight;
     protected readonly DESCRIPTION_MAX_LENGTH = 50_000;
+    protected readonly GENERAL_SECTION = GENERAL_SECTION;
+    protected readonly SCHEDULE_SECTION = SCHEDULE_SECTION;
+    protected readonly RECORDING_SECTION = RECORDING_SECTION;
+    protected readonly CONTENT_SECTION = CONTENT_SECTION;
 
     private currentLocale = getCurrentLocaleSignal(this.translateService);
 
     titleSection = viewChild(LectureTitleChannelNameComponent);
     unitSection = viewChild(LectureUpdateUnitsComponent);
     private readonly descriptionEditor = viewChild(MarkdownEditorMonacoComponent);
-    private readonly detailsSection = viewChild<ElementRef<HTMLElement>>('detailsSection');
-    private readonly periodSection = viewChild<ElementRef<HTMLElement>>('periodSection');
+    private readonly detailsSection = viewChild<unknown, ElementRef<HTMLElement>>('detailsSection', { read: ElementRef });
+    private readonly scheduleSection = viewChild<unknown, ElementRef<HTMLElement>>('scheduleSection', { read: ElementRef });
     courseId = signal<number | undefined>(undefined);
     lecture = signal<Lecture>(new Lecture());
     lectureOnInit!: Lecture; // set in ngOnInit() (and re-cloned on save success)
     existingLectures = signal<Lecture[]>([]);
     isEditMode = signal<boolean>(false);
     readonly isSaving = signal<boolean>(undefined!);
-    readonly formStatusSections = signal<FormSectionStatus[]>(undefined!);
+    readonly formSections = signal<FormSectionStatus[]>([]);
     domainActionsDescription = [new FormulaAction()];
     readonly isChangeMadeToTitleOrPeriodSection = signal(false);
     /** Translation keys of the sections whose unsaved changes the footer names. */
     readonly changedSections = signal<string[]>([]);
     /** Translation keys of the sections whose changes leaving the page would discard: the details, and content that could not be saved. */
     protected readonly unsavedSections = computed(() =>
-        this.unitSection()?.hasUnsavedContent() || this.recording() ? [...this.changedSections(), 'artemisApp.lecture.sections.units'] : this.changedSections(),
+        this.unitSection()?.hasUnsavedContent() || this.recording() ? [...this.changedSections(), CONTENT_SECTION] : this.changedSections(),
     );
     /** What leaving the page would discard: the single-lecture form is not shown while a series is created. */
     readonly hasUnsavedChanges = computed(
@@ -173,11 +183,11 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     /** Set when the lecture list opened this page after PDFs were dropped on it; cleared when the user dismisses it. */
     readonly pdfUploadConfirmation = signal<PdfUploadConfirmation | undefined>(undefined);
     readonly pdfUploadConfirmationText = computed(() => this.computePdfUploadConfirmationText());
-    readonly isPeriodValid = signal(true);
+    readonly scheduleStatus = signal<TimelineStatus>({ valid: true, empty: true, invalidItems: [] });
     private readonly descriptionLength = signal(0);
     protected readonly isDescriptionTooLong = computed(() => this.descriptionLength() > this.DESCRIPTION_MAX_LENGTH);
-    /** Translation key of why the lecture details cannot be saved, or undefined when they can. */
-    readonly saveBlockedReason = computed(() => this.computeSaveBlockedReason());
+    /** Why the lecture details cannot be saved, in the order of the page. Empty when they can. */
+    readonly saveBlockedReasons = computed<ValidationReason[]>(() => this.computeSaveBlockedReasons());
     /** The lecture as last sent to the server, which becomes the saved state when the server accepts it. */
     private sentLecture?: Lecture;
     /** Set when this editor replaced the creation page, which may have been the first page of the browser tab. */
@@ -189,6 +199,12 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     selectedCreateLectureOption = signal<LectureCreationMode>(LectureCreationMode.SINGLE);
     isLectureSeriesCreationMode = computed(() => !this.isEditMode() && this.selectedCreateLectureOption() === LectureCreationMode.SERIES);
     isTutorialLecture = signal(false);
+    protected readonly titleKey = computed(() => {
+        if (this.isEditMode()) {
+            return 'artemisApp.lecture.home.editLabel';
+        }
+        return this.isLectureSeriesCreationMode() ? 'artemisApp.lecture.createSeries.createLabel' : 'artemisApp.lecture.home.createLabel';
+    });
 
     protected readonly recording = signal<File | undefined>(undefined);
     protected readonly recordingInvalid = signal(false);
@@ -197,6 +213,14 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     protected readonly savedRecording = signal<RecordingTarget | undefined>(undefined);
     protected readonly recordingAvailable = injectRecordingAvailability(computed(() => (this.isEditMode() || this.isLectureSeriesCreationMode() ? undefined : this.courseId())));
     protected readonly recordingNeedsReselection = signal(false);
+    protected readonly showsRecordingSection = computed(() => !this.isEditMode() && (this.recordingAvailable() || !!this.recording() || !!this.savedRecording()));
+    protected readonly saveLabel = computed(() => {
+        if (this.recording() && !this.isEditMode()) {
+            return 'artemisApp.tumLiveUpload.saveAndUpload';
+        }
+        // The creation page stays open when the editor of the new lecture could not be opened. It saves that lecture then.
+        return this.lecture().id === undefined ? 'artemisApp.lecture.home.createLabel' : 'entity.action.save';
+    });
     private readonly openRecording = signal<RecordingNavigation | undefined>(undefined);
     private recordingRequest?: Subscription;
     private createdRecordingUnit?: AttachmentVideoUnit;
@@ -215,14 +239,14 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
                 });
             }
         });
-        effect(() => {
-            this.updateFormStatusBar();
-        });
+
+        // Not a computed: the navigation comes before the fields in the page, so it would read their validity before they have their inputs.
+        effect(() => this.updateFormSections());
 
         // Reviewed for the effect()-debt cleanup (P2.2) and intentionally kept as an effect(): it writes the
         // isTutorialLecture toggle into the (non-signal) lecture entity in place, a side effect that a computed()
         // cannot perform, so the value is present on the object that save() later sends, and refreshes the derived
-        // "changes made" flag. (The effect above refreshes the section links, so it is a genuine side effect too.)
+        // "changes made" flag.
         effect(() => {
             this.lecture().isTutorialLecture = this.isTutorialLecture();
             this.updateIsChangesMadeToTitleOrPeriodSection();
@@ -294,47 +318,26 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
         this.pdfUploadConfirmation.set(undefined);
         const { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: _dismissed, ...remainingState } = this.historyState();
         this.location.replaceState(this.location.path(), '', remainingState);
-        // The focused dismiss button is gone, so the keyboard focus continues at the details.
-        document.getElementById('artemisApp.lecture.sections.title')?.focus({ preventScroll: true });
+        // The focused dismiss button is gone, so the keyboard focus continues at the first section.
+        document.getElementById(GENERAL_SECTION)?.focus({ preventScroll: true });
     }
 
     private historyState(): Record<string, unknown> {
         return (this.location.getState() ?? {}) as Record<string, unknown>;
     }
 
-    /**
-     * Scrolls a section of the editor into view.
-     * @param sectionId the id of the section's heading, which is the translation key of its title
-     */
-    scrollToSection(sectionId: string): void {
-        const heading = document.getElementById(sectionId);
-        heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        // Keyboard and screen reader users continue in the section they jumped to.
-        heading?.focus({ preventScroll: true });
-    }
-
-    updateFormStatusBar() {
-        const updatedFormStatusSections: FormSectionStatus[] = [];
-
-        updatedFormStatusSections.push(
-            {
-                title: 'artemisApp.lecture.sections.title',
-                valid: (this.titleSection()?.isValid() ?? false) && !this.isDescriptionTooLong(),
-            },
-            {
-                title: 'artemisApp.lecture.sections.period',
-                valid: this.isPeriodValid(),
-            },
-        );
-
-        if (this.isEditMode()) {
-            updatedFormStatusSections.push({
-                title: 'artemisApp.lecture.sections.units',
-                valid: Boolean(this.unitSection()?.isUnitConfigurationValid()),
-            });
+    updateFormSections(): void {
+        const sections: FormSectionStatus[] = [
+            { title: GENERAL_SECTION, valid: (this.titleSection()?.isValid() ?? false) && !this.isDescriptionTooLong() },
+            { title: SCHEDULE_SECTION, valid: this.scheduleStatus().valid, empty: this.scheduleStatus().empty },
+        ];
+        if (this.showsRecordingSection()) {
+            sections.push({ title: RECORDING_SECTION, valid: !this.recordingInvalid(), empty: !this.recording() });
         }
-
-        this.formStatusSections.set(updatedFormStatusSections);
+        if (this.isEditMode()) {
+            sections.push({ title: CONTENT_SECTION, valid: Boolean(this.unitSection()?.isUnitConfigurationValid()) });
+        }
+        this.formSections.set(sections);
     }
 
     isChangeMadeToTitleSection() {
@@ -359,10 +362,10 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     protected updateIsChangesMadeToTitleOrPeriodSection() {
         const changedSections: string[] = [];
         if (this.isChangeMadeToTitleSection()) {
-            changedSections.push('artemisApp.lecture.sections.title');
+            changedSections.push(GENERAL_SECTION);
         }
         if (this.isChangeMadeToPeriodSection()) {
-            changedSections.push('artemisApp.lecture.sections.period');
+            changedSections.push(SCHEDULE_SECTION);
         }
         this.changedSections.set(changedSections);
         this.isChangeMadeToTitleOrPeriodSection.set(changedSections.length > 0);
@@ -510,15 +513,15 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     }
 
     /**
-     * Enter in a single-line field of the details or the period saves the details, as the form of the page did.
+     * Enter in a single-line field of the General section or the schedule saves the details, as the form of the page did.
      * @param event the keydown event
      */
     onEnterInDetails(event: Event): void {
-        const inDetails = [this.detailsSection(), this.periodSection()].some((section) => section?.nativeElement.contains(event.target as Node));
+        const inDetails = [this.detailsSection(), this.scheduleSection()].some((section) => section?.nativeElement.contains(event.target as Node));
         if (!inDetails || !isSingleLineField(event.target) || event.defaultPrevented) {
             return;
         }
-        if (!this.isChangeMadeToTitleOrPeriodSection() || this.saveBlockedReason() || this.isSaving()) {
+        if (!this.isChangeMadeToTitleOrPeriodSection() || this.saveBlockedReasons().length || this.isSaving()) {
             return;
         }
         event.preventDefault();
@@ -728,23 +731,23 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
         this.updateIsChangesMadeToTitleOrPeriodSection();
     }
 
-    private computeSaveBlockedReason(): string | undefined {
+    private computeSaveBlockedReasons(): ValidationReason[] {
+        const reasons: ValidationReason[] = [...(this.titleSection()?.invalidReasons() ?? [])];
+        if (this.isDescriptionTooLong()) {
+            reasons.push({
+                translateKey: 'artemisApp.lecture.descriptionMaxLength',
+                translateValues: { max: this.DESCRIPTION_MAX_LENGTH },
+                field: { labelKey: 'artemisApp.lecture.description', elementId: 'field_description' },
+            });
+        }
+        reasons.push(...getTimelineInvalidReasons(this.scheduleStatus()));
         if (this.recordingInvalid()) {
-            return 'artemisApp.tumLiveUpload.invalidMp4';
+            reasons.push({ translateKey: 'artemisApp.tumLiveUpload.invalidMp4', translateValues: {} });
         }
         if (this.recordingRecovery()) {
-            return 'artemisApp.tumLiveUpload.unknownSave';
+            reasons.push({ translateKey: 'artemisApp.tumLiveUpload.unknownSave', translateValues: {} });
         }
-        if (!(this.titleSection()?.isValid() ?? false)) {
-            return 'artemisApp.lecture.editFooter.detailsIncomplete';
-        }
-        if (this.isDescriptionTooLong()) {
-            return 'artemisApp.lecture.editFooter.descriptionTooLong';
-        }
-        if (!this.isPeriodValid()) {
-            return 'artemisApp.lecture.editFooter.periodInvalid';
-        }
-        return undefined;
+        return reasons;
     }
 
     private computePdfUploadConfirmationText(): PdfUploadConfirmationText | undefined {

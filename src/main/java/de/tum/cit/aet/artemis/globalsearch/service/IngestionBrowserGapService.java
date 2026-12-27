@@ -12,32 +12,25 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.communication.domain.Faq;
-import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
-import de.tum.cit.aet.artemis.communication.repository.FaqRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.core.config.ArtemisConfigHelper;
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.MissingContentDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.MissingEntityDTO;
+import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageSetLoader.ExpectedSets;
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageSetLoader.PresentSets;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.domain.Lecture;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 
 /**
  * Names what one course is missing from the index: the entities the database expects but the index does not hold, and
@@ -59,13 +52,7 @@ public class IngestionBrowserGapService {
 
     private static final String KIND_TRANSCRIPT = "transcript";
 
-    private final ExerciseRepository exerciseRepository;
-
-    private final FaqRepository faqRepository;
-
-    private final ChannelRepository channelRepository;
-
-    private final CourseRepository courseRepository;
+    private final SearchMetadataRepository metadataRepository;
 
     private final Optional<LectureRepositoryApi> lectureRepositoryApi;
 
@@ -77,13 +64,9 @@ public class IngestionBrowserGapService {
 
     private final Environment environment;
 
-    public IngestionBrowserGapService(ExerciseRepository exerciseRepository, FaqRepository faqRepository, ChannelRepository channelRepository, CourseRepository courseRepository,
-            Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, Optional<ExamRepositoryApi> examRepositoryApi,
-            Environment environment) {
-        this.exerciseRepository = exerciseRepository;
-        this.faqRepository = faqRepository;
-        this.channelRepository = channelRepository;
-        this.courseRepository = courseRepository;
+    public IngestionBrowserGapService(SearchMetadataRepository metadataRepository, Optional<LectureRepositoryApi> lectureRepositoryApi,
+            Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, Optional<ExamRepositoryApi> examRepositoryApi, Environment environment) {
+        this.metadataRepository = metadataRepository;
         this.lectureRepositoryApi = lectureRepositoryApi;
         this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
         this.examRepositoryApi = examRepositoryApi;
@@ -104,14 +87,16 @@ public class IngestionBrowserGapService {
         Map<String, Set<Long>> presentByType = present.metadataByCourse().getOrDefault(courseId, Map.of());
 
         List<MissingEntityDTO> missing = new ArrayList<>();
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.EXERCISE, expected.exercises().get(courseId), presentByType, this::exerciseTitles));
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.LECTURE, expected.lectures().get(courseId), presentByType, this::lectureTitles));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.EXERCISE, expected.exercises().get(courseId), presentByType, metadataRepository::findExerciseTitles));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.LECTURE, expected.lectures().get(courseId), presentByType,
+                ids -> lectureRepositoryApi.map(api -> api.findLectureTitles(ids)).orElseGet(List::of)));
         missing.addAll(resolveLectureUnits(expected.lectureUnits().get(courseId), presentByType));
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.EXAM, expected.exams().get(courseId), presentByType, this::examTitles));
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.FAQ, expected.faqs().get(courseId), presentByType, this::faqTitles));
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.CHANNEL, expected.channels().get(courseId), presentByType, this::channelTitles));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.EXAM, expected.exams().get(courseId), presentByType,
+                ids -> examRepositoryApi.map(api -> api.findExamTitles(ids)).orElseGet(List::of)));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.FAQ, expected.faqs().get(courseId), presentByType, metadataRepository::findFaqTitles));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.CHANNEL, expected.channels().get(courseId), presentByType, metadataRepository::findChannelTitles));
         // The course itself is always expected to be indexed as a single object.
-        missing.addAll(resolve(SearchableEntitySchema.TypeValues.COURSE, Set.of(courseId), presentByType, this::courseTitles));
+        missing.addAll(resolve(SearchableEntitySchema.TypeValues.COURSE, Set.of(courseId), presentByType, metadataRepository::findCourseTitles));
 
         missing.sort(Comparator.comparing(MissingEntityDTO::type).thenComparingLong(MissingEntityDTO::entityId));
         return missing;
@@ -142,11 +127,11 @@ public class IngestionBrowserGapService {
 
         Set<Long> allMissingUnits = new HashSet<>(missingSlides);
         allMissingUnits.addAll(missingTranscript);
-        Map<Long, String> titles = lectureUnitTitles(allMissingUnits);
+        Map<Long, LectureUnitTitleDTO> units = unitTitles(allMissingUnits);
 
         List<MissingContentDTO> gaps = new ArrayList<>();
-        missingSlides.forEach(unitId -> gaps.add(new MissingContentDTO(unitId, titles.get(unitId), KIND_SLIDES)));
-        missingTranscript.forEach(unitId -> gaps.add(new MissingContentDTO(unitId, titles.get(unitId), KIND_TRANSCRIPT)));
+        missingSlides.forEach(unitId -> gaps.add(new MissingContentDTO(unitId, unitName(units.get(unitId)), KIND_SLIDES)));
+        missingTranscript.forEach(unitId -> gaps.add(new MissingContentDTO(unitId, unitName(units.get(unitId)), KIND_TRANSCRIPT)));
 
         gaps.sort(Comparator.comparing(MissingContentDTO::kind).thenComparingLong(MissingContentDTO::lectureUnitId));
         return gaps;
@@ -156,12 +141,16 @@ public class IngestionBrowserGapService {
      * Diffs one type's expected ids against what the index holds and names whatever is absent. The title lookup runs only
      * when something is missing, so a fully indexed type costs no query at all.
      */
-    private List<MissingEntityDTO> resolve(String type, Set<Long> expectedIds, Map<String, Set<Long>> presentByType, Function<Collection<Long>, Map<Long, String>> titleLookup) {
+    private List<MissingEntityDTO> resolve(String type, Set<Long> expectedIds, Map<String, Set<Long>> presentByType,
+            Function<Collection<Long>, List<ContentTitleDTO>> titleLookup) {
         Set<Long> missingIds = difference(expectedIds, presentByType.get(type));
         if (missingIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, String> titles = titleLookup.apply(missingIds);
+        Map<Long, String> titles = new HashMap<>();
+        for (var item : titleLookup.apply(missingIds)) {
+            titles.put(item.id(), item.title());
+        }
         return missingIds.stream().map(id -> new MissingEntityDTO(type, id, titles.get(id), null)).toList();
     }
 
@@ -177,14 +166,19 @@ public class IngestionBrowserGapService {
         if (missingIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, LectureUnit> unitsById = lectureUnitRepositoryApi.map(api -> api.findAllByIdsWithLecture(missingIds)).orElseGet(List::of).stream()
-                .filter(unit -> unit.getId() != null).collect(Collectors.toMap(LectureUnit::getId, unit -> unit, (first, second) -> first));
-
+        var units = unitTitles(missingIds);
         return missingIds.stream().map(id -> {
-            LectureUnit unit = unitsById.get(id);
-            Long lectureId = unit != null && unit.getLecture() != null ? unit.getLecture().getId() : null;
-            return new MissingEntityDTO(SearchableEntitySchema.TypeValues.LECTURE_UNIT, id, unit == null ? null : unit.getName(), lectureId);
+            var unit = units.get(id);
+            return new MissingEntityDTO(SearchableEntitySchema.TypeValues.LECTURE_UNIT, id, unitName(unit), unit == null ? null : unit.lectureId());
         }).toList();
+    }
+
+    private Map<Long, LectureUnitTitleDTO> unitTitles(Collection<Long> ids) {
+        return lectureUnitRepositoryApi.map(api -> api.findUnitTitles(ids)).orElseGet(List::of).stream().collect(Collectors.toMap(LectureUnitTitleDTO::id, Function.identity()));
+    }
+
+    private static @Nullable String unitName(@Nullable LectureUnitTitleDTO unit) {
+        return unit == null ? null : unit.title();
     }
 
     /** Expected minus present, treating either side's absence as an empty set. */
@@ -196,52 +190,5 @@ public class IngestionBrowserGapService {
             return Set.copyOf(expected);
         }
         return expected.stream().filter(id -> !present.contains(id)).collect(Collectors.toSet());
-    }
-
-    // ----- Title sources, one per type -----
-
-    private Map<Long, String> exerciseTitles(Collection<Long> ids) {
-        return titleMap(exerciseRepository.findAllById(ids), Exercise::getId, Exercise::getTitle);
-    }
-
-    private Map<Long, String> faqTitles(Collection<Long> ids) {
-        return titleMap(faqRepository.findAllById(ids), Faq::getId, Faq::getQuestionTitle);
-    }
-
-    private Map<Long, String> channelTitles(Collection<Long> ids) {
-        return titleMap(channelRepository.findAllById(ids), Channel::getId, Channel::getName);
-    }
-
-    private Map<Long, String> courseTitles(Collection<Long> ids) {
-        return titleMap(courseRepository.findAllById(ids), Course::getId, Course::getTitle);
-    }
-
-    private Map<Long, String> lectureTitles(Collection<Long> ids) {
-        return lectureRepositoryApi.map(api -> titleMap(api.findAllById(ids), Lecture::getId, Lecture::getTitle)).orElseGet(Map::of);
-    }
-
-    private Map<Long, String> lectureUnitTitles(Collection<Long> ids) {
-        return lectureUnitRepositoryApi.map(api -> titleMap(api.findAllByIdsWithLecture(ids), LectureUnit::getId, LectureUnit::getName)).orElseGet(Map::of);
-    }
-
-    private Map<Long, String> examTitles(Collection<Long> ids) {
-        return examRepositoryApi.map(api -> titleMap(api.findAllById(ids), Exam::getId, Exam::getTitle)).orElseGet(Map::of);
-    }
-
-    /**
-     * Indexes entities by id to their display name. Entities without an id or without a name are dropped rather than
-     * mapped to null, so a caller reading a missing key gets null once instead of having to distinguish two kinds of
-     * absence.
-     */
-    private static <T> Map<Long, String> titleMap(Collection<T> entities, Function<T, Long> idOf, Function<T, String> titleOf) {
-        Map<Long, String> titles = new HashMap<>();
-        for (T entity : entities) {
-            Long id = idOf.apply(entity);
-            String title = titleOf.apply(entity);
-            if (id != null && title != null) {
-                titles.put(id, title);
-            }
-        }
-        return titles;
     }
 }

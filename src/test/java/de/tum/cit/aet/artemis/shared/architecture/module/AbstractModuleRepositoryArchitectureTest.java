@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.shared.architecture.module;
 
 import static com.tngtech.archunit.base.DescribedPredicate.and;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.INTERFACES;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.annotatedWith;
 import static com.tngtech.archunit.core.domain.properties.HasType.Predicates.rawType;
 import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
@@ -16,12 +15,16 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Primary;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.query.DeclaredQuery;
+import org.springframework.data.jpa.repository.query.JpaParameters;
+import org.springframework.data.jpa.repository.query.ParameterBinding;
+import org.springframework.data.jpa.repository.query.PreprocessedQuery;
 import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.repository.query.ParametersSource;
 import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
 
@@ -127,7 +130,24 @@ public abstract class AbstractModuleRepositoryArchitectureTest extends AbstractA
 
     @Test
     void testRepositoryParamAnnotation() {
-        var useParamInQueries = methodsOfThisModuleThat().areAnnotatedWith(Query.class).should(haveAllParametersAnnotatedWithUnless(rawType(Param.class), type(Pageable.class)));
+        var useParamInQueries = methodsOfThisModuleThat().areAnnotatedWith(Query.class).should(new ArchCondition<>("bind named parameters explicitly or by Java parameter name") {
+
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                var javaMethod = method.reflect();
+                var parameters = new JpaParameters(ParametersSource.of(javaMethod)).getBindableParameters();
+                if (parameters.stream().allMatch(parameter -> parameter.isExplicitlyNamed())) {
+                    return;
+                }
+                var query = javaMethod.getAnnotation(Query.class);
+                var declared = query.nativeQuery() ? DeclaredQuery.nativeQuery(query.value()) : DeclaredQuery.jpqlQuery(query.value());
+                var bindings = PreprocessedQuery.parse(declared).getBindings().stream().map(ParameterBinding::getName).collect(Collectors.toSet());
+                var names = parameters.stream().map(parameter -> parameter.getRequiredName()).collect(Collectors.toSet());
+                if (!names.equals(bindings)) {
+                    events.add(violated(method, "%s has parameters %s but its query binds %s".formatted(method.getFullName(), names, bindings)));
+                }
+            }
+        });
         var notUseParamOutsideQueries = methodsOfThisModuleThat().areNotAnnotatedWith(Query.class).should(notHaveAnyParameterAnnotatedWith(rawType(Param.class)));
         // allow empty should since some modules do not have any @Query methods
         useParamInQueries.allowEmptyShould(true).check(productionClasses);

@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exam.service.ExamImportService;
 import de.tum.cit.aet.artemis.exam.service.ExerciseGroupService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing ExerciseGroup.
@@ -117,6 +118,7 @@ public class ExerciseGroupResource {
     @PostMapping("courses/{courseId}/exams/{examId}/exercise-groups")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The exercise group was created.")
     public ResponseEntity<ExerciseGroupDTO> createExerciseGroup(@PathVariable Long courseId, @PathVariable Long examId, @RequestBody ExerciseGroupCreateDTO exerciseGroupCreateDTO)
             throws URISyntaxException {
         log.debug("REST request to create an exercise group : {}", exerciseGroupCreateDTO);
@@ -218,7 +220,7 @@ public class ExerciseGroupResource {
      * @param examId                 the exam to which the exercise groups should be added
      * @param exerciseGroupsToImport the exercise groups to import: each carries its title, mandatory flag and the source exercises (by id) with optional overrides
      * @param importId               an optional client-supplied id; when present, live import progress is sent to the importing user over a websocket
-     * @return the ResponseEntity with status 201 (Created) and with body the newly imported exercise groups, or with status 400 (Bad Request)
+     * @return the ResponseEntity with status 200 (OK) and with body the newly imported exercise groups, or with status 400 (Bad Request)
      */
     @PostMapping("courses/{courseId}/exams/{examId}/import-exercise-group")
     @EnforceAtLeastStudent
@@ -301,6 +303,7 @@ public class ExerciseGroupResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}/exercise-groups/{exerciseGroupId}")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "202", description = "The exercise group is being deleted in the background.")
     public ResponseEntity<Void> deleteExerciseGroup(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long exerciseGroupId,
             @RequestParam(defaultValue = "true") boolean deleteBaseReposBuildPlans) {
         log.info("REST request to delete exercise group : {}", exerciseGroupId);

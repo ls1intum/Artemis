@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.Rating;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.RatingListItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -126,13 +125,4 @@ public class RatingService {
         return ratingRepository.save(updatedRating);
     }
 
-    /**
-     * Computes rating information for the given exercise.
-     *
-     * @param exerciseId - id of the exercise
-     * @return the rating information of the exercise
-     */
-    public ExerciseRatingCountDTO averageRatingByExerciseId(Long exerciseId) {
-        return ratingRepository.averageRatingByExerciseId(exerciseId);
-    }
 }

@@ -27,7 +27,7 @@
                 @for (group of groups(); track group.role) {
                     <div role="group" [attr.data-testid]="'user-course-roles-group-' + group.role" [attr.aria-labelledby]="'user-course-roles-heading-' + group.role">
                         <div class="mb-2 flex items-center gap-2">
-                            <h3 class="m-0 text-base font-semibold" [id]="'user-course-roles-heading-' + group.role" [jhiTranslate]="translationKey(group.role)"></h3>
+                            <h3 class="m-0 text-sm font-semibold" [id]="'user-course-roles-heading-' + group.role" [jhiTranslate]="translationKey(group.role)"></h3>
                             <tumaet-ui-tag severity="secondary" rounded>
                                 <span aria-hidden="true">{{ group.courses.length }}</span>
                                 <span class="sr-only">{{ 'artemisApp.userManagement.courseRoles.courseCount' | artemisTranslate: { count: group.courses.length } }}</span>

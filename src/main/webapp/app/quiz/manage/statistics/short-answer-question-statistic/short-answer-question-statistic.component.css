@@ -15,7 +15,7 @@
 }
 
 .short-answer-question-display-statistic .short-answer-question-display .short-answer-question-container__input {
-    border: 1px solid var(--sa-question-container-input-border);
+    border: 1px solid var(--border-color);
     line-height: 35px;
     margin-bottom: 10px;
 }
@@ -33,8 +33,8 @@
     width: 30px;
     height: 30px;
     line-height: 30px;
-    background-color: var(--quiz-statistic-letter-background);
-    color: var(--quiz-mapping-letter-number-mixin-color);
+    background-color: var(--primary);
+    color: var(--text-on-dark);
     border-radius: 50%;
     text-align: center;
 }
@@ -43,8 +43,8 @@
     width: 30px;
     height: 30px;
     line-height: 30px;
-    background-color: var(--quiz-statistic-letter-solution-background);
-    color: var(--quiz-mapping-letter-number-mixin-color);
+    background-color: var(--category-green);
+    color: var(--text-on-dark);
     border-radius: 50%;
     text-align: center;
 }

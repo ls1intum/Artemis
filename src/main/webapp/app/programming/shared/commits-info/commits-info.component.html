@@ -1,7 +1,7 @@
 @if (isRepositoryView()) {
     <h3 jhiTranslate="artemisApp.programmingExercise.commitInfo.history"></h3>
 } @else {
-    <h5 jhiTranslate="artemisApp.programmingExercise.commitInfo.title"></h5>
+    <h5 class="text-lg" jhiTranslate="artemisApp.programmingExercise.commitInfo.title"></h5>
 }
 <tumaet-ui-table-layout [empty]="groupedCommits().length === 0">
     <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">

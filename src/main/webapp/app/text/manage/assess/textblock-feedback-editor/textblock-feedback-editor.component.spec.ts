@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { TextBlockFeedbackEditorComponent } from 'app/text/manage/assess/textblock-feedback-editor/text-block-feedback-editor.component';
 import { Feedback, FeedbackCorrectionErrorType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
@@ -98,6 +100,19 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(compiled.querySelector('jhi-points-input')).not.toBeNull();
     });
 
+    it('keeps a title without a description a title after saving and reloading', async () => {
+        await fixture.whenStable();
+        const title = compiled.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+
+        title.value = 'Tutor title';
+        title.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+
+        const reloaded = Feedback.fromServerResponse(JSON.parse(JSON.stringify(component.feedback())));
+        expect(reloaded.detailText).toBe('');
+        expect(Feedback.isTextTitle(reloaded)).toBe(true);
+    });
+
     it('should create', () => {
         expect(component).toBeTruthy();
 
@@ -173,17 +188,17 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(close).toHaveBeenCalledOnce();
     });
 
-    it('should show link icon when feedback is associated with grading instruction', () => {
+    it('should name the linked criterion when feedback is associated with grading instruction', () => {
         component.feedback().gradingInstruction = new GradingInstruction();
         fixture.changeDetectorRef.detectChanges();
-        const linkIcon = compiled.querySelector('jhi-grading-instruction-link-icon');
+        const linkIcon = compiled.querySelector('[data-testid="linked-criterion"]');
         expect(linkIcon).toBeTruthy();
     });
 
-    it('should not show link icon when feedback is not associated with grading instruction', () => {
+    it('should not name a criterion when feedback is not associated with grading instruction', () => {
         component.feedback().gradingInstruction = undefined;
         fixture.changeDetectorRef.detectChanges();
-        const linkIcon = compiled.querySelector('jhi-grading-instruction-link-icon');
+        const linkIcon = compiled.querySelector('[data-testid="linked-criterion"]');
         expect(linkIcon).toBeFalsy();
     });
 
@@ -195,6 +210,14 @@ describe('TextBlockFeedbackEditorComponent', () => {
         component.dismiss();
         fixture.changeDetectorRef.detectChanges();
         expect(sendAssessmentEvent).toHaveBeenCalledWith(TextAssessmentEventType.DELETE_FEEDBACK, FeedbackType.MANUAL, TextBlockType.MANUAL);
+    });
+
+    it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
+        fixture.componentRef.setInput('course', { accuracyOfScores: 2 });
+        fixture.detectChanges();
+
+        const card = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+        expect(card.scoreAccuracy()).toBe(2);
     });
 
     it('should set correctionStatus of the feedback to undefined when the score changes', () => {
@@ -367,9 +390,9 @@ describe('TextBlockFeedbackEditorComponent', () => {
     });
 
     it('should colour a grading instruction by its credits', () => {
-        expect(component.getInstrColour({ credits: 1 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-positive-background)');
-        expect(component.getInstrColour({ credits: 0 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-zero-background)');
-        expect(component.getInstrColour({ credits: -1 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-negative-background)');
+        expect(component.getInstrColour({ credits: 1 } as GradingInstruction)).toBe('var(--success-bg)');
+        expect(component.getInstrColour({ credits: 0 } as GradingInstruction)).toBe('var(--warning-bg)');
+        expect(component.getInstrColour({ credits: -1 } as GradingInstruction)).toBe('var(--danger-bg)');
         // an instruction without a usable credit value keeps the default colour
         expect(component.getInstrColour({ credits: undefined } as unknown as GradingInstruction)).toBeUndefined();
     });

@@ -371,7 +371,7 @@ export class TutorialGroupDetailComponent {
 
     private computePieChartColors(): string[] {
         const attendancePercentage = this.attendancePercentage();
-        const emptyColor = 'var(--artemis-control-disabled-background)';
+        const emptyColor = 'var(--border-color)';
         return attendancePercentage === undefined ? [emptyColor] : [attendanceColor(attendancePercentage), emptyColor];
     }
 

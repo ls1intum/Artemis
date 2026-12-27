@@ -68,6 +68,7 @@ export class ProblemStatementAiOperationsHelper {
 
     /** The loaded template problem statement for comparison. */
     readonly templateProblemStatement = signal('');
+    private templateSubscription?: Subscription;
 
     /** Whether the template has been loaded. */
     readonly templateLoaded = signal(false);
@@ -113,10 +114,12 @@ export class ProblemStatementAiOperationsHelper {
 
     /**
      * Loads the template problem statement for the given exercise.
-     * Call this during component initialization (ngOnInit / loadExercise).
+     * Call this whenever an exercise or the template of its problem statement has been loaded. A pending request
+     * for a previous language or project type is cancelled, so that it cannot replace the current template.
      */
     loadTemplate(exercise: ProgrammingExercise | undefined): void {
-        this.problemStatementService
+        this.templateSubscription?.unsubscribe();
+        this.templateSubscription = this.problemStatementService
             .loadTemplate(exercise)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((result) => {

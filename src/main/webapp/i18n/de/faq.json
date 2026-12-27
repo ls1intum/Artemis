@@ -8,7 +8,7 @@
                 "accept": "FAQ akzeptieren",
                 "reject": "FAQ ablehnen",
                 "filterLabel": "Filter",
-                "createOrEditLabel": "FAQ erstellen oder bearbeiten",
+                "editLabel": "FAQ bearbeiten",
                 "empty": {
                     "title": "Noch keine FAQs",
                     "noMatchingTitle": "Keine passenden FAQs",
@@ -37,7 +37,12 @@
                 "categories": "Kategorien",
                 "state": "Status"
             },
-            "course": "Kurs",
+            "form": {
+                "question": "Frage",
+                "answer": "Antwort",
+                "questionRequired": "Gib eine Frage ein.",
+                "answerRequired": "Gib eine Antwort ein."
+            },
             "noExisting": "Momentan existiert für diesen Kurs noch kein FAQ.",
             "noMatching": "Es gibt kein FAQ, das die Kombination aus Filter- und Suchkriterien erfüllt.",
             "import": {

@@ -1,0 +1,19 @@
+@if (isNew()) {
+    <span class="text-sm text-state-info" data-testid="change-new" [tumAetUiTooltip]="'artemisApp.featureUsage.change.previous' | artemisTranslate: { count: previous() }">
+        <span jhiTranslate="artemisApp.featureUsage.change.new"></span>
+    </span>
+} @else if (magnitude() !== undefined) {
+    <span
+        class="inline-flex items-center gap-1 text-sm whitespace-nowrap"
+        [class.text-state-success]="isGood()"
+        [class.text-state-danger]="!isGood()"
+        data-testid="change-value"
+        [tumAetUiTooltip]="'artemisApp.featureUsage.change.previous' | artemisTranslate: { count: previous() }"
+    >
+        <fa-icon [icon]="difference() > 0 ? faArrowUp : faArrowDown" size="xs" aria-hidden="true" />
+        <span class="sr-only" [jhiTranslate]="difference() > 0 ? 'artemisApp.featureUsage.change.increase' : 'artemisApp.featureUsage.change.decrease'"></span>
+        {{ magnitude() }}{{ mode() === 'percent' ? '%' : '' }}
+    </span>
+} @else {
+    <span class="text-sm text-muted-color" data-testid="change-none">-</span>
+}

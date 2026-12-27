@@ -26,8 +26,8 @@
     z-index: 1;
 
     /* Text Styles */
-    color: var(--navbar-dark-color);
-    font-size: 0.875rem;
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
+    font-size: var(--text-sm);
     font-weight: 400;
     cursor: pointer;
     user-select: none; /* Prevent text selection on click */
@@ -46,7 +46,7 @@
 }
 
 .search-trigger:hover::before {
-    background: color-mix(in srgb, var(--white) 10%, transparent);
+    background: color-mix(in srgb, var(--text-on-dark) 10%, transparent);
 }
 
 .search-trigger:focus-visible {
@@ -66,10 +66,10 @@
     background: transparent;
 
     /* Text Styles */
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 400;
     font-family: inherit;
-    color: var(--white);
+    color: var(--text-on-dark);
 
     /* Stacking context for ::before */
     position: relative;
@@ -86,7 +86,7 @@
     bottom: -0.2rem; /* ← Adjust for height */
     left: -0.25rem; /* ← Adjust for width */
     right: -0.25rem; /* ← Adjust for width */
-    background: var(--global-search-navbar-kbd-bg);
+    background: color-mix(in srgb, var(--text-on-dark) 20%, transparent);
     border-radius: 0.27rem;
     z-index: -1;
 }

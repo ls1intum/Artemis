@@ -1179,6 +1179,20 @@ describe('AccountService', () => {
     });
 
     describe('test getAuthenticationState', () => {
+        it('stops the websocket client on sign-out even if the server has closed the connection already', () => {
+            const websocketService = TestBed.inject(WebsocketService);
+            vi.spyOn(websocketService, 'isConnected').mockReturnValue(false);
+            const disconnect = vi.spyOn(websocketService, 'disconnect');
+            accountService.userIdentity.set(user);
+            TestBed.tick();
+            disconnect.mockClear();
+
+            accountService.userIdentity.set(undefined);
+            TestBed.tick();
+
+            expect(disconnect).toHaveBeenCalledOnce();
+        });
+
         it('connects the websocket before notifying synchronous sign-in subscribers', () => {
             const connect = vi.spyOn(TestBed.inject(WebsocketService), 'connect');
             const connectedAtSignIn: boolean[] = [];

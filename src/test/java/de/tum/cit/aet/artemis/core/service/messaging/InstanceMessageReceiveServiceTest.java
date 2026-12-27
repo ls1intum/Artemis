@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserScheduleService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopic;
@@ -86,8 +85,6 @@ class InstanceMessageReceiveServiceTest {
 
     private NotificationScheduleService notificationScheduleService;
 
-    private ParticipantScoreScheduleService participantScoreScheduleService;
-
     private QuizScheduleService quizScheduleService;
 
     private SlideUnhideScheduleApi slideUnhideScheduleApi;
@@ -112,13 +109,12 @@ class InstanceMessageReceiveServiceTest {
         userRepository = mock(UserTestRepository.class);
         userScheduleService = mock(UserScheduleService.class);
         notificationScheduleService = mock(NotificationScheduleService.class);
-        participantScoreScheduleService = mock(ParticipantScoreScheduleService.class);
         quizScheduleService = mock(QuizScheduleService.class);
         slideUnhideScheduleApi = mock(SlideUnhideScheduleApi.class);
 
         InstanceMessageReceiveService service = new InstanceMessageReceiveService(programmingExerciseRepository, programmingExerciseScheduleService, exerciseRepository,
-                Optional.of(athenaApi), distributedDataProvider, userRepository, userScheduleService, notificationScheduleService, participantScoreScheduleService,
-                quizScheduleService, Optional.of(slideUnhideScheduleApi));
+                Optional.of(athenaApi), distributedDataProvider, userRepository, userScheduleService, notificationScheduleService, quizScheduleService,
+                Optional.of(slideUnhideScheduleApi));
         service.init();
     }
 
@@ -195,16 +191,6 @@ class InstanceMessageReceiveServiceTest {
 
         deliver(MessageTopic.ASSESSED_EXERCISE_SUBMISSION_SCHEDULE, ENTITY_ID);
         verify(notificationScheduleService).updateSchedulingForAssessedExercisesSubmissions(exercise);
-    }
-
-    /**
-     * The only topic carrying an array payload, so it is the one a codec change would break first.
-     */
-    @Test
-    void shouldScheduleParticipantScoreFromArrayPayload() {
-        deliver(MessageTopic.PARTICIPANT_SCORE_SCHEDULE, new Long[] { 1L, 2L, 3L });
-
-        verify(participantScoreScheduleService).scheduleTask(1L, 2L, 3L);
     }
 
     @Test

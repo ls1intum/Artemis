@@ -1,0 +1,43 @@
+@if (questions(); as shownQuestions) {
+    <ol class="m-0 flex list-none flex-col gap-4! p-0" data-testid="question-thread">
+        @for (question of shownQuestions; track question.id) {
+            <li class="flex flex-col gap-1">
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    @if (question.parentQuestionId !== undefined) {
+                        <span class="font-semibold" jhiTranslate="artemisApp.metis.dashboard.table.followUp"></span>
+                    } @else {
+                        <span class="font-semibold" jhiTranslate="artemisApp.metis.dashboard.table.question" [translateValues]="{ order: question.questionOrder }"></span>
+                    }
+                    @if (question.focusFilePath; as focusFilePath) {
+                        <jhi-focus-chip [path]="focusFilePath" [changedLines]="question.focusFileChangedLines ?? 0" />
+                    }
+                </div>
+                <jhi-metis-text [attr.data-testid]="'dashboard-question-text-' + question.id" [text]="question.questionText" />
+                @if (question.answerText) {
+                    <jhi-metis-text class="metis-answer" [attr.data-testid]="'dashboard-answer-text-' + question.id" [text]="question.answerText" />
+                } @else if (question.answeredAt) {
+                    <!-- The timer ran out without a draft, or the answer came after the grace: the server stored it empty and rated it -->
+                    <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.metis.dashboard.noAnswer"></p>
+                } @else {
+                    <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.metis.dashboard.notAnswered"></p>
+                }
+                @if (question.llmScore !== undefined) {
+                    <p class="m-0 flex flex-wrap items-center gap-2 text-sm">
+                        <jhi-rating-square [score]="question.llmScore" [points]="points()" />
+                        <span jhiTranslate="artemisApp.metis.dashboard.table.rating" [translateValues]="{ score: question.llmScore, points: points() }"></span>
+                        <span class="text-muted-color">{{ question.llmRationale }}</span>
+                    </p>
+                }
+            </li>
+        }
+    </ol>
+} @else if (questionsRead.status() === 'error') {
+    <div class="flex flex-col items-start gap-2">
+        <tumaet-ui-message severity="error" data-testid="question-thread-error" [text]="'artemisApp.metis.questionsLoadFailed' | artemisTranslate" />
+        <tumaet-ui-button size="small" variant="outlined" data-testid="question-thread-retry" (clicked)="questionsRead.reload()">
+            <span jhiTranslate="entity.action.retry"></span>
+        </tumaet-ui-button>
+    </div>
+} @else {
+    <tumaet-ui-progress-spinner data-testid="question-thread-loading" [style.width.rem]="2" [style.height.rem]="2" [ariaLabel]="'loading' | artemisTranslate" />
+}

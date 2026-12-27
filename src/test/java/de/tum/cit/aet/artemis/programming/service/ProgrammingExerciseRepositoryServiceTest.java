@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -228,6 +231,30 @@ class ProgrammingExerciseRepositoryServiceTest {
         assertThat(Files.readString(repoPath.resolve("build.gradle"))).doesNotContain("${mavenCentralMirrorUrl}").doesNotContain("%maven-central-mirror");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void gradleExerciseAndSolutionUseInstanceMirrorWhenConfigured(boolean configured) throws Exception {
+        if (configured) {
+            configureMirror();
+        }
+        for (String type : List.of("plain_gradle", "gradle_gradle")) {
+            for (String role : List.of("exercise", "solution")) {
+                Path repo = Files.createDirectory(tempDir.resolve(type + "-" + role));
+                Path build = repo.resolve("build.gradle");
+                copyTemplateResource(type + "/" + role + "/build.gradle", build);
+                programmingExerciseRepositoryService.replacePlaceholders(javaExercise(), new ProgrammingExerciseBuildConfig(), mockRepository(repo));
+                String script = Files.readString(build);
+                assertThat(script).doesNotContain("%maven-central-mirror", "${mavenCentralMirrorUrl}").contains("mavenCentral()");
+                if (configured) {
+                    assertThat(script).containsSubsequence(MIRROR_URL, "mavenCentral()");
+                }
+                else {
+                    assertThat(script).doesNotContain("artemisMavenCentralMirror", MIRROR_URL);
+                }
+            }
+        }
+    }
+
     @Test
     void replacePlaceholders_insertsTheConfiguredMirrorUrl() throws Exception {
         configureMirror();
@@ -300,15 +327,15 @@ class ProgrammingExerciseRepositoryServiceTest {
     private Path blackboxTestRepository() throws Exception {
         Path repoPath = tempDir.resolve("blackbox-repo");
         Files.createDirectories(repoPath.resolve(".mvn"));
-        copyTemplateResource("pom.xml", repoPath.resolve("pom.xml"));
-        copyTemplateResource(".mvn/local-settings.xml", repoPath.resolve(".mvn").resolve("local-settings.xml"));
+        copyTemplateResource("test/blackbox/projectTemplate/pom.xml", repoPath.resolve("pom.xml"));
+        copyTemplateResource("test/blackbox/projectTemplate/.mvn/local-settings.xml", repoPath.resolve(".mvn").resolve("local-settings.xml"));
         return repoPath;
     }
 
     private static void copyTemplateResource(String relativePath, Path target) throws Exception {
-        String resource = "templates/java/test/blackbox/projectTemplate/" + relativePath;
+        String resource = "templates/java/" + relativePath;
         try (var stream = ProgrammingExerciseRepositoryServiceTest.class.getClassLoader().getResourceAsStream(resource)) {
-            assertThat(stream).as("black-box template resource %s must exist", resource).isNotNull();
+            assertThat(stream).as("Java template resource %s must exist", resource).isNotNull();
             FileUtils.copyInputStreamToFile(stream, target.toFile());
         }
     }

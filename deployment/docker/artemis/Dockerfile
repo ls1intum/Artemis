@@ -42,6 +42,9 @@ WORKDIR /opt/artemis
 # copy gradle related files
 COPY gradlew gradlew.bat ./
 COPY build.gradle gradle.properties settings.gradle ./
+COPY services/jplag/settings.gradle services/jplag/build.gradle services/jplag/
+COPY services/jplag/client/build.gradle services/jplag/client/
+COPY services/jplag/worker/build.gradle services/jplag/worker/
 COPY gradle gradle/
 # copy pnpm related files and install node modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
@@ -90,7 +93,7 @@ RUN \
 #-----------------------------------------------------------------------------------------------------------------------
 # external build stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS external_builder
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS external_builder
 
 # Existing local scripts supply the versioned universal WAR in build/libs.
 # CI supplies an exact filename when packaging a role WAR.
@@ -132,6 +135,19 @@ RUN set -eu; \
     ls -l /extract/app; \
     exit 1; \
   fi
+
+#-----------------------------------------------------------------------------------------------------------------------
+# JPlag engine stage (the plagiarism engine distribution, which is not part of the WAR)
+#-----------------------------------------------------------------------------------------------------------------------
+# A core with the Local distributed data provider starts this engine as a child JVM. It is built from source here, so
+# it matches the server for both WAR_FILE_STAGE values. Installations with the Redis provider run it as a JPlag worker.
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS jplag_engine
+WORKDIR /src
+COPY gradlew ./
+COPY gradle/wrapper gradle/wrapper
+COPY services/jplag services/jplag
+RUN --mount=type=cache,target=/root/.gradle/caches \
+    ./gradlew --no-daemon -p services/jplag :worker:installDist
 
 #-----------------------------------------------------------------------------------------------------------------------
 # runtime JDK stage (downloads the JDK that the runtime image runs on)
@@ -177,13 +193,13 @@ ARG UID=1337
 ARG GID=1337
 
 # Docker Compose: wget (healthcheck docker compose)
-# Artemis: graphviz, locales
+# Artemis: locales
 # JDK: ca-certificates, fontconfig, tzdata (the Temurin base image shipped them)
 # Not pinning apt versions (DL3008): these are base-image system packages whose pinned versions age
 # out of the Debian repos and would break the image build over time.
 # hadolint ignore=DL3008
 RUN echo "Installing needed dependencies" \
-  && apt-get update && apt-get install -y --no-install-recommends locales graphviz wget ca-certificates fontconfig tzdata \
+  && apt-get update && apt-get install -y --no-install-recommends locales wget ca-certificates fontconfig tzdata \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
@@ -293,6 +309,8 @@ VOLUME ["/opt/artemis/data"]
 
 FROM runtime_web AS runtime_universal
 EXPOSE 7921
+COPY --chown=artemis:artemis --from=jplag_engine /src/services/jplag/worker/build/install/artemis-jplag /opt/artemis/artemis-jplag
+ENV JPLAG_ENGINE_PATH=/opt/artemis/artemis-jplag
 VOLUME ["/opt/artemis/config", "/opt/artemis/data", "/opt/artemis/public/content"]
 
 FROM runtime_universal AS runtime_core

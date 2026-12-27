@@ -1,30 +1,85 @@
 ---
 id: test-servers
-title: Test Servers
+title: Test Servers and Staging
 sidebar_label: Test Servers
-last_reviewed: 2026-11-03
+description: Deploy an Artemis pull request with Helios, verify the running commit and report what you tested.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+**Deploy Artemis pull requests with [Helios](https://helios.aet.cit.tum.de/repo/69562331/ci-cd/pr).**
+Helios starts the GitHub Actions workflow for the selected environment.
+If someone has already deployed the revision you need, coordinate with them and
+[verify the running commit](#verify-the-running-commit) before testing.
 
-The following test servers are available for testing Artemis features and configurations, see [the Artemis project within Helios](https://helios.aet.cit.tum.de/repo/69562331/environment/list) for the latest environment information:
+## Choose an environment
 
-| Testserver                                         | Connected Systems                                          | Deployment via | Access                                                                                                                              | Admin-Accounts                                 |
-|----------------------------------------------------|------------------------------------------------------------|----------------|-------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------|
-| https://artemis-test1.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
-| https://artemis-test2.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
-| https://artemis-test3.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
-| https://artemis-test4.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
-| https://artemis-test5.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
-| https://artemis-test6.artemis.cit.tum.de           | - Integrated Code Lifecycle<br/>- Postgres<br/>- 1 Node    | Helios         | - TUMonline account<br/>- [Test accounts](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts) | On Demand                                      |
+| What are you testing? | Where to test |
+| --- | --- |
+| A typical PR, such as a new exercise setting or a grading fix | Choose an available **Test** server, `artemis-test1` through `artemis-test6`. |
+| Behavior across multiple nodes, such as a live quiz or a distributed cache update | Coordinate with the team before using **Staging**. Choose `staging1` or `staging2` according to the configuration you need. |
 
-## GitHub Deployment
+Open the [Artemis environments in Helios](https://helios.aet.cit.tum.de/repo/69562331/environment/list)
+to see URLs, deployments and locks. If your test depends on an integration, check the installed services there.
+Use [local setup](/developer/setup) for uncommitted changes. Keep PR testing off production.
 
-[Helios](https://helios.aet.cit.tum.de/) is now the official tool used to manage test server and production deployments.
+## Deploy with Helios {/* #github-deployment */}
 
-For instructions, please refer to the official documentation: [Helios User Guide](https://ls1intum.github.io/Helios/user_guide/deployments/testserver/)
+1. Sign in with GitHub and open your PR in the [Artemis PR list](https://helios.aet.cit.tum.de/repo/69562331/ci-cd/pr).
+   Deployment requires write access to the repository. If you lack access, ask a maintainer to deploy the PR.
+2. Check the PR's latest commit and wait for its build. Open the **Deploy** tab.
+   For a regular review, filter by **Test** and **Available Only**. Leave other people's reservations in place.
+3. Select **Deploy** beside the environment. Check the target and source in the confirmation dialog, then confirm.
+   Helios locks a test server for you. Staging requires GitHub environment approval.
+4. Follow the run in Helios. Wait for the deployment to succeed and the environment to become healthy.
+   Open Artemis by selecting the environment name.
 
-<Callout variant={CalloutVariant.info}>
-    If the above link is unavailable, go to the <a href="https://ls1intum.github.io/Helios/">Helios documentation homepage</a> and navigate to <strong>User Guide → Helios User Guide</strong>.
-</Callout>
+Use Helios for deployments so that everyone sees the reservation.
+Starting the workflow directly in GitHub Actions can bypass that coordination.
+See the [Helios user guide](https://ls1intum.github.io/Helios/user_guide/deployments/testserver/) for screenshots.
+
+## Verify the running commit
+
+In Artemis, open **About** in the footer. Under **Release**, compare **Hash** with the beginning of the
+commit SHA you intended to test. Two builds can have the same version number.
+If the hash differs, open the PR's **Deployment History** in Helios and check which revision reached the server.
+
+For a read-only check from a terminal or an AI agent, run these commands from the PR checkout
+with the GitHub CLI, `curl` and `jq`. Replace the example URL with the environment you selected.
+
+```bash
+server=https://artemis-test1.artemis.cit.tum.de
+gh pr view --json number,headRefOid
+curl -fsS "$server/management/health/readiness" | jq -er '.status'
+curl -fsS "$server/management/info" | jq -er '.git.commit.id.abbrev'
+```
+
+Expect `UP` and a short hash that matches the start of `headRefOid`.
+A new push can move the PR ahead of the deployment. If the hashes differ, deploy the intended revision before testing it.
+
+## Test and release the environment
+
+Sign in to Artemis with a TUMonline account or an authorized
+[test account](https://outline.aet.cit.tum.de/doc/test-accounts-test-servers-rAnfDiPk31#h-test-accounts).
+Ask a maintainer for administrator access if your test requires it.
+Use a test course and check the affected roles in the PR's **Steps for Testing**.
+
+Report the environment, commit, roles, actions and observed result. For example, “On artemis-test2 at `abc1234`,
+an instructor published the exercise. A student could open it, and a tutor could see the submission.”
+Keep credentials and personal data out of reports and screenshots.
+
+If you use an agent, specify the authorized environment and actions. An agent can verify a running revision
+without deploying. Follow the [manual testing requirements](/developer/development-process#required-reviews)
+when a second person must test the change.
+
+When you finish, use the open padlock in Helios to unlock the test server you reserved.
+If another reviewer still needs it, agree on a handover first.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| **Deploy** is unavailable | Check your GitHub account, repository access, the lock owner and any deployment in progress. |
+| Deployment is pending | Open the workflow run from Helios. Check the build queue and whether the environment is waiting for approval. |
+| A test server image is missing | Check the build for the selected commit. Fork PRs and documentation-only changes do not publish PR images. See [CI image selection](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/README.md#docker-images). |
+| Deployment failed | In the GitHub Actions run, open the first failed step. Test servers use [Docker images](https://github.com/ls1intum/Artemis/actions/workflows/testserver-deployment.yml). Staging uses [WAR artifacts](https://github.com/ls1intum/Artemis/actions/workflows/prod-like-deployment.yml). |
+| Deployment succeeded but Artemis is unavailable | Check readiness and the latest deployment for that environment. Share the run link, environment, commit and failure time with a maintainer who can check the server logs. |

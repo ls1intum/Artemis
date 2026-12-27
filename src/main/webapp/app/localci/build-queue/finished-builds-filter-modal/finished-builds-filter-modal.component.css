@@ -1,9 +1,9 @@
 .finished-build-jobs-filter-border-bottom {
-    border-bottom: 2px solid var(--overview-blue-border-color);
+    border-bottom: 2px solid var(--primary);
 }
 
 .finished-build-jobs-filter-background-accent {
-    background: var(--user-management-background-color);
+    background: var(--raised-bg);
 }
 
 .form-item-prepend {
