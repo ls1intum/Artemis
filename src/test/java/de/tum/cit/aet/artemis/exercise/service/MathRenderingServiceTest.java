@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -34,7 +33,7 @@ class MathRenderingServiceTest {
     void setUp() {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        service = new MathRenderingService(builder.build(), JsonObjectMapper.get(), "http://math:8080", new ConcurrentMapCacheManager("mathFormulas"));
+        service = new MathRenderingService(builder.build(), JsonObjectMapper.get(), "http://math:8080");
     }
 
     @Test
@@ -60,19 +59,17 @@ class MathRenderingServiceTest {
     }
 
     @Test
-    void render_reusesTheImagesPerThemeAndRetriesAfterAFailure() {
-        String success = """
-                {"rendererVersion":"ratex-0.1.16+fonts.1+svg.1","items":[{"id":0,"svg":"<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>","widthEm":1,"heightEm":1,"depthEm":0.2}]}
-                """;
+    void render_asksTheServiceAgainAfterAFailure() {
         server.expect(requestTo("http://math:8080/v1/render")).andRespond(withServiceUnavailable());
-        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess(success, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess(success, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://math:8080/v1/render"))
+                .andRespond(withSuccess(
+                        """
+                                {"rendererVersion":"ratex-0.1.16+fonts.1+svg.1","items":[{"id":0,"svg":"<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>","widthEm":1,"heightEm":1,"depthEm":0.2}]}
+                                """,
+                        MediaType.APPLICATION_JSON));
 
         assertThat(service.render(List.of(X), false).getFirst().error()).isEqualTo("UNAVAILABLE");
-        var light = service.render(List.of(X), false);
-        assertThat(light.getFirst().svg()).contains("<path");
-        assertThat(service.render(List.of(X), false)).isEqualTo(light);
-        assertThat(service.render(List.of(X), true).getFirst().svg()).contains("<path");
+        assertThat(service.render(List.of(X), false).getFirst().svg()).contains("<path");
         server.verify();
     }
 

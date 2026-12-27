@@ -17,8 +17,6 @@ import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
@@ -32,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.core.util.InFlightRequests;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 
-/** Shares one private renderer and its cached images between HTML and the PDF writer. Only LaTeX bodies leave Artemis. */
+/** Shares one private renderer between HTML and the PDF writer. Only LaTeX bodies leave Artemis. */
 @Lazy
 @Service
 @Profile(PROFILE_CORE)
@@ -54,16 +52,13 @@ public class MathRenderingService {
 
     private final String url;
 
-    private final Cache cache;
+    private final InFlightRequests<String, Map<Integer, Outcome>> requests = new InFlightRequests<>();
 
-    private final InFlightRequests<String, String> requests = new InFlightRequests<>();
-
-    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper, @Value("${artemis.math-renderer.url:http://localhost:8077}") String url,
-            CacheManager cacheManager) {
+    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper,
+            @Value("${artemis.math-renderer.url:http://localhost:8077}") String url) {
         this.client = client;
         this.mapper = mapper;
         this.url = url;
-        this.cache = cacheManager.getCache("mathFormulas");
     }
 
     private record Input(int id, String source, boolean display) {
@@ -156,15 +151,8 @@ public class MathRenderingService {
         if (request.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
             throw new IllegalArgumentException("Oversized math request");
         }
-        String cached = cache.get(request, String.class);
-        if (cached != null) {
-            return readOutcomes(cached, batch);
-        }
-        // The images depend on nothing but the request, so all readers of a statement share them. Only a valid response is stored.
-        String response = requests.join(request, () -> requestImages(request));
-        var outcomes = readOutcomes(response, batch);
-        cache.put(request, response);
-        return outcomes;
+        // The images depend on nothing but the request, so readers who open the same statement at the same time share one call.
+        return requests.join(request, () -> readOutcomes(requestImages(request), batch));
     }
 
     private String requestImages(String request) {

@@ -6,8 +6,7 @@ import java.util.function.Supplier;
 
 /**
  * Lets callers that ask for the same value at the same time share one request, for example when all students of an exam open the same statement.
- * A failure is shared as well, so that the waiting callers do not repeat a request to a service that does not answer. Nothing is kept after the request ends:
- * storing the value is up to a cache.
+ * A failure is shared as well, so that the waiting callers do not repeat a request to a service that does not answer. Nothing is kept after the request ends.
  *
  * @param <K> the inputs that determine the value
  * @param <V> the value

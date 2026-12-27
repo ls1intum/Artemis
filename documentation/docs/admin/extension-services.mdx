@@ -242,7 +242,7 @@ artemis:
 
 Change `html-enabled` outside of exams. A student who has already opened an exam keeps the previous rendering until the exam ends.
 
-HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Each core node keeps the images of rendered formulas and diagrams in memory for up to an hour, and readers who open the same new statement together share one request. An exam start therefore needs only a few batches for each statement and theme.
+HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Readers who open the same statement at the same time share one request on each core node. An exam start therefore needs only a few batches for each statement and theme.
 
 Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
 

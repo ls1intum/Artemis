@@ -4,7 +4,7 @@ title: Caching
 sidebar_label: Caching
 description: Decide whether a slow request needs a cache, trace entries across Artemis nodes and verify eviction.
 toc_max_heading_level: 2
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-24
 ---
 
 ## Decide whether to cache {/* #overview */}
@@ -28,7 +28,7 @@ Find the cache name on `@Cacheable` or in a call to `CacheManager.getCache`.
 [RoutingCacheManager](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/core/config/cache/RoutingCacheManager.java)
 selects the store by name.
 
-- **`files`, `mathFormulas`, `plantUmlPng` and `plantUmlSvg`** use Caffeine. Each node keeps its own copy so a cache hit
+- **`files`, `plantUmlPng` and `plantUmlSvg`** use Caffeine. Each node keeps its own copy so a cache hit
   avoids transferring a large file or diagram over the network.
 - **All other names** use `DistributedDataCacheManager`. With Redis or Valkey, every node sees the same map.
   The Local provider keeps the map in one JVM.

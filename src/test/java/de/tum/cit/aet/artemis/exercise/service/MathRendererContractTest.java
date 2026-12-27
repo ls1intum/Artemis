@@ -7,7 +7,6 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.web.client.RestClient;
 
@@ -23,7 +22,7 @@ class MathRendererContractTest {
     @Test
     void rendersCompleteStatementInBothThemes() {
         var mapper = JsonObjectMapper.get();
-        var math = new MathRenderingService(RestClient.builder().build(), mapper, System.getenv("ARTEMIS_MATH_TEST_URL"), new ConcurrentMapCacheManager("mathFormulas"));
+        var math = new MathRenderingService(RestClient.builder().build(), mapper, System.getenv("ARTEMIS_MATH_TEST_URL"));
         var messages = new StaticMessageSource();
         messages.addMessage("exercise.problemStatement.noResult", Locale.ENGLISH, "No result");
         var service = new ProblemStatementRenderingService(mock(PlantUmlService.class), mapper, messages, mock(FileService.class), "https://artemis.example.org", "", math, true);
