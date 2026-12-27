@@ -113,6 +113,10 @@ The language, package name and project type cannot be changed after creation or 
 
 - **Programming language**: Determines which template Artemis uses. See [supported languages](/instructor/exercises/programming-exercise#supported-programming-languages).
 - **Package Name**: The package structure students must use, for Java, Kotlin, Go, Dart and Swift. For a Swift project built with Xcode, the field is **App Name**.
+  Artemis derives it from the course and exercise short names, for example `de.tum.cit.aet.itp2026.sorting` for Java and Kotlin.
+  The beginning, here `de.tum.cit.aet`, is [set by the administrators](/admin/production-setup/programming-exercise-adjustments#package-names-of-new-exercises) of your Artemis installation.
+  You can change it before you create the exercise.
+  If you want to reuse the exercise in later courses, choose a name without the semester, because the package name cannot be changed later.
 - **Project type**: The project structure of the template, for example Gradle or Maven for Java. Advanced mode only, for the languages that offer a choice, such as Java, C and Swift.
 - **Include an example dependency**: Java only, except the DejaGnu project type. Adds an external Apache Commons Lang dependency as an example of using a third-party library. Advanced mode only, while creating.
 

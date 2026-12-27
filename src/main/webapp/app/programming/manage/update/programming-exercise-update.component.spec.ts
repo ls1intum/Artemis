@@ -257,6 +257,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         newProfileInfo.activeProfiles = [];
         newProfileInfo.activeModuleFeatures = [];
         newProfileInfo.programmingLanguageFeatures = [programmingLanguageFeature];
+        newProfileInfo.packageNamePrefix = 'edu.example';
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(newProfileInfo);
 
         comp.preferredSimpleMode.set(false);
@@ -1581,6 +1582,74 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
     });
 
+    describe('generated package name', () => {
+        beforeEach(() => {
+            const route = TestBed.inject(ActivatedRoute);
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            route.params = of({ courseId });
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.shortName = 'sorting';
+            route.data = of({ programmingExercise: exercise });
+            course.shortName = 'itp';
+            course.defaultProgrammingLanguage = ProgrammingLanguage.JAVA;
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
+
+            comp.preferredSimpleMode.set(true);
+
+            comp.ngOnInit();
+        });
+
+        it('should include the course short name once the course is loaded', () => {
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.sorting');
+        });
+
+        it('should follow the title that is entered in the form', async () => {
+            fixture.detectChanges();
+            const information = fixture.debugElement.query(By.directive(ProgrammingExerciseInformationComponent)).componentInstance as ProgrammingExerciseInformationComponent;
+
+            information.updateShortName('Bubble Sort');
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(comp.programmingExercise.packageName).toBe(`edu.example.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
+            expect(comp.programmingExercise.shortName).toMatch(/^bubble/i);
+
+            information.updateShortName('Merge Sort');
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(comp.programmingExercise.shortName).toMatch(/^merge/i);
+            expect(comp.programmingExercise.packageName).toBe(`edu.example.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
+        });
+
+        it('should follow a new short name', () => {
+            comp.programmingExercise.shortName = 'BubbleSort';
+            comp['onInformationChange'](comp.programmingExercise);
+
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.bubblesort');
+        });
+
+        it('should follow a short name that is typed in the advanced mode', async () => {
+            comp.selectMode(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const shortNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_shortName');
+            shortNameInput.value = 'BubbleSort';
+            shortNameInput.dispatchEvent(new Event('input'));
+
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.bubblesort');
+        });
+
+        it('should keep a package name the instructor typed', () => {
+            comp.getProgrammingExerciseCreationConfig().onPackageNameEdited();
+            comp.programmingExercise.packageName = 'com.example.sorting';
+            comp.programmingExercise.shortName = 'BubbleSort';
+            comp['onInformationChange'](comp.programmingExercise);
+
+            expect(comp.programmingExercise.packageName).toBe('com.example.sorting');
+        });
+    });
+
     describe('programming language change and features', () => {
         beforeEach(() => {
             const route = TestBed.inject(ActivatedRoute);
@@ -1840,7 +1909,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             expect(comp.programmingExercise.shortName).toBe('SortingLists');
             const reasons = (footer().componentInstance as FormFooterComponent).invalidReasons().map((reason) => reason.translateKey);
-            expect(reasons).toEqual(['artemisApp.exercise.form.packageName.undefined', 'artemisApp.exercise.form.points.undefined']);
+            // The package name follows from the short name, so it is not missing either
+            expect(reasons).toEqual(['artemisApp.exercise.form.points.undefined']);
         });
 
         // what a user has to fill in to get a valid exercise, written into the exercise the page edits
@@ -2768,6 +2838,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     expected: 'artemisApp.exercise.form.packageName.pattern.JAVA',
                 },
                 { language: ProgrammingLanguage.KOTLIN, projectType: undefined, packageName: 'org', expected: 'artemisApp.exercise.form.packageName.pattern.KOTLIN' },
+                // Kotlin keywords that Java allows break the package declaration of the Kotlin templates
+                { language: ProgrammingLanguage.KOTLIN, projectType: undefined, packageName: 'de.tum.in.when', expected: 'artemisApp.exercise.form.packageName.pattern.KOTLIN' },
                 // The build guards of the test templates reject the packages of Ares and of the libraries that come with it
                 {
                     language: ProgrammingLanguage.JAVA,
@@ -2807,6 +2879,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 { language: ProgrammingLanguage.JAVA, projectType: ProjectType.PLAIN_MAVEN, packageName: 'de.tum.in' },
                 { language: ProgrammingLanguage.JAVA, projectType: ProjectType.PLAIN_MAVEN, packageName: 'org.example' },
                 { language: ProgrammingLanguage.KOTLIN, projectType: undefined, packageName: 'net.kotlin' },
+                { language: ProgrammingLanguage.KOTLIN, projectType: undefined, packageName: 'de.example.whenever' },
+                { language: ProgrammingLanguage.JAVA, projectType: ProjectType.PLAIN_GRADLE, packageName: 'de.tum.in.when' },
             ])('accepts the package name $packageName for $language $projectType', ({ language, projectType, packageName }) => {
                 // The tests of a black-box exercise are not run with Ares, so it may use a name that Ares reserves for other project types
                 comp.exerciseState.patch('programmingLanguage', language);
