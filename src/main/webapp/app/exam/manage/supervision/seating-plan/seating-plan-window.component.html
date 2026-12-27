@@ -1,0 +1,51 @@
+<jhi-projector-frame>
+    @if (showLoading()) {
+        <section class="seating-plan-window-state" data-testid="seating-plan-loading">
+            <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
+        </section>
+    } @else if (error()) {
+        @if (displayError(); as displayError) {
+            <jhi-seating-plan-display
+                [roomNumber]="roomNumber()"
+                [roomName]="roomName()"
+                [identifier]="identifier()"
+                [entries]="noEntries"
+                [pageIndex]="1"
+                [pageCount]="0"
+                [progress]="0"
+                [paused]="true"
+                [offline]="offline()"
+                [error]="displayError"
+            />
+        } @else {
+            <section class="seating-plan-window-state" data-testid="seating-plan-error">
+                <p class="seating-plan-window-message">{{ windowErrorMessageKey() | artemisTranslate }}</p>
+                @if (error() === 'loadError') {
+                    <button type="button" tumAetUiButton class="seating-plan-window-action" data-testid="seating-plan-retry" (click)="retry()">
+                        {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
+                    </button>
+                }
+                <a class="seating-plan-window-back" data-testid="seating-plan-back" routerLink="..">
+                    {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
+                </a>
+            </section>
+        }
+    } @else {
+        <jhi-seating-plan-display
+            [roomNumber]="roomNumber()"
+            [roomName]="roomName()"
+            [examTitle]="examTitle()"
+            [identifier]="identifier()"
+            [entries]="currentEntries()"
+            [nextPageEntries]="nextEntries()"
+            [pageIndex]="pageIndex()"
+            [pageCount]="pageCount()"
+            [progress]="progress()"
+            [paused]="paused()"
+            [offline]="offline()"
+            (previous)="nextPage(-1)"
+            (next)="nextPage(1)"
+            (togglePause)="togglePause()"
+        />
+    }
+</jhi-projector-frame>

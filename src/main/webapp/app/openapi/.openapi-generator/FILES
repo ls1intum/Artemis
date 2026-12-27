@@ -37,6 +37,8 @@ api/exam-room-management-api.ts
 api/exam-room-management-resources.ts
 api/exam-summary-pdf-api.ts
 api/exam-summary-pdf-resources.ts
+api/exam-supervision-api.ts
+api/exam-supervision-resources.ts
 api/exam-user-api.ts
 api/exam-user-resources.ts
 api/example-submission-api.ts
@@ -364,6 +366,10 @@ model/exam-session-for-detail.ts
 model/exam-session.ts
 model/exam-sidebar-data.ts
 model/exam-student.ts
+model/exam-supervision-context.ts
+model/exam-supervision-room.ts
+model/exam-supervision-seating-plan-entry.ts
+model/exam-supervision-seating-plan.ts
 model/exam-update.ts
 model/exam-user-attendance-check.ts
 model/exam-user-details.ts
@@ -786,6 +792,7 @@ model/search-result-page-dto-grading-scale.ts
 model/search-result-page-dto-quiz-exercise-for-search.ts
 model/search-result-page-dto-simple-lecture.ts
 model/seat-condition.ts
+model/seating-plan-identifier.ts
 model/seats-of-exam-room.ts
 model/severity.ts
 model/short-answer-mapping-create.ts

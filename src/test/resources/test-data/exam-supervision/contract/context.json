@@ -1,0 +1,22 @@
+{
+    "examId": 42,
+    "title": "Introduction to Software Engineering: Final Exam",
+    "startDate": "2026-12-18T08:00:00Z",
+    "endDate": "2026-12-18T10:00:00Z",
+    "rooms": [
+        {
+            "id": 7,
+            "roomNumber": "0101.02.179",
+            "name": "Wilhelm-Nusselt-Hörsaal",
+            "building": "N1",
+            "studentCount": 154
+        },
+        {
+            "id": 9,
+            "roomNumber": "5602.EG.001",
+            "name": "Friedrich L. Bauer Hörsaal",
+            "building": "MI",
+            "studentCount": 264
+        }
+    ]
+}

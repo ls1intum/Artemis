@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { ActivatedRoute, NavigationEnd, Params, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, UrlCreationOptions } from '@angular/router';
 import { Location } from '@angular/common';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { filter, skip, take } from 'rxjs/operators';
@@ -123,11 +123,27 @@ export class ArtemisNavigationUtilService {
     /**
      * Opens the target page in a new tab
      * @param route the target route
-     * @param params the query params of the target route
+     * @param options the URL creation options of the target route, e.g. its query params
      */
-    routeInNewTab(route: unknown[], params?: Params): void {
-        const url = this.router.serializeUrl(this.router.createUrlTree(route, params));
+    routeInNewTab(route: unknown[], options?: UrlCreationOptions): void {
+        const url = this.router.serializeUrl(this.router.createUrlTree(route, options));
         window.open(url, '_blank');
+    }
+
+    /**
+     * Opens the target page in its own window, for a page that is projected instead of read in the application.
+     *
+     * The window is named, so opening the same target again focuses the existing window instead of piling up new
+     * ones. A browser set to open new windows in tabs shows the target in a tab. Call it from a user action: a popup
+     * blocker refuses a window that no click opened, and nothing is shown then.
+     *
+     * @param route the target route
+     * @param windowOptions the window name, which selects the window to reuse, and the `window.open` features
+     * @param options the URL creation options of the target route, e.g. its query params
+     */
+    routeInWindow(route: unknown[], windowOptions: { name: string; features: string }, options?: UrlCreationOptions): void {
+        const url = this.router.serializeUrl(this.router.createUrlTree(route, options));
+        window.open(url, windowOptions.name, windowOptions.features);
     }
 }
 

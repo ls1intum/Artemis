@@ -1,0 +1,20 @@
+{
+    "roomId": 9,
+    "roomNumber": "5602.EG.001",
+    "roomName": "Friedrich L. Bauer Hörsaal",
+    "identifier": "NAME",
+    "entries": [
+        {
+            "label": "Abel, Jonas",
+            "seat": "1, 5"
+        },
+        {
+            "label": "Ärger, Mia",
+            "seat": "4, 12"
+        },
+        {
+            "label": "Zander, Lea",
+            "seat": "7, 3"
+        }
+    ]
+}

@@ -40,7 +40,7 @@ uses port 8080 and its SSH server port 7921. If a development server already use
 `-PopenApiSshPort=<port>` to move it.
 
 The server needs a database, so Docker has to be running. The task starts a throwaway PostgreSQL container on port 55432 and removes it
-afterwards. Add `-PopenApiDatabasePort=<port>` if that port is taken.
+afterwards. Add `-PopenApiDatabasePort=<port>` if that port is taken. The task fails if the server does not answer within three minutes.
 
 Application generation limits both package scanning and matching paths. Scanning the Atlas package only adds the three standardized
 competency reads listed above; its other operations remain excluded by the application path allowlist.
@@ -58,6 +58,8 @@ This command:
 - Prunes the specs file to only include DTO-only endpoints
 - Generates the client files based on the OpenAPI spec
 - Post-processes generated files: removes unused imports
+
+The post-processing runs a TypeScript script with `ts-morph`, so install the client dependencies with `pnpm install` first.
 
 The generator returns the full `HttpResponse` for operations that declare a response header (`observeResponseHeaders`), so callers can read it.
 GET resource factories are emitted in separate `*-resources.ts` files (`useHttpResource=true`, `separateResources=true`), alongside the

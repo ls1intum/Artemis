@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree } from '@angular/router';
+import { Router, UrlCreationOptions, UrlTree } from '@angular/router';
 import { Location } from '@angular/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtemisNavigationUtilService, getOnlineEditorLink } from 'app/foundation/util/navigation.utils';
@@ -96,7 +96,7 @@ describe('Navigation Util Service', () => {
 
     it('should route correctly', () => {
         const route = ['course-management', 17];
-        const queryParam = { filterOption: 30 };
+        const queryParam: UrlCreationOptions = { queryParams: { filterOption: 30 } };
         const urlTreeMock = { path: 'urlTreeMockTestValue' } as unknown as UrlTree;
         const creationMock = vi.spyOn(router, 'createUrlTree');
         creationMock.mockReturnValue(urlTreeMock);
@@ -110,6 +110,36 @@ describe('Navigation Util Service', () => {
         expect(creationMock).toHaveBeenCalledOnce();
         expect(serializationMock).toHaveBeenCalledWith(urlTreeMock);
         expect(windowStub).toHaveBeenCalledWith('serializationMockTestValue', '_blank');
+    });
+
+    it('should pass the url creation options through to createUrlTree unchanged', () => {
+        const route = ['/course-management', 1, 'exams', 2, 'supervision', 'seating-plan'];
+        const options: UrlCreationOptions = { queryParams: { roomId: 1, identifier: 'NAME', seconds: 20 } };
+        const urlTreeMock = { path: 'urlTreeMockTestValue' } as unknown as UrlTree;
+        const creationMock = vi.spyOn(router, 'createUrlTree').mockReturnValue(urlTreeMock);
+        vi.spyOn(router, 'serializeUrl').mockReturnValue('serializationMockTestValue');
+        const windowStub = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+        service.routeInNewTab(route, options);
+
+        expect(creationMock).toHaveBeenCalledOnce();
+        expect(creationMock).toHaveBeenCalledWith(route, options);
+        expect(creationMock.mock.calls[0][1]).toBe(options);
+        expect(windowStub).toHaveBeenCalledWith('serializationMockTestValue', '_blank');
+    });
+
+    it('should open the target in the named window with the given features', () => {
+        const route = ['/course-management', 1, 'exams', 2, 'supervision', 'seating-plan'];
+        const options: UrlCreationOptions = { queryParams: { roomId: 7, identifier: 'LOGIN', seconds: 60 } };
+        const urlTreeMock = { path: 'urlTreeMockTestValue' } as unknown as UrlTree;
+        const creationMock = vi.spyOn(router, 'createUrlTree').mockReturnValue(urlTreeMock);
+        vi.spyOn(router, 'serializeUrl').mockReturnValue('serializationMockTestValue');
+        const windowStub = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+        service.routeInWindow(route, { name: 'artemis-seating-plan-2', features: 'popup=yes,width=1600,height=900' }, options);
+
+        expect(creationMock).toHaveBeenCalledWith(route, options);
+        expect(windowStub).toHaveBeenCalledWith('serializationMockTestValue', 'artemis-seating-plan-2', 'popup=yes,width=1600,height=900');
     });
 });
 

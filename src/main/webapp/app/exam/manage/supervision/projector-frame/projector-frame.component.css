@@ -1,0 +1,26 @@
+:host {
+    position: fixed;
+    inset: 0;
+    display: block;
+    overflow: hidden;
+    background: var(--tumaet-ui-content-background);
+}
+
+/**
+ * The shell of every projector state. Both boxes fill the whole window, so a display with another aspect ratio than
+ * 16:9 gets no letterbox bars: the header and the footer span the full width and the plan uses the height that is
+ * left over. The states inside size themselves in viewport units.
+ */
+.projector-viewport {
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.projector-stage {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
