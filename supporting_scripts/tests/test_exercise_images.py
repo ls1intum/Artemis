@@ -437,6 +437,8 @@ class AssemblyTest(unittest.TestCase):
                 permissions = "theFollowingResourceAccessesArePermitted:"
                 for stage in assembly.BUILD_STAGES:
                     policy = (target / stage / "SecurityPolicy.yaml").read_text(encoding="utf-8")
+                    if tool == "gradle":
+                        self.assertIn(f"inputs.files('{stage}/SecurityPolicy.yaml')", (target / "build.gradle").read_text(encoding="utf-8"))
                     self.assertEqual(policy.split(permissions, 1)[1], regular.split(permissions, 1)[1])
                     sources = list((target / stage / "test").rglob("*.java"))
                     self.assertTrue(sources)

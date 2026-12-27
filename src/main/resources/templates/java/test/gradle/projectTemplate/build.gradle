@@ -199,6 +199,7 @@ def stageBehavior = stageForAres(sourceSets.behaviorTest)
 
 tasks.register('structuralTests', Test) {
     dependsOn stageStructural
+    inputs.files('structural/SecurityPolicy.yaml').withPropertyName('structuralPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
     testClassesDirs = sourceSets.structuralTest.output.classesDirs
     classpath += sourceSets.structuralTest.runtimeClasspath
     useJUnitPlatform()
@@ -206,6 +207,7 @@ tasks.register('structuralTests', Test) {
 
 tasks.register('behaviorTests', Test) {
     dependsOn stageBehavior
+    inputs.files('behavior/SecurityPolicy.yaml').withPropertyName('behaviorPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
     testClassesDirs = sourceSets.behaviorTest.output.classesDirs
     classpath += sourceSets.behaviorTest.runtimeClasspath
     useJUnitPlatform()
