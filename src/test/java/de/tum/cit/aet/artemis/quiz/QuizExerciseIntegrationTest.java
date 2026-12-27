@@ -983,8 +983,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         QuizExercise ended = request.get(url, OK, QuizExercise.class);
         assertThat(ended.getQuizQuestions()).hasSize(3).extracting(QuizQuestion::getExplanation).containsOnly("Explanation");
         assertThat(ended.getGradingInstructions()).isNull();
-        assertThat(ended.getQuizQuestions()).extracting(QuizQuestion::getId)
-                .containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+        assertThat(ended.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_question ")).hasSize(1);
     }
 
