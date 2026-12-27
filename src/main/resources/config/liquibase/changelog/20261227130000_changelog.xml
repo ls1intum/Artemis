@@ -12,7 +12,8 @@
     constraints, which differ between installations that were moved from MySQL to PostgreSQL and those that were not. The order of the links is dropped,
     because nothing reads it: the exam shows its exercises in the order of student_exam_exercise.
 
-    DDL commits implicitly on MySQL, so every step is its own changeset and can be repeated after an interruption.
+    DDL commits implicitly on MySQL, so every step is its own changeset. If the connection is lost there after a step has run and before Liquibase records it,
+    the next start repeats that step and fails. Restore the database backup in this case.
     -->
 
     <changeSet id="20261227130000-01-create-strict-student-exam-participation" author="krusche">
