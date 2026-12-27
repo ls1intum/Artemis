@@ -2233,6 +2233,129 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/courses/{courseId}/prerequisites:
+    get:
+      tags: [prerequisite]
+      operationId: Prerequisite_getPrerequisitesWithProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    put:
+      tags: [prerequisite]
+      operationId: Prerequisite_updatePrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_createPrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisite was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies:
+    get:
+      tags: [competency]
+      summary: List the competencies of a course
+      description: Returns the competencies of the course. Each one carries the caller's
+        own learning progress. Links to exercises and lecture units are not included;
+        get a single competency for those.
+      operationId: Competency_getCompetenciesWithProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    put:
+      tags: [competency]
+      summary: Update a competency
+      description: Replaces the editable fields of an existing competency. The id
+        in the body identifies it, so send the full competency, not only the changed
+        fields. Nothing is deleted.
+      operationId: Competency_updateCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    post:
+      tags: [competency]
+      summary: Create a competency
+      description: Creates a competency in the course. The title (at most 255 characters)
+        and the mastery threshold are required. To link the competency to lecture
+        units or exercises, set competencyLinks on those objects; this endpoint does
+        not link anything.
+      operationId: Competency_createCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
   /api/assessment/results/{resultId}/rating/{ratingValue}:
     put:
       tags: [rating]
@@ -5131,6 +5254,284 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/atlas/courses/{courseId}/prerequisites/import:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_importPrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisite was imported.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/prerequisites/import/bulk:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_importPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/prerequisites/import-standardized:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_importStandardizedPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: integer, format: int64}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyImportResponse'}
+  /api/atlas/courses/{courseId}/prerequisites/import-all:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_importAllPrerequisitesFromCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/prerequisites/bulk:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_createPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/import:
+    post:
+      tags: [competency]
+      operationId: Competency_importCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competency was imported.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/import/bulk:
+    post:
+      tags: [competency]
+      operationId: Competency_importCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/competencies/import-standardized:
+    post:
+      tags: [competency]
+      summary: Import standardized competencies
+      description: Adds competencies from the catalogue of standardized competencies
+        to the course. The body is a list of catalogue ids.
+      operationId: Competency_importStandardizedCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: integer, format: int64}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyImportResponse'}
+  /api/atlas/courses/{courseId}/competencies/import-all:
+    post:
+      tags: [competency]
+      operationId: Competency_importAllCompetenciesFromCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/competencies/generated-from-hyperion-checklist:
+    post:
+      tags: [competency]
+      operationId: Competency_createCompetencyGeneratedFromHyperionChecklist
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/bulk:
+    post:
+      tags: [competency]
+      summary: Create several competencies
+      description: Creates all given competencies in one request. The request is rejected
+        as a whole if one of them is invalid.
+      operationId: Competency_createCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/bulk/generated-from-description:
+    post:
+      tags: [competency]
+      operationId: Competency_createCompetenciesGeneratedFromDescription
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
   /api/assessment/exercises/{exerciseId}/tutor-participations:
     post:
       tags: [tutor-participation]
@@ -9773,6 +10174,75 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+  /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}:
+    get:
+      tags: [prerequisite]
+      operationId: Prerequisite_getPrerequisite
+      parameters:
+      - name: prerequisiteId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    delete:
+      tags: [prerequisite]
+      operationId: Prerequisite_deletePrerequisite
+      parameters:
+      - name: prerequisiteId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/atlas/courses/{courseId}/competencies/{competencyId}:
+    get:
+      tags: [competency]
+      summary: Get one competency
+      description: Returns a competency with the exercises and lecture units linked
+        to it, as far as the caller may see them.
+      operationId: Competency_getCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    delete:
+      tags: [competency]
+      operationId: Competency_deleteCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
@@ -13758,6 +14228,147 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    CourseCompetencyRequest:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: 'The id of the competency.
+            Required to update one, omitted to create one.'}
+        title: {type: string, description: 'The title of the competency, at most 255
+            characters.', maxLength: 255, minLength: 0}
+        description: {type: string, description: 'A description of what the student
+            should be able to do, at most 10000 characters.', maxLength: 10000, minLength: 0}
+        softDueDate: {type: string, format: date-time, description: A soft due date
+            for reaching the competency. Optional.}
+        masteryThreshold: {type: integer, format: int32, description: 'The progress,
+            from 1 to 100 percent, at which the competency counts as mastered.', maximum: 100,
+          minimum: 1}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy', description: The
+            taxonomy level of the competency. Optional.}
+        optional: {type: boolean, description: Whether the competency is optional.
+            Defaults to false.}
+      required: [masteryThreshold, title]
+    AttachmentForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        link: {type: string}
+        releaseDate: {type: string, format: date-time}
+        uploadDate: {type: string, format: date-time}
+        version: {type: integer, format: int32}
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
+        studentVersion: {type: string}
+    CompetencyExerciseLinkResponse:
+      type: object
+      properties:
+        weight: {type: number, format: double}
+        generatedByAi: {type: boolean}
+        exercise: {$ref: '#/components/schemas/ExerciseForCompetency'}
+      required: [generatedByAi, weight]
+    CompetencyLectureUnitLinkResponse:
+      type: object
+      properties:
+        weight: {type: number, format: double}
+        generatedByAi: {type: boolean}
+        lectureUnit: {$ref: '#/components/schemas/LectureUnitForCompetency'}
+      required: [generatedByAi, weight]
+    CompetencyProgressConfidenceReason:
+      type: string
+      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
+        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
+    CompetencyProgress:
+      type: object
+      properties:
+        progress: {type: number, format: double}
+        confidence: {type: number, format: double}
+        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
+    CourseCompetencyResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        softDueDate: {type: string, format: date-time}
+        masteryThreshold: {type: integer, format: int32}
+        optional: {type: boolean}
+        generatedByAi: {type: boolean}
+        type:
+          type: string
+          enum: [competency, prerequisite]
+        linkedCourseCompetency: {$ref: '#/components/schemas/LinkedCourseCompetency'}
+        linkedStandardizedCompetencyId: {type: integer, format: int64}
+        userProgress:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyProgress'}
+        course: {$ref: '#/components/schemas/CourseInfo'}
+        exerciseLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyExerciseLinkResponse'}
+        lectureUnitLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLectureUnitLinkResponse'}
+      required: [generatedByAi, id, masteryThreshold, optional, type]
+    CourseInfo:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        semester: {type: string}
+    ExerciseForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type: {$ref: '#/components/schemas/ExerciseType'}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        teamMode: {type: boolean}
+        studentAssignedTeamId: {type: integer, format: int64}
+        studentAssignedTeamIdComputed: {type: boolean}
+        allowOnlineEditor: {type: boolean}
+        allowOfflineIde: {type: boolean}
+        quizStarted: {type: boolean}
+        quizEnded: {type: boolean}
+    LectureReference:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+    LectureUnitForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        lecture: {$ref: '#/components/schemas/LectureReference'}
+        name: {type: string}
+        releaseDate: {type: string, format: date-time}
+        completed: {type: boolean}
+        visibleToStudents: {type: boolean}
+        type: {type: string}
+        description: {type: string}
+        source: {type: string}
+        content: {type: string}
+        attachment: {$ref: '#/components/schemas/AttachmentForCompetency'}
+        videoSource: {type: string}
+    LinkedCourseCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        semester: {type: string}
     ExampleSubmissionRequest:
       type: object
       properties:
@@ -15958,6 +16569,58 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    CompetencyImportOptions:
+      type: object
+      properties:
+        competencyIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        sourceCourseId: {type: integer, format: int64}
+        importRelations: {type: boolean}
+        importExercises: {type: boolean}
+        importLectures: {type: boolean}
+        referenceDate: {type: string, format: date-time}
+        isReleaseDate: {type: boolean}
+    CompetencyRelation:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: The id of the relation. Omit
+            it when creating a relation.}
+        tailCompetencyId: {type: integer, format: int64, description: 'The id of the
+            tail competency, the one that ASSUMES, EXTENDS or MATCHES the head. Required.'}
+        headCompetencyId: {type: integer, format: int64, description: The id of the
+            head competency. Required. Both competencies must belong to the same course.}
+        relationType: {$ref: '#/components/schemas/RelationType', description: 'ASSUMES:
+            the tail assumes the student already achieved the head. EXTENDS: the tail
+            covers the head''s topic in more detail. MATCHES: the tail matches the
+            head, for example a duplicate.'}
+      required: [headCompetencyId, relationType, tailCompetencyId]
+    CompetencyWithTailRelation:
+      type: object
+      properties:
+        competency: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+        tailRelations:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelation'}
+      required: [competency]
+    RelationType:
+      type: string
+      enum: [ASSUMES, EXTENDS, MATCHES]
+    CompetencyImportResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        softDueDate: {type: string, format: date-time}
+        masteryThreshold: {type: integer, format: int32}
+        optional: {type: boolean}
+        generatedByAi: {type: boolean}
+        courseId: {type: integer, format: int64}
+        linkedStandardizedCompetencyId: {type: integer, format: int64}
+      required: [generatedByAi, id, optional]
     ExampleSubmission:
       type: object
       properties:
