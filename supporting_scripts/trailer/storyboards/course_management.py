@@ -160,7 +160,7 @@ def instructor():
             img=CM + "exports/course-scores-export.png",
             kicker="08 · EXPORT",
             title="See the scores, export them.",
-            sub="Search and filter the table of all students, then export it as a file.",
+            sub="Search and filter the table. The export includes all students.",
             cam=[(0, 0.5, 0.5, 1)],
             spots=[
                 (0.9, 2.6, (0.005, 0.015, 0.455, 0.065)),
