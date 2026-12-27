@@ -83,6 +83,10 @@ Keep the original collection, optional or string in the error message.
 A test that only calls a method passes even if the method does nothing.
 If "no exception" is the expected outcome, state it with `assertThatCode(...).doesNotThrowAnyException()`.
 
+Make sure that every assertion runs. An assertion in `Optional.ifPresent`, in an `if` or in a loop is skipped without a message
+if the module is off or the list is empty. Inject the bean directly, and check the size of a list before you loop over it.
+Read the state after the request from the database or the response, not from an object that the test loaded before.
+
 ```java
 assertThat(submissions).hasSize(1);
 assertThat(submissionInDb).isPresent();

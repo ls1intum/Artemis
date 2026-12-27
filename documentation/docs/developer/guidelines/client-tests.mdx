@@ -80,6 +80,9 @@ If the DOM stays stale after an asynchronous update, check whether the template 
 waited for the operation to finish. Use `await fixture.whenStable()` for Angular work. For a deferred render,
 use `await vi.waitFor(...)` around the expected outcome. Keep clicks and other side effects outside the retry.
 
+Await every promise in a test. If nothing waits for it, the test can pass before its assertion runs. The linter reports such
+promises (`typescript/no-floating-promises`). If a promise never settles on purpose, mark it with `void`.
+
 ### Control the time
 
 Use fake timers for debounces, delays and polling. A test that waits with `setTimeout` takes that time in every CI run,
