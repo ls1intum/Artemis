@@ -12,5 +12,5 @@ import type { SimpleLecture } from './simple-lecture';
 
 export interface SearchResultPageDTOSimpleLecture {
     resultsOnPage?: Array<SimpleLecture>;
-    numberOfPages?: number;
+    numberOfPages: number;
 }

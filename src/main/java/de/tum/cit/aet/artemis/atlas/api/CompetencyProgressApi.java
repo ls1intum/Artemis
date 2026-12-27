@@ -38,6 +38,16 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         this.competencyProgressRepository = competencyProgressRepository;
     }
 
+    /**
+     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     *
+     * @param lectureUnitId the changed lecture unit
+     * @param userId        the affected learner
+     */
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+        competencyProgressService.updateProgressForLectureUnitAsync(lectureUnitId, userId);
+    }
+
     public void updateProgressByLearningObjectForUsersAsync(LearningObject learningObject, Set<User> users) {
         competencyProgressService.updateProgressByLearningObjectForUsersAsync(learningObject, users);
     }

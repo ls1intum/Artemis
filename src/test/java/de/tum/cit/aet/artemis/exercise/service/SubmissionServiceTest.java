@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import de.tum.cit.aet.artemis.modeling.service.ModelingSubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -61,6 +62,9 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
     @Autowired
     private SubmissionService submissionService;
+
+    @Autowired
+    private ModelingSubmissionService modelingSubmissionService;
 
     @Autowired
     private UserTestRepository userRepository;
@@ -430,6 +434,21 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).hasSize(1);
         assertThat(submissionListTutor2CorrectionRound1.getFirst()).isEqualTo(submission1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void modelingAssessmentReadsDoNotGrowWithEligibleStudents() {
+        var first = participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student1");
+        queryInterceptor.startQueryCount();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).contains((ModelingSubmission) first);
+        long single = queryInterceptor.getQueryCount();
+
+        participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student2");
+        participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student3");
+        queryInterceptor.startQueryCount();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).isPresent();
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(single);
     }
 
     @Test

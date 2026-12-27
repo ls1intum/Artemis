@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
@@ -85,6 +86,8 @@ public class CourseUpdateResource {
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
     private final CourseConfigurationRepository courseConfigurationRepository;
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
@@ -97,9 +100,9 @@ public class CourseUpdateResource {
 
     public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
             Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
-            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
-            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
+            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseLinkRepository courseLinkRepository,
+            CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
@@ -109,6 +112,7 @@ public class CourseUpdateResource {
         this.conductAgreementService = conductAgreementService;
         this.learnerProfileApi = learnerProfileApi;
         this.courseRepository = courseRepository;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.userRepository = userRepository;
@@ -184,11 +188,13 @@ public class CourseUpdateResource {
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
         boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
+        boolean oldTestCourse = existingCourse.isTestCourse();
 
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse,
+                !oldTestCourse && existingCourse.isTestCourse() && courseLinkRepository.existsByMainCourseId(courseId));
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -199,16 +205,16 @@ public class CourseUpdateResource {
         CourseValidator.validateSemester(existingCourse);
         CourseValidator.validateEnrollmentStartAndEndDate(existingCourse);
         CourseValidator.validateUnenrollmentEndDate(existingCourse);
+        // The old icon is deleted only once the settings are stored, because the save can still be refused, which keeps the old icon
+        String replacedCourseIcon = null;
+        String uploadedCourseIcon = null;
         if (file != null) {
-            existingCourse.setCourseIcon(fileUploadService.saveCourseIcon(file));
-            if (existingCourseIcon != null) {
-                // delete old course icon
-                fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
-            }
+            uploadedCourseIcon = fileUploadService.saveCourseIcon(file);
+            existingCourse.setCourseIcon(uploadedCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else if (courseUpdateDTO.courseIcon() == null && existingCourseIcon != null) {
-            // delete old course icon
-            fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else {
             // without a new file, a request can only keep or remove the icon of the course, never name another stored file
@@ -220,7 +226,20 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.save(existingCourse);
+        Course result;
+        try {
+            result = courseLinkRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+        }
+        catch (RuntimeException e) {
+            if (uploadedCourseIcon != null) {
+                // The course keeps its old icon, so the new one is not referenced by any course
+                fileUploadService.scheduleCourseIconDeletion(uploadedCourseIcon);
+            }
+            throw e;
+        }
+        if (replacedCourseIcon != null) {
+            fileUploadService.scheduleCourseIconDeletion(replacedCourseIcon);
+        }
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the

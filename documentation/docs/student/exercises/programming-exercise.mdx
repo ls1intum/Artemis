@@ -46,7 +46,7 @@ After the due date, look for the **Comprehension check** tab. If your instructor
 
 Some exercises only build your pushes during a limited period, for example because the tests are switched on a week after the exercise is released. The exercise page and the online editor then show a notice with the period in which builds run.
 
-<Image src={buildWindowNotice} alt="Exercise header with a notice that builds start on 22 November" size={ImageSize.large} caption="The notice on the exercise page before the build window starts" />
+<Image src={buildWindowNotice} alt="Exercise header with a notice that builds start on 11 January" size={ImageSize.large} caption="The notice on the exercise page before the build window starts" />
 
 A push outside this period is saved in your repository, but Artemis does not build it and does not grade it. The output of `git push` tells you so, and the online editor shows that your changes were committed but not built. The **Trigger build** button is not available outside the period either. Pushes inside the period are built as usual. The build window does not apply in practice mode, so you can still build practice submissions after the due date.
 
@@ -58,7 +58,7 @@ things at once:
 - the **file browser** on the left, with the files of your own repository,
 - the **editor** in the middle, with syntax highlighting,
 - the **problem statement** on the right, whose tasks turn green as the tests behind them pass,
-- the **build output** underneath, with the compiler and test messages of your last submission.
+- the **build output** underneath, with the messages of the last build if it failed.
 
 **Submit** commits your work and sends it to the exercise repository. Saving in the editor
 keeps your changes for later. If [builds are enabled](#exercises-with-a-build-window),
@@ -77,7 +77,7 @@ This helps you identify which requirements you have already fulfilled and which 
 
 <Callout variant={CalloutVariant.info}>
 
-  UML diagram elements can also show test results. Open the build output to see which tests failed.
+  UML diagram elements can also show test results. Select the number of passing tests beside a task to see which tests failed.
 
 </Callout>
 
