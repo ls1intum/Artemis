@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
+import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
@@ -70,8 +70,6 @@ import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
@@ -105,7 +103,7 @@ public class CourseOverviewResource {
 
     private final CourseScoreCalculationService courseScoreCalculationService;
 
-    private final ComplaintService complaintService;
+    private final ComplaintRepository complaintRepository;
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
 
@@ -131,7 +129,7 @@ public class CourseOverviewResource {
 
     public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
             EnrollmentService enrollmentService, CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi,
-            ComplaintService complaintService, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
+            ComplaintRepository complaintRepository, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
             UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService, Optional<LtiApi> ltiApi,
             Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
         this.courseService = courseService;
@@ -141,7 +139,7 @@ public class CourseOverviewResource {
         this.userRepository = userRepository;
         this.courseScoreCalculationService = courseScoreCalculationService;
         this.examRepositoryApi = examRepositoryApi;
-        this.complaintService = complaintService;
+        this.complaintRepository = complaintRepository;
         this.teamRepository = teamRepository;
         this.courseAvailableTabsService = courseAvailableTabsService;
         this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
@@ -422,18 +420,16 @@ public class CourseOverviewResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Long> getNumberOfAllowedComplaintsInCourse(@PathVariable Long courseId, @RequestParam(defaultValue = "false") Boolean teamMode) {
         log.debug("REST request to get the number of unaccepted Complaints associated to the current user in course : {}", courseId);
-        User user = userRepository.getUser();
-        Participant participant = user;
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (!course.getComplaintsEnabled()) {
+        var limits = courseRepository.findComplaintLimits(courseId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        if (!limits.enabled()) {
             throw new BadRequestAlertException("Complaints are disabled for this course", COMPLAINT_ENTITY_NAME, "complaintsDisabled");
         }
         if (teamMode) {
-            Optional<Team> team = teamRepository.findAllByCourseIdAndUserIdOrderByIdDesc(course.getId(), user.getId()).stream().findFirst();
-            participant = team.orElseThrow(() -> new BadRequestAlertException("You do not belong to a team in this course.", COMPLAINT_ENTITY_NAME, "noAssignedTeamInCourse"));
+            var name = teamRepository.findLatestTeamShortName(courseId, limits.userId())
+                    .orElseThrow(() -> new BadRequestAlertException("You do not belong to a team in this course.", COMPLAINT_ENTITY_NAME, "noAssignedTeamInCourse"));
+            return ResponseEntity.ok(Math.max(limits.teamLimit() - complaintRepository.countUnacceptedComplaintsByTeamShortNameAndCourseId(name, courseId), 0L));
         }
-        long unacceptedComplaints = complaintService.countUnacceptedComplaintsByParticipantAndCourseId(participant, courseId);
-        return ResponseEntity.ok(Math.max(complaintService.getMaxComplaintsPerParticipant(course, participant) - unacceptedComplaints, 0));
+        return ResponseEntity.ok(Math.max(limits.individualLimit() - complaintRepository.countUnacceptedComplaintsByStudentIdAndCourseId(limits.userId(), courseId), 0L));
     }
 
 }

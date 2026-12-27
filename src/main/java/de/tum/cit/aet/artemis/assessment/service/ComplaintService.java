@@ -168,15 +168,11 @@ public class ComplaintService {
      * @return the number of unaccepted complaints
      */
     public long countUnacceptedComplaintsByParticipantAndCourseId(Participant participant, long courseId) {
-        Set<Long> exerciseIds = exerciseRepository.findExerciseIdsByCourseId(courseId);
-        if (exerciseIds.isEmpty()) {
-            return 0L;
-        }
         if (participant instanceof User) {
-            return complaintRepository.countUnacceptedComplaintsByStudentIdAndExerciseIds(participant.getId(), exerciseIds);
+            return complaintRepository.countUnacceptedComplaintsByStudentIdAndCourseId(participant.getId(), courseId);
         }
         else if (participant instanceof Team team) {
-            return complaintRepository.countUnacceptedComplaintsByTeamShortNameAndExerciseIds(team.getShortName(), exerciseIds);
+            return complaintRepository.countUnacceptedComplaintsByTeamShortNameAndCourseId(team.getShortName(), courseId);
         }
         else {
             throw new Error("Unknown participant type");

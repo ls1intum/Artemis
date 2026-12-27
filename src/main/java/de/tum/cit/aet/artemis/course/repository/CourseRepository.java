@@ -196,6 +196,16 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
 
+    record ComplaintLimits(long userId, boolean enabled, int individualLimit, int teamLimit) {
+    }
+
+    @Query("""
+            SELECT u.id, c.maxComplaintTimeDays > 0, c.maxComplaints, c.maxTeamComplaints
+            FROM Course c, User u
+            WHERE c.id = :courseId AND u.login = :login
+            """)
+    Optional<ComplaintLimits> findComplaintLimits(long courseId, String login);
+
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
      * old courses are due for a student-data reset. The course configuration is not part of the result: the cleanup
@@ -510,7 +520,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             GROUP BY weekIndex
             """)
     List<WeeklyActivity> getActiveStudents(Set<Long> exerciseIds, ZonedDateTime startDate, ZonedDateTime endDate, LocalDate firstMonday);
-
 
     /**
      * Get all courses that are not ended yet.

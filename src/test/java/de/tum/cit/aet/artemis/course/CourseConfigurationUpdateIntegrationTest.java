@@ -262,7 +262,7 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
         course.setMaxComplaintTimeDays(7);
         courseRepository.save(course);
         String url = "/api/course/courses/" + course.getId() + "/allowed-complaints";
-        assertThat(request.get(url, HttpStatus.OK, Long.class)).isEqualTo(3L);
+        assertThat(assertThatDb(() -> request.get(url, HttpStatus.OK, Long.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3)).isEqualTo(3L);
         request.performMvcRequest(MockMvcRequestBuilders.get(url).param("teamMode", "true")).andExpect(status().isBadRequest())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value("noAssignedTeamInCourse"));
         course.setMaxComplaintTimeDays(0);

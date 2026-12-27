@@ -164,6 +164,26 @@ public class AuthorizationCheckService {
     }
 
     /**
+     * Authorize a course viewer and determine the visibility of student-only content in one role read.
+     * The supplied user may be the owner of a calendar subscription rather than the current principal.
+     *
+     * @param courseId the course to access
+     * @param user     the viewer
+     * @return true for a student without staff privileges
+     * @throws AccessForbiddenException if the viewer has no access to the course
+     */
+    public boolean checkCourseAccessAndIsOnlyStudent(long courseId, User user) {
+        var roles = userCourseRoleRepository.findRolesInCourse(user.getId(), courseId);
+        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess(user)) {
+            return false;
+        }
+        if (!roles.contains(CourseRole.STUDENT)) {
+            throw new AccessForbiddenException("course", courseId);
+        }
+        return true;
+    }
+
+    /**
      * Whether the user is a student in the course and nothing more, identified by id.
      *
      * @param courseId the course to check in
@@ -867,7 +887,7 @@ public class AuthorizationCheckService {
      * Preserves account classification for genuinely arbitrary users and internal processing, while requiring request elevation when the supplied user is the current caller.
      * <p>
      * The account half is read from the account the caller already loaded rather than asked for again. The per-course
-     * overloads run once per course in a list - {@code CourseService#fetchParticipationsWithSubmissionsAndResultsForCourses}
+     * overloads run once per course in a list - {@code CourseService#findAllForDashboardWithExercisesForUser}
      * loops over the dashboard's courses - so a query here would cost one round trip per course for an administrator.
      */
     private boolean hasAdminAccess(@Nullable User user) {
