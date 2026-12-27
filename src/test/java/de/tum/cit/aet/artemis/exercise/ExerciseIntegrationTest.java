@@ -373,6 +373,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var staffTitles = request.getList("/api/exercise/courses/" + course.getId() + "/exercise-titles/for-staff", HttpStatus.OK, ExerciseTitleDTO.class);
         assertThat(staffTitles).extracting(ExerciseTitleDTO::id).containsExactly(exercise.getId());
         request.get("/api/exercise/exercises/" + exercise.getId() + "/for-staff", HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.OK, String.class)).isEqualTo(exercise.getTitle());
     }
 
     @Test
@@ -383,6 +384,16 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
         request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void titleOfUnreleasedExerciseIsForbiddenForStudents() throws Exception {
+        var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
+        var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+        exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        exerciseRepository.save(exercise);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     @ParameterizedTest
@@ -1387,7 +1398,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         testGetExerciseTitle();
 
         // exam exercise
-        testGetExamExerciseTitle();
+        TextExercise examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        request.get("/api/exercise/exercises/" + examExercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     private void testGetExerciseTitle() throws Exception {

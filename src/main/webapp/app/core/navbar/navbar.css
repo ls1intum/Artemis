@@ -139,7 +139,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 /* Aligns the group label with the entries, which are smaller here than the default of the menu component. */
 .jh-menu-group {
     --tumaet-ui-menu-group-label-padding: 0.5rem 1rem;
-    --tumaet-ui-menu-group-label-font-size: 0.7875rem;
+    --tumaet-ui-menu-group-label-font-size: var(--text-xs);
 }
 
 .jh-navbar {

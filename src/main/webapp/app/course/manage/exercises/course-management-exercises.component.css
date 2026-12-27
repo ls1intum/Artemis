@@ -47,12 +47,10 @@
 }
 
 /* Keeps a too-wide table scrolling inside the panel rather than widening the page. */
-/* stylelint-disable-next-line selector-pseudo-element-no-unknown */
 :host ::ng-deep .tumaet-ui-panel-content-container {
     overflow: hidden;
 }
 
-/* stylelint-disable-next-line selector-pseudo-element-no-unknown */
 :host ::ng-deep .tumaet-ui-panel-content-wrapper {
     min-width: 0;
 }

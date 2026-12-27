@@ -150,7 +150,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
         seed();
         Course course = demoCourse();
 
-        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course, demoStudent());
+        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course.getId(), demoStudent().getLogin());
         assertThat(tabs.competencies()).as("the course shows its competencies").isTrue();
         assertThat(tabs.learningPaths()).as("the course shows the learning path of the student").isTrue();
 

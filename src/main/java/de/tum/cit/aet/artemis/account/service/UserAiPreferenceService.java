@@ -50,15 +50,19 @@ public class UserAiPreferenceService {
         return userAiPreferenceRepository.findByUserId(userId).map(UserAiPreference::getSelectionDecision).orElse(null);
     }
 
+    /** An account with no recorded choice has neither a decision nor a timestamp. */
+    public record RecordedDecision(@Nullable AiSelectionDecision decision, @Nullable ZonedDateTime recordedAt) {
+    }
+
     /**
-     * When the account recorded its decision, or null when it has not made one.
+     * Reads both fields from the same preference row so an intervening update cannot pair a decision with the wrong timestamp.
      *
      * @param userId the account
-     * @return the timestamp, or null
+     * @return the decision and the time it was recorded
      */
-    @Nullable
-    public ZonedDateTime findDecisionDate(long userId) {
-        return userAiPreferenceRepository.findByUserId(userId).map(UserAiPreference::getSelectionDecisionDate).orElse(null);
+    public RecordedDecision findRecordedDecision(long userId) {
+        return userAiPreferenceRepository.findByUserId(userId).map(row -> new RecordedDecision(row.getSelectionDecision(), row.getSelectionDecisionDate()))
+                .orElseGet(() -> new RecordedDecision(null, null));
     }
 
     /**

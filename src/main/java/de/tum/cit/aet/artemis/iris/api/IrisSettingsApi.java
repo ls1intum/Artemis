@@ -1,10 +1,7 @@
 package de.tum.cit.aet.artemis.iris.api;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -12,9 +9,6 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsWithRateLimitDTO;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisChatExportRowDTO;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisChatSessionExportDTO;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisMessageExportDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisCourseSettingsRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
@@ -103,32 +97,5 @@ public class IrisSettingsApi extends AbstractIrisApi {
      */
     public long countCourseChatSessionsByCourseId(long courseId) {
         return irisChatSessionRepository.countByCourseId(courseId);
-    }
-
-    /**
-     * Finds all Iris course chat sessions with messages for export.
-     *
-     * @param courseId the ID of the course
-     * @return list of chat session export DTOs with messages, sorted by creation date
-     */
-    public List<IrisChatSessionExportDTO> findCourseChatSessionsForExport(long courseId) {
-        var sessions = irisChatSessionRepository.findChatRowsForCourseExport(courseId).stream()
-                .collect(Collectors.groupingBy(IrisChatExportRowDTO::sessionId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
-        return sessions.values().stream().map(this::convertToExportDTO).toList();
-    }
-
-    private IrisChatSessionExportDTO convertToExportDTO(List<IrisChatExportRowDTO> sessionRows) {
-        var session = sessionRows.getFirst();
-        var messages = sessionRows.stream().filter(row -> row.messageId() != null)
-                .collect(Collectors.groupingBy(IrisChatExportRowDTO::messageId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
-        return new IrisChatSessionExportDTO(session.sessionId(), session.userId(), session.creationDate(), messages.values().stream().map(this::exportMessage).toList());
-    }
-
-    private IrisMessageExportDTO exportMessage(List<IrisChatExportRowDTO> parts) {
-        var message = parts.getFirst();
-        // An absent content list exports as null. A list containing only empty parts exports as an empty string.
-        String content = message.partId() == null ? null
-                : parts.stream().map(IrisChatExportRowDTO::content).filter(text -> text != null && !text.isEmpty()).collect(Collectors.joining("\n"));
-        return new IrisMessageExportDTO(message.messageId(), message.sentAt(), message.sender() == null ? null : message.sender().name(), content, message.helpful());
     }
 }

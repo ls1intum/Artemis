@@ -20,7 +20,7 @@
  *
  * Scope: static `class="..."`, `[class.<palette>]`, the bound source of `[class]`/`[ngClass]`, and the bound
  * source of any binding (to catch `var(--p-*-NNN)` in `[style.*]`/`[color]`).
- * See documentation/docs/developer/guidelines/client-development.mdx (### Styling).
+ * See documentation/docs/developer/guidelines/client-colors-and-sizes.mdx (## Colors).
  */
 import { isClassListAttribute } from './class-list.mjs';
 
@@ -85,7 +85,7 @@ const COLOR_PREFIXES = [
 // A color prefix at a class boundary followed by EITHER a palette-color step (with optional `/opacity`
 // and `!important` modifiers) OR an arbitrary color value (`-[#…]`, `-[rgb…]`, `-[hsl…]`). The `g` flag
 // lets a single class attribute report every offending class.
-const RAW_PALETTE = new RegExp(`(?<![\\w-])(?:${COLOR_PREFIXES.join('|')})-(?:(?:${TAILWIND_COLOR_NAMES.join('|')})-\\d{1,3}(?:/\\d+)?!?|\\[(?:#|rgb|hsl)[^\\]]*\\]?)`, 'g');
+export const RAW_PALETTE = new RegExp(`(?<![\\w-])(?:${COLOR_PREFIXES.join('|')})-(?:(?:${TAILWIND_COLOR_NAMES.join('|')})-\\d{1,3}(?:/\\d+)?!?|\\[(?:#|rgb|hsl)[^\\]]*\\]?)`, 'g');
 
 // A color prefix followed by an arbitrary value referencing a PrimeNG PRIMITIVE palette token, in EITHER
 // arbitrary form: the v4 shorthand `text-(--p-red-500)` OR the bracketed `text-[var(--p-green-300)]`.
@@ -134,11 +134,11 @@ export default {
         },
         messages: {
             rawPalette:
-                "Raw Tailwind color class '{{cls}}' is not allowed — it is not brand-bound and breaks theming/dark mode. Use a semantic token (text-primary / bg-surface-raised / text-muted-color / text-state-danger|success|warning|info). See client-development.mdx (### Styling).",
+                "Raw Tailwind color class '{{cls}}' is not allowed — it is not brand-bound and breaks theming/dark mode. Use a semantic token (text-primary / bg-surface-raised / text-muted-color / text-state-danger|success|warning|info). See client-colors-and-sizes.mdx (## Colors).",
             primitivePalette:
-                "PrimeNG primitive palette token '{{cls}}' is used to express meaning — primitives encode VALUE (red-500), not INTENT. Use the SEMANTIC token: text-state-danger/success/warning/info, or a PrimeNG severity component. See client-development.mdx (### Styling).",
+                "PrimeNG primitive palette token '{{cls}}' is used to express meaning — primitives encode VALUE (red-500), not INTENT. Use the SEMANTIC token: text-state-danger/success/warning/info, or a PrimeNG severity component. See client-colors-and-sizes.mdx (## Colors).",
             arbitraryStateToken:
-                "Arbitrary brand-state utility '{{cls}}' is superseded — use the named token instead (e.g. text-(--danger) -> text-state-danger, bg-(--success) -> bg-state-success). Named state tokens are collision-free and dark-mode correct. For DYNAMIC color, bind [style.color]=\"'var(--danger)'\". See client-development.mdx (### Styling).",
+                "Arbitrary brand-state utility '{{cls}}' is superseded — use the named token instead (e.g. text-(--danger) -> text-state-danger, bg-(--success) -> bg-state-success). Named state tokens are collision-free and dark-mode correct. For DYNAMIC color, bind [style.color]=\"'var(--danger)'\". See client-colors-and-sizes.mdx (## Colors).",
         },
         schema: [],
     },
