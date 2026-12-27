@@ -798,10 +798,7 @@ public class ProgrammingExerciseRepositoryService {
         STRUCTURAL, BEHAVIOR;
 
         Path getTemplateDirectory() {
-            return switch (this) {
-                case STRUCTURAL -> Path.of("structural");
-                case BEHAVIOR -> Path.of("behavior");
-            };
+            return Path.of(name().toLowerCase(Locale.ROOT));
         }
     }
 
