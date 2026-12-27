@@ -1078,7 +1078,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             var result = assertThatDb(
                     () -> request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class))
-                    .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+                    .hasBeenCalledAtMostTimes(5);
 
             assertThat(result).hasSize(6).contains(new CourseCompetencyProgressDTO(secondCompetency.getId(), 2, 1, 0));
             assertThat(result).filteredOn(dto -> dto.competencyId() == courseCompetency.getId()).singleElement()

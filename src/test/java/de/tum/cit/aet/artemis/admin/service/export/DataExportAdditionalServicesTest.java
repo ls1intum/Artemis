@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -69,6 +71,8 @@ import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationSetting;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
 import de.tum.cit.aet.artemis.notification.repository.GlobalNotificationSettingRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 /**
@@ -151,6 +155,9 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
 
     @Autowired
     private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupRegistrationTestRepository tutorialGroupRegistrationRepository;
 
     @Autowired
     private TempFileUtilService tempFileUtilService;
@@ -405,8 +412,10 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportTutorialGroupRegistrations() throws IOException {
-            // Create tutorial group registration
-            tutorialGroupUtilService.createTutorialGroup(testCourse.getId(), "Test Tutorial Group", "Additional info", 10, false, "Munich", "English", null, Set.of(testUser));
+            Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            // Create a tutorial group with the student already registered
+            TutorialGroup tutorialGroup = tutorialGroupUtilService.createTutorialGroup(testCourse.getId(), "Test Tutorial Group", "Additional info", 10, false, "Munich", "English",
+                    null, Set.of(testUser));
 
             // Run export
             dataExportTutorialGroupService.createTutorialGroupExport(testUser.getId(), workingDirectory);
@@ -420,6 +429,11 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
                 var records = csvParser.getRecords();
                 assertThat(records).hasSize(1);
                 assertThat(records.getFirst().get("tutorial_group_title")).isEqualTo("Test Tutorial Group");
+                var registrations = tutorialGroupRegistrationRepository.findAllByTutorialGroup(tutorialGroup);
+                assertThat(registrations).hasSize(1);
+                Instant persistedRegistrationDate = registrations.iterator().next().getRegistrationDate();
+                assertThat(persistedRegistrationDate).isBetween(before, Instant.now());
+                assertThat(Instant.parse(records.getFirst().get("registration_date"))).isEqualTo(persistedRegistrationDate);
             }
         }
 

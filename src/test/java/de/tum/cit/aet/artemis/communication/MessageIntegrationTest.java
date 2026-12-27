@@ -631,8 +631,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         params.add("size", "50");
 
         List<PostResponseDTO> returnedPosts = assertThatDb(
-                () -> request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(17);
+                () -> request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params)).hasBeenCalledAtMostTimes(17);
 
         assertThat(returnedPosts).isNotEmpty();
         assertThat(returnedPosts).hasSize(existingCourseWideMessages.size());
