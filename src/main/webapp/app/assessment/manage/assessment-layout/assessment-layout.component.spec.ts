@@ -6,11 +6,10 @@ import { AssessmentHeaderComponent } from 'app/assessment/manage/assessment-head
 import { ComplaintsForTutorComponent } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { AssessmentComplaintAlertComponent } from 'app/assessment/manage/assessment-complaint-alert/assessment-complaint-alert.component';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
-import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective } from 'ng-mocks';
 import { AssessmentWarningComponent } from 'app/assessment/manage/assessment-warning/assessment-warning.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -48,7 +47,6 @@ describe('AssessmentLayoutComponent', () => {
                 MockQueryParamsDirective,
             ],
             providers: [
-                MockProvider(TextAssessmentAnalytics),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: WebsocketService, useValue: { subscribe } },

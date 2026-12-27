@@ -220,7 +220,7 @@ describe('Plagiarism Run Details', () => {
 
         it('defines ten similarity ranges and highlights the two highest in red', () => {
             expect(comp.chartLabels).toEqual(['[0%-10%)', '[10%-20%)', '[20%-30%)', '[30%-40%)', '[40%-50%)', '[50%-60%)', '[60%-70%)', '[70%-80%)', '[80%-90%)', '[90%-100%]']);
-            expect(comp.chartColors()).toEqual([...Array(8).fill(GraphColors.LIGHT_BLUE), GraphColors.RED, GraphColors.RED]);
+            expect(comp.chartColors).toEqual([...Array(8).fill(GraphColors.LIGHT_BLUE), GraphColors.RED, GraphColors.RED]);
         });
 
         it('counts confirmed, denied and open comparisons per similarity range', () => {

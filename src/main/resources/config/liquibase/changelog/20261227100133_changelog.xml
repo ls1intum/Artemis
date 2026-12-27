@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        The table recorded which tutor clicked what during a text assessment, only to estimate working times. The feature is removed.
+        All nodes must be stopped. Restoring a WAR that uses this table requires the pre-upgrade database backup.
+    -->
+    <changeSet id="20261227100133-01" author="krusche">
+        <dropTable tableName="text_assessment_event"/>
+    </changeSet>
+</databaseChangeLog>

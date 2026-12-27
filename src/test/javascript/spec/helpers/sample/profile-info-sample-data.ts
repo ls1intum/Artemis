@@ -112,7 +112,6 @@ export const expectedProfileInfo: ProfileInfo = {
     sshCloneURLTemplate: 'ssh://git@artemistest2.aet.cit.tum.de:2222/',
     studentExamStoreSessionData: false,
     testServer: true,
-    textAssessmentAnalyticsEnabled: false,
     theiaPortalURL: 'https://theia.artemis.cit.tum.de',
     useExternal: false,
     versionControlName: '',
