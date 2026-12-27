@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.web.ExamResource;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionCountsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionInfoDTO;
@@ -183,7 +184,34 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
-    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
+    // Fetch all courses together. Do not select the problem statement, repository URLs or unreleased student solutions.
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO(
+                e.course.id,
+                NEW de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO(
+                    TYPE(e), e.id, e.title, e.maxPoints, e.bonusPoints, e.releaseDate, e.startDate, e.dueDate,
+                    e.assessmentDueDate, e.assessmentType, e.difficulty, e.mode, e.includedInOverallScore,
+                    e.presentationScoreEnabled, FALSE, p.allowOnlineEditor, p.allowOfflineIde, p.staticCodeAnalysisEnabled,
+                    p.buildAndTestStudentSubmissionsAfterDueDate, g.id, g.title, g.maxPoints, g.releaseDate,
+                    g.startDate, g.dueDate, g.assessmentDueDate, g.exampleSolutionPublicationDate),
+                e.exampleSolutionPublicationDate,
+                CASE WHEN e.course.id IN :staffCourseIds THEN e.gradingInstructions END,
+                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now
+                    THEN COALESCE(t.exampleSolution, f.exampleSolution) END,
+                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now THEN m.exampleSolutionModel END,
+                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now THEN m.exampleSolutionExplanation END,
+                p.allowOnlineIde, p.programmingLanguage, p.showTestNamesToStudents, p.maxStaticCodeAnalysisPenalty)
+            FROM Exercise e
+                LEFT JOIN e.exerciseVariantGroup g
+                LEFT JOIN ProgrammingExercise p ON p.id = e.id
+                LEFT JOIN TextExercise t ON t.id = e.id
+                LEFT JOIN FileUploadExercise f ON f.id = e.id
+                LEFT JOIN ModelingExercise m ON m.id = e.id
+            WHERE e.course.id IN :courseIds
+                AND (e.course.id IN :staffCourseIds OR e.releaseDate IS NULL OR e.releaseDate <= :now)
+            """)
+    List<DashboardExerciseRowDTO> findDashboardExercises(Set<Long> courseIds, Set<Long> staffCourseIds, ZonedDateTime now);
+
     @EntityGraph(attributePaths = "exerciseVariantGroup")
     Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
 

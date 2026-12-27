@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,11 +13,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
+import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
+import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatus;
@@ -25,6 +31,7 @@ import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTes
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
@@ -45,6 +52,21 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private UserCourseNotificationStatusTestRepository statusRepository;
+
+    @Autowired
+    private CourseService courseService;
+
+    @Autowired
+    private CourseScoreCalculationService scores;
+
+    @Autowired
+    private ParticipationUtilService participations;
+
+    @Autowired
+    private StudentParticipationTestRepository studentParticipations;
+
+    @Autowired
+    private ExerciseService exerciseService;
 
     private static final int NUMBER_OF_TUTORS = 1;
 
@@ -89,6 +111,43 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
                 .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
         assertThat(dashboard.courses()).hasSize(6);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void dashboardMatchesTheEntityResponseForGradedWorkAcrossCourses() {
+        for (int i = 0; i < 3; i++) {
+            var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Graded exercise " + i, TEST_PREFIX);
+            var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+            exercise.setAssessmentDueDate(ZonedDateTime.now().minusHours(1));
+            exercise.setProblemStatement("Large statement".repeat(200));
+            exercise.setGradingInstructions("For assessors");
+            exercise.setExampleSolution("Published example");
+            exercise.setExampleSolutionPublicationDate(ZonedDateTime.now().minusMinutes(5));
+            exerciseRepository.save(exercise);
+            var participation = participations.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
+            participations.addSubmissionWithFinishedResultsWithAssessor(participation, new TextSubmission(), TEST_PREFIX + "tutor1");
+        }
+        var viewer = userTestRepository.getUserWithCourseRolesAndAuthorities();
+        var projected = assertThatDb(() -> courseService.findAllForDashboardWithExercisesForUser(viewer)).hasBeenCalledAtMostTimes(3);
+        assertThat(projected).hasSize(3);
+        var reference = courseRepository.findAllForDashboardWhereUserHasAnyRole(viewer.getId(), ZonedDateTime.now());
+        for (var course : reference) {
+            var exercises = exerciseRepository.findByCourseIdIn(Set.of(course.getId()));
+            course.setExercises(exercises);
+            var rows = studentParticipations.getAllParticipationsOfUserInExercises(viewer, exercises, false);
+            exercises.forEach(exercise -> {
+                exerciseService.filterExerciseForCourseDashboard(exercise, rows, true);
+                exercise.filterSensitiveInformation();
+            });
+            course.setLectures(Set.of());
+            course.setExams(Set.of());
+            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0);
+            var actual = projected.stream().filter(candidate -> candidate.getId().equals(course.getId())).findFirst().orElseThrow();
+            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0);
+            assertThat(response.participationResults()).hasSize(1);
+            assertThat(response).isEqualTo(expected);
+        }
     }
 
     @Test

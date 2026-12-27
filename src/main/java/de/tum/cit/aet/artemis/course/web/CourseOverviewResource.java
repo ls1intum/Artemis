@@ -276,10 +276,6 @@ public class CourseOverviewResource {
         log.debug("Request to get all courses user {} has access to with exams, lectures, exercises, participations, submissions and results + calculated scores", user.getLogin());
         Set<Course> courses = courseService.findAllForDashboardWithExercisesForUser(user);
         log.debug("courseService.findAllForDashboardWithExercisesForUser done");
-        courseService.fetchParticipationsWithSubmissionsAndResultsForCourses(courses, user, false);
-
-        log.debug("courseService.fetchParticipationsWithSubmissionsAndResultsForCourses done");
-
         var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
         Set<Exam> activeExams;
         if (examRepositoryApi.isPresent()) {
