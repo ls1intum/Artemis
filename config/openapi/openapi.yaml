@@ -6795,21 +6795,6 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
-  /api/modeling/apollon-diagrams/{diagramId}/title:
-    get:
-      tags: [apollon-diagram]
-      operationId: ApollonDiagram_getDiagramTitle
-      parameters:
-      - name: diagramId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            text/plain:
-              schema: {type: string}
   /api/metis/exercises/{exerciseId}/status:
     get:
       tags: [metis-student-check]

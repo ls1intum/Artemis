@@ -15,11 +15,12 @@ import jakarta.persistence.Table;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
-import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "knowledge_area")
+@AggregateRoot("Server-wide catalogue of the administrators. The parent only sorts the areas into a tree, and a top-level area has none.")
 public class KnowledgeArea extends DomainObject {
 
     @JsonIgnore
@@ -43,7 +44,6 @@ public class KnowledgeArea extends DomainObject {
     @ManyToOne
     @JoinColumn(name = "parent_id")
     @JsonIgnoreProperties({ "parent", "children" })
-    @Parent
     private KnowledgeArea parent;
 
     @OneToMany(mappedBy = "parent", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)

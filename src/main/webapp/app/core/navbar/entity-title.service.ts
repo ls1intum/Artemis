@@ -6,7 +6,6 @@ import { EMPTY, Observable, ReplaySubject, Subject, Subscription, map } from 'rx
 import { ExamApi } from 'app/openapi/api/exam-api';
 import { LectureApi } from 'app/openapi/api/lecture-api';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
-import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
 import { AccountService } from 'app/core/auth/account.service';
 
 export enum EntityType {
@@ -14,7 +13,6 @@ export enum EntityType {
     EXERCISE = 'EXERCISE',
     LECTURE = 'LECTURE',
     COMPETENCY = 'COMPETENCY',
-    DIAGRAM = 'DIAGRAM',
     ORGANIZATION = 'ORGANIZATION',
     EXAM = 'EXAM',
     TUTORIAL_GROUP = 'TUTORIAL_GROUP',
@@ -31,7 +29,6 @@ export class EntityTitleService implements OnDestroy {
     private http = inject(HttpClient);
     private readonly tutorialGroupApi = inject(TutorialGroupApi);
     private readonly lectureApi = inject(LectureApi);
-    private readonly apollonDiagramApi = inject(ApollonDiagramApi);
     private readonly examApi = inject(ExamApi);
     private readonly accountService = inject(AccountService);
 
@@ -165,8 +162,6 @@ export class EntityTitleService implements OnDestroy {
                 return this.tutorialGroupApi.getTitle(id);
             case EntityType.LECTURE:
                 return this.lectureApi.getLectureTitle(id);
-            case EntityType.DIAGRAM:
-                return this.apollonDiagramApi.getDiagramTitle(id);
             case EntityType.EXAM:
                 return this.examApi.getExamTitle(id);
             default:
