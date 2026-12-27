@@ -19,7 +19,7 @@ several pushes, and a Git terminal); they illustrate the workflow and are not sc
 
 ## Requirements
 
-- Python 3.11 or newer
+- Python 3.12 or newer (checked up to 3.15)
 - `ffmpeg` on the `PATH` (`brew install ffmpeg`, `apt install ffmpeg`)
 - The fonts Avenir Next and Menlo, which macOS ships. On other systems, pass other font files with `--font` and
   `--mono`; a file with a single face is used for every weight. The result then looks different, so render the

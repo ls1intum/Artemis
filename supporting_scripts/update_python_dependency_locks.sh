@@ -23,8 +23,8 @@ for directory in \
         # filelock 4.2.1, the first release without the known lock races, needs Python 3.11.
         python_version=3.11
     elif [[ "$directory" == supporting_scripts/trailer ]]; then
-        # numpy 2.4 needs Python 3.11.
-        python_version=3.11
+        # numpy 2.5 needs Python 3.12.
+        python_version=3.12
     fi
     # Keep paths relative to the lock so Renovate can replay the generated command in that directory.
     (

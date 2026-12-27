@@ -783,14 +783,16 @@ def student():
             title="Open the editor. Start coding.",
             sub="No setup: files, tasks and build output in one browser tab.",
             title_style="words",
-            # the window from the panel headers to the last task keeps every row whole while panning
+            # file browser and code first, then the first task of the problem statement
             cam=[
-                (0, 0.355, 0.435, 0.71),
-                (0.15, 0.355, 0.435, 0.71),
-                (0.85, 0.645, 0.435, 0.71, ease_io5),
-                (1, 0.645, 0.435, 0.71),
+                (0, 0.321, 0.3267, 0.642),
+                (0.3, 0.321, 0.3267, 0.642),
+                (0.6, 0.8335, 0.456, 0.385, ease_io5),
+                (1, 0.8335, 0.456, 0.385),
             ],
-            spots=[(3.3, 4.75, (0.675, 0.40, 0.965, 0.70))],
+            spots=[
+                (3.2, 4.6, (0.675, 0.51, 0.965, 0.612)),
+            ],
         ),
         dict(
             kind="push",
@@ -809,11 +811,16 @@ def student():
             tin="wipe",
             tick=(1, n),
             img=PI + "online-editor-feedback.png",
-            card=(1560, 377),
+            card=(1400, 606),
             kicker="FEEDBACK IN CONTEXT",
             title="Feedback right where it matters.",
             sub="Comments appear next to the exact line of your code.",
-            cam=[(0, 0.5, 0.5, 1.03), (0.3, 0.5, 0.5, 1.03), (1, 0.325, 0.42, 0.65, ease_io5)],
+            cam=[
+                (0, 0.5, 0.5035, 1.0),
+                (0.35, 0.5, 0.5035, 1.0),
+                (0.8, 0.385, 0.5, 0.77, ease_io5),
+                (1, 0.385, 0.5, 0.77),
+            ],
         ),
         dict(
             kind="attempts",
@@ -838,18 +845,19 @@ def student():
             items=[
                 dict(
                     img=PS + "exercises/assets/ai-feedback/automatic-feedback-request-score.png",
-                    scale=2.6,
-                    x=860,
-                    y=380,
+                    box=(0.0, 0.0, 0.362, 1.0),
+                    scale=2.2,
+                    x=820,
+                    y=370,
                     t=0.3,
-                    spots=[(1.2, 3.0, (0.05, 0.47, 0.75, 0.97))],
+                    spots=[(1.0, 2.2, (0.095, 0.2, 0.31, 0.85))],
                 ),
                 dict(
                     img=PS + "exercises/assets/ai-feedback/automatic-feedback-request-alert.png",
-                    box=(0.045, 0.055, 0.985, 0.28),
-                    scale=1.33,
+                    box=(0.037, 0.035, 0.955, 0.32),
+                    scale=0.92,
                     x=760,
-                    y=640,
+                    y=590,
                     t=2.2,
                 ),
             ],
@@ -868,8 +876,12 @@ def student():
             sub="Your virtual tutor guides you to the answer instead of giving it away.",
             title_style="words",
             card_in="right",
-            # ends above the paragraph that refers to a diagram from another exercise type
-            cam=[(0, 0.5, 0.285, 1.0), (0.2, 0.5, 0.285, 1.0), (1, 0.5, 0.316, 0.92)],
+            # ends between the second and the third paragraph of the answer
+            cam=[
+                (0, 0.5, 0.3338, 1.0),
+                (0.3, 0.5, 0.3338, 1.0),
+                (1, 0.5, 0.3658, 0.92),
+            ],
         ),
         dict(
             kind="terminal",
@@ -894,22 +906,22 @@ def student():
             items=[
                 dict(
                     img=PS + "exercises/assets/practice-mode/practice-mode-popover.png",
-                    box=(0.0, 0.0, 0.985, 0.185),
-                    scale=1.4,
-                    x=760,
-                    y=360,
+                    box=(0.62, 0.0, 0.985, 0.135),
+                    scale=1.6,
+                    x=770,
+                    y=330,
                     t=0.25,
-                    spots=[(0.9, 2.1, (0.785, 0.035, 0.975, 0.175))],
+                    spots=[(0.9, 2.1, (0.722, 0.02, 0.874, 0.12))],
                 ),
                 dict(
                     img=PS + "exercises/assets/practice-mode/practice-mode-popover.png",
-                    box=(0.093, 0.205, 0.975, 0.925),
-                    scale=1.55,
-                    x=760,
-                    y=470,
+                    box=(0.0885, 0.166, 0.873, 0.95),
+                    scale=0.78,
+                    x=780,
+                    y=490,
                     t=1.3,
                     drift=(-6, 0),
-                    spots=[(2.4, 4.3, (0.835, 0.675, 0.975, 0.85))],
+                    spots=[(2.4, 4.0, (0.56, 0.81, 0.856, 0.905))],
                 ),
             ],
         ),
@@ -924,7 +936,12 @@ def student():
             title="The same editor in your exams.",
             sub="Nothing new to learn when it counts.",
             title_style="words",
-            cam=[(0, 0.8225, 0.305, 0.4), (0.25, 0.8225, 0.305, 0.4), (1, 0.5, 0.46, 1.15, ease_io5)],
+            cam=[
+                (0, 0.822, 0.2955, 0.36),
+                (0.35, 0.822, 0.2955, 0.36),
+                (0.85, 0.5, 0.5, 1.16, ease_io5),
+                (1, 0.5, 0.5, 1.16),
+            ],
         ),
         dict(
             kind="langs",
@@ -963,15 +980,21 @@ def instructor():
             tin="zoom",
             tick=(0, n),
             layout="side",
-            card=(1060, 700),
+            card=(960, 441),
             card_in="right",
             img=PI + "create-form-language.png",
             kicker="01 · CREATE",
             title="Set up an exercise in minutes.",
             sub="Pick a language and a build system — Artemis creates the repositories.",
             title_style="words",
-            cam=[(0, 0.27, 0.31, 0.54), (1, 0.31, 0.43, 0.64)],
-            spots=[(0.9, 2.5, (0.0, 0.115, 0.998, 0.215)), (2.6, 4.5, (0.0, 0.235, 0.26, 0.31))],
+            cam=[
+                (0, 0.25, 0.485, 0.5),
+                (1, 0.25, 0.485, 0.5),
+            ],
+            spots=[
+                (0.9, 2.5, (0.02, 0.28, 0.49, 0.5)),
+                (2.6, 4.5, (0.02, 0.57, 0.23, 0.78)),
+            ],
         ),
         dict(
             kind="shot",
@@ -983,8 +1006,17 @@ def instructor():
             kicker="02 · WRITE",
             title="Draft the problem statement with AI.",
             sub="Describe your idea. Artemis Intelligence writes the first version.",
-            cam=[(0, 0.5, 0.5, 1.06), (1, 0.5, 0.47, 1.0)],
-            spots=[(0.7, 2.1, (0.005, 0.33, 0.975, 0.5)), (2.1, 4.5, (0.005, 0.56, 0.215, 0.62))],
+            # the prompt first, then the generated draft
+            cam=[
+                (0, 0.5, 0.2477, 1.0),
+                (0.52, 0.5, 0.2477, 1.0),
+                (0.8, 0.5, 0.5754, 1.0, ease_io5),
+                (1, 0.5, 0.5754, 1.0),
+            ],
+            spots=[
+                (0.6, 1.6, (0.04, 0.13, 0.96, 0.246)),
+                (1.7, 2.4, (0.044, 0.264, 0.214, 0.298)),
+            ],
         ),
         dict(
             kind="shot",
@@ -996,14 +1028,18 @@ def instructor():
             kicker="03 · REFINE",
             title="Stay in control of every change.",
             sub="Accept or discard AI suggestions side by side.",
+            # the original, the suggestion, then the whole view with the accept button
             cam=[
-                (0, 0.26, 0.475, 0.5),
-                (0.3, 0.26, 0.475, 0.5),
-                (0.7, 0.74, 0.475, 0.5, ease_io5),
-                (0.8, 0.74, 0.475, 0.5),
-                (1, 0.5, 0.5, 1.02, ease_io5),
+                (0, 0.2425, 0.4595, 0.495),
+                (0.25, 0.2425, 0.4595, 0.495),
+                (0.45, 0.742, 0.4595, 0.495, ease_io5),
+                (0.6, 0.742, 0.4595, 0.495),
+                (0.8, 0.5, 0.408, 1.02, ease_io5),
+                (1, 0.5, 0.408, 1.02),
             ],
-            spots=[(3.9, 4.6, (0.865, 0.16, 0.955, 0.22), GREEN)],
+            spots=[
+                (3.9, 4.6, (0.419, 0.078, 0.506, 0.123), GREEN),
+            ],
         ),
         dict(
             kind="shot",
@@ -1011,13 +1047,23 @@ def instructor():
             end=24,
             tin="up",
             tick=(3, n),
+            card=(1560, 563),
             img=PI + "collaborative-editing-code-editor.png",
             kicker="04 · COLLABORATE",
             title="Build it together, live.",
             title_style="words",
             sub="Co-edit template, solution and tests in real time.",
-            cam=[(0, 0.5, 0.5, 1.04), (0.35, 0.5, 0.5, 1.04), (1, 0.5, 0.5, 1.0)],
-            spots=[(1.2, 2.9, (0.24, 0.60, 0.47, 0.67)), (2.9, 4.6, (0.75, 0.55, 0.95, 0.67))],
+            # the whole editor, then the selection of another author in the code
+            cam=[
+                (0, 0.5, 0.5, 1.0),
+                (0.35, 0.5, 0.5, 1.0),
+                (0.6, 0.4335, 0.7283, 0.43, ease_io5),
+                (1, 0.4335, 0.7283, 0.43),
+            ],
+            spots=[
+                (0.7, 1.6, (0.226, 0.025, 0.303, 0.08)),
+                (3.0, 4.6, (0.292, 0.736, 0.512, 0.795), GREEN),
+            ],
         ),
         dict(
             kind="shot",
@@ -1026,19 +1072,22 @@ def instructor():
             tin="zoom",
             tick=(4, n),
             img=PI + "solution-template-result.png",
-            card=(1500, 553),
+            card=(1500, 688),
             kicker="05 · VERIFY",
             title="Know it works before students start.",
             sub="Artemis builds template and solution: one fails, one passes all tests.",
             # template half, pan to the solution half, then the whole page
             cam=[
-                (0, 0.25, 0.425, 0.52),
-                (0.4, 0.25, 0.425, 0.52),
-                (0.52, 0.755, 0.425, 0.52, ease_io5),
-                (0.76, 0.755, 0.425, 0.52),
-                (1, 0.5, 0.5, 1.03, ease_io5),
+                (0, 0.253, 0.46, 0.5),
+                (0.4, 0.253, 0.46, 0.5),
+                (0.52, 0.753, 0.46, 0.5, ease_io5),
+                (0.8, 0.753, 0.46, 0.5),
+                (1, 0.5, 0.5, 1.0, ease_io5),
             ],
-            spots=[(0.7, 1.9, (0.015, 0.455, 0.32, 0.53), RED), (2.7, 3.7, (0.52, 0.455, 0.85, 0.53), GREEN)],
+            spots=[
+                (0.7, 1.7, (0.035, 0.468, 0.337, 0.518), RED),
+                (2.7, 3.6, (0.535, 0.468, 0.865, 0.518), GREEN),
+            ],
         ),
         dict(
             kind="shot",
@@ -1054,8 +1103,17 @@ def instructor():
             title="Grade with your own tests.",
             sub="Weight test cases, award bonus points, re-evaluate in one click.",
             title_style="words",
-            cam=[(0, 0.5, 0.5, 1.02), (0.35, 0.5, 0.5, 1.02), (1, 0.815, 0.535, 0.37, ease_io5)],
-            spots=[(0.8, 1.9, (0.78, 0.18, 0.985, 0.225)), (3.7, 4.6, (0.64, 0.555, 0.975, 0.708))],
+            # the whole table, then the weight, multiplier and bonus of each test
+            cam=[
+                (0, 0.5575, 0.503, 0.885),
+                (0.4, 0.5575, 0.503, 0.885),
+                (0.7, 0.385, 0.6633, 0.43, ease_io5),
+                (1, 0.385, 0.6633, 0.43),
+            ],
+            spots=[
+                (0.7, 1.6, (0.806, 0.15, 0.982, 0.18)),
+                (3.5, 4.6, (0.303, 0.507, 0.472, 0.878)),
+            ],
         ),
         dict(
             kind="shot",
@@ -1070,7 +1128,12 @@ def instructor():
             title="Reward clean code.",
             sub="Static code analysis turns quality issues into feedback.",
             card_in="right",
-            cam=[(0, 0.29, 0.40, 0.58), (1, 0.29, 0.645, 0.58)],
+            cam=[
+                (0, 0.2875, 0.434, 0.575),
+                (0.35, 0.2875, 0.434, 0.575),
+                (0.9, 0.2875, 0.5875, 0.575),
+                (1, 0.2875, 0.5875, 0.575),
+            ],
         ),
         dict(
             kind="shot",
@@ -1083,8 +1146,15 @@ def instructor():
             title="See where students struggle.",
             title_style="words",
             sub="Recurring feedback, grouped across all submissions.",
-            cam=[(0, 0.5, 0.31, 1.0), (0.3, 0.5, 0.31, 1.0), (0.8, 0.3, 0.186, 0.6, ease_io5), (1, 0.3, 0.186, 0.6)],
-            spots=[(3.2, 4.6, (0.0, 0.04, 0.58, 0.108))],
+            cam=[
+                (0, 0.493, 0.483, 0.97),
+                (0.3, 0.493, 0.483, 0.97),
+                (0.65, 0.2775, 0.5097, 0.545, ease_io5),
+                (1, 0.2775, 0.5097, 0.545),
+            ],
+            spots=[
+                (3.2, 4.6, (0.022, 0.313, 0.542, 0.525)),
+            ],
         ),
         dict(
             kind="shot",
@@ -1096,8 +1166,17 @@ def instructor():
             kicker="09 · ASSESS",
             title="Add the human touch.",
             sub="Comment on any line with manual feedback.",
-            cam=[(0, 0.45, 0.455, 0.56), (0.4, 0.45, 0.455, 0.56), (1, 0.5, 0.5, 1.03, ease_io5)],
-            spots=[(0.7, 2.1, (0.205, 0.49, 0.73, 0.73), GREEN), (3.6, 4.6, (0.0, 0.94, 0.085, 0.995))],
+            # the lines with feedback, then the whole page with the submit button
+            cam=[
+                (0, 0.435, 0.5993, 0.45),
+                (0.45, 0.435, 0.5993, 0.45),
+                (0.75, 0.5, 0.5, 1.03, ease_io5),
+                (1, 0.5, 0.5, 1.03),
+            ],
+            spots=[
+                (0.7, 1.9, (0.256, 0.513, 0.653, 0.695), GREEN),
+                (3.7, 4.6, (0.24, 0.074, 0.283, 0.112)),
+            ],
         ),
         dict(
             kind="kinetic",
