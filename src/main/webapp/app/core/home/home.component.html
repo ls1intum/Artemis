@@ -33,7 +33,7 @@
                                         type="text"
                                     />
                                     @if (usernameForm.errors && (usernameForm.dirty || usernameForm.touched)) {
-                                        <span class="mt-1 text-[0.875em] text-state-danger" [jhiTranslate]="errorMessageUsername()"></span>
+                                        <span class="mt-1 text-xs text-state-danger" [jhiTranslate]="errorMessageUsername()"></span>
                                     }
                                 </div>
 
@@ -96,7 +96,7 @@
                                             [maxLength]="PASSWORD_MAX_LENGTH"
                                         />
                                         <div class="mt-1 text-right">
-                                            <a class="text-[0.875em] text-primary" jhiTranslate="login.password.forgot" routerLink="/account/reset/request"></a>
+                                            <a class="text-xs" jhiTranslate="login.password.forgot" routerLink="/account/reset/request"></a>
                                         </div>
                                     </div>
 
@@ -208,7 +208,7 @@
                         @if (currentStage() === 1 && isRegistrationEnabled()) {
                             <div class="mt-6 text-center">
                                 <span jhiTranslate="global.messages.info.register.noaccount"></span>&nbsp;
-                                <a class="text-primary" jhiTranslate="global.messages.info.register.link" routerLink="/account/register"></a>
+                                <a jhiTranslate="global.messages.info.register.link" routerLink="/account/register"></a>
                             </div>
                         }
                     </div>

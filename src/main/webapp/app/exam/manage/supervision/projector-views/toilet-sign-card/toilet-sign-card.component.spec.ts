@@ -9,7 +9,8 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
-import type { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
+import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
+import type { ToiletSignStatus } from 'app/openapi/model/toilet-sign-status';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /**
@@ -54,7 +55,7 @@ const ROOMS: ExamSupervisionRoom[] = [
 ];
 
 /** Builds a group of the given status, typed as the generated model. */
-function groupOf(status: ExamToiletSignGroupStatusEnum, roomIds: number[], lockHolderRoomId?: number): ExamToiletSignGroup {
+function groupOf(status: ToiletSignStatus, roomIds: number[], lockHolderRoomId?: number): ExamToiletSignGroup {
     return { roomIds, status, lockHolderRoomId };
 }
 

@@ -647,6 +647,7 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         @Test
         @WithMockUser(username = FIRST_COURSE_EDITOR1_LOGIN, roles = "USER")
         void create_asEditorWithoutScheduleSet_shouldCreateTutorialGroup() throws Exception {
+            tutorialGroupsConfigurationRepository.updateSettings(exampleCourseId, "2022-08-01", "2022-09-01", true, false);
             CreateOrUpdateTutorialGroupRequestDTO createAndUpdateTutorialGroupDTO = new CreateOrUpdateTutorialGroupRequestDTO("TG Mo 10", firstCourseTutor1.getId(), "English",
                     false, "Garching", 10, "Bring you machine.", null);
 
@@ -1243,7 +1244,8 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         var expectedChannelName = "tutorgroup-" + cleanedTitle.substring(0, Math.min(cleanedTitle.length(), 18));
         assertThat(channel).isNotNull();
         assertThat(channel.getName()).isEqualTo(expectedChannelName);
-        assertThat(channel.getIsPublic()).isTrue();
+        var configuration = tutorialGroupsConfigurationRepository.findByCourseId(tutorialGroup.getCourse().getId()).orElseThrow();
+        assertThat(channel.getIsPublic()).isEqualTo(configuration.getUsePublicTutorialGroupChannels());
         assertThat(channel.getIsAnnouncementChannel()).isFalse();
         assertThat(channel.getIsArchived()).isFalse();
         assertThat(channel.getIsCourseWide()).isFalse();
@@ -1550,6 +1552,37 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
 
         @Test
         @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void jsonExportOnlyReadsRegistrationsWhenRequested() {
+            tutorialGroupUtilService.createAndSaveTutorialGroup(exampleCourseId, "Empty", null, 10, false, null, "ENGLISH", firstCourseTutor1, Set.of());
+            tutorialGroupUtilService.createAndSaveTutorialGroup(exampleCourseId, "Pair", null, 10, false, null, "ENGLISH", firstCourseTutor1,
+                    Set.of(firstCourseStudent3, firstCourseStudent4));
+            var groups = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Day of Week", "Location")))
+                    .hasBeenCalledTimes(1);
+            assertThat(groups).extracting(TutorialGroupExportDataDTO::title).containsExactly("Empty", "Pair", "TG Mo 13", "TG Tue 13");
+            assertThat(queryInterceptor.getStatements().getFirst()).doesNotContain("tutorial_group_registration");
+            assertThat(groups).allSatisfy(group -> {
+                assertThat(group.students()).isNull();
+                assertThat(group.id()).isNull();
+            });
+            assertThat(groups.get(2).dayOfWeek()).isEqualTo("Monday");
+            assertThat(groups.get(2).location()).isEqualTo("01.05.13");
+            assertThat(groups.getLast().dayOfWeek()).isEqualTo("None");
+            assertThat(groups.getLast().location()).isEmpty();
+
+            var withStudents = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Students"))).hasBeenCalledTimes(1);
+            assertThat(withStudents.getFirst().students()).isEmpty();
+            assertThat(withStudents).extracting(TutorialGroupExportDataDTO::title).containsExactly("Empty", "Pair", "TG Mo 13", "TG Tue 13");
+            assertThat(withStudents.get(1).students()).extracting(student -> student.firstName()).containsExactlyInAnyOrder(firstCourseStudent3.getFirstName(),
+                    firstCourseStudent4.getFirstName());
+            assertThat(withStudents.get(2).students()).singleElement().satisfies(student -> {
+                assertThat(student.firstName()).isEqualTo(firstCourseStudent1.getFirstName());
+                assertThat(student.lastName()).isEqualTo(firstCourseStudent1.getLastName());
+            });
+            assertThat(withStudents.getLast().students()).singleElement().satisfies(student -> assertThat(student.firstName()).isEqualTo(firstCourseStudent2.getFirstName()));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
         void importTutorialGroupsWithRegistrations_shouldWorkAsExpected() throws Exception {
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup1.getTitle(), firstCourseStudent1);
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup2.getTitle(), firstCourseStudent2);
@@ -1573,9 +1606,16 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             // from existing group to fresh group
             var fourthImport = new TutorialGroupImportDataDTO(freshTitle, new StudentDTO(firstCourseStudent2), null, null, null, null, null);
 
+            queryInterceptor.startQueryCount();
             var importResult = request.postListWithResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/import",
                     List.of(firstImport, secondImport, thirdImport, fourthImport), TutorialGroupImportDataDTO.class, HttpStatus.OK);
 
+            var statements = queryInterceptor.getStatements();
+            assertThat(statements).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(90);
+            // Membership broadcasts also fetch the group's title. Only the initial lookup should load group entities.
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group ") && sql.contains(".additional_information")).hasSize(1);
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group_schedule ")).hasSizeLessThanOrEqualTo(2);
+            assertThat(statements).noneMatch(sql -> sql.contains(" from tutorial_group_registration ") && sql.contains(".tutorial_group_id=?"));
             assertThat(importResult).hasSize(4);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::importSuccessful)).allMatch(Boolean.TRUE::equals);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::error)).allMatch(Objects::isNull);

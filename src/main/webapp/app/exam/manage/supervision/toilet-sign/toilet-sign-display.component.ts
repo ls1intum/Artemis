@@ -10,8 +10,8 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { type ToiletSignActionError, isLockedByOtherRoom } from 'app/exam/manage/supervision/toilet-sign/toilet-sign-board';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
-import type { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
-import type { ExamToiletSignStatusUpdateStatusEnum } from 'app/openapi/model/exam-toilet-sign-status-update';
+import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
+import type { ToiletSignStatus } from 'app/openapi/model/toilet-sign-status';
 
 /**
  * The non-retryable failures a projector can show instead of a sign.
@@ -22,28 +22,28 @@ import type { ExamToiletSignStatusUpdateStatusEnum } from 'app/openapi/model/exa
 export type ToiletSignDisplayError = 'loadError' | 'forbidden' | 'roomNotFound';
 
 /** The translation key of the state word, keyed by the generated status enum so a new status cannot be missed. */
-const STATUS_WORD_KEYS: Record<ExamToiletSignGroupStatusEnum, string> = {
+const STATUS_WORD_KEYS: Record<ToiletSignStatus, string> = {
     FREE: 'artemisApp.examSupervision.toiletSign.statusFree',
     OCCUPIED: 'artemisApp.examSupervision.toiletSign.statusOccupied',
     CLOSED: 'artemisApp.examSupervision.toiletSign.statusClosed',
 };
 
 /** The translation key of the instruction line under the word. */
-const STATUS_INSTRUCTION_KEYS: Record<ExamToiletSignGroupStatusEnum, string> = {
+const STATUS_INSTRUCTION_KEYS: Record<ToiletSignStatus, string> = {
     FREE: 'artemisApp.examSupervision.toiletSign.instructionFree',
     OCCUPIED: 'artemisApp.examSupervision.toiletSign.instructionOccupied',
     CLOSED: 'artemisApp.examSupervision.toiletSign.instructionClosed',
 };
 
 /** The icon beside the word; the state is word and icon, never colour alone. */
-const STATUS_ICONS: Record<ExamToiletSignGroupStatusEnum, IconDefinition> = {
+const STATUS_ICONS: Record<ToiletSignStatus, IconDefinition> = {
     FREE: faCheck,
     OCCUPIED: faXmark,
     CLOSED: faBan,
 };
 
 /** The CSS class that maps the state to its status tokens. */
-const STATUS_CLASSES: Record<ExamToiletSignGroupStatusEnum, string> = {
+const STATUS_CLASSES: Record<ToiletSignStatus, string> = {
     FREE: 'status-free',
     OCCUPIED: 'status-occupied',
     CLOSED: 'status-closed',
@@ -110,7 +110,7 @@ export class ToiletSignDisplayComponent {
     readonly stale = input(false);
 
     /** Requests the given status for this sign's group. */
-    readonly setStatus = output<ExamToiletSignStatusUpdateStatusEnum>();
+    readonly setStatus = output<ToiletSignStatus>();
     /** Requests the board again after it could not be reloaded. */
     readonly retry = output<void>();
 

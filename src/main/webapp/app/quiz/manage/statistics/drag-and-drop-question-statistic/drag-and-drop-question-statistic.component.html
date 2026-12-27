@@ -13,7 +13,7 @@
                                 <span class="invalid-question" jhiTranslate="artemisApp.showStatistic.invalid"></span>
                             }
                         </h3>
-                        <h4 [innerHTML]="questionTextRendered"></h4>
+                        <div class="markdown-preview" [innerHTML]="questionTextRendered"></div>
                         <div>
                             <jhi-question-statistics-chart
                                 [rated]="rated"

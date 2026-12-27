@@ -424,6 +424,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         );
     }
 
+    /** @deprecated Client-side statement rendering remains for compatibility. Use the server statement API for new readers. */
     private renderMarkdown(): void {
         // Highlight differences between previous and current markdown
         const examExerciseUpdateHighlighterComponent = this.examExerciseUpdateHighlighterComponent();

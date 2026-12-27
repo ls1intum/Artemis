@@ -1,0 +1,24 @@
+# Allow the host JVM to reach the private renderer. Docker cannot publish a port directly on an internal network.
+include:
+    - plantuml.yml
+
+services:
+    plantuml-gateway:
+        image: docker.io/library/nginx:${NGINX_VERSION}${NGINX_IMAGE_VARIANT}
+        depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
+        entrypoint: [nginx, -g, "daemon off;"]
+        user: "101:101"
+        restart: unless-stopped
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        tmpfs: ["/tmp:size=8m,noexec,nosuid,nodev"]
+        mem_limit: 32m
+        pids_limit: 16
+        ports:
+            - "${PLANTUML_BIND_ADDRESS:-127.0.0.1}:8079:8080"
+        networks: [default, diagrams]
+        volumes:
+            - ./nginx/plantuml-private.conf:/etc/nginx/nginx.conf:ro

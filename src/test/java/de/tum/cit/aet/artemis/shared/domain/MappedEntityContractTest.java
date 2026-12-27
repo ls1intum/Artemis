@@ -247,7 +247,7 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
                     new UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId(user.getId(), course.getId(), type)).getCourseNotificationType())
                     .isEqualTo(type);
         }
-        assertThat(presets.findSettingPresetByUserIdAndCourseId(user.getId(), course.getId())).isEqualTo((short) 2);
+        assertThat(presets.findUserAndPresetByLoginAndCourseId(user.getLogin(), course.getId()).orElseThrow().settingPreset()).isEqualTo((short) 2);
         assertThat(specifications.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(user.getId(), course.getId(), List.of((short) 1, (short) 2))).hasSize(2);
         assertThatThrownBy(() -> UserCourseRole.class.getMethod("setUser", de.tum.cit.aet.artemis.account.domain.User.class)).isInstanceOf(NoSuchMethodException.class);
         assertThatThrownBy(() -> UserCourseRole.class.getMethod("setCourse", de.tum.cit.aet.artemis.course.domain.Course.class)).isInstanceOf(NoSuchMethodException.class);

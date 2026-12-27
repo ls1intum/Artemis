@@ -4,7 +4,7 @@
     flex-direction: row;
     justify-content: flex-start;
     gap: 10px;
-    font-size: 1.3rem;
+    font-size: var(--text-lg);
     line-height: 1.2;
     font-weight: 400;
 }
@@ -29,10 +29,4 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
-}
-
-@media (max-width: 575.98px) {
-    #exercise-header {
-        font-size: 1.1rem;
-    }
 }

@@ -6,13 +6,13 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -94,14 +94,12 @@ public class ProgrammingExerciseReEvaluationService {
 
             // Capture ALL original values BEFORE update() mutates the entity via L1 cache.
             // These are needed for change detection in the service layer (notifications, build plans, etc.)
-            final Double originalMaxPoints = programmingExercise.getMaxPoints();
-            final Double originalBonusPoints = programmingExercise.getBonusPoints();
             final ZonedDateTime originalDueDate = programmingExercise.getDueDate();
             final ZonedDateTime originalReleaseDate = programmingExercise.getReleaseDate();
             final ZonedDateTime originalAssessmentDueDate = programmingExercise.getAssessmentDueDate();
             final String originalProblemStatement = programmingExercise.getProblemStatement();
             final String originalBuildPlanConfiguration = buildConfig.getBuildPlanConfiguration();
-            final Set<Long> originalCompetencyIds = programmingExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+            final var originalProgress = ExerciseProgressSnapshotDTO.of(programmingExercise);
             final Duration originalBuildAndTestOffset = automaticAfterDueDateService.map(service -> service.getOriginalBuildAndTestOffset(programmingExercise)).orElse(null);
             final String originalBranch = buildConfig.getBranch();
             final var originalSettings = ProgrammingExerciseUpdateMappingService.OriginalSettings.of(programmingExercise, buildConfig);
@@ -128,17 +126,12 @@ public class ProgrammingExerciseReEvaluationService {
 
             // Call the service directly with the captured originals instead of re-entering the update path
             // (which would re-capture stale "originals" from the already-mutated L1 cache entity).
-            ProgrammingExercise savedExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(programmingExercise, buildConfig, null, originalCompetencyIds,
+            ProgrammingExercise savedExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(programmingExercise, buildConfig, null, originalProgress,
                     originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset, originalProblemStatement);
 
             // Apply all post-save side effects that the normal update path performs
             exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-            if (lease.coordinated()) {
-                exerciseService.updatePointsInRelatedParticipantScoresSynchronously(originalMaxPoints, originalBonusPoints, savedExercise);
-            }
-            else {
-                exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, savedExercise);
-            }
+
             participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
             slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
             if (lease.coordinated()) {

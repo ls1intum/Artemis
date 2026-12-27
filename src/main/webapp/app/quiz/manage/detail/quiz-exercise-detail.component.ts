@@ -109,7 +109,7 @@ export class QuizExerciseDetailComponent implements OnInit {
                     {
                         type: DetailType.Text,
                         title: 'artemisApp.quizExercise.quizMode.title',
-                        data: { text: this.translateService.instant('artemisApp.quizExercise.quizMode.' + exercise.quizMode?.toLowerCase()).toUpperCase() },
+                        data: { text: this.translateService.instant('artemisApp.quizExercise.quizMode.' + exercise.quizMode?.toLowerCase()) },
                     },
                     {
                         type: DetailType.Text,

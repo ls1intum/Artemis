@@ -7,5 +7,6 @@ import { TimelineItem, TimelineStatus } from 'app/shared-ui/timeline/timeline.co
 })
 export class TimelineStubComponent {
     timelineItems = input.required<TimelineItem[]>();
+    layout = input<'vertical' | 'grid'>('vertical');
     timelineStatusChange = output<TimelineStatus>();
 }

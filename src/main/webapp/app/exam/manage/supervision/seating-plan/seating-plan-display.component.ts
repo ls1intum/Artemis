@@ -9,7 +9,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { toColumns } from 'app/exam/manage/supervision/seating-plan/seating-plan-paging';
-import type { ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import type { SeatingPlanIdentifier } from 'app/openapi/model/seating-plan-identifier';
 import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-supervision-seating-plan-entry';
 
 /**
@@ -21,21 +21,21 @@ import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-sup
 export type SeatingPlanDisplayError = 'loadError' | 'forbidden' | 'roomNotFound';
 
 /** Maps the identifier the plan is sorted and shown by to the label the header and the sort note use. */
-const IDENTIFIER_LABEL_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, string> = {
+const IDENTIFIER_LABEL_KEYS: Record<SeatingPlanIdentifier, string> = {
     NAME: 'artemisApp.examSupervision.seatingPlan.identifierName',
     REGISTRATION_NUMBER: 'artemisApp.examSupervision.seatingPlan.identifierRegistrationNumber',
     LOGIN: 'artemisApp.examSupervision.seatingPlan.identifierLogin',
 };
 
 /** Maps the identifier to the note that names the sort order in the footer. */
-const SORT_NOTE_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, string> = {
+const SORT_NOTE_KEYS: Record<SeatingPlanIdentifier, string> = {
     NAME: 'artemisApp.examSupervision.projector.sortedBy.name',
     REGISTRATION_NUMBER: 'artemisApp.examSupervision.projector.sortedBy.registrationNumber',
     LOGIN: 'artemisApp.examSupervision.projector.sortedBy.login',
 };
 
 /** Maps the identifier to the label of the range of the current page in the header. */
-const RANGE_LABEL_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, string> = {
+const RANGE_LABEL_KEYS: Record<SeatingPlanIdentifier, string> = {
     NAME: 'artemisApp.examSupervision.projector.range.name',
     REGISTRATION_NUMBER: 'artemisApp.examSupervision.projector.range.registrationNumber',
     LOGIN: 'artemisApp.examSupervision.projector.range.login',
@@ -73,7 +73,7 @@ export class SeatingPlanDisplayComponent {
     /** The title of the exam, shown before the room name; absent while it is unknown. */
     readonly examTitle = input<string>();
     /** The identifier the plan is sorted and shown by; only its label is rendered. */
-    readonly identifier = input.required<ExamSupervisionSeatingPlanIdentifierEnum>();
+    readonly identifier = input.required<SeatingPlanIdentifier>();
     /** The entries of the current page, in server order. */
     readonly entries = input.required<readonly ExamSupervisionSeatingPlanEntry[]>();
     /** The entries of the page the timer turns to next, in server order; empty while there is no next page. */

@@ -20,10 +20,10 @@
             data-testid="overall-status"
             [attr.data-status]="o.status"
         >
-            <fa-icon class="text-4xl" [class]="bannerStyle().icon" [icon]="bannerIcon()" />
+            <fa-icon size="2x" [class]="bannerStyle().icon" [icon]="bannerIcon()" />
             <!-- Only the status is announced when it changes, the time of the check below is not -->
             <div class="min-w-0 flex-1" role="status">
-                <h2 class="m-0 text-xl font-semibold" data-testid="overall-status-text">{{ 'health.overall.' + o.status | artemisTranslate }}</h2>
+                <h2 class="m-0 text-lg font-semibold" data-testid="overall-status-text">{{ 'health.overall.' + o.status | artemisTranslate }}</h2>
                 <p class="m-0 text-muted-color" data-testid="overall-status-summary">
                     @if (o.status === 'UP' && !o.unknownCount) {
                         {{ 'health.overall.summary.allUp' | artemisTranslate: { total: o.serviceCount } }}
@@ -96,7 +96,7 @@
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             class="inline-flex max-w-full items-center gap-1 text-xs"
-                                            [class]="webUrl(service.url) ? 'text-primary hover:underline' : 'text-muted-color'"
+                                            [class]="webUrl(service.url) ? 'text-accent hover:underline' : 'text-muted-color'"
                                             data-testid="url-tag"
                                         >
                                             @if (webUrl(service.url)) {

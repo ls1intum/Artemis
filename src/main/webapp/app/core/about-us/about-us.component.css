@@ -18,17 +18,17 @@
 }
 
 .about h1 {
-    font-size: 2rem;
+    font-size: var(--text-lg);
     font-weight: 700;
 }
 
 .about h2 {
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     font-weight: 600;
 }
 
 .about h3 {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -61,7 +61,7 @@
 }
 
 .about__tile:hover {
-    background: var(--border-color);
+    background: var(--raised-bg);
     color: var(--body-color);
     text-decoration: none;
 }

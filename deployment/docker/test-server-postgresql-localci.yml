@@ -4,12 +4,21 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+    - math-renderer.yml
+
 services:
+
     artemis-app:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents, math]
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             redis:
                 condition: service_healthy
             postgres:
@@ -17,6 +26,8 @@ services:
         environment:
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod.env}
@@ -52,6 +63,12 @@ services:
             file: ./test-server-redis.yml
             service: redis
 
+    # The core and its build agent share Valkey, so plagiarism checks run in a worker on the same store.
+    artemis-app-jplag:
+        extends:
+            file: ./test-server-services.yml
+            service: artemis-app-jplag
+
     nginx:
         extends:
             file: ./nginx.yml
@@ -67,14 +84,14 @@ services:
         volumes:
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:

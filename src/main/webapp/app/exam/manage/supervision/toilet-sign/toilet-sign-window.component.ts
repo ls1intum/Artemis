@@ -16,7 +16,7 @@ import { ExamToiletSignApi } from 'app/openapi/api/exam-toilet-sign-api';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
 import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
-import type { ExamToiletSignStatusUpdateStatusEnum } from 'app/openapi/model/exam-toilet-sign-status-update';
+import type { ToiletSignStatus } from 'app/openapi/model/toilet-sign-status';
 import type { Subscription } from 'rxjs';
 
 /**
@@ -132,7 +132,7 @@ export class ToiletSignWindowComponent {
      * the shown one, and on failure the inline message of the server error is shown and the board refetched, because
      * a 409 is a lost race and the refetch displays the winning state.
      */
-    protected setStatus(status: ExamToiletSignStatusUpdateStatusEnum): void {
+    protected setStatus(status: ToiletSignStatus): void {
         const courseId = this.courseId();
         const examId = this.examId();
         const roomId = this.roomId();

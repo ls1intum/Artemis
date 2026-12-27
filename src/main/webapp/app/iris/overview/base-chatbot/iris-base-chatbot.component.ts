@@ -925,27 +925,34 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      */
     onSend(): void {
         this.chatService.messagesRead();
-        const content = this.newMessageTextContent().trim();
+        const draft = this.newMessageTextContent();
+        const content = draft.trim();
         // Enter and the suggestion chips reach here without passing the disabled send button, so keep the text for a retry
         if (content && this.currentSessionId() !== undefined) {
             this.isLoading.set(true);
             const provider = this.contextProvider();
             const context = provider ? provider() : undefined;
 
+            this.newMessageTextContent.set('');
+            // Anchor the echoed message once it has rendered.
+            this.pendingAnchorScroll = true;
             this.chatService
                 .sendMessage(content, {}, context && context.length > 0 ? context : undefined)
                 .pipe(takeUntilDestroyed(this.destroyRef))
                 .subscribe({
-                    next: () => {
+                    next: (result) => {
+                        if (result === 'contextChanged') {
+                            this.pendingAnchorScroll = false;
+                            if (!this.newMessageTextContent()) {
+                                this.newMessageTextContent.set(draft);
+                            }
+                        }
                         this.isLoading.set(false);
                     },
                     error: () => {
                         this.isLoading.set(false);
                     },
                 });
-            this.newMessageTextContent.set('');
-            // The echoed user message renders asynchronously; anchor it after the DOM exists.
-            this.pendingAnchorScroll = true;
         }
         this.resetChatBodyHeight();
     }

@@ -2,7 +2,7 @@
 id: user-deletion
 title: Deleting User Accounts
 sidebar_label: User Deletion
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 ---
 
 There are two ways to take an account out of service, and they are very different. **Deactivating** it locks the person
@@ -43,8 +43,8 @@ Only an administrator can switch the account back on. Since the credentials were
 has to set up their passkeys, SSH keys and Git tokens again afterwards.
 
 :::note
-Someone who is signed in at the moment you deactivate their account stays signed in until their session token expires,
-because the token is checked on its own contents. It cannot be renewed, so their access ends when it runs out.
+Someone who is signed in at the moment you deactivate their account is signed out, because all sessions of the account
+end. Only a token that was issued before Artemis stored sessions stays valid until it expires.
 :::
 
 ## Deleting an account permanently
@@ -85,7 +85,7 @@ The dialog lists the accounts it is about to delete and, for each kind of data, 
 Account deletion also removes exercise versions authored by the account, including
 versions referenced by AI authoring history. If a required recovery snapshot is
 deleted, automatic AI undo is no longer available. See
-[Hyperion administration](hyperion.mdx#authoring-history-and-version-restoration).
+[Hyperion administration](hyperion-verification.mdx#authoring-history-and-version-restoration).
 
 Read the number the dialog shows as the size of the job, not as a count of rows about to disappear. It counts the
 records that name the person directly, across the actions above, so it includes the memberships that are only
@@ -121,9 +121,8 @@ dialog with the current numbers so that you confirm what is actually about to ha
 Once you confirm, Artemis works through the account in this order:
 
 1. It deactivates the account and drops its course memberships, so no new sign-in succeeds and the courses are out of
-   reach while the deletion runs. Someone already signed in is not thrown out: their session token stays valid until
-   it expires, and unlike an ordinary deactivation this path does not even stop it being renewed. If that matters,
-   deactivate the account first and delete it once the token has expired.
+   reach while the deletion runs. Someone who is still signed in is signed out, because all sessions of the
+   account end. Only a token that was issued before Artemis stored sessions stays valid until it expires.
 2. It revokes the credentials and removes the person's name from records that belong to other people.
 3. It deletes what belongs to the person alone: participations, submissions and results, exam registrations and exam
    sittings, complaints they filed, plagiarism cases against them, their posts, replies and reactions, their tutor

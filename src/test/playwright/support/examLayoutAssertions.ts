@@ -24,18 +24,11 @@ const TITLE_ROW_HEIGHT = 40;
 /** The height of the exam bar above the sidebar and the content. */
 export const EXAM_BAR_HEIGHT = 40;
 
-/** The height of a small TUM AET UI button outside a title row: the start and hand-in buttons and the back button of the summary. */
-export const SMALL_BUTTON_HEIGHT = 34;
+/** The height of every button of the application (`--control-height`). */
+export const BUTTON_HEIGHT = 32;
 
-/**
- * The height of a button in a title row: the save button, the export button of the summary, the actions of the programming page and the hand-in
- * early button of the exam bar, which is 40px high like a title row. 30px leaves 4.5px of air above and below it in the 40px row, where a small
- * button of 34px would sit 3px from the rule below the title.
- */
-export const TITLE_ROW_BUTTON_HEIGHT = 30;
-
-/** The air a button in a title row keeps above it and below it, inside the row, in px. The row is 40px and the button 30px, so 4.5px are there; the rest is margin for rounding. */
-const TITLE_ROW_BUTTON_AIR = 4;
+/** The air a button in a title row keeps above it and below it, inside the row, in px. The row is 40px and the button 32px, so 3.5px are there above the rule; the rest is margin for rounding. */
+const TITLE_ROW_BUTTON_AIR = 3;
 
 /**
  * The distance in px between a card of the exam and what is in it, on every side: the title row of a page to the left, top and right edge of
@@ -109,12 +102,11 @@ export async function expectTitleRow(row: Locator, title: Locator, name: string)
 }
 
 /**
- * Expects a button in a title row to be 30px high and to keep air above and below it inside the row. The row is 40px high, so a button
- * of the small size (34px) would sit about 3px from the rule below the title.
+ * Expects a button in a title row to be as high as every other button and to keep air above and below it inside the row.
  * @param name what the button is, e.g. `save button of the quiz page`
  */
 export async function expectTitleRowButton(button: Locator, row: Locator, name: string): Promise<void> {
-    await expectHeight(button, TITLE_ROW_BUTTON_HEIGHT, { name });
+    await expectHeight(button, BUTTON_HEIGHT, { name });
     await expectInside(button, row, ['top', 'bottom'], { margin: TITLE_ROW_BUTTON_AIR, name: `${name} in its title row` });
 }
 
@@ -175,7 +167,7 @@ export async function expectHandInInsets(page: Page): Promise<void> {
 /**
  * Expects the exam bar to keep 12px to its edges: the title to the left edge, like the titles of the pages in their card, and the hand-in early
  * button to the right edge, where the label is hidden below the `sm` breakpoint but the button keeps its place. The button is a button of
- * a 40px row, so it is 30px high with air above and below it (see {@link expectTitleRowButton}).
+ * a 40px row, so it has air above and below it (see {@link expectTitleRowButton}).
  */
 export async function expectExamBarInsets(page: Page): Promise<void> {
     const bar = page.getByTestId('exam-bar');
@@ -343,7 +335,11 @@ export async function expectFileBrowserDividerResizes(page: Page): Promise<void>
 export async function expectExamSummaryLayout(page: Page, viewport: LayoutViewport): Promise<void> {
     const row = visibleTitleRow(page);
     await expectTitleRow(row, row.getByTestId('exam-exercise-title'), 'the summary');
-    await expectTitleRowButton(row.getByTestId('exam-summary-export-button'), row, 'export button of the summary');
+    // the export is offered only when the server has an exam PDF renderer, which the test servers do not always run
+    const exportButton = row.getByTestId('exam-summary-export-button');
+    if ((await exportButton.count()) > 0) {
+        await expectTitleRowButton(exportButton, row, 'export button of the summary');
+    }
     await expectSameComputedStyle(page.getByTestId('exam-summary-heading'), ['font-size', 'font-weight'], { name: 'the section headings of the summary' });
 
     const scroller = page.getByTestId('exam-summary-scroll');
@@ -357,7 +353,7 @@ export async function expectExamSummaryLayout(page: Page, viewport: LayoutViewpo
     // height, both grow to the height of their content and still agree, and the summary no longer scrolls inside its card.
     await expectWithinViewport(scroller, ['bottom'], { name: 'the scroller of the summary' });
     if (viewport.width >= COURSE_SHELL_MIN_WIDTH) {
-        await expectHeight(page.getByTestId('exam-summary-back-button'), SMALL_BUTTON_HEIGHT, { name: 'back to overview button of the summary' });
+        await expectHeight(page.getByTestId('exam-summary-back-button'), BUTTON_HEIGHT, { name: 'back to overview button of the summary' });
         await expectNoHorizontalOverflow(page, [scroller]);
     }
 }

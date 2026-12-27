@@ -28,7 +28,7 @@
     align-items: center;
     gap: 8px;
     margin: 0;
-    font-size: 20px;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -51,13 +51,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 16px;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
 .toilet-sign-card-sync-count {
     color: var(--tumaet-ui-muted-color);
-    font-size: 14px;
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
 }
 
@@ -151,7 +151,7 @@
 .toilet-sign-card-option-building {
     flex: none;
     color: var(--tumaet-ui-muted-color);
-    font-size: 14px;
+    font-size: var(--text-sm);
     white-space: nowrap;
 }
 

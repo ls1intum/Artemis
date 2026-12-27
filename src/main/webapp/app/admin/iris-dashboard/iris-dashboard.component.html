@@ -53,60 +53,60 @@
         <!-- Row 1: Sessions & Users -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.totalSessions" helpKey="artemisApp.irisDashboard.help.totalSessions">
-                <span class="text-2xl font-bold">{{ o.totalSessions }}</span>
+                <span class="text-lg font-bold">{{ o.totalSessions }}</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.activeSessions" helpKey="artemisApp.irisDashboard.help.activeSessions">
-                <span class="text-2xl font-bold">{{ o.activeSessions }}</span>
+                <span class="text-lg font-bold">{{ o.activeSessions }}</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.engagementRate" helpKey="artemisApp.irisDashboard.help.engagementRate">
-                <span class="text-2xl font-bold">{{ o.engagementRate | number: '1.1-1' }}%</span>
+                <span class="text-lg font-bold">{{ o.engagementRate | number: '1.1-1' }}%</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.uniqueUsers" helpKey="artemisApp.irisDashboard.help.uniqueUsers">
-                <span class="text-2xl font-bold">{{ o.uniqueUsers }}</span>
+                <span class="text-lg font-bold">{{ o.uniqueUsers }}</span>
             </jhi-iris-kpi-card>
         </div>
 
         <!-- Row 2: No-Response -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.noResponseRate" helpKey="artemisApp.irisDashboard.help.noResponseRate">
-                <span class="text-2xl font-bold" [style.color]="o.noResponseRate > 10 ? 'var(--danger)' : undefined">{{ o.noResponseRate | number: '1.1-1' }}%</span>
+                <span class="text-lg font-bold" [style.color]="o.noResponseRate > 10 ? 'var(--danger)' : undefined">{{ o.noResponseRate | number: '1.1-1' }}%</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.noResponseMessages" helpKey="artemisApp.irisDashboard.help.noResponseMessages">
-                <span class="text-2xl font-bold">{{ o.noResponseMessageCount }}</span>
+                <span class="text-lg font-bold">{{ o.noResponseMessageCount }}</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.noResponseSessions" helpKey="artemisApp.irisDashboard.help.noResponseSessions">
-                <span class="text-2xl font-bold">{{ o.noResponseSessionCount }}</span>
+                <span class="text-lg font-bold">{{ o.noResponseSessionCount }}</span>
             </jhi-iris-kpi-card>
         </div>
 
         <!-- Row 3: Ratings -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.thumbsUpRatio" helpKey="artemisApp.irisDashboard.help.thumbsUpRatio">
-                <span class="text-2xl font-bold">{{ o.thumbsUpRatio | number: '1.1-1' }}%</span>
+                <span class="text-lg font-bold">{{ o.thumbsUpRatio | number: '1.1-1' }}%</span>
                 <div class="text-muted-color text-sm"><span jhiTranslate="artemisApp.irisDashboard.absolute"></span>: {{ o.thumbsUpAbsoluteRate | number: '1.1-1' }}%</div>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.thumbsDownRatio" helpKey="artemisApp.irisDashboard.help.thumbsDownRatio">
-                <span class="text-2xl font-bold">{{ o.thumbsDownRatio | number: '1.1-1' }}%</span>
+                <span class="text-lg font-bold">{{ o.thumbsDownRatio | number: '1.1-1' }}%</span>
                 <div class="text-muted-color text-sm"><span jhiTranslate="artemisApp.irisDashboard.absolute"></span>: {{ o.thumbsDownAbsoluteRate | number: '1.1-1' }}%</div>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.sessionsWithThumbsUp" helpKey="artemisApp.irisDashboard.help.sessionsWithThumbsUp">
-                <span class="text-2xl font-bold">{{ o.sessionsWithThumbsUp }}</span>
+                <span class="text-lg font-bold">{{ o.sessionsWithThumbsUp }}</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.sessionsWithThumbsDown" helpKey="artemisApp.irisDashboard.help.sessionsWithThumbsDown">
-                <span class="text-2xl font-bold">{{ o.sessionsWithThumbsDown }}</span>
+                <span class="text-lg font-bold">{{ o.sessionsWithThumbsDown }}</span>
             </jhi-iris-kpi-card>
         </div>
 
         <!-- Row 4: Response Time & Cost -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.avgResponseTime" helpKey="artemisApp.irisDashboard.help.avgResponseTime">
-                <span class="text-2xl font-bold">{{ o.avgResponseTimeSeconds | number: '1.1-1' }}s</span>
+                <span class="text-lg font-bold">{{ o.avgResponseTimeSeconds | number: '1.1-1' }}s</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.p50p95" helpKey="artemisApp.irisDashboard.help.p50p95">
-                <span class="text-2xl font-bold">{{ o.p50ResponseTimeSeconds | number: '1.1-1' }}s / {{ o.p95ResponseTimeSeconds | number: '1.1-1' }}s</span>
+                <span class="text-lg font-bold">{{ o.p50ResponseTimeSeconds | number: '1.1-1' }}s / {{ o.p95ResponseTimeSeconds | number: '1.1-1' }}s</span>
             </jhi-iris-kpi-card>
             <jhi-iris-kpi-card titleKey="artemisApp.irisDashboard.tokenCost" helpKey="artemisApp.irisDashboard.help.tokenCost">
-                <span class="text-2xl font-bold" data-testid="iris-dashboard-token-cost">
+                <span class="text-lg font-bold" data-testid="iris-dashboard-token-cost">
                     @if (o.totalTokenCostUsd === 0 && o.unpricedTokenCostRequests > 0) {
                         <span jhiTranslate="artemisApp.irisDashboard.costNotPriced"></span>
                     } @else {

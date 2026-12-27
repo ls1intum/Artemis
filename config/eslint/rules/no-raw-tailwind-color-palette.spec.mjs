@@ -12,21 +12,23 @@ describe('no-raw-tailwind-color-palette', () => {
                 { code: '<div class="text-primary"></div>' },
                 { code: '<p-message styleClass="text-primary"></p-message>' },
                 { code: '<div class="bg-primary"></div>' },
-                { code: '<div class="text-surface-100"></div>' },
+                { code: '<div class="bg-surface-hover"></div>' },
                 { code: '<div class="text-muted-color"></div>' },
                 { code: '<div class="text-state-danger"></div>' },
                 { code: '<div class="bg-state-success"></div>' },
                 { code: '<div class="border-state-warning"></div>' },
                 // A realistic mix of allowed tokens in one attribute.
-                { code: '<div class="text-primary bg-surface-100 text-state-warning"></div>' },
+                { code: '<div class="text-primary bg-surface-raised text-state-warning"></div>' },
                 // Bound class binding whose target is a semantic token.
                 { code: '<div [class.text-primary]="active"></div>' },
                 // Dynamic state colour via [style.*] referencing the raw var is the sanctioned escape hatch.
                 { code: `<div [style.color]="ok ? 'var(--danger)' : undefined"></div>` },
                 // Component-local arbitrary vars (not one of the four brand-state vars) stay allowed.
-                { code: '<div class="text-(--artemis-alert-danger-color)"></div>' },
+                { code: '<div class="text-(--warning-text)"></div>' },
             ],
             invalid: [
+                { code: '<div class="bg-surface-0"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'bg-surface-0' } }] },
+                { code: '<div class="bg-surface-100"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'bg-surface-100' } }] },
                 { code: '<div class="text-green-500"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'text-green-500' } }] },
                 // PrimeNG styleClass passes colour utilities through to the host — scan it too.
                 { code: '<p-message styleClass="text-green-500"></p-message>', errors: [{ messageId: 'rawPalette', data: { cls: 'text-green-500' } }] },

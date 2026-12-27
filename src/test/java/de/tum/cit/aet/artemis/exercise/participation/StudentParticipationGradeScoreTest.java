@@ -38,7 +38,7 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 /**
  * Pins which submission and which result of a participation the course grade score queries report.
  * <p>
- * Those queries select the relevant row by excluding every newer one with a correlated {@code NOT EXISTS}. The rules
+ * The course-wide and student-specific queries use different strategies to select the relevant rows. The rules
  * are easy to break while reformulating them, so each of them is characterised here:
  * <ul>
  * <li>the latest submission of a participation wins,</li>
@@ -92,6 +92,39 @@ class StudentParticipationGradeScoreTest extends AbstractSpringIntegrationIndepe
         var grades = studentParticipationRepository.findIndividualGradesByCourseId(course.getId());
 
         assertThat(grades).extracting(CourseGradeScoreDTO::score).containsExactly(80.0);
+    }
+
+    @Test
+    void shouldNotRestoreAnOlderGradeWhenTheLatestSubmissionHasNoResult() {
+        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise(TEST_PREFIX + "ungraded");
+        var participation = participationUtilService.createAndSaveParticipationForExercise(course.getExercises().iterator().next(), TEST_PREFIX + "student1");
+        addSubmissionWithResult(participation, REFERENCE_TIME.minusHours(3), REFERENCE_TIME.minusHours(2), 50.0);
+        var latest = new TextSubmission();
+        latest.setSubmissionDate(REFERENCE_TIME.minusHours(1));
+        latest.setSubmitted(true);
+        participationUtilService.addSubmission(participation, latest);
+
+        assertThat(studentParticipationRepository.findIndividualGradesByCourseId(course.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldNotRestoreAnOlderGradeWhenTheLatestResultIsUnrated() {
+        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise(TEST_PREFIX + "unrated");
+        var participation = participationUtilService.createAndSaveParticipationForExercise(course.getExercises().iterator().next(), TEST_PREFIX + "student1");
+        var submission = addSubmissionWithResult(participation, REFERENCE_TIME.minusHours(2), REFERENCE_TIME.minusHours(1), 50.0);
+        participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, null, 80.0, false, REFERENCE_TIME.minusMinutes(10));
+
+        assertThat(studentParticipationRepository.findIndividualGradesByCourseId(course.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepDistinctGradesWhenTheLatestResultsHaveTheSameTimestamp() {
+        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise(TEST_PREFIX + "tied");
+        var participation = participationUtilService.createAndSaveParticipationForExercise(course.getExercises().iterator().next(), TEST_PREFIX + "student1");
+        var submission = addSubmissionWithResult(participation, REFERENCE_TIME.minusHours(2), REFERENCE_TIME.minusHours(1), 50.0);
+        participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, null, 80.0, true, REFERENCE_TIME.minusHours(1));
+
+        assertThat(studentParticipationRepository.findIndividualGradesByCourseId(course.getId())).extracting(CourseGradeScoreDTO::score).containsExactlyInAnyOrder(50.0, 80.0);
     }
 
     @Test

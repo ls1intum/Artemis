@@ -14,10 +14,10 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     text-align: left;
 }
 
 .hyperion-artifact-row[data-recent] {
-    border-inline-start-color: var(--primary-dark);
+    border-inline-start-color: var(--primary);
 }

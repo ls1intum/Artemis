@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ViewEncapsulation, inject, input, output, signal, viewChildren } from '@angular/core';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -7,9 +8,7 @@ import { QuizQuestion, QuizQuestionType, ScoringType } from 'app/quiz/shared/ent
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
-import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
 import { QuizQuestionEdit } from 'app/quiz/manage/interfaces/quiz-question-edit.interface';
@@ -18,6 +17,7 @@ import { DragAndDropQuestionEditComponent } from 'app/quiz/manage/drag-and-drop-
 import { ShortAnswerQuestionEditComponent } from 'app/quiz/manage/short-answer-question/short-answer-question-edit.component';
 import type { ApollonDiagramImportDialogComponent } from 'app/quiz/manage/apollon-diagrams/import-dialog/apollon-diagram-import-dialog.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { QuizQuestionListEditExistingComponent } from '../list-edit-existing/quiz-question-list-edit-existing.component';
 import { QuizAiQuestionRefinementPanelComponent } from 'app/hyperion/quiz/quiz-ai-question-refinement-panel/quiz-ai-question-refinement-panel.component';
@@ -29,6 +29,8 @@ import { QuizAiQuestionRefinementPanelComponent } from 'app/hyperion/quiz/quiz-a
     styleUrls: ['./quiz-question-list-edit.component.css', '../../shared/quiz.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        TumAetUiButtonDirective,
+        ArtemisTranslatePipe,
         TranslateDirective,
         MultipleChoiceQuestionEditComponent,
         DragAndDropQuestionEditComponent,
@@ -60,7 +62,6 @@ export class QuizQuestionListEditComponent {
         this.destroyRef.onDestroy(() => (this.destroyed = true));
     }
     onQuestionDeleted = output<QuizQuestion>();
-    onAiGenerateRequested = output<void>();
 
     readonly editMultipleChoiceQuestionComponents = viewChildren<MultipleChoiceQuestionEditComponent>('editMultipleChoice');
 
@@ -73,9 +74,7 @@ export class QuizQuestionListEditComponent {
     readonly SHORT_ANSWER = QuizQuestionType.SHORT_ANSWER;
 
     readonly faPlus = faPlus;
-    readonly faListUl = faListUl;
     readonly faFileImport = faFileImport;
-    readonly faWandMagicSparkles = faWandMagicSparkles;
 
     /** Questions whose AI refinement panel is currently open. */
     protected readonly openRefinementQuestions = new Set<QuizQuestion>();

@@ -11,6 +11,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaqUpdateComponent } from 'app/communication/faq/faq-update.component';
 import { FaqService } from 'app/communication/faq/faq.service';
+import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { Faq } from 'app/communication/shared/entities/faq.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -135,7 +136,7 @@ describe('FaqUpdateComponent', () => {
 
     it('should create faq', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
-        faqUpdateComponent.isAtLeastInstructor = true;
+        faqUpdateComponent.isAtLeastInstructor.set(true);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
             of(
                 new HttpResponse({
@@ -159,7 +160,7 @@ describe('FaqUpdateComponent', () => {
 
     it('should propose faq', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
-        faqUpdateComponent.isAtLeastInstructor = false;
+        faqUpdateComponent.isAtLeastInstructor.set(false);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
             of(
                 new HttpResponse({
@@ -183,7 +184,7 @@ describe('FaqUpdateComponent', () => {
 
     it('should edit a faq', () => {
         activatedRoute.parent!.data = of({ course: { id: 1 }, faq: { id: 6 } });
-        faqUpdateComponent.isAtLeastInstructor = true;
+        faqUpdateComponent.isAtLeastInstructor.set(true);
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
@@ -209,7 +210,7 @@ describe('FaqUpdateComponent', () => {
 
     it('should propose to edit a faq', () => {
         activatedRoute.parent!.data = of({ course: { id: 1 }, faq: { id: 6 } });
-        faqUpdateComponent.isAtLeastInstructor = false;
+        faqUpdateComponent.isAtLeastInstructor.set(false);
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
@@ -256,22 +257,55 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponentFixture.changeDetectorRef.detectChanges();
         const element: HTMLElement = faqUpdateComponentFixture.nativeElement;
 
-        expect(element.querySelector('#jhi-faq-heading')).not.toBeNull();
         expect(element.querySelector('label[for="field_title"]')).not.toBeNull();
         expect(element.querySelector('#field_title')).not.toBeNull();
         expect(element.querySelector('#field_description')).not.toBeNull();
-        expect(element.querySelector<HTMLInputElement>('#field_course')!.disabled).toBe(true);
+        // The page is part of the course, so the form does not repeat it.
+        expect(element.querySelector('#field_course')).toBeNull();
 
+        const saveFaq = vi.spyOn(faqUpdateComponent, 'save').mockImplementation(() => {});
         const save = element.querySelector<HTMLButtonElement>('#save-entity')!;
-        expect(save.type).toBe('submit');
-        expect(save.disabled).toBe(false);
+        save.click();
+        expect(saveFaq).toHaveBeenCalledOnce();
+
         faqUpdateComponent.isSaving.set(true);
         faqUpdateComponentFixture.changeDetectorRef.detectChanges();
-        expect(save.disabled).toBe(true);
+        expect(save.getAttribute('aria-disabled')).toBe('true');
+        save.click();
+        expect(saveFaq).toHaveBeenCalledOnce();
 
         const previousState = vi.spyOn(faqUpdateComponent, 'previousState').mockImplementation(() => {});
         element.querySelector<HTMLButtonElement>('#cancel-save')!.click();
         expect(previousState).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { isInstructor: true, id: undefined, title: 'artemisApp.faq.home.createLabel', button: 'artemisApp.faq.home.createLabel' },
+        { isInstructor: false, id: undefined, title: 'artemisApp.faq.home.proposeLabel', button: 'artemisApp.faq.home.proposeLabel' },
+        { isInstructor: true, id: 6, title: 'artemisApp.faq.home.editLabel', button: 'entity.action.save' },
+    ])('should name the page and the save button after what happens: $title', ({ isInstructor, id, title, button }) => {
+        faqUpdateComponent.isAtLeastInstructor.set(isInstructor);
+        faqUpdateComponent.faq = { id, questionTitle: 'title', questionAnswer: 'answer' } as Faq;
+        faqUpdateComponentFixture.changeDetectorRef.detectChanges();
+
+        const titleView = TestBed.inject(CourseTitleBarService).titleTemplate()!.createEmbeddedView(undefined);
+        titleView.detectChanges();
+        expect((titleView.rootNodes[0] as HTMLElement).textContent).toContain(title);
+        expect(faqUpdateComponentFixture.nativeElement.querySelector('#save-entity').textContent).toContain(button);
+        titleView.destroy();
+    });
+
+    it('should follow the question while the user types', () => {
+        faqUpdateComponent.faq = { questionAnswer: 'answer' } as Faq;
+        faqUpdateComponent.validate();
+        faqUpdateComponentFixture.changeDetectorRef.detectChanges();
+        const input: HTMLInputElement = faqUpdateComponentFixture.nativeElement.querySelector('#field_title');
+
+        input.value = 'What is on the exam?';
+        input.dispatchEvent(new Event('input'));
+
+        expect(faqUpdateComponent.faq.questionTitle).toBe('What is on the exam?');
+        expect(faqUpdateComponent.invalidReasons()).toEqual([]);
     });
 
     it('should update categories', () => {
@@ -282,17 +316,18 @@ describe('FaqUpdateComponent', () => {
         expect(faqUpdateComponent.faq.categories).toEqual(categories);
     });
 
-    it('should not be able to save unless title and question are filled', () => {
+    it.each([
+        { faq: {}, fields: ['field_title', 'field_description'] },
+        { faq: { questionTitle: 'test1' }, fields: ['field_description'] },
+        { faq: { questionTitle: ' ', questionAnswer: 'test1' }, fields: ['field_title'] },
+        { faq: { questionTitle: 'test', questionAnswer: 'test1' }, fields: [] },
+    ])('should name the fields that are missing: $fields', ({ faq, fields }) => {
+        faqUpdateComponent.faq = faq as Faq;
+        faqUpdateComponent.validate();
         faqUpdateComponentFixture.changeDetectorRef.detectChanges();
-        faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
-        faqUpdateComponent.validate();
-        expect(faqUpdateComponent.isAllowedToSave()).toBe(false);
-        faqUpdateComponent.faq = { questionAnswer: 'test1' } as Faq;
-        faqUpdateComponent.validate();
-        expect(faqUpdateComponent.isAllowedToSave()).toBe(false);
-        faqUpdateComponent.faq = { questionTitle: 'test', questionAnswer: 'test1' } as Faq;
-        faqUpdateComponent.validate();
-        expect(faqUpdateComponent.isAllowedToSave()).toBe(true);
+
+        expect(faqUpdateComponent.invalidReasons().map((reason) => reason.field?.elementId)).toEqual(fields);
+        expect(faqUpdateComponentFixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled')).toBe(String(fields.length > 0));
     });
 
     it('should fail while saving with ErrorResponse', () => {

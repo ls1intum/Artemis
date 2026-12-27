@@ -102,6 +102,7 @@ export function isQuizQuestionValid(question: QuizQuestion, dragAndDropQuestionU
 
 /**
  * Compute the invalid reasons of the given QuizQuestion and add them to the given invalidReasons list.
+ * A reason that {@link isQuizQuestionValid} does not check is a remark.
  *
  * @param invalidReasons the invalid reasons of the given quiz question
  * @param question the QuizQuestion from which the invalid reasons to be computed
@@ -152,6 +153,7 @@ export function computeQuizQuestionInvalidReason(
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.explanationIsMissing',
                 translateValues: { index: index + 1 },
+                isRemark: true,
             });
         }
         if (mcQuestion.answerOptions!.some((answerOption) => answerOption.explanation && answerOption.explanation.length > MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD)) {
@@ -177,6 +179,7 @@ export function computeQuizQuestionInvalidReason(
         invalidReasons.push({
             translateKey: 'artemisApp.quizExercise.invalidReasons.questionTitleLength',
             translateValues: { index: index + 1, threshold: MAX_QUIZ_QUESTION_LENGTH_THRESHOLD },
+            isRemark: question.type === QuizQuestionType.SHORT_ANSWER,
         });
     }
     if (question.explanation && question.explanation.length > MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD) {

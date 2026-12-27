@@ -8,7 +8,7 @@
 
     /* Above Artemis sticky bars (z-index of 1030) */
     z-index: 1031;
-    background-color: color-mix(in srgb, var(--lecture-scrim-color) 35%, transparent);
+    background-color: color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
 /* The surface hosts the toolbar, the scrollable page list, and the footer. */
@@ -16,7 +16,7 @@
     --pdf-bar-height: 36px;
     --toolbar-control-height: 24px;
     --pdf-viewer-bg: var(--module-bg);
-    --toolbar-surface-color: var(--card-bg);
+    --toolbar-surface-color: var(--module-bg);
     --toolbar-border-color: var(--border-color);
     --toolbar-text-color: var(--body-color);
     --toolbar-muted-text-color: var(--text-body-secondary);
@@ -34,7 +34,7 @@
 }
 
 .pdf-viewer-surface--embedded {
-    border: 1px solid var(--card-border-color);
+    border: 1px solid var(--border-color);
     border-radius: 0.15rem;
     height: 100%;
     aspect-ratio: 2 / 1;
@@ -42,7 +42,7 @@
 
 .pdf-viewer-surface.dark-mode {
     --pdf-viewer-bg: var(--module-bg);
-    --toolbar-surface-color: var(--card-bg);
+    --toolbar-surface-color: var(--module-bg);
     --toolbar-border-color: var(--border-color);
     --toolbar-text-color: var(--body-color);
     --toolbar-muted-text-color: var(--text-body-secondary);
@@ -65,9 +65,9 @@
 
     /* One level above the dimming overlay (z-index of 1031, see above) */
     z-index: 1032;
-    border: 1px solid var(--card-border-color);
+    border: 1px solid var(--border-color);
     border-radius: 0.4rem;
-    box-shadow: 0 0.75rem 2.5rem color-mix(in srgb, var(--lecture-scrim-color) 35%, transparent);
+    box-shadow: 0 0.75rem 2.5rem color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
 .pdf-fullscreen-window:focus,
@@ -162,7 +162,7 @@
     border-radius: 0.25rem !important;
     background-color: var(--toolbar-surface-color) !important;
     color: var(--toolbar-text-color) !important;
-    font-size: 0.8rem !important;
+    font-size: var(--text-xs) !important;
     font-weight: 400;
     line-height: 1.1;
     padding: 0.1rem 0.4rem !important;
@@ -187,8 +187,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: var(--control-height);
+    height: var(--control-height);
     padding: 0;
     border: none;
     background-color: transparent;
@@ -208,6 +208,7 @@
 }
 
 .artemis-pdf-toolbar__button fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1rem;
 }
 
@@ -238,7 +239,7 @@
 
 .artemis-pdf-toolbar__page-total {
     font-weight: 500;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     color: var(--toolbar-text-color);
 }
 
@@ -260,6 +261,7 @@
     top: 50%;
     transform: translateY(-50%);
     color: var(--toolbar-muted-text-color);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.65rem;
     line-height: 1;
     pointer-events: none;
@@ -282,7 +284,7 @@
 }
 
 .artemis-pdf-toolbar__search-count {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--toolbar-text-color);
     padding: 0 0.5rem;
@@ -315,8 +317,8 @@
 .pdf-page {
     position: relative;
     flex: 0 0 auto;
-    background-color: var(--lecture-document-background);
-    box-shadow: 0 1px 4px color-mix(in srgb, var(--lecture-scrim-color) 15%, transparent);
+    background-color: var(--paper-bg);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
 
 /*
@@ -339,10 +341,11 @@
     background-color: var(--artemis-search-highlight-selected-bg-color);
 }
 
-/* Transparent clickable overlay sitting on top of a link annotation's rectangle in the page canvas. */
+/* Transparent clickable overlay sitting on top of a link annotation's rectangle in the page canvas, never higher than the link. */
 .pdf-page__link {
     position: absolute;
     display: block;
+    min-height: 0;
     margin: 0;
     padding: 0;
     border: none;
@@ -357,15 +360,17 @@
 /* ---- Footer ------------------------------------------------------------------------------------------------- */
 .pdf-viewer-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
+    row-gap: 0.25rem;
     padding: 0.25rem 0.75rem;
-    font-size: 0.65rem;
+    font-size: var(--text-xs);
     line-height: 1;
     color: var(--body-color);
     white-space: nowrap;
-    border-top: 1px solid var(--card-border-color);
-    background-color: var(--card-bg);
+    border-top: 1px solid var(--border-color);
+    background-color: var(--module-bg);
 }
 
 .pdf-viewer-footer__separator {

@@ -2,6 +2,7 @@ import { CourseHomeWelcomeContextFormComponent } from './course-home-welcome-con
 import { InitialCommitAuthor, InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
 import { CourseInitialCommitAuthorFormComponent, InitialCommitAuthorFormGroup, createInitialCommitAuthorFormGroup } from './course-initial-commit-author-form.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
@@ -63,6 +64,7 @@ import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/featur
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { FileService } from 'app/foundation/service/file.service';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
 /**
@@ -122,8 +124,10 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
     templateUrl: './course-update.component.html',
     styleUrls: ['./course-update.component.css'],
     imports: [
+        SaveShortcutDirective,
         FormsModule,
         ReactiveFormsModule,
+        CourseLinksComponent,
         ImageComponent,
         FaIconComponent,
         TranslateDirective,
