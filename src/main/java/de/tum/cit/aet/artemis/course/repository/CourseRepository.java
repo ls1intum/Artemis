@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -196,7 +197,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
 
-    record ComplaintLimits(long userId, boolean enabled, int individualLimit, int teamLimit) {
+    /** The team limit can be missing in the database. */
+    record ComplaintLimits(long userId, boolean enabled, int individualLimit, @Nullable Integer teamLimit) {
     }
 
     @Query("""
