@@ -984,13 +984,13 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
         }
     }
 
-    /** Two attempts loaded together share the quiz and its exercise group, and preparing the first one strips the exam from that group. */
+    /** Two attempts loaded together share the quiz and its exercise group, and preparing the first one strips the exam from that group. The other tests export student1. */
     @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void examGradesOfRepeatedPracticeAttemptsWithTheSameQuiz() {
         var quiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(2), ZonedDateTime.now().minusHours(1), true);
         var exam = quiz.getExerciseGroup().getExam();
-        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         for (int i = 0; i < 2; i++) {
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student);
             attempt.setExercises(new ArrayList<>(List.of(quiz)));
