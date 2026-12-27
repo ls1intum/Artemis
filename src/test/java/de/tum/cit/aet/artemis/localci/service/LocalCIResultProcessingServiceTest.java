@@ -348,11 +348,13 @@ class LocalCIResultProcessingServiceTest {
         afterASuccessfulBuild();
         when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenReturn(new BuildJobStatisticsDTO(42.4, 5L, EXERCISE_ID));
         when(programmingExerciseBuildStatisticsRepository.findByExerciseId(EXERCISE_ID)).thenReturn(Optional.empty());
+        when(programmingExerciseRepository.getReferenceById(EXERCISE_ID)).thenReturn(exercise);
 
         resultProcessingService.processResultAsync();
 
         ArgumentCaptor<ProgrammingExerciseBuildStatistics> saved = ArgumentCaptor.captor();
         verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).save(saved.capture());
+        assertThat(saved.getValue().getExercise()).as("the row belongs to the exercise that was built").isSameAs(exercise);
         assertThat(saved.getValue().getBuildDurationSeconds()).as("the average is rounded to whole seconds").isEqualTo(42L);
         assertThat(saved.getValue().getBuildCountWhenUpdated()).isEqualTo(5L);
     }
@@ -374,7 +376,7 @@ class LocalCIResultProcessingServiceTest {
     @Test
     void aSuccessfulBuildUpdatesAnAverageThatHasChanged() {
         afterASuccessfulBuild();
-        var existing = new ProgrammingExerciseBuildStatistics(EXERCISE_ID, 30L, 5L);
+        var existing = new ProgrammingExerciseBuildStatistics(exercise, 30L, 5L);
         when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenReturn(new BuildJobStatisticsDTO(60.0, 6L, EXERCISE_ID));
         when(programmingExerciseBuildStatisticsRepository.findByExerciseId(EXERCISE_ID)).thenReturn(Optional.of(existing));
 
@@ -387,7 +389,7 @@ class LocalCIResultProcessingServiceTest {
     void aSuccessfulBuildThatChangesNothingDoesNotWriteTheStatisticsAgain() {
         // Every build of every student would otherwise write this row, which is a write per build for no new information.
         afterASuccessfulBuild();
-        var existing = new ProgrammingExerciseBuildStatistics(EXERCISE_ID, 60L, 5L);
+        var existing = new ProgrammingExerciseBuildStatistics(exercise, 60L, 5L);
         when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenReturn(new BuildJobStatisticsDTO(60.0, 6L, EXERCISE_ID));
         when(programmingExerciseBuildStatisticsRepository.findByExerciseId(EXERCISE_ID)).thenReturn(Optional.of(existing));
 

@@ -50,7 +50,11 @@
             "sundayShort": "So"
         },
         "importTable": {
-            "searchPlaceholder": "Suchen"
+            "searchPlaceholder": "Nach Titel suchen",
+            "selectPage": "Alle auf dieser Seite auswählen",
+            "selected": "{{ count }} ausgewählt",
+            "clearSelection": "Auswahl aufheben",
+            "importSelected": "Importieren ({{ count }})"
         },
         "search": {
             "title": "Suchen",
@@ -606,7 +610,7 @@
             "number": "Dieses Feld muss eine Zahl sein.",
             "datetimelocal": "Dieses Feld muss eine Datums- und Zeitangabe enthalten.",
             "patternLogin": "Dieses Feld darf nur Buchstaben, Ziffern und E-Mail-Adressen enthalten.",
-            "invalidPattern": "Dieses Feld beinhaltet ein ungültiges E-Mail Muster."
+            "invalidPattern": "Das ist kein gültiges Muster. Gib einen regulären Ausdruck ein, zum Beispiel .*@example\\.org"
         },
         "timeZoneWarning": "Du befindest dich aktuell in der {{ timeZone }} Zeitzone.",
         "dateMissingOrNotValid": "'{{labelName}}' fehlt/ungültig",

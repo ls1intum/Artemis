@@ -16,9 +16,10 @@ afterEach(() => {
  * Runs the helper against a stub `docker` that records its calls.
  *
  * @param images the images to make available
- * @param options `present` lists images that already exist, `failing` lists references whose pull fails
+ * @param options `present` lists images that already exist, `failing` lists references whose pull fails, `pullsWaitForEachOther` lets a pull end only once that
+ *     many pulls have started
  */
-function run(images, { present = [], failing = [], refresh = false, proxyReachable = true, timeoutAvailable = true, env = {} } = {}) {
+function run(images, { present = [], failing = [], refresh = false, proxyReachable = true, timeoutAvailable = true, pullsWaitForEachOther = 0, env = {} } = {}) {
     const directory = mkdtempSync(join(tmpdir(), 'artemis registry proxy '));
     directories.push(directory);
     const calls = join(directory, 'docker-calls');
@@ -30,7 +31,12 @@ function run(images, { present = [], failing = [], refresh = false, proxyReachab
 echo "$*" >> "$TEST_DOCKER_CALLS"
 case "$1" in
   image) case "$3" in ${matches(present)}) exit 0 ;; *) exit 1 ;; esac ;;
-  pull) for last; do :; done; case "$last" in ${matches(failing)}) exit 1 ;; *) exit 0 ;; esac ;;
+  pull)
+    tries=0
+    while [ "$(grep -c '^pull' "$TEST_DOCKER_CALLS")" -lt ${pullsWaitForEachOther} ]; do
+      tries=$((tries + 1)); [ "$tries" -gt 50 ] && exit 1; sleep 0.1
+    done
+    for last; do :; done; case "$last" in ${matches(failing)}) exit 1 ;; *) exit 0 ;; esac ;;
 esac
 exit 0
 `,
@@ -59,7 +65,7 @@ describe('pull-through-registry-proxy.sh', () => {
         ['alpine:3', 'library/alpine:3'],
         ['docker.io/library/postgres:18', 'library/postgres:18'],
         ['docker.io/nginx:1', 'library/nginx:1'],
-        ['ls1tum/artemis-maven-template:java25-7', 'ls1tum/artemis-maven-template:java25-7'],
+        ['ls1tum/artemis-maven-template:java25-9', 'ls1tum/artemis-maven-template:java25-9'],
         ['index.docker.io/valkey/valkey:9', 'valkey/valkey:9'],
     ])('pulls the Docker Hub image %s through the proxy and gives it its own name', (image, path) => {
         const { status, calls } = run([image]);
@@ -99,12 +105,26 @@ describe('pull-through-registry-proxy.sh', () => {
     it('pulls a present image again with --refresh', () => {
         const { status, calls } = run(['alpine:3', 'ghcr.io/ls1intum/artemis:latest'], { present: ['alpine:3', 'ghcr.io/ls1intum/artemis:latest'], refresh: true });
         expect(status).toBe(0);
-        expect(calls).toEqual([
+        // The pulls run at the same time, so only the calls for one image have a fixed order.
+        expect(calls.filter((call) => call.includes('alpine'))).toEqual([
             `pull --quiet ${proxy}/library/alpine:3`,
             `tag ${proxy}/library/alpine:3 alpine:3`,
             `rmi ${proxy}/library/alpine:3`,
-            'pull --quiet ghcr.io/ls1intum/artemis:latest',
         ]);
+        expect(calls.filter((call) => !call.includes('alpine'))).toEqual(['pull --quiet ghcr.io/ls1intum/artemis:latest']);
+    });
+
+    it('starts every pull without waiting for the one before', () => {
+        // Each stubbed pull ends only once the other one has started, so pulls that run one after the other fail.
+        const { status, calls } = run(['alpine:3', 'busybox:1'], { pullsWaitForEachOther: 2 });
+        expect(status).toBe(0);
+        expect(calls.filter((call) => call.startsWith('pull'))).toHaveLength(2);
+    });
+
+    it('does not start any pull when the proxy is unreachable', () => {
+        const { status, calls } = run(['ghcr.io/ls1intum/artemis:latest', 'alpine:3'], { proxyReachable: false });
+        expect(status).toBe(1);
+        expect(calls.some((call) => call.startsWith('pull'))).toBe(false);
     });
 
     it('uses the default Harbor cache when no proxy is configured', () => {

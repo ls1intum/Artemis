@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { COURSE_MANAGEMENT_EXTENSION_ROUTES } from './course-management-extension-routes';
 import { courseManagementRoutes, presentationAssessmentUrlMatcher } from 'app/course/manage/course-management.route';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard';
 import { FaqResolve } from 'app/communication/faq/faq-resolve.service';
 import { ArtemisRouteReuseStrategy } from 'app/core/config/artemis-route-reuse.strategy';
 import { PresentationAssessmentManagementComponent } from 'app/presentation/manage/presentation-assessment-management.component';
@@ -215,6 +216,7 @@ describe('courseManagementRoutes', () => {
                 { provide: UserRouteAccessService, useValue: { canActivate: () => true } },
                 { provide: CourseManagementService, useValue: { findForManagement } },
                 { provide: FaqResolve, useValue: { resolve: () => faq } },
+                { provide: PendingChangesGuard, useValue: { canDeactivate: () => true } },
             ],
         });
 
@@ -240,6 +242,15 @@ describe('courseManagementRoutes', () => {
         expect(switched).not.toBe(returned);
         expect(switched.route.snapshot.data.course.id).toBe(2);
         expect(findForManagement).toHaveBeenCalledTimes(4);
+    });
+
+    it('asks before the form of a course is left with unsaved changes', () => {
+        const settings = containerRoute!
+            .children!.flatMap((route) => [route, ...(route.children ?? [])])
+            .find((route) => route.path === 'settings' || route.path === ':courseId/settings');
+
+        expect(settings!.canDeactivate).toEqual([PendingChangesGuard]);
+        expect(courseManagementRoutes.find((route) => route.path === 'new')!.canDeactivate).toEqual([PendingChangesGuard]);
     });
 
     it('provides course grading inside the management container', () => {

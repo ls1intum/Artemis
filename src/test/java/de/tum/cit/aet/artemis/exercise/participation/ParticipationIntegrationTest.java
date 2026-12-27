@@ -32,7 +32,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -118,7 +117,6 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildCon
 import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
@@ -175,9 +173,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
     @Autowired
     private QuizBatchService quizBatchService;
-
-    @Autowired
-    private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
@@ -275,8 +270,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         doReturn("Success").when(continuousIntegrationService).copyBuildPlan(any(), any(), any(), any(), any(), anyBoolean());
 
         doNothing().when(continuousIntegrationService).configureBuildPlan(any());
-
-        programmingExerciseTestService.setup(this, versionControlService);
     }
 
     @AfterEach
@@ -284,7 +277,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         Mockito.reset(programmingMessagingService);
 
         featureToggleService.enableFeature(Feature.ProgrammingExercises);
-        programmingExerciseTestService.tearDown();
         RepositoryExportTestUtil.cleanupTrackedRepositories();
     }
 
@@ -3180,31 +3172,25 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
                 HttpStatus.BAD_REQUEST, "noSubmissionExists");
     }
 
-    @Nested
-    @Isolated
-    class ParticipationIntegrationIsolatedTest {
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    @EnumSource(QuizMode.class)
+    void getParticipation_quizExerciseStartedAndSubmissionAllowed(QuizMode quizMode) throws Exception {
+        var quizEx = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusMinutes(5), quizMode, course).duration(360);
+        quizEx = exerciseRepository.save(quizEx);
 
-        @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        @EnumSource(QuizMode.class)
-        void getParticipation_quizExerciseStartedAndSubmissionAllowed(QuizMode quizMode) throws Exception {
-            var quizEx = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusMinutes(5), quizMode, course).duration(360);
-            quizEx = exerciseRepository.save(quizEx);
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
 
-            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
-
-            if (quizMode != QuizMode.SYNCHRONIZED) {
-                var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizEx, ZonedDateTime.now().minusSeconds(10)));
-                request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
-            }
-            var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class,
-                    HttpStatus.OK);
-            assertThat(participation.getExercise()).as("Participation contains exercise").isEqualTo(quizEx);
-            var participationFromServer = participationUtilService.findOneByExerciseAndStudentWithEagerResultsElseThrow(quizEx,
-                    userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-            assertThat(participationUtilService.getResultsForParticipation(participation)).as("No result was added to the participation").hasSize(0);
-            assertThat(participationFromServer.getInitializationState()).as("Participation was initialized").isEqualTo(InitializationState.INITIALIZED);
+        if (quizMode != QuizMode.SYNCHRONIZED) {
+            var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizEx, ZonedDateTime.now().minusSeconds(10)));
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
         }
+        var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+        assertThat(participation.getExercise()).as("Participation contains exercise").isEqualTo(quizEx);
+        var participationFromServer = participationUtilService.findOneByExerciseAndStudentWithEagerResultsElseThrow(quizEx,
+                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        assertThat(participationUtilService.getResultsForParticipation(participation)).as("No result was added to the participation").hasSize(0);
+        assertThat(participationFromServer.getInitializationState()).as("Participation was initialized").isEqualTo(InitializationState.INITIALIZED);
     }
 
     @ParameterizedTest

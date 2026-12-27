@@ -58,8 +58,9 @@ export function calculateGradeWithBonusResource(courseId: Signal<number | undefi
         appendQueryParam(searchParams, 'bonusToPoints', queryParams.bonusToPoints);
         appendQueryParam(searchParams, 'sourceGradingScaleId', queryParams.sourceGradingScaleId);
         appendQueryParam(searchParams, 'sourcePoints', queryParams.sourcePoints);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/bonuses/calculate-raw${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/bonuses/calculate-raw${query}`;
     });
 }
 
@@ -91,7 +92,8 @@ export function getBonusForExamResource(courseId: Signal<number | undefined> | n
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'includeSourceGradeSteps', queryParams.includeSourceGradeSteps);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/bonuses${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/bonuses${query}`;
     });
 }

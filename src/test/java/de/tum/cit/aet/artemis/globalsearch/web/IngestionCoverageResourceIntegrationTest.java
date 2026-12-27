@@ -19,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
@@ -30,7 +32,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.IndexOverviewDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IngestionCoverageDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IngestionTypeCountDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.IngestionCoverageRepository;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for {@link IngestionCoverageResource}: the admin-only ingestion-coverage endpoints. Verifies that
@@ -39,11 +41,14 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
  * endpoint returns only after recomputation finishes.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionCoverageResourceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionCoverageResourceIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "ingcovres";
 
     private static final String BASE = "/api/global-search/admin/";
+
+    @Autowired
+    private JsonMapper objectMapper;
 
     @Autowired
     private IngestionCoverageRepository ingestionCoverageRepository;

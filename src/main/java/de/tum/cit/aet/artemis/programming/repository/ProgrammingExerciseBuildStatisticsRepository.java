@@ -27,7 +27,7 @@ public interface ProgrammingExerciseBuildStatisticsRepository extends ArtemisJpa
     @Query("""
             UPDATE ProgrammingExerciseBuildStatistics s
             SET s.buildDurationSeconds = :averageDuration, s.buildCountWhenUpdated = :buildCount
-            WHERE s.exerciseId = :exerciseId
+            WHERE s.exercise.id = :exerciseId
             """)
     void updateStatistics(@Param("averageDuration") long averageDuration, @Param("buildCount") long buildCount, @Param("exerciseId") Long exerciseId);
 }

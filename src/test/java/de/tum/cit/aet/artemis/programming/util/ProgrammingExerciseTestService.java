@@ -348,10 +348,27 @@ public class ProgrammingExerciseTestService {
         userUtilService.addUsers(userPrefix, NUMBER_OF_STUDENTS + additionalStudents, additionalTutors + 1, additionalEditors + 1, additionalInstructors + 1);
     }
 
-    public void setup(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
+    /**
+     * Connects this service to the mocks of the calling test without creating anything. This is enough for tests that only call its helpers with exercises of their own.
+     *
+     * @param mockDelegate          the calling test, which mocks the continuous integration system
+     * @param versionControlService the version control service of the calling test
+     */
+    public void connect(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
         mockDelegate.resetMockProvider();
         this.mockDelegate = mockDelegate;
         this.versionControlService = versionControlService;
+    }
+
+    /**
+     * Connects this service to the mocks of the calling test and creates the course, the exam and the repositories that the test methods of this service work on.
+     * It is expensive, so call it only for tests that delegate to those methods.
+     *
+     * @param mockDelegate          the calling test, which mocks the continuous integration system
+     * @param versionControlService the version control service of the calling test
+     */
+    public void setup(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
+        connect(mockDelegate, versionControlService);
 
         course = courseUtilService.addEnrolledEmptyCourse(userPrefix);
         ExerciseGroup exerciseGroup = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, userPrefix);

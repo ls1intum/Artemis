@@ -25,7 +25,7 @@
             "featureNoOne": "Keine Iris-Unterstützung",
             "featureNoTwo": "Kein automatisches KI-Feedback zu Modellierungs- und Textaufgaben",
             "featureNoThree": "Keine KI-gestützte Anleitung",
-            "disclaimer": "Artemis wird niemals deine persönlichen Daten wie Matrikelnummer oder E-Mail-Adresse an ein großes Sprachmodell senden •",
+            "disclaimer": "Artemis wird niemals deine persönlichen Daten wie Matrikelnummer oder E-Mail-Adresse an ein großes Sprachmodell senden.",
             "disclaimerButton": "Erfahre mehr über deine Optionen"
         }
     }

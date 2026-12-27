@@ -2,17 +2,20 @@ package de.tum.cit.aet.artemis.programming.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
+import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "programming_exercise_build_statistics")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-@AggregateRoot("Keyed by exercise id as a plain column with no foreign key.")
 public class ProgrammingExerciseBuildStatistics extends DomainObject {
 
     @Column(name = "build_duration_seconds")
@@ -21,16 +24,23 @@ public class ProgrammingExerciseBuildStatistics extends DomainObject {
     @Column(name = "build_count_when_updated")
     private long buildCountWhenUpdated = 0;
 
-    @Column(name = "exercise_id")
-    private Long exerciseId;
+    /**
+     * The exercise whose builds these numbers describe. The exercise has no association back, so read the row through
+     * {@code ProgrammingExerciseBuildStatisticsRepository}. The database removes it together with the exercise.
+     */
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "exercise_id", nullable = false, unique = true)
+    @JsonIgnore
+    @Parent
+    private ProgrammingExercise exercise;
 
     public ProgrammingExerciseBuildStatistics() {
     }
 
-    public ProgrammingExerciseBuildStatistics(Long exerciseId, long buildDurationSeconds, long buildCountWhenUpdated) {
+    public ProgrammingExerciseBuildStatistics(ProgrammingExercise exercise, long buildDurationSeconds, long buildCountWhenUpdated) {
         this.buildDurationSeconds = buildDurationSeconds;
         this.buildCountWhenUpdated = buildCountWhenUpdated;
-        this.exerciseId = exerciseId;
+        this.exercise = exercise;
     }
 
     public long getBuildDurationSeconds() {
@@ -49,11 +59,11 @@ public class ProgrammingExerciseBuildStatistics extends DomainObject {
         this.buildCountWhenUpdated = buildCountWhenUpdated;
     }
 
-    public Long getExerciseId() {
-        return exerciseId;
+    public ProgrammingExercise getExercise() {
+        return exercise;
     }
 
-    public void setExerciseId(Long exerciseId) {
-        this.exerciseId = exerciseId;
+    public void setExercise(ProgrammingExercise exercise) {
+        this.exercise = exercise;
     }
 }

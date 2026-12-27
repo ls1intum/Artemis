@@ -93,7 +93,8 @@ export function getSlidesToRemoveResource(lectureId: Signal<number | undefined> 
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'commaSeparatedKeyPhrases', queryParams.commaSeparatedKeyPhrases);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/lecture/lectures/${lectureIdValue}/attachment-video-units/slides-to-remove/${filenamePath}${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/lecture/lectures/${lectureIdValue}/attachment-video-units/slides-to-remove/${filenamePath}${query}`;
     });
 }

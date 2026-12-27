@@ -47,8 +47,9 @@ export function exportTutorialGroupsToCSVResource(courseId: Signal<number | unde
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'fields', queryParams.fields);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/export/csv${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/export/csv${query}`;
     });
 }
 
@@ -75,8 +76,9 @@ export function exportTutorialGroupsToJSONResource(courseId: Signal<number | und
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'fields', queryParams.fields);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/export/json${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/export/json${query}`;
     });
 }
 
@@ -255,7 +257,8 @@ export function searchUnregisteredStudentsResource(courseId: Signal<number | und
         appendQueryParam(searchParams, 'loginOrName', queryParams.loginOrName);
         appendQueryParam(searchParams, 'pageIndex', queryParams.pageIndex);
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/${tutorialGroupIdValue}/unregistered-students${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-groups/${tutorialGroupIdValue}/unregistered-students${query}`;
     });
 }

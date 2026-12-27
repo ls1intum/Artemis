@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CompetencyProgress } from '../model/competency-progress';
 import { LectureUnitGetLectureUnitById200Response } from '../model/lecture-unit-get-lecture-unit-by-id200response';
@@ -23,7 +23,7 @@ import { LectureUnitCombinedStatus } from '../model/lecture-unit-combined-status
 import { LectureUnit } from '../model/lecture-unit';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class LectureUnitApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -42,7 +42,8 @@ export class LectureUnitApi {
         appendQueryParam(queryParams, 'completed', completed);
         appendQueryParam(queryParams, 'competencyId', competencyId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${query}`;
         return this.http.post<CompetencyProgress>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -58,7 +59,8 @@ export class LectureUnitApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteTumLiveRecordings', deleteTumLiveRecordings);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
