@@ -183,7 +183,8 @@ export function getPlagiarismCasesForExercisesForStudentResource(courseId: Signa
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'exerciseId', queryParams.exerciseId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/plagiarism/courses/${courseIdValue}/plagiarism-cases${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/plagiarism/courses/${courseIdValue}/plagiarism-cases${query}`;
     });
 }

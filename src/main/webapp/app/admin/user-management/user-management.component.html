@@ -86,11 +86,7 @@
                     <tr class="whitespace-nowrap">
                         <th class="min-w-[70px]">
                             <span class="pe-1" jhiTranslate="artemisApp.userManagement.batch.all"></span>
-                            <tumaet-ui-checkbox
-                                [ngModel]="selectedUsers().length === usersWithoutCurrentUser.length"
-                                (changed)="toggleAllUserSelection()"
-                                data-testid="select-all-checkbox"
-                            />
+                            <tumaet-ui-checkbox [ngModel]="areAllUsersSelected()" (changed)="toggleAllUserSelection()" data-testid="select-all-checkbox" />
                         </th>
                         <th [tumAetUiSortableColumn]="'id'">
                             <span jhiTranslate="global.field.id"></span>

@@ -39,7 +39,7 @@ notification preferences through **Settings** in the student view.
 **Title** is the course name everywhere it appears — the dashboard, course headers, notifications. **Color** sets the
 accent used throughout the course, which is what lets a student tell two courses apart at a glance.
 
-**Short Name** is the identifier: 3 to 24 letters and digits, starting with a letter, used in repository names.
+**Short name** is the identifier: 3 to 24 letters and digits, starting with a letter, used in repository names.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -48,10 +48,10 @@ accent used throughout the course, which is what lets a student tell two courses
 
 </Callout>
 
-**Course Description** is what students read when they enroll and in the course header. **Learning approach** is
+**Course description** is what students read when they enroll and in the course header. **Learning approach** is
 optional guidance on how to learn in the course, shown on the first visit of the home page of the course.
 
-**Test Course** marks a course as one used for trying things out. It is kept apart from the real ones rather than
+**Test course** marks a course as one used for trying things out. It is kept apart from the real ones rather than
 hidden: a student enrolled in it sees it on their dashboard under **Current test courses**, separate from the courses
 that count, and the same separation is made in their course archive.
 
@@ -79,7 +79,7 @@ the current ones. Selecting it fills in **Start** and **End**, unless you have s
 **Start** and **End** bound the course; exercises and enrollment are expected to fall inside that window, and the end
 date is also what makes the course archivable.
 
-**Tutorial Group Time Zone** is the zone tutorial group sessions are scheduled in and displayed against.
+**Tutorial group time zone** is the zone tutorial group sessions are scheduled in and displayed against.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -95,7 +95,7 @@ date is also what makes the course archivable.
 **Maximum points** is used for examples in the [grading key](/instructor/assessment-grading/grading).
 See [Understanding Course Scores](/instructor/assessment-grading/course-scores) for the points Artemis uses in **Statistics**.
 
-**Default Programming Language** pre-selects the language on the programming exercise form.
+**Default programming language** pre-selects the language on the programming exercise form.
 You can change it for each exercise.
 
 These are the initial values for a new course. Check your course settings before announcing a deadline or grading rule.
@@ -184,7 +184,7 @@ exercise and lecture pages. Enabling it opens two more settings.
 **Direct messages** allows private conversations, one to one or in groups of up to ten. With it
 off, communication is limited to channels everyone can see.
 
-**Code of Conduct** is the rules for messaging in the course, written in markdown. A newly created course starts from
+**Code of conduct** is the rules for messaging in the course, written in markdown. A newly created course starts from
 a template, which is worth reading before you edit it — it is also what the iOS and Android clients show for a course
 that has none of its own. Every participant sees whatever is in it.
 
@@ -197,13 +197,13 @@ See [Communication](/instructor/communication-support/communication) for managin
 **Enrollment** lets students join the course themselves while it is active. It opens four
 further settings.
 
-**Enrollment Start** and **Enrollment End** bound the window in which students may join; left empty, they follow the
+**Enrollment start** and **Enrollment end** bound the window in which students may join; left empty, they follow the
 course's own start and end.
 
 **Confirmation message** is markdown a student must confirm as they enroll — terms of participation, an
 honor code, anything they should acknowledge before joining.
 
-**Unenrollment** lets students leave again, and **Latest Date to Unenroll** is the last day
+**Unenrollment** lets students leave again, and **Latest date to unenroll** is the last day
 they may; left empty, it is the end of the course.
 
 **Online course (LTI)** marks the course as one run through an external platform over LTI, so accounts are created
@@ -226,21 +226,21 @@ makes for themselves about whether to use AI at all.
 Athena's AI feedback is not on this form either. Under **AI features** on the course overview, below
 Iris, the **Enabled**/**Disabled** toggle of **Athena AI Feedback** turns both kinds of feedback on or off together and takes effect as soon
 as you set it — there is nothing to save. **Configure** opens the dedicated Athena settings page, where
-**Formative feedback requests** and **Grading feedback suggestions** can be switched independently; **Athena** in the
+**Preliminary feedback requests** and **Grading feedback suggestions** can be switched independently; **Athena** in the
 course management sidebar opens the same page. The toggle and the sidebar entry appear only where an administrator has
 configured Athena for the instance. The general step of the course onboarding wizard
 offers the same two independent switches.
 
-**Formative feedback requests** lets students ask Athena for preliminary feedback on a draft *before* the due date. It
+**Preliminary feedback requests** lets students ask Athena for preliminary feedback on a draft *before* the due date. It
 is feedback to learn from rather than a mark, and it does not replace the assessment that follows. With it off,
 students in the course no longer see the button to request AI feedback.
 
-While formative feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
+While preliminary feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
 Exercises**: a course default for how detailed and how formal the feedback reads. It applies to students' own requests
 on text exercises, and only to students who have not chosen a feedback style in their own preferences; a student's own
 choice always wins. Until you pick a level, students get the neutral style, which is what both sliders show. Pick a
 level by clicking it, or focus a slider and use the arrow keys. Grading suggestions, and modeling and programming
-feedback, are not affected. Turning formative feedback requests off hides the section but keeps the defaults for when
+feedback, are not affected. Turning preliminary feedback requests off hides the section but keeps the defaults for when
 you turn it on again.
 
 **Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions.

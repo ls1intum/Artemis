@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SystemNotification } from '../model/system-notification';
 import { SystemNotificationUpdate } from '../model/system-notification-update';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class AdminSystemNotificationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -35,7 +35,8 @@ export class AdminSystemNotificationApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sendMaintenanceEmail', sendMaintenanceEmail);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/notification/admin/system-notifications${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/notification/admin/system-notifications${query}`;
         return this.http.post<SystemNotification>(url, systemNotificationUpdate, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -64,7 +65,8 @@ export class AdminSystemNotificationApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/notification/admin/system-notifications${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/notification/admin/system-notifications${query}`;
         return this.http.get<Array<SystemNotification>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 

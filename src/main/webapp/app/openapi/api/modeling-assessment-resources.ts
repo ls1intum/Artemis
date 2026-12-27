@@ -43,8 +43,9 @@ export function getAssessmentBySubmissionIdResource(submissionId: Signal<number 
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/result${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/result${query}`;
     });
 }
 
@@ -71,8 +72,9 @@ export function getAssessmentBySubmissionIdForInstructorResource(submissionId: S
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/result/for-instructor${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/result/for-instructor${query}`;
     });
 }
 

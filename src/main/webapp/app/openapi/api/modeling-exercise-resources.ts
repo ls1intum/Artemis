@@ -101,7 +101,8 @@ export function getModelingExercisesOnPageResource(params: Signal<GetModelingExe
         appendQueryParam(searchParams, 'isCourseFilter', queryParams.isCourseFilter);
         appendQueryParam(searchParams, 'isExamFilter', queryParams.isExamFilter);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/modeling/modeling-exercises${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/modeling/modeling-exercises${query}`;
     });
 }

@@ -7,7 +7,6 @@ import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { AssessmentWarningComponent } from 'app/assessment/manage/assessment-warning/assessment-warning.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -33,7 +32,6 @@ describe('AssessmentHeaderComponent', () => {
                 FaIconComponent,
             ],
             providers: [
-                MockProvider(TextAssessmentAnalytics),
                 MockProvider(ArtemisTranslatePipe),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -328,9 +326,8 @@ describe('AssessmentHeaderComponent', () => {
             expect(submitSpy).toHaveBeenCalled();
         });
 
-        it('should emit onSubmit and send analytics when submit is not disabled', () => {
+        it('should emit onSubmit when submit is not disabled', () => {
             const submitSpy = vi.spyOn(component.onSubmit, 'emit');
-            const analyticsSpy = vi.spyOn(component, 'sendSubmitAssessmentEventToAnalytics');
             fixture.componentRef.setInput('assessmentsAreValid', true);
             fixture.componentRef.setInput('isAssessor', true);
             fixture.detectChanges();
@@ -340,14 +337,12 @@ describe('AssessmentHeaderComponent', () => {
             component.submitOnControlAndEnter(event);
 
             expect(submitSpy).toHaveBeenCalled();
-            expect(analyticsSpy).toHaveBeenCalled();
         });
     });
 
     describe('assessNextOnControlShiftAndArrowRight', () => {
         it('should emit nextSubmission when assessNextDisabled is false', () => {
             const nextSpy = vi.spyOn(component.nextSubmission, 'emit');
-            const analyticsSpy = vi.spyOn(component, 'sendAssessNextEventToAnalytics');
             const mockResult = new Result();
             mockResult.completionDate = dayjs();
             fixture.componentRef.setInput('result', mockResult);
@@ -364,7 +359,6 @@ describe('AssessmentHeaderComponent', () => {
             component.assessNextOnControlShiftAndArrowRight(event);
 
             expect(nextSpy).toHaveBeenCalled();
-            expect(analyticsSpy).toHaveBeenCalled();
         });
 
         it('should not emit when assessNextDisabled is true', () => {

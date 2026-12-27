@@ -15,7 +15,7 @@ plugins {
     // %static-code-analysis-start%
     id 'checkstyle'
     id 'pmd'
-    id 'com.github.spotbugs' version '6.5.13'
+    id 'com.github.spotbugs' version '6.5.15'
     // %static-code-analysis-stop%
     id 'java'
     id 'io.freefair.aspectj.post-compile-weaving' version '9.8.3'
@@ -42,7 +42,7 @@ repositories {
 }
 
 ext {
-    aresVersion = '2.2.1'
+    aresVersion = '2.2.2'
     aspectjVersion = '1.9.27'
 }
 
@@ -187,13 +187,27 @@ configurations {
     behaviorTestRuntime.extendsFrom testRuntime
 }
 
+// Ares verifies the active stage's compiled tests in the standard test output directory.
+def stageForAres = { stage ->
+    tasks.register("stage${stage.name.capitalize()}ForAres", Sync) {
+        from stage.output.classesDirs
+        into layout.buildDirectory.dir('classes/java/test')
+    }
+}
+def stageStructural = stageForAres(sourceSets.structuralTest)
+def stageBehavior = stageForAres(sourceSets.behaviorTest)
+
 tasks.register('structuralTests', Test) {
+    dependsOn stageStructural
+    inputs.files('structural/SecurityPolicy.yaml').withPropertyName('structuralPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
     testClassesDirs = sourceSets.structuralTest.output.classesDirs
     classpath += sourceSets.structuralTest.runtimeClasspath
     useJUnitPlatform()
 }
 
 tasks.register('behaviorTests', Test) {
+    dependsOn stageBehavior
+    inputs.files('behavior/SecurityPolicy.yaml').withPropertyName('behaviorPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
     testClassesDirs = sourceSets.behaviorTest.output.classesDirs
     classpath += sourceSets.behaviorTest.runtimeClasspath
     useJUnitPlatform()
@@ -202,7 +216,7 @@ tasks.register('behaviorTests', Test) {
 
 // %static-code-analysis-start%
 checkstyle {
-    toolVersion = '14.4.0'
+    toolVersion = '14.5.0'
     configFile = file("$scaConfigDirectory/checkstyle-configuration.xml")
     configDirectory.set(file(scaConfigDirectory))
     ignoreFailures = true
@@ -231,7 +245,7 @@ pmd {
     ruleSets = ["$scaConfigDirectory/pmd-configuration.xml"]
     rulesMinimumPriority = 5
     ignoreFailures = true
-    toolVersion = '7.29.0'
+    toolVersion = '7.30.0'
     // exclude the test files
     pmdTest.enabled = false
     pmdMain.reports {

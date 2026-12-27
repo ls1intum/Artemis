@@ -760,6 +760,14 @@ describe('NavbarComponent', () => {
             expect(component.breadcrumbs()[3]).toEqual(importCrumb);
         });
 
+        it.each(['/course-management/1/grading', '/course-management/1/exams/2/grading'])('grading key at %s', (url) => {
+            router.setUrl(url);
+
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().at(-1)).toEqual({ label: 'artemisApp.gradingSystem.title', translate: true, uri: `${url}/` } as MockBreadcrumb);
+        });
+
         it('programming exercise grading', () => {
             const testUrl = '/course-management/1/programming-exercises/2/grading/test-cases';
             router.setUrl(testUrl);

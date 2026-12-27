@@ -94,7 +94,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         const reply = await communicationAPIRequests.createCourseMessageReply(course, question, 'Try comparing two modules that share implementation details.');
         await login(studentOne, `/courses/${course.id}/home`);
         const questions = page.getByTestId('home-questions');
-        await expect(questions).toContainText('1 unread replies');
+        await expect(questions).toContainText('1 unread reply');
         const questionLink = questions.getByRole('link', { name: /How can I explain coupling/ });
         await expect(questionLink).toHaveAttribute('href', new RegExp(`conversationId=${channel.id}.*messageId=${question.id}.*focusReplyId=${reply.id}`));
         await questionLink.click();
@@ -103,7 +103,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await expect(page.locator(`#item-${reply.id}`)).toContainText('Try comparing two modules that share implementation details.');
         await expect(page.locator(`#item-${reply.id}`)).toBeVisible();
         await page.locator('#home-tab').click();
-        await expect(page.getByTestId('home-questions')).not.toContainText('unread replies');
+        await expect(page.getByTestId('home-questions')).not.toContainText('unread repl');
     });
     test('keeps a course with communication and Iris disabled usable', async ({ page, login, courseManagementAPIRequests }) => {
         await courseManagementAPIRequests.deleteCourse(course, admin);

@@ -364,9 +364,6 @@ management:
 
 # Properties to be exposed on the /info management endpoint
 info:
-    # Specifies whether text assessment analytics service (TextAssessmentEventResource) is enabled/disabled
-    # default value set to true for tests
-    textAssessmentAnalyticsEnabled: true
     studentExamStoreSessionData: true
     contact: contactEmail@contact.de
 

@@ -25,7 +25,7 @@
             "featureNoOne": "No Iris tutoring support",
             "featureNoTwo": "No automated AI feedback on modeling and text exercises",
             "featureNoThree": "No AI-powered guidance",
-            "disclaimer": "Artemis will never send your personal data such as your registration number or your email address to a large language model •",
+            "disclaimer": "Artemis will never send your personal data such as your registration number or your email address to a large language model.",
             "disclaimerButton": "Learn more about your options"
         }
     }

@@ -48,8 +48,9 @@ export function getAllTextSubmissionsResource(exerciseId: Signal<number | undefi
         appendQueryParam(searchParams, 'submittedOnly', queryParams.submittedOnly);
         appendQueryParam(searchParams, 'assessedByMe', queryParams.assessedByMe);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submissions${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submissions${query}`;
     });
 }
 
@@ -76,8 +77,9 @@ export function getMyAssessedTextSubmissionsResource(exerciseId: Signal<number |
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submissions/assessed-by-me${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submissions/assessed-by-me${query}`;
     });
 }
 
@@ -140,7 +142,8 @@ export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<nu
         appendQueryParam(searchParams, 'head', queryParams.head);
         appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submission-without-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/text-submission-without-assessment${query}`;
     });
 }

@@ -50,7 +50,8 @@ export function getReviewPageResource(exerciseId: Signal<number | undefined> | n
         appendQueryParam(searchParams, 'statuses', queryParams.statuses);
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/metis/exercises/${exerciseIdValue}/review${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/metis/exercises/${exerciseIdValue}/review${query}`;
     });
 }

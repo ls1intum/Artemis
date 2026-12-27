@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExternalSubmissionResult } from '../model/external-submission-result';
 import { Result } from '../model/result';
@@ -25,7 +25,7 @@ import { ResultWithPointsPerGradingCriterion } from '../model/result-with-points
 import { ExternalSubmissionCandidate } from '../model/external-submission-candidate';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ResultApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
