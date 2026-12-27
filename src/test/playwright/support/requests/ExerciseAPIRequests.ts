@@ -765,7 +765,7 @@ export class ExerciseAPIRequests {
             ...multipleChoiceSubmissionTemplate,
             submittedAnswers,
         };
-        await this.page.request.post(`api/quiz/exercises/${quizExercise.id}/submissions/live?submit=true`, { data: multipleChoiceSubmission });
+        await this.submitLiveQuiz(quizExercise.id, multipleChoiceSubmission);
     }
 
     /**
@@ -797,7 +797,15 @@ export class ExerciseAPIRequests {
             ...shortAnswerSubmissionTemplate,
             submittedAnswers,
         };
-        await this.page.request.post(`api/quiz/exercises/${quizExercise.id}/submissions/live?submit=true`, { data: shortAnswerSubmission });
+        await this.submitLiveQuiz(quizExercise.id, shortAnswerSubmission);
+    }
+
+    private async submitLiveQuiz(quizId: number, submission: object) {
+        const response = await this.page.request.post(`api/quiz/exercises/${quizId}/submissions/live?submit=true`, { data: submission });
+        // The server refuses a submission after the end of the quiz.
+        if (!response.ok()) {
+            throw new Error(`Failed to submit to quiz ${quizId}: ${response.status()} ${await response.text()}`);
+        }
     }
 
     /**

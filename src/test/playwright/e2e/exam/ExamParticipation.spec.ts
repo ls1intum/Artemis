@@ -65,7 +65,7 @@ test.describe('Exam participation', () => {
         test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Participates as a student in a registered exam', async ({ login, examAPIRequests, examParticipation, examNavigation, examStartEnd, examManagement }) => {
-            // Submits 4 exercise types including programming (build takes 30-60s under load)
+            // Submits an answer to each of four exercises, one of them in the code editor.
             test.slow();
             await examParticipation.startParticipation(studentTwo, course, exam);
             for (let j = 0; j < exerciseArray.length; j++) {
@@ -358,7 +358,7 @@ test.describe('Exam participation', () => {
             await examParticipation.checkYourFullname(studentFour.displayName!);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
-            await examStartEnd.openSummary();
+            await examStartEnd.pressShowSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 

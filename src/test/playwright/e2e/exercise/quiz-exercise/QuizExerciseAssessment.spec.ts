@@ -16,15 +16,16 @@ test.describe('Quiz Exercise Assessment', { tag: '@fast' }, () => {
     test('Assesses the submissions of a multiple choice and a short answer quiz automatically', async ({ login, page, exerciseAPIRequests, exerciseResult }) => {
         // The duration of the quizzes and the evaluation after it do not fit into the time of a fast test on a busy runner.
         test.slow();
-        // Both quizzes run at the same time, so the test waits only once for the end.
         await login(admin);
         for (const quizQuestions of [[multipleChoiceQuizTemplate], [shortAnswerQuizTemplate]]) {
             const quiz = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions, duration: 10 });
             quizzes.push(quiz);
             await exerciseAPIRequests.setQuizVisible(quiz.id!);
-            await exerciseAPIRequests.startQuizNow(quiz.id!);
         }
+        // Both quizzes run at the same time, so the test waits only once for the end. They start last, because the student has ten seconds to submit.
         const [multipleChoiceQuiz, shortAnswerQuiz] = quizzes;
+        await exerciseAPIRequests.startQuizNow(multipleChoiceQuiz.id!);
+        await exerciseAPIRequests.startQuizNow(shortAnswerQuiz.id!);
 
         await login(studentOne);
         await exerciseAPIRequests.startExerciseParticipation(multipleChoiceQuiz.id!);

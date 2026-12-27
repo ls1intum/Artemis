@@ -49,7 +49,7 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
         await Commands.login(page, admin);
         exercise = await exerciseAPIRequests.createProgrammingExercise({ course });
         await Commands.login(page, studentOne);
-        gradedParticipationId = (await exerciseAPIRequests.startExerciseParticipation(exercise.id!)).id!;
+        gradedParticipationId = (await exerciseAPIRequests.startExerciseParticipation(exercise.id!)).id;
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(gradedParticipationId, cAllSuccessfulSubmission);
         // The due date passes only now, so it cannot overtake the creation of the exercise or the graded submission.
         await Commands.login(page, admin);
