@@ -5257,6 +5257,10 @@ paths:
   /api/atlas/courses/{courseId}/prerequisites/import:
     post:
       tags: [prerequisite]
+      summary: Import one prerequisite
+      description: Copies a prerequisite from another course into this one. competencyIds
+        must hold exactly one id. The caller must be at least an editor in the course
+        it comes from. sourceCourseId is not used.
       operationId: Prerequisite_importPrerequisite
       parameters:
       - name: courseId
@@ -5277,6 +5281,10 @@ paths:
   /api/atlas/courses/{courseId}/prerequisites/import/bulk:
     post:
       tags: [prerequisite]
+      summary: Import several prerequisites
+      description: Copies the given prerequisites from other courses into this one.
+        competencyIds must hold at least one id. The caller must be at least an editor
+        in every course they come from. sourceCourseId is not used.
       operationId: Prerequisite_importPrerequisites
       parameters:
       - name: courseId
@@ -5324,6 +5332,10 @@ paths:
   /api/atlas/courses/{courseId}/prerequisites/import-all:
     post:
       tags: [prerequisite]
+      summary: Import all prerequisites of a course
+      description: Copies all prerequisites of another course into this one. sourceCourseId
+        is required and must not be this course. The caller must be at least an editor
+        in the source course. competencyIds is not used.
       operationId: Prerequisite_importAllPrerequisitesFromCourse
       parameters:
       - name: courseId
@@ -5371,6 +5383,10 @@ paths:
   /api/atlas/courses/{courseId}/competencies/import:
     post:
       tags: [competency]
+      summary: Import one competency
+      description: Copies a competency from another course into this one. competencyIds
+        must hold exactly one id. The caller must be at least an editor in the course
+        it comes from. sourceCourseId is not used.
       operationId: Competency_importCompetency
       parameters:
       - name: courseId
@@ -5391,6 +5407,10 @@ paths:
   /api/atlas/courses/{courseId}/competencies/import/bulk:
     post:
       tags: [competency]
+      summary: Import several competencies
+      description: Copies the given competencies from other courses into this one.
+        competencyIds must hold at least one id. The caller must be at least an editor
+        in every course they come from. sourceCourseId is not used.
       operationId: Competency_importCompetencies
       parameters:
       - name: courseId
@@ -5441,6 +5461,10 @@ paths:
   /api/atlas/courses/{courseId}/competencies/import-all:
     post:
       tags: [competency]
+      summary: Import all competencies of a course
+      description: Copies all competencies of another course into this one. sourceCourseId
+        is required and must not be this course. The caller must be at least an editor
+        in the source course. competencyIds is not used.
       operationId: Competency_importAllCompetenciesFromCourse
       parameters:
       - name: courseId
@@ -14240,9 +14264,8 @@ components:
             should be able to do, at most 10000 characters.', maxLength: 10000, minLength: 0}
         softDueDate: {type: string, format: date-time, description: A soft due date
             for reaching the competency. Optional.}
-        masteryThreshold: {type: integer, format: int32, description: 'The progress,
-            from 1 to 100 percent, at which the competency counts as mastered.', maximum: 100,
-          minimum: 1}
+        masteryThreshold: {type: integer, format: int32, description: The minimum
+            mastery percentage required to master the competency., maximum: 100, minimum: 1}
         taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy', description: The
             taxonomy level of the competency. Optional.}
         optional: {type: boolean, description: Whether the competency is optional.
@@ -14344,6 +14367,7 @@ components:
         allowOfflineIde: {type: boolean}
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}
+      required: [studentAssignedTeamIdComputed, teamMode]
     LectureReference:
       type: object
       properties:

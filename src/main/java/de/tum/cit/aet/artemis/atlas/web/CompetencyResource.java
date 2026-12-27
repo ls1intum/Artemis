@@ -267,6 +267,9 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import one competency", description = """
+            Copies a competency from another course into this one. competencyIds must hold exactly one id. The caller must be \
+            at least an editor in the course it comes from. sourceCourseId is not used.""")
     @ApiResponse(responseCode = "201", description = "The competency was imported.")
     public ResponseEntity<CourseCompetencyResponseDTO> importCompetency(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
@@ -302,6 +305,9 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import/bulk")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import several competencies", description = """
+            Copies the given competencies from other courses into this one. competencyIds must hold at least one id. The \
+            caller must be at least an editor in every course they come from. sourceCourseId is not used.""")
     @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importCompetencies(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
@@ -341,6 +347,9 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import-all")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import all competencies of a course", description = """
+            Copies all competencies of another course into this one. sourceCourseId is required and must not be this course. \
+            The caller must be at least an editor in the source course. competencyIds is not used.""")
     @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importAllCompetenciesFromCourse(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {

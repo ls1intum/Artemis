@@ -28,8 +28,10 @@ describe('course competency response mapping', () => {
         type: 'competency',
     };
 
-    function hydrateExercise(exercise: ExerciseForCompetency) {
-        return toCompetency({ ...wireCompetency, exerciseLinks: [{ weight: 1, generatedByAi: false, exercise }] }).exerciseLinks?.[0].exercise;
+    const wireExercise: ExerciseForCompetency = { teamMode: false, studentAssignedTeamIdComputed: false };
+
+    function hydrateExercise(exercise: Partial<ExerciseForCompetency>) {
+        return toCompetency({ ...wireCompetency, exerciseLinks: [{ weight: 1, generatedByAi: false, exercise: { ...wireExercise, ...exercise } }] }).exerciseLinks?.[0].exercise;
     }
 
     it('maps competency and learning-object provenance from server responses', () => {
@@ -38,7 +40,7 @@ describe('course competency response mapping', () => {
             title: 'Sorting',
             type: CourseCompetencyType.COMPETENCY,
             generatedByAi: true,
-            exerciseLinks: [{ weight: 0.5, generatedByAi: true, exercise: { id: 2, type: ExerciseType.TEXT } }],
+            exerciseLinks: [{ weight: 0.5, generatedByAi: true, exercise: { ...wireExercise, id: 2, type: ExerciseType.TEXT } }],
             lectureUnitLinks: [{ weight: 1.0, generatedByAi: true, lectureUnit: { id: 3, type: LectureUnitType.TEXT } }],
         });
 
@@ -101,7 +103,7 @@ describe('course competency response mapping', () => {
     });
 
     it.each(ExerciseModeValues)('maps exercise mode %s', (mode) => {
-        const exercise = hydrateExercise({ type: 'text', mode });
+        const exercise = hydrateExercise({ type: 'text', mode, teamMode: mode === 'TEAM' });
         expect(exercise?.mode).toBe(mode);
         expect(exercise?.teamMode).toBe(mode === 'TEAM');
     });

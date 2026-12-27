@@ -24,7 +24,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param title            the title
  * @param description      the optional description
  * @param softDueDate      the optional target date for reaching mastery
- * @param masteryThreshold the percentage of progress required for mastery
+ * @param masteryThreshold the minimum mastery percentage required to master the competency
  * @param taxonomy         the optional taxonomy level
  * @param optional         whether the course competency is optional
  */
@@ -33,7 +33,7 @@ public record CourseCompetencyRequestDTO(@Schema(description = "The id of the co
         @Schema(description = "The title of the competency, at most 255 characters.") @NotBlank @Size(max = 255) String title,
         @Schema(description = "A description of what the student should be able to do, at most 10000 characters.") @Nullable @Size(max = 10000) String description,
         @Schema(description = "A soft due date for reaching the competency. Optional.") @Nullable ZonedDateTime softDueDate,
-        @Schema(description = "The progress, from 1 to 100 percent, at which the competency counts as mastered.") @NotNull @Min(1) @Max(100) Integer masteryThreshold,
+        @Schema(description = "The minimum mastery percentage required to master the competency.") @NotNull @Min(1) @Max(100) Integer masteryThreshold,
         @Schema(description = "The taxonomy level of the competency. Optional.") @Nullable CompetencyTaxonomy taxonomy,
         @Schema(description = "Whether the competency is optional. Defaults to false.") @Nullable Boolean optional) {
 
