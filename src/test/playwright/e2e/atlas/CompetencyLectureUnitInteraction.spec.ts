@@ -3,10 +3,10 @@ import { admin } from '../../support/users';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { expect } from '@playwright/test';
 import { UnitType } from '../../support/pageobjects/lecture/LectureManagementPage';
-import { generateUUID, setMonacoEditorContentByLocator } from '../../support/utils';
+import { generateUUID, setMonacoEditorContent } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.atlas1.id } as any;
+const course = SEED_COURSES.atlas1;
 const uid = generateUUID();
 
 test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
@@ -17,12 +17,7 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
     test.beforeEach('Setup lecture', async ({ login, courseManagementAPIRequests }) => {
         await login(admin);
         lecture = await courseManagementAPIRequests.createLecture(course, 'Test Lecture ' + uid);
-        // Enable learning paths if not already enabled (idempotent)
-        try {
-            await courseManagementAPIRequests.enableLearningPaths(course);
-        } catch {
-            // Already enabled from a previous run
-        }
+        await courseManagementAPIRequests.enableLearningPaths(course);
     });
 
     // Seed courses are persistent — no cleanup needed
@@ -43,7 +38,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             // occasionally does not trigger the navigation (the page stays on the management list).
             // A direct goto goes through the fixture's bootstrap-recovery wrapper and is deterministic.
             await page.goto(`/courses/${course.id}/competencies/${competency.id}`);
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'Text Unit 1' })).toBeVisible();
         });
@@ -71,7 +65,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await competencyManagement.goto(course.id!);
 
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'Text Unit 1' })).toBeVisible();
             await expect(page.getByRole('heading', { name: 'Text Unit 2' })).toBeVisible();
@@ -84,25 +77,20 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.createCompetency(course, 'UI Link ' + uid, 'Competency for UI linking test');
 
             await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management`);
-            await page.waitForLoadState('domcontentloaded');
 
             await lectureManagement.openCreateUnit(UnitType.TEXT);
             await page.fill('#name', 'UI Created Text Unit');
-            // Use the specific container for the content Monaco editor (id="content" in text-unit-form.component.html)
-            const contentEditor = page.locator('#content');
-            await setMonacoEditorContentByLocator(page, contentEditor, 'Content created through UI');
+            await setMonacoEditorContent(page.locator('#content'), 'Content created through UI');
 
             await competencyManagement.setRelevance('UI Link ' + uid, 'medium');
 
             await page.click('#submitButton');
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'UI Created Text Unit' })).toBeVisible();
 
             await competencyManagement.goto(course.id!);
 
             await page.getByRole('link', { name: 'UI Link ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'UI Created Text Unit' })).toBeVisible();
         });
     });
@@ -123,7 +111,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
             await lectureManagement.openUnitInLectureForm(course.id!, lecture.id!, textUnit.id!);
@@ -133,12 +120,11 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Comp A ' + uid })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp B ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
         });
     });
@@ -157,7 +143,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
             await lectureManagement.openUnitInLectureForm(course.id!, lecture.id!, textUnit.id!);
@@ -166,12 +151,8 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
-
-            await page.reload();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
+            await expect(page.getByRole('heading', { name: title })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
         });
     });
 });

@@ -49,7 +49,6 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
     let startExerciseStub: ReturnType<typeof vi.spyOn>;
     let resumeStub: ReturnType<typeof vi.spyOn>;
     let getProfileInfoSub: ReturnType<typeof vi.spyOn>;
-    let router: MockRouter;
 
     const team = { id: 1, students: [{ id: 99 } as User] } as Team;
     const exercise: Exercise = {
@@ -119,7 +118,6 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
         fixture = TestBed.createComponent(ExerciseDetailsStudentActionsComponent);
         comp = fixture.componentInstance;
         debugElement = fixture.debugElement;
-        router = TestBed.inject(Router) as unknown as MockRouter;
         startExerciseStub = vi.spyOn(courseExerciseService, 'startExercise');
         resumeStub = vi.spyOn(courseExerciseService, 'resumeProgrammingExercise');
     });
@@ -160,35 +158,6 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
             expect(startExerciseButton).not.toBeNull();
         },
     );
-
-    it('should create the correct repository URL for missing exerciseID in URL', () => {
-        // Set up necessary data for the test
-        const courseId = 123; // Example course ID
-        const exerciseId = 456; // Example exercise ID
-        const repositoryUrl = `/courses/${courseId}/exercises`;
-        router.setUrl(repositoryUrl);
-
-        // Assign the courseId and exerciseId to the component's input properties
-        fixture.componentRef.setInput('courseId', courseId);
-        fixture.componentRef.setInput('exercise', { id: exerciseId } as Exercise);
-        TestBed.tick();
-    });
-
-    it('should create the correct repository URL for exam exercises', () => {
-        // Set up necessary data for the test
-        const courseId = 123; // Example course ID
-        const exerciseId = 456; // Example exercise ID
-        const examId = 789; // Example exam ID
-        const repositoryUrl = `/courses/${courseId}/exams/${examId}`;
-        router.setUrl(repositoryUrl);
-
-        // Assign the courseId and exerciseId to the component's input properties
-        fixture.componentRef.setInput('courseId', courseId);
-        fixture.componentRef.setInput('exercise', { id: exerciseId } as Exercise);
-        TestBed.tick();
-
-        // Assert that the repositoryLink property is set correctly
-    });
 
     it('should reflect the correct participation state when team exercise was started', async () => {
         const inactivePart = { id: 2, initializationState: InitializationState.UNINITIALIZED } as StudentParticipation;

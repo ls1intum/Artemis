@@ -1,7 +1,7 @@
 import { Locator, Page } from '@playwright/test';
 import dayjs from 'dayjs';
 import { BASE_API } from '../../constants';
-import { fillDateTimePicker, setMonacoEditorContentByLocator } from '../../utils';
+import { fillDateTimePicker, setMonacoEditorContent } from '../../utils';
 
 /**
  * A class which encapsulates UI selectors and actions for the Lecture Creation Page.
@@ -36,9 +36,7 @@ export class LectureCreationPage {
      * @param description - The description text for the lecture.
      */
     async typeDescription(description: string) {
-        // Use the specific container for the description Monaco editor
-        const descriptionField = this.page.locator('#field_description');
-        await setMonacoEditorContentByLocator(this.page, descriptionField, description);
+        await setMonacoEditorContent(this.page.locator('#field_description'), description);
     }
 
     /**

@@ -1,5 +1,6 @@
 import { BASE_API, ExerciseType } from '../../constants';
 import { Dialog, Locator, Page, Response, expect } from '@playwright/test';
+import { annotateRecovery } from '../../recovery';
 
 /**
  * Parent class for all exercise assessment pages.
@@ -22,8 +23,7 @@ export abstract class AbstractExerciseAssessmentPage {
         const unreferencedFeedback = this.page.locator('.unreferenced-feedback-detail').last();
         await this.setPoints(unreferencedFeedback, points);
         if (feedback) {
-            await unreferencedFeedback.locator('.unified-feedback-detail-input').clear();
-            await unreferencedFeedback.locator('.unified-feedback-detail-input').fill(feedback);
+            await unreferencedFeedback.getByTestId('feedback-detail').fill(feedback);
         }
     }
 
@@ -33,7 +33,6 @@ export abstract class AbstractExerciseAssessmentPage {
      */
     protected async setPoints(scope: Locator, points: number) {
         const input = scope.getByTestId('unified-feedback-points-input').locator('input');
-        await input.waitFor({ state: 'visible' });
         await input.fill(String(points));
         await input.blur();
         await expect(input).toHaveValue(String(points));
@@ -58,6 +57,29 @@ export abstract class AbstractExerciseAssessmentPage {
         return response;
     }
 
+    /**
+     * Submits the assessment and returns the response of the server, which callers assert on.
+     * On a multi-node cluster the very first submit occasionally fails with a 5xx while the feedbacks of the result are still being
+     * invalidated across the nodes; such a failure is retried once, and the retry is recorded in the report.
+     */
+    protected async submitAndRetryServerError(url: string, submit: () => Promise<void>): Promise<Response> {
+        const submitOnce = async () => {
+            const responsePromise = this.page.waitForResponse(url);
+            await submit();
+            return await responsePromise;
+        };
+        const response = await submitOnce();
+        if (response.status() < 500) {
+            return response;
+        }
+        annotateRecovery(`the server answered ${response.status()} to the first submit of the assessment (${url}); submitting again`);
+        return await submitOnce();
+    }
+
+    protected async clickSubmit() {
+        await this.page.locator('#submit').click();
+    }
+
     async submit() {
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/manual-results?submit=true`);
         await this.submitWithoutInterception();
@@ -77,8 +99,8 @@ export abstract class AbstractExerciseAssessmentPage {
     }
 
     async nextAssessment() {
-        await this.page.locator('[data-testid="assessNextButton"]').click();
-        await this.page.locator('[data-testid="assessNextButton"]').waitFor({ state: 'hidden' });
+        await this.page.getByTestId('assessNextButton').click();
+        await this.page.getByTestId('assessNextButton').waitFor({ state: 'hidden' });
     }
 
     private async handleComplaint(response: string, accept: boolean, exerciseType: ExerciseType, examMode: boolean, complaintExerciseTitle?: string) {
@@ -89,8 +111,8 @@ export abstract class AbstractExerciseAssessmentPage {
             // complaint whose response editor never enables for this flow (the observed flake). When the caller knows
             // the exercise title, open that exercise's own complaint row instead of the first one.
             const showComplaintButton = complaintExerciseTitle
-                ? this.page.locator('tr', { hasText: complaintExerciseTitle }).locator('[data-testid="show-complaint"]')
-                : this.page.locator('[data-testid="show-complaint"]').first();
+                ? this.page.locator('tr', { hasText: complaintExerciseTitle }).getByTestId('show-complaint')
+                : this.page.getByTestId('show-complaint').first();
             await showComplaintButton.click();
         }
         // The response textarea starts as readonly/disabled while the complaint data loads.

@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toInstant;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.util.Optional;

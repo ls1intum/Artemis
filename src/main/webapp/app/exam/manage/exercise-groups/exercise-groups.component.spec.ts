@@ -67,8 +67,8 @@ describe('Exercise Groups Component', () => {
         data,
     } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 ExerciseGroupsComponent,
                 MockComponent(ExamExerciseTableComponent),
@@ -94,32 +94,30 @@ describe('Exercise Groups Component', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ExerciseGroupsComponent);
-                comp = fixture.componentInstance;
+        }).compileComponents();
 
-                exerciseGroupApi = TestBed.inject(ExerciseGroupApi);
-                examManagementService = TestBed.inject(ExamManagementService);
-                eventManager = TestBed.inject(EventManager);
-                alertService = TestBed.inject(AlertService);
-                router = TestBed.inject(Router);
+        fixture = TestBed.createComponent(ExerciseGroupsComponent);
+        comp = fixture.componentInstance;
 
-                groups = [
-                    {
-                        id: 0,
-                        exercises: [
-                            { id: 3, type: ExerciseType.TEXT },
-                            { id: 4, type: ExerciseType.PROGRAMMING },
-                        ],
-                    } as ExerciseGroup,
-                    { id: 1 } as ExerciseGroup,
-                    { id: 2 } as ExerciseGroup,
-                ];
-                // Always initialized and bind before tests
-                fixture.detectChanges();
-            });
+        exerciseGroupApi = TestBed.inject(ExerciseGroupApi);
+        examManagementService = TestBed.inject(ExamManagementService);
+        eventManager = TestBed.inject(EventManager);
+        alertService = TestBed.inject(AlertService);
+        router = TestBed.inject(Router);
+
+        groups = [
+            {
+                id: 0,
+                exercises: [
+                    { id: 3, type: ExerciseType.TEXT },
+                    { id: 4, type: ExerciseType.PROGRAMMING },
+                ],
+            } as ExerciseGroup,
+            { id: 1 } as ExerciseGroup,
+            { id: 2 } as ExerciseGroup,
+        ];
+        // Always initialized and bind before tests
+        fixture.detectChanges();
     });
 
     // The header buttons are projected into the shell title bar, so they are not part of this component's own view.

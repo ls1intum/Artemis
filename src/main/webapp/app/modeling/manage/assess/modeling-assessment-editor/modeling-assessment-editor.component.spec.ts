@@ -69,7 +69,7 @@ describe('ModelingAssessmentEditorComponent', () => {
     let paramMapSubject: BehaviorSubject<ParamMap>;
     let queryParamMapSubject: BehaviorSubject<ParamMap>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.spyOn(ApollonEditor.prototype, 'subscribeToModelChange').mockReturnValue(undefined as any);
         paramMapSubject = new BehaviorSubject(convertToParamMap({}));
         queryParamMapSubject = new BehaviorSubject(convertToParamMap({}));
@@ -121,7 +121,7 @@ describe('ModelingAssessmentEditorComponent', () => {
         mockAuth = TestBed.inject(AccountService) as any as MockAccountService;
         exampleSubmissionService = TestBed.inject(ExampleSubmissionApi);
         mockAuth.hasAnyAuthorityDirect([]);
-        mockAuth.identity();
+        await mockAuth.identity();
         // Athena active by default; the "module inactive" case is covered explicitly below.
         vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [MODULE_FEATURE_ATHENA] } as ProfileInfo);
         fixture.detectChanges();

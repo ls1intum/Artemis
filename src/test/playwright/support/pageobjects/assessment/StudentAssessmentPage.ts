@@ -16,7 +16,6 @@ export class StudentAssessmentPage {
         // and the exam review period must be active. Under heavy parallel multi-node load
         // these chained loads can take longer than 30s, so we wait up to 60s.
         const complainButton = this.page.locator('#complain');
-        await complainButton.waitFor({ state: 'visible', timeout: 60_000 });
         await complainButton.click();
     }
 
@@ -33,7 +32,7 @@ export class StudentAssessmentPage {
     }
 
     getComplaintResponse() {
-        return this.page.locator('[data-testid="complainResponseTextArea"]');
+        return this.page.getByTestId('complainResponseTextArea');
     }
 
     async checkComplaintStatusText(text: string) {

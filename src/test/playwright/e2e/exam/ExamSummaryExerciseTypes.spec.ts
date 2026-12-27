@@ -4,12 +4,12 @@ import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
 import { getExercise } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
-import { ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Fixtures } from '../../fixtures/fixtures';
 import cAllSuccessfulSubmission from '../../fixtures/exercise/programming/c/all_successful/submission.json';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const fileUploadFixture = 'pdf-test-file.pdf';
 
 /**
@@ -19,10 +19,7 @@ const fileUploadFixture = 'pdf-test-file.pdf';
 test.describe('Exam summary of file upload and programming exercises', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The submission overview shows the uploaded file and the commit of the programming submission', async ({
         page,
@@ -39,7 +36,6 @@ test.describe('Exam summary of file upload and programming exercises', { tag: '@
         const fileUploadExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.FILE_UPLOAD, { fileUploadFixture });
         const programmingExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
             submission: cAllSuccessfulSubmission,
-            programmingLanguage: ProgrammingLanguage.C,
             // The build of the submission is not what this test is about; only the commit it leads to.
             skipBuildResultCheck: true,
         });

@@ -10,22 +10,20 @@ describe('CompetencySearchComponent', () => {
     let componentFixture: ComponentFixture<CompetencySearchComponent>;
     let component: CompetencySearchComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CompetencySearchComponent],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient(), provideHttpClientTesting()],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(CompetencySearchComponent);
-                component = componentFixture.componentInstance;
-                component.search.set({
-                    title: '',
-                    semester: '',
-                    courseTitle: '',
-                    description: '',
-                });
-            });
+        }).compileComponents();
+
+        componentFixture = TestBed.createComponent(CompetencySearchComponent);
+        component = componentFixture.componentInstance;
+        component.search.set({
+            title: '',
+            semester: '',
+            courseTitle: '',
+            description: '',
+        });
     });
 
     afterEach(() => {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -148,7 +149,7 @@ class LocalVCPrePushHookTest {
     @Test
     void onPreReceive_withoutAnyCommand_doesNothing() {
         // A push that updates no ref has nothing to judge, and there is no command to reject on either.
-        hook.onPreReceive(receivePackOf(), List.of());
+        assertThatCode(() -> hook.onPreReceive(receivePackOf(), List.of())).doesNotThrowAnyException();
     }
 
     @Test
@@ -670,7 +671,7 @@ class LocalVCPrePushHookTest {
 
     @Test
     void examineBeforeObjects_withoutCommandsDoesNothing() {
-        hook.examineBeforeObjects(receivePackOf(), List.of());
+        assertThatCode(() -> hook.examineBeforeObjects(receivePackOf(), List.of())).doesNotThrowAnyException();
     }
 
     @Test

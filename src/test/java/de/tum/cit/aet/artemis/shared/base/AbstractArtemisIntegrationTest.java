@@ -24,6 +24,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.BootstrapWith;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
@@ -47,6 +49,7 @@ import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.core.util.ThrowingProducer;
 import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkDrainExtension;
 import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkTrackingConfiguration;
+import de.tum.cit.aet.artemis.core.util.junit_extensions.TrackedMocksBootstrapper;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
@@ -72,17 +75,18 @@ import de.tum.cit.aet.artemis.shared.JacksonDeserializerInitializationConfig;
 import de.tum.cit.aet.artemis.shared.TestRepositoryConfiguration;
 import de.tum.cit.aet.artemis.text.service.TextBlockService;
 import de.tum.cit.aet.artemis.text.service.TextSubmissionService;
-import io.zonky.test.db.AutoConfigureEmbeddedDatabase;
 
 /**
  * this test should be completely independent of any profiles or configurations (e.g. VCS, CIS)
  */
+@BootstrapWith(TrackedMocksBootstrapper.class)
 @SpringBootTest
 @AutoConfigureMockMvc
 @ExtendWith({ SpringExtension.class, AsyncWorkDrainExtension.class })
 @Execution(ExecutionMode.CONCURRENT)
 @Import({ TestRepositoryConfiguration.class, JacksonDeserializerInitializationConfig.class, AsyncWorkTrackingConfiguration.class, MockChatModelLlmConfiguration.class })
-@AutoConfigureEmbeddedDatabase
+// TestDatabaseServer has already created the schema. The setting has to stand here, because application-core.yml wins over the application.yml of the tests.
+@TestPropertySource(properties = "spring.liquibase.enabled=false")
 public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
 
     @Autowired

@@ -15,15 +15,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.text.ParseException;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,8 +31,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.keygen.Base64StringKeyGenerator;
-import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -45,6 +41,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
@@ -61,6 +58,8 @@ class Lti13TokenRetrieverTest {
     @Mock
     private OAuth2JWKSService oAuth2JWKSService;
 
+    private static JWK clientKey;
+
     private static final String TOKEN_URI = "https://lms.example/token";
 
     private MockRestServiceServer server;
@@ -70,6 +69,12 @@ class Lti13TokenRetrieverTest {
     private ClientRegistration clientRegistration;
 
     private AutoCloseable closeable;
+
+    /** All tests share the key, because generating one takes up to a second. */
+    @BeforeAll
+    static void generateClientKey() throws JOSEException {
+        clientKey = new RSAKeyGenerator(2048).keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).keyID("client-key").generate();
+    }
 
     @BeforeEach
     void init() {
@@ -136,9 +141,8 @@ class Lti13TokenRetrieverTest {
     }
 
     @Test
-    void getTokenClientError() throws NoSuchAlgorithmException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getTokenClientError() {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
 
         server.expect(requestTo(TOKEN_URI)).andRespond(withBadRequest());
 
@@ -151,9 +155,8 @@ class Lti13TokenRetrieverTest {
     }
 
     @Test
-    void getTokenNoReturn() throws NoSuchAlgorithmException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getTokenNoReturn() {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
 
         server.expect(requestTo(TOKEN_URI)).andRespond(withSuccess());
 
@@ -168,9 +171,8 @@ class Lti13TokenRetrieverTest {
     @ParameterizedTest
     @ValueSource(strings = { "{}", "{\"access_token\": null}", "{\"access_token\": \"\"}", "{\"access_token\": \"  \"}", "{\"access_token\": {\"nested\": 1}}", "[]",
             "\"access_token\"", "null", "", "not json" })
-    void getTokenWithoutUsableAccessToken(String body) throws NoSuchAlgorithmException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getTokenWithoutUsableAccessToken(String body) {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
         server.expect(requestTo(TOKEN_URI)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
         String token = lti13TokenRetriever.getToken(clientRegistration, Scopes.AGS_SCORE);
@@ -179,9 +181,8 @@ class Lti13TokenRetrieverTest {
     }
 
     @Test
-    void getTokenIgnoresTheOtherFieldsOfTheTokenResponse() throws NoSuchAlgorithmException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getTokenIgnoresTheOtherFieldsOfTheTokenResponse() {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
         String body = "{\"token_type\": \"bearer\", \"expires_in\": 3600, \"scope\": \"a b\", \"access_token\": \"result\"}";
         server.expect(requestTo(TOKEN_URI)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
@@ -191,9 +192,8 @@ class Lti13TokenRetrieverTest {
     }
 
     @Test
-    void getToken() throws NoSuchAlgorithmException, JacksonException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getToken() throws JacksonException {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
 
         Map<String, String> map = new HashMap<>();
         map.put("access_token", "result");
@@ -210,9 +210,8 @@ class Lti13TokenRetrieverTest {
     }
 
     @Test
-    void getJWTToken() throws NoSuchAlgorithmException, ParseException {
-        JWK jwk = generateKey();
-        when(oAuth2JWKSService.getJWK(any())).thenReturn(jwk);
+    void getJWTToken() throws ParseException {
+        when(oAuth2JWKSService.getJWK(any())).thenReturn(clientKey);
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("customClaim1", "value1");
@@ -232,14 +231,4 @@ class Lti13TokenRetrieverTest {
         assertThat(JWSAlgorithm.RS256).isEqualTo(signedJWT.getHeader().getAlgorithm());
         assertThat(JOSEObjectType.JWT).isEqualTo(signedJWT.getHeader().getType());
     }
-
-    private JWK generateKey() throws NoSuchAlgorithmException {
-        KeyPair clientKeyPair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
-        StringKeyGenerator kidGenerator = new Base64StringKeyGenerator(32);
-        String kid = kidGenerator.generateKey();
-        RSAKey.Builder builder = new RSAKey.Builder((RSAPublicKey) clientKeyPair.getPublic()).keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256)
-                .privateKey(clientKeyPair.getPrivate()).keyID(kid);
-        return builder.build();
-    }
-
 }

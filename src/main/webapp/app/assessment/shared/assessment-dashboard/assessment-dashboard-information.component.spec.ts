@@ -14,8 +14,8 @@ describe('AssessmentDashboardInformationComponent', () => {
     let component: AssessmentDashboardInformationComponent;
     let fixture: ComponentFixture<AssessmentDashboardInformationComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideRouter([])],
         }).compileComponents();
 
