@@ -36,7 +36,10 @@ describe('server HTML', () => {
     });
 
     it('should not accept other content because it has the class of a formula', () => {
-        const html = sanitizeServerHtml('<span class="artemis-math"><img src="https://example.org/a.png"><b>b</b></span>', undefined, { allowedTags: ['span'], allowedAttributes: [] });
+        const html = sanitizeServerHtml('<span class="artemis-math"><img src="https://example.org/a.png"><b>b</b></span>', undefined, {
+            allowedTags: ['span'],
+            allowedAttributes: [],
+        });
 
         expect(html).toBe('<span>b</span>');
     });
