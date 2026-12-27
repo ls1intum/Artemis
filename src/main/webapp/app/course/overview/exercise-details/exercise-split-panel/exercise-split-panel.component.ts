@@ -166,8 +166,16 @@ export class ExerciseSplitPanelComponent {
             return undefined;
         }
         const participationId = this.studentParticipation()?.id;
-        // Opening the same quiz's bare exercise link detaches the child but reuses this panel.
-        const quizChild = exercise.type === ExerciseType.QUIZ && this.router.lastSuccessfulNavigation() ? this.route.firstChild?.snapshot.url[0]?.path : undefined;
+        let quizChild: string | undefined;
+        if (exercise.type === ExerciseType.QUIZ && this.router.lastSuccessfulNavigation()) {
+            // The panel still holds the previous quiz while the next exercise loads.
+            const routedId = this.route.snapshot.paramMap.get('exerciseId');
+            if (routedId !== null && Number(routedId) !== exercise.id) {
+                return undefined;
+            }
+            // Opening the same quiz's bare link detaches the child but reuses this panel.
+            quizChild = this.route.firstChild?.snapshot.url[0]?.path;
+        }
         return [exercise.type, exercise.id, participationId ?? '', this.participationMode(), quizChild ?? '', (exercise as ProgrammingExercise).allowOnlineEditor ?? ''].join('|');
     });
 
