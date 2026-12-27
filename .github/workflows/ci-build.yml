@@ -259,10 +259,12 @@ jobs:
           # Both checks run at the same time, each with the name of its WAR in front of its output.
           pids=()
           for war in "${wars[0]}" build/role-wars/Artemis-core.war; do
-            verify_repositories "$war" 2>&1 | sed "s|^|[$(basename "$war")] |" &
+            verify_repositories "$war" 2>&1 | sed -u "s|^|[$(basename "$war")] |" &
             pids+=("$!")
           done
-          for pid in "${pids[@]}"; do wait "$pid"; done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          [ "$failed" -eq 0 ]
           node .github/scripts/verify-war-client.mjs "${wars[0]}"
           node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war
           node .github/scripts/verify-role-wars.mjs "${wars[0]}" build/role-wars ${{ inputs.is_release_build && '--sbom' || '--no-sbom' }}
