@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
@@ -695,6 +696,28 @@ class AttachmentVideoUnitIntegrationTest extends AbstractSpringIntegrationIndepe
         var result = request.performMvcRequest(builder).andExpect(status().isOk()).andReturn();
         var updated = mapper.readValue(result.getResponse().getContentAsString(), AttachmentVideoUnitDTO.class);
         assertThat(updated.description()).hasSize(1000);
+
+        // Wait for the background slide splitting triggered by the create to finish, so it does not outlive the test and reach the next test's Iris mock
+        await().untilAsserted(() -> assertThat(slideRepository.findAllByAttachmentVideoUnitId(created.id())).hasSize(SLIDE_COUNT));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateAttachmentVideoUnit_emptyCompetencyLinks_shouldRemoveTheLastCompetency() throws Exception {
+        attachmentVideoUnit.setCompetencyLinks(Set.of(new CompetencyLectureUnitLink(competency, attachmentVideoUnit, 1)));
+        var createResult = request.performMvcRequest(buildCreateAttachmentVideoUnit(attachmentVideoUnit, attachment)).andExpect(status().isCreated()).andReturn();
+        var created = mapper.readValue(createResult.getResponse().getContentAsString(), AttachmentVideoUnitDTO.class);
+        assertThat(created.competencyLinks()).hasSize(1);
+
+        // Written by hand, because the DTO leaves out empty lists
+        String requestBody = """
+                {"id": %d, "type": "attachment", "name": "Lecture recording", "competencyLinks": [], "attachmentUpdateIntent": "NO_FILE_CHANGE"}""".formatted(created.id());
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/lecture/lectures/" + lecture1.getId() + "/attachment-video-units/" + created.id())
+                .file(new MockMultipartFile("attachmentVideoUnit", "", MediaType.APPLICATION_JSON_VALUE, requestBody.getBytes(StandardCharsets.UTF_8)))
+                .contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
+        request.performMvcRequest(builder).andExpect(status().isOk());
+
+        assertThat(attachmentVideoUnitRepository.findOneWithCompetencyLinksById(created.id()).getCompetencyLinks()).isEmpty();
 
         // Wait for the background slide splitting triggered by the create to finish, so it does not outlive the test and reach the next test's Iris mock
         await().untilAsserted(() -> assertThat(slideRepository.findAllByAttachmentVideoUnitId(created.id())).hasSize(SLIDE_COUNT));
