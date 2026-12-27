@@ -6,6 +6,7 @@ import { test } from '../../../support/fixtures';
 import { Fixtures } from '../../../fixtures/fixtures';
 import { expect } from '@playwright/test';
 import { Commands } from '../../../support/commands';
+import { ExerciseType } from '../../../support/constants';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { newBrowserPage, readResponseJson } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
@@ -94,6 +95,9 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             cancelExercise = await exerciseAPIRequests.updateTextExerciseDates(cancelExercise, { dueDate: dayjs() });
             await page.close();
         });
+
+        // The test ends with an open assessment, and a tutor can only have ten of them in a course.
+        test.afterAll('Delete the second exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.TEXT, cancelExercise?.id));
 
         test('releases the lock so the submission can be assessed again', async ({ login, exerciseAssessment, textExerciseAssessment }) => {
             await login(tutor, `/course-management/${course.id}/assessment-dashboard/${cancelExercise.id!}`);

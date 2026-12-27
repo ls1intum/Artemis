@@ -6,6 +6,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { test } from '../../../support/fixtures';
 import { admin, instructor, studentOne, tutor } from '../../../support/users';
 import { Commands } from '../../../support/commands';
+import { ExerciseType } from '../../../support/constants';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { newBrowserPage } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
@@ -31,6 +32,9 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
         await Commands.login(page, instructor);
         await exerciseAPIRequests.updateModelingExerciseDueDate(modelingExercise, dayjs());
     });
+
+    // The test ends with an open assessment, and a tutor can only have ten of them in a course.
+    test.afterAll('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
 
     test('keeps the model, instructions, feedback, and private notes visible without page scrolling', async ({ login, page, exerciseAssessment }) => {
         await login(tutor, `/course-management/${course.id}/assessment-dashboard/${modelingExercise.id!}`);
