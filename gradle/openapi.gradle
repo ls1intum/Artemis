@@ -111,13 +111,15 @@
                 "-Dspring.profiles.active=test,artemis,core,atlas,scheduling,athena,apollon,theia,dev,localci,localvc",
                 "-Dartemis.lti.enabled=true",
                 "-Dartemis.athena.enabled=true",
+                // Registers the Apollon PDF conversion endpoint. Its beans are lazy and call the conversion service only on a request.
+                "-Dartemis.apollon.enabled=true",
                 // The PDF export of the exam summary is an exam endpoint, which exists only with the exam PDF renderer.
                 "-Dartemis.exam-pdf.enabled=true",
                 // The application specification covers only the packages that are fully DTO-based. The agent specification is
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
                     ? "de.tum.cit.aet.artemis"
-                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web.admin,de.tum.cit.aet.artemis.lti.web,de.tum.cit.aet.artemis.videosource.web"),
+                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web.admin,de.tum.cit.aet.artemis.lti.web,de.tum.cit.aet.artemis.videosource.web,de.tum.cit.aet.artemis.modeling.web"),
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: springdoc would give each alias a numbered operation id, which pruneOpenApiSpec rejects.
                 // The LTI redirect endpoints and the JWKS endpoint are kept out as well, because the LMS calls them, not the client.
@@ -156,7 +158,7 @@
 
             // Limit the application client's Atlas slice without restricting the annotation-selected agent group.
             if (!openApiGroup) {
-                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/standardized-competencies/{competencyId},/api/atlas/standardized-competencies/for-tree-view,/api/atlas/standardized-competencies/sources,/api/notification/**,/api/fileupload/**,/api/iris/admin/dashboard/**,/api/lti/**,/api/videosource/**")
+                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/standardized-competencies/{competencyId},/api/atlas/standardized-competencies/for-tree-view,/api/atlas/standardized-competencies/sources,/api/notification/**,/api/fileupload/**,/api/iris/admin/dashboard/**,/api/lti/**,/api/videosource/**,/api/modeling/**")
             }
 
             // TODO add package later add ${System.getProperty("springdoc.packages-to-scan")} package via cli property

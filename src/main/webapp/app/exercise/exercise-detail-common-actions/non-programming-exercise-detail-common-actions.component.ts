@@ -8,7 +8,7 @@ import { Observable, Subject } from 'rxjs';
 import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Router, RouterLink } from '@angular/router';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
@@ -56,7 +56,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 export class NonProgrammingExerciseDetailCommonActionsComponent implements OnInit {
     private textExerciseService = inject(TextExerciseService);
     private fileUploadExerciseService = inject(FileUploadExerciseService);
-    private modelingExerciseService = inject(ModelingExerciseService);
+    private modelingExerciseApi = inject(ModelingExerciseApi);
     private exerciseService = inject(ExerciseService);
     private entityDeletionService = inject(EntityDeletionService);
     private profileService = inject(ProfileService);
@@ -151,7 +151,7 @@ export class NonProgrammingExerciseDetailCommonActionsComponent implements OnIni
                 this.runDeletion(this.fileUploadExerciseService.delete(exercise.id!), 'fileUploadExerciseListModification', 'Deleted an fileUploadExercise');
                 break;
             case ExerciseType.MODELING:
-                this.runDeletion(this.modelingExerciseService.delete(exercise.id!), 'modelingExerciseListModification', 'Deleted an modelingExercise');
+                this.runDeletion(this.modelingExerciseApi.deleteModelingExercise(exercise.id!), 'modelingExerciseListModification', 'Deleted an modelingExercise');
                 break;
             default:
         }
