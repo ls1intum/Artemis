@@ -47,8 +47,7 @@ export class FaqService {
      * @param faq the faq
      */
     static stringifyFaqCategories(faq: CreateFaqDTO | UpdateFaqDTO): string[] | undefined {
-        // Skip already-serialized entries so a second call does not double-encode them.
-        return faq.categories?.map((category) => (typeof category === 'string' ? category : JSON.stringify(category)));
+        return faq.categories?.map((category) => JSON.stringify(category));
     }
 
     /**
@@ -74,7 +73,7 @@ export class FaqService {
         return {
             id: updateFaq.id,
             questionTitle: updateFaq.questionTitle,
-            // The server leaves out an empty answer, so accepting or rejecting such a FAQ sends none, which the server refuses.
+            // The server leaves out an empty answer. Accepting or rejecting such an FAQ then sends none, and the server refuses it.
             questionAnswer: updateFaq.questionAnswer!,
             categories: FaqService.stringifyFaqCategories(updateFaq),
             faqState: updateFaq.faqState,

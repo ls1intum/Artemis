@@ -260,11 +260,6 @@ describe('Faq Service', () => {
             expect(request.categories).toEqual([ENCODED_CATEGORY]);
         });
 
-        it('does not encode already serialized categories twice', () => {
-            const dto = new CreateFaqDTO(FaqState.Proposed, 'Title', COURSE_ID, [ENCODED_CATEGORY]);
-            expect(FaqService.stringifyFaqCategories(dto)).toEqual([ENCODED_CATEGORY]);
-        });
-
         it('should return undefined when DTO has no categories', () => {
             const noCats = new CreateFaqDTO(createFaqDTODefault.faqState, createFaqDTODefault.questionTitle, COURSE_ID, undefined, createFaqDTODefault.questionAnswer);
             expect(FaqService.stringifyFaqCategories(noCats)).toBeUndefined();

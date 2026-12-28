@@ -18906,7 +18906,7 @@ components:
             once.
           items: {type: integer, format: int64, exclusiveMinimum: 0}
           maxItems: 500
-          minItems: 0
+          minItems: 1
           uniqueItems: true
       required: [faqIds]
     AppliedAction:

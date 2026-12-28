@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.communication.dto;
 
 import java.util.Set;
 
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -19,5 +18,5 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ImportFaqsDTO(
-        @ArraySchema(arraySchema = @Schema(description = "Between one and 500 FAQs to copy. An FAQ named twice is copied once.")) @NotEmpty @Size(max = 500) Set<@NotNull @Positive Long> faqIds) {
+        @ArraySchema(arraySchema = @Schema(description = "Between one and 500 FAQs to copy. An FAQ named twice is copied once.")) @NotNull @Size(min = 1, max = 500) Set<@NotNull @Positive Long> faqIds) {
 }
