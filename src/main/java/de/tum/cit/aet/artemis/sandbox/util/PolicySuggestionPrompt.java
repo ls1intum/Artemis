@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolation;
+import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 
@@ -158,12 +159,16 @@ public final class PolicySuggestionPrompt {
      * Describes a blocked access in one line.
      *
      * @param violation the blocked access
-     * @return e.g. {@code FILE read /tmp/in.txt (by de.example.Client.load via java.nio.file.Files.readString(java.nio.file.Path))}
+     * @return e.g. {@code FILE read /tmp/in.txt (by de.example.Client.load via java.nio.file.Files.readString(java.nio.file.Path))}; an access that Ares found in
+     *         the compiled code before the test ran names no resource and says so
      */
     public static String describe(SecurityViolation violation) {
         StringBuilder line = new StringBuilder(violation.category().name()).append(' ').append(violation.action());
         if (violation.resource() != null) {
             line.append(' ').append(violation.resource());
+        }
+        else if (violation.caller() != null && violation.category() != SecurityViolationCategory.OTHER) {
+            line.append(", found in the compiled code before the test ran");
         }
         if (violation.caller() != null) {
             line.append(" (by ").append(violation.caller());
