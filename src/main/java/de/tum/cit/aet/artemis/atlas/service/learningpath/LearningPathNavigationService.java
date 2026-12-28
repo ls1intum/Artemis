@@ -13,14 +13,14 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
-import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
-import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService.RecommendationState;
+import de.tum.cit.aet.artemis.atlas.service.profile.CourseLearnerProfileService;
 
 /**
  * Service for navigating through a learning path.
@@ -34,24 +34,24 @@ public class LearningPathNavigationService {
 
     private final LearningObjectService learningObjectService;
 
-    private final CourseLearnerProfileRepository courseLearnerProfileRepository;
+    private final CourseLearnerProfileService courseLearnerProfileService;
 
     public LearningPathNavigationService(LearningPathRecommendationService learningPathRecommendationService, LearningObjectService learningObjectService,
-            CourseLearnerProfileRepository courseLearnerProfileRepository) {
+            CourseLearnerProfileService courseLearnerProfileService) {
         this.learningPathRecommendationService = learningPathRecommendationService;
         this.learningObjectService = learningObjectService;
-        this.courseLearnerProfileRepository = courseLearnerProfileRepository;
+        this.courseLearnerProfileService = courseLearnerProfileService;
     }
 
     /**
-     * Get the navigation for the given learning path. The current learning object is the next uncompleted learning object in the learning path or the last completed learning
-     * object if all are completed.
+     * Get the navigation for the given learning path. The current learning object is the next uncompleted learning object in the learning path. If all are completed, there is none
+     * and the last completed one is the predecessor.
      *
      * @param learningPath the learning path
      * @return the navigation
      */
     public LearningPathNavigationDTO getNavigation(LearningPath learningPath) {
-        CourseLearnerProfile courseLearnerProfile = courseLearnerProfileOf(learningPath);
+        LearningPreferencesDTO courseLearnerProfile = courseLearnerProfileOf(learningPath);
         RecommendationState recommendationState = learningPathRecommendationService.getRecommendedOrderOfNotMasteredCompetencies(learningPath);
         List<CourseCompetency> competenciesForRepeatedTests = learningPathRecommendationService.determineCompetenciesForRepeatedTests(recommendationState, courseLearnerProfile);
 
@@ -72,7 +72,7 @@ public class LearningPathNavigationService {
      */
     public LearningPathNavigationDTO getNavigationRelativeToLearningObject(LearningPath learningPath, long learningObjectId, LearningObjectType learningObjectType,
             long competencyId, boolean repeatedTest) {
-        CourseLearnerProfile courseLearnerProfile = courseLearnerProfileOf(learningPath);
+        LearningPreferencesDTO courseLearnerProfile = courseLearnerProfileOf(learningPath);
         RecommendationState recommendationState = learningPathRecommendationService.getRecommendedOrderOfNotMasteredCompetencies(learningPath);
         List<CourseCompetency> competenciesForRepeatedTests = learningPathRecommendationService.determineCompetenciesForRepeatedTests(recommendationState, courseLearnerProfile);
 
@@ -98,7 +98,7 @@ public class LearningPathNavigationService {
      * @param currentLearningObject        the current learning object the navigation should be relative to
      * @return the navigation
      */
-    private LearningPathNavigationDTO getNavigationRelativeToLearningObject(LearningPath learningPath, CourseLearnerProfile courseLearnerProfile,
+    private LearningPathNavigationDTO getNavigationRelativeToLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile,
             RecommendationState recommendationState, List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
         LearningPathNavigationObjectDTO previousLearningObject = learningPathRecommendationService.findPreviousLearningObject(learningPath, courseLearnerProfile,
                 recommendationState, currentLearningObject);
@@ -116,7 +116,7 @@ public class LearningPathNavigationService {
      */
     public LearningPathNavigationOverviewDTO getNavigationOverview(LearningPath learningPath) {
         var learningPathUser = learningPath.getUser();
-        CourseLearnerProfile courseLearnerProfile = courseLearnerProfileOf(learningPath);
+        LearningPreferencesDTO courseLearnerProfile = courseLearnerProfileOf(learningPath);
         RecommendationState recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath);
         var learningObjects = recommendationState.recommendedOrderOfCompetencies().stream().map(competencyId -> recommendationState.competencyIdMap().get(competencyId))
                 .flatMap(competency -> learningPathRecommendationService
@@ -127,14 +127,13 @@ public class LearningPathNavigationService {
     }
 
     /**
-     * Reads the profile the user keeps for the course of this learning path, defaulting to a neutral one where the
-     * user has none yet.
+     * Reuse the existing profile, creating one only for paths that predate course profiles.
      *
      * @param learningPath the learning path being navigated
      * @return the profile that shapes the recommendation
      */
-    private CourseLearnerProfile courseLearnerProfileOf(LearningPath learningPath) {
-        return courseLearnerProfileRepository.findByUserIdAndCourseId(learningPath.getUser().getId(), learningPath.getCourse().getId()).orElseGet(CourseLearnerProfile::new);
+    private LearningPreferencesDTO courseLearnerProfileOf(LearningPath learningPath) {
+        return courseLearnerProfileService.preferencesForNavigation(learningPath.getCourse(), learningPath.getUser());
     }
 
     private LearningPathNavigationObjectDTO createLearningPathNavigationObjectDTO(LearningObject learningObject, boolean repeatedTest, User user, CourseCompetency competency) {

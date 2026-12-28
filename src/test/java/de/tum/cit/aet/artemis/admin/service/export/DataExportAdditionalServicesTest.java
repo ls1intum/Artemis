@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -19,7 +20,6 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -71,6 +71,8 @@ import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationSetting;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
 import de.tum.cit.aet.artemis.notification.repository.GlobalNotificationSettingRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 /**
@@ -116,19 +118,19 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
     private ChannelRepository channelRepository;
 
     @Autowired
-    private Optional<IrisChatSessionUtilService> irisChatSessionUtilService;
+    private IrisChatSessionUtilService irisChatSessionUtilService;
 
     @Autowired
-    private Optional<IrisSessionRepository> irisSessionRepository;
+    private IrisSessionRepository irisSessionRepository;
 
     @Autowired
-    private Optional<LearnerProfileUtilService> learnerProfileUtilService;
+    private LearnerProfileUtilService learnerProfileUtilService;
 
     @Autowired
-    private Optional<CompetencyUtilService> competencyUtilService;
+    private CompetencyUtilService competencyUtilService;
 
     @Autowired
-    private Optional<CompetencyProgressUtilService> competencyProgressUtilService;
+    private CompetencyProgressUtilService competencyProgressUtilService;
 
     @Autowired
     private DataExportTutorialGroupService dataExportTutorialGroupService;
@@ -152,7 +154,10 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
     private PresentationRubricRatingRepository presentationRubricRatingRepository;
 
     @Autowired
-    private Optional<TutorialGroupUtilService> tutorialGroupUtilService;
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupRegistrationTestRepository tutorialGroupRegistrationRepository;
 
     @Autowired
     private TempFileUtilService tempFileUtilService;
@@ -251,21 +256,19 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportLearnerProfiles() throws IOException {
             // Create learner profile with course learner profile
-            learnerProfileUtilService.ifPresent(service -> service.createCourseLearnerProfileForUsers(TEST_PREFIX, Set.of(testCourse)));
+            learnerProfileUtilService.createCourseLearnerProfileForUsers(TEST_PREFIX, Set.of(testCourse));
 
             // Run export
             dataExportLearnerProfileService.createLearnerProfileExport(testUser.getId(), workingDirectory);
 
             // Verify learner profiles file exists
             Path learnerProfilesFile = workingDirectory.resolve("learner_profiles.csv");
-            if (learnerProfileUtilService.isPresent()) {
-                assertThat(learnerProfilesFile).exists();
+            assertThat(learnerProfilesFile).exists();
 
-                try (var reader = Files.newBufferedReader(learnerProfilesFile);
-                        var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
-                    var records = csvParser.getRecords();
-                    assertThat(records).isNotEmpty();
-                }
+            try (var reader = Files.newBufferedReader(learnerProfilesFile);
+                    var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
+                var records = csvParser.getRecords();
+                assertThat(records).isNotEmpty();
             }
         }
 
@@ -278,26 +281,22 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportCompetencyProgress() throws IOException {
             // Create competency and progress
-            if (competencyUtilService.isPresent() && competencyProgressUtilService.isPresent()) {
-                CourseCompetency competency = competencyUtilService.get().createCompetency(testCourse);
-                competencyProgressUtilService.get().createCompetencyProgress(competency, testUser, 0.5, 0.7);
-            }
+            CourseCompetency competency = competencyUtilService.createCompetency(testCourse);
+            competencyProgressUtilService.createCompetencyProgress(competency, testUser, 0.5, 0.7);
 
             // Run export
             dataExportCompetencyProgressService.createCompetencyProgressExport(testUser.getId(), workingDirectory);
 
             // Verify competency progress file exists
             Path competencyProgressFile = workingDirectory.resolve("competency_progress.csv");
-            if (competencyUtilService.isPresent() && competencyProgressUtilService.isPresent()) {
-                assertThat(competencyProgressFile).exists();
+            assertThat(competencyProgressFile).exists();
 
-                try (var reader = Files.newBufferedReader(competencyProgressFile);
-                        var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
-                    var records = csvParser.getRecords();
-                    assertThat(records).hasSize(1);
-                    assertThat(records.getFirst().get("progress")).isEqualTo("0.5");
-                    assertThat(records.getFirst().get("confidence")).isEqualTo("0.7");
-                }
+            try (var reader = Files.newBufferedReader(competencyProgressFile);
+                    var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
+                var records = csvParser.getRecords();
+                assertThat(records).hasSize(1);
+                assertThat(records.getFirst().get("progress")).isEqualTo("0.5");
+                assertThat(records.getFirst().get("confidence")).isEqualTo("0.7");
             }
         }
 
@@ -309,60 +308,56 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportIrisChatSessions() throws IOException {
-            // Create Iris chat session if Iris is available
-            irisChatSessionUtilService.ifPresent(service -> service.createAndSaveCourseChatSessionForUser(testCourse, testUser));
+            // Create Iris chat session
+            irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(testCourse, testUser);
 
             // Run export
             dataExportIrisService.createIrisExport(testUser.getId(), workingDirectory);
 
-            // Verify Iris chat sessions file exists if Iris is available
+            // Verify Iris chat sessions file exists
             Path irisFile = workingDirectory.resolve("iris_chat_sessions.json");
-            if (irisChatSessionUtilService.isPresent()) {
-                assertThat(irisFile).exists();
+            assertThat(irisFile).exists();
 
-                JsonMapper objectMapper = JsonObjectMapper.get();
+            JsonMapper objectMapper = JsonObjectMapper.get();
 
-                List<IrisChatSessionExportDTO> sessions = objectMapper.readValue(irisFile.toFile(), new TypeReference<>() {
-                });
-                assertThat(sessions).isNotEmpty();
-                assertThat(sessions.getFirst().messages()).isNotEmpty();
-                // Verify message content is properly exported (tests the back-reference fix)
-                var firstMessage = sessions.getFirst().messages().getFirst();
-                assertThat(firstMessage.content()).isNotNull();
-                assertThat(firstMessage.content()).isNotEmpty();
-                assertThat(firstMessage.sender()).isNotNull();
-            }
+            List<IrisChatSessionExportDTO> sessions = objectMapper.readValue(irisFile.toFile(), new TypeReference<>() {
+            });
+            assertThat(sessions).isNotEmpty();
+            assertThat(sessions.getFirst().messages()).isNotEmpty();
+            // Verify message content is properly exported (tests the back-reference fix)
+            var firstMessage = sessions.getFirst().messages().getFirst();
+            assertThat(firstMessage.content()).isNotNull();
+            assertThat(firstMessage.content()).isNotEmpty();
+            assertThat(firstMessage.sender()).isNotNull();
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportIrisChatSessionsWithMultipleMessages() throws IOException {
-            // Create Iris chat session if Iris is available
-            irisChatSessionUtilService.ifPresent(service -> service.createAndSaveCourseChatSessionForUser(testCourse, testUser));
+            // Create Iris chat session
+            irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(testCourse, testUser);
 
             // Run export
             dataExportIrisService.createIrisExport(testUser.getId(), workingDirectory);
 
             // Verify all messages are exported with content
             Path irisFile = workingDirectory.resolve("iris_chat_sessions.json");
-            if (irisChatSessionUtilService.isPresent()) {
-                assertThat(irisFile).exists();
+            assertThat(irisFile).exists();
 
-                JsonMapper objectMapper = JsonObjectMapper.get();
+            JsonMapper objectMapper = JsonObjectMapper.get();
 
-                List<IrisChatSessionExportDTO> sessions = objectMapper.readValue(irisFile.toFile(), new TypeReference<>() {
-                });
-                assertThat(sessions).isNotEmpty();
-                // Find the session created in this test (the latest one)
-                var latestSession = sessions.getLast();
-                // The factory creates 2 messages (LLM and USER)
-                assertThat(latestSession.messages()).hasSize(2);
-                // Verify all messages have content
-                for (var message : latestSession.messages()) {
-                    assertThat(message.content()).isNotNull();
-                    assertThat(message.content()).isNotEmpty();
-                    assertThat(message.sender()).isIn("LLM", "USER");
-                }
+            List<IrisChatSessionExportDTO> sessions = objectMapper.readValue(irisFile.toFile(), new TypeReference<>() {
+            });
+            assertThat(sessions).isNotEmpty();
+            // Find the session created in this test (the latest one)
+            var latestSession = sessions.getLast();
+            // The factory creates 2 messages (LLM and USER)
+            assertThat(latestSession.messages()).hasSize(2);
+            // Verify all messages have content
+            for (var message : latestSession.messages()) {
+                assertThat(message.content()).isNotNull();
+                assertThat(message.content()).isNotEmpty();
+                assertThat(message.sender()).isIn("LLM", "USER");
             }
         }
 
@@ -381,10 +376,8 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportIncludesTutorSuggestionSessions() throws IOException {
             Path irisFile = workingDirectory.resolve("iris_chat_sessions.json");
-            Assumptions.assumeTrue(irisSessionRepository.isPresent(), "Iris is disabled in this test profile");
-
             var tutorSuggestionSession = IrisChatSessionFactory.createSessionWithMessages(new IrisTutorSuggestionSession(createPostForTutorSuggestion().getId(), testUser));
-            irisSessionRepository.get().save(tutorSuggestionSession);
+            irisSessionRepository.save(tutorSuggestionSession);
 
             dataExportIrisService.createIrisExport(testUser.getId(), workingDirectory);
 
@@ -419,26 +412,28 @@ class DataExportAdditionalServicesTest extends AbstractSpringIntegrationIndepend
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testExportTutorialGroupRegistrations() throws IOException {
-            // Create tutorial group registration if tutorial groups are available
-            tutorialGroupUtilService.ifPresent(service -> {
-                // Create a tutorial group with the student already registered
-                service.createTutorialGroup(testCourse.getId(), "Test Tutorial Group", "Additional info", 10, false, "Munich", "English", null, Set.of(testUser));
-            });
+            Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            // Create a tutorial group with the student already registered
+            TutorialGroup tutorialGroup = tutorialGroupUtilService.createTutorialGroup(testCourse.getId(), "Test Tutorial Group", "Additional info", 10, false, "Munich", "English",
+                    null, Set.of(testUser));
 
             // Run export
             dataExportTutorialGroupService.createTutorialGroupExport(testUser.getId(), workingDirectory);
 
-            // Verify tutorial group registrations file exists if tutorial groups are available
+            // Verify tutorial group registrations file exists
             Path tutorialGroupFile = workingDirectory.resolve("tutorial_group_registrations.csv");
-            if (tutorialGroupUtilService.isPresent()) {
-                assertThat(tutorialGroupFile).exists();
+            assertThat(tutorialGroupFile).exists();
 
-                try (var reader = Files.newBufferedReader(tutorialGroupFile);
-                        var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
-                    var records = csvParser.getRecords();
-                    assertThat(records).hasSize(1);
-                    assertThat(records.getFirst().get("tutorial_group_title")).isEqualTo("Test Tutorial Group");
-                }
+            try (var reader = Files.newBufferedReader(tutorialGroupFile);
+                    var csvParser = CSVParser.parse(reader, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get())) {
+                var records = csvParser.getRecords();
+                assertThat(records).hasSize(1);
+                assertThat(records.getFirst().get("tutorial_group_title")).isEqualTo("Test Tutorial Group");
+                var registrations = tutorialGroupRegistrationRepository.findAllByTutorialGroup(tutorialGroup);
+                assertThat(registrations).hasSize(1);
+                Instant persistedRegistrationDate = registrations.iterator().next().getRegistrationDate();
+                assertThat(persistedRegistrationDate).isBetween(before, Instant.now());
+                assertThat(Instant.parse(records.getFirst().get("registration_date"))).isEqualTo(persistedRegistrationDate);
             }
         }
 

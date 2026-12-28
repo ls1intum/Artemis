@@ -50,27 +50,25 @@
             },
             "import": {
                 "title": "Import Competencies",
-                "searchTableHeader": "Search Competencies",
                 "searchTableEmpty": "Found no competencies matching your search",
-                "selectedTableHeader": "Selected Competencies",
                 "selectedTableEmpty": "No competencies selected to import",
-                "importRelations": "Import Relations?",
+                "importRelations": "Import relations between them",
+                "importRelationsShort": "Relations",
                 "search": {
-                    "title": "Competency Search",
-                    "labelCompetencyTitle": "Competency Title",
                     "labelCompetencyDescription": "Competency Description",
                     "labelCourseTitle": "Course title",
                     "labelCourseSemester": "Semester",
-                    "showAdvancedSearch": "Show advanced search",
-                    "hideAdvancedSearch": "Hide advanced search"
+                    "filter": "Filter"
                 },
                 "table": {
                     "TITLE": "Title",
                     "DESCRIPTION": "Description",
-                    "COURSE_TITLE": "Course Title",
+                    "COURSE_TITLE": "Course",
                     "SEMESTER": "Semester"
                 },
-                "success": "Imported {{ numCompetencies }} competencies."
+                "success": "Imported {{ numCompetencies }} competencies.",
+                "all": "All",
+                "selected": "Selected ({{ count }})"
             },
             "generate": {
                 "title": "Generate Competency Recommendations",
@@ -97,12 +95,10 @@
             },
             "importAll": {
                 "title": "Import all Competencies from another course",
-                "search": "Search for a course",
                 "table": {
                     "TITLE": "Title",
                     "SEMESTER": "Semester",
-                    "SHORT_NAME": "Short Name",
-                    "doImport": "Select"
+                    "SHORT_NAME": "Short Name"
                 },
                 "success": "Imported {{ noOfCompetencies }} competencies from course \"{{ courseTitle }}\".",
                 "warning": "No competencies were found for course \"{{ courseTitle }}\"."
@@ -121,7 +117,7 @@
             },
             "link": {
                 "title": "Linked Competencies",
-                "lectureUnit": "Students can find linked units on competency pages. Completing a unit counts toward progress and mastery.",
+                "lectureUnit": "Students can find this content on the pages of the linked competencies. Completing it counts toward progress and mastery.",
                 "exercise": "Exercise scores count toward progress in linked competencies. You can use mastery to decide what to revisit.",
                 "search": "Search competencies",
                 "searchHint": "Title or description",
@@ -213,7 +209,6 @@
                 "success": "Imported {{ noOfCompetencies }} competencies and prerequisites from course \"{{ courseTitle }}\".",
                 "warning": "No competencies or prerequisites were found for course \"{{ courseTitle }}\".",
                 "table": {
-                    "title": "Courses",
                     "columns": {
                         "TITLE": "Title",
                         "SHORT_NAME": "Short Name",
@@ -343,7 +338,6 @@
             "import": {
                 "title": "Import Prerequisites",
                 "success": "Imported {{ numPrerequisites }} prerequisites.",
-                "selectedTableHeader": "Selected Prerequisites",
                 "selectedTableEmpty": "No competencies selected to import as prerequisites"
             },
             "create": {
@@ -378,26 +372,6 @@
             },
             "manageLearningPaths": {
                 "title": "Learning Path Management",
-                "health": {
-                    "missing": {
-                        "title": "Missing Learning Paths",
-                        "body": "Some students have not generated their learning paths yet. This is not critical. Their learning paths will be created once they request their learning path for the first time.",
-                        "action": "Generate",
-                        "hint": "Generate missing Learning Paths"
-                    },
-                    "noCompetencies": {
-                        "title": "No Competencies",
-                        "body": "You have not created competencies yet. Learning paths are composed of the competencies students have to fulfill. Go to the competency management tab to create new competencies or import existing ones.",
-                        "action": "Competency Management",
-                        "hint": "Go to competency management"
-                    },
-                    "noRelations": {
-                        "title": "No Relations",
-                        "body": "You have not configured relations between competencies. Learning paths use this information about the structure of the learning materials to reliably provide high quality recommendations to students. Go to the competency management tab to configure competency relations.",
-                        "action": "Competency Management",
-                        "hint": "Go to competency management"
-                    }
-                },
                 "isDisabled": "Learning Paths are currently disabled for this course.",
                 "enable": "Enable Learning Paths",
                 "enableHint": "The creation of learning paths for every student may take a moment.",

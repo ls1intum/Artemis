@@ -25,11 +25,47 @@ class OpenApiSpecificationTest {
 
     private static final List<String> HTTP_METHODS = List.of("get", "put", "post", "patch", "delete", "head", "options", "trace");
 
+    private static final String FILE_UPLOAD_SEARCH = "/api/fileupload/file-upload-exercises";
+
+    private static final String FILE_UPLOAD_EXERCISE = "/api/fileupload/file-upload-exercises/{exerciseId}";
+
+    private static final String FILE_UPLOAD_SUBMISSION_WITHOUT_ASSESSMENT = "/api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment";
+
+    private static final String FILE_UPLOAD_SUBMISSION_CREATION = "/api/fileupload/exercises/{exerciseId}/file-upload-submissions";
+
     private static JsonNode specification;
 
     @BeforeAll
     static void readSpecification() throws IOException {
         specification = YAMLMapper.builder().build().readTree(APPLICATION_SPECIFICATION.toFile());
+    }
+
+    /**
+     * Only the three standardized competency reads, the competencies and prerequisites of a course, and the learning paths use the generated client so far, so
+     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyTheMigratedAtlasOperations() {
+        assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
+                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
+                "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
+                "put /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/prerequisites/import",
+                "post /api/atlas/courses/{courseId}/prerequisites/import/bulk", "post /api/atlas/courses/{courseId}/prerequisites/import-standardized",
+                "post /api/atlas/courses/{courseId}/prerequisites/import-all", "post /api/atlas/courses/{courseId}/prerequisites/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import", "post /api/atlas/courses/{courseId}/competencies/import/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import-standardized", "post /api/atlas/courses/{courseId}/competencies/import-all",
+                "post /api/atlas/courses/{courseId}/competencies/generated-from-hyperion-checklist", "post /api/atlas/courses/{courseId}/competencies/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/bulk/generated-from-description", "get /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}",
+                "delete /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}", "get /api/atlas/courses/{courseId}/competencies/{competencyId}",
+                "delete /api/atlas/courses/{courseId}/competencies/{competencyId}", "put /api/atlas/courses/{courseId}/learning-paths/generate-missing",
+                "put /api/atlas/courses/{courseId}/learning-paths/enable", "post /api/atlas/courses/{courseId}/learning-path",
+                "patch /api/atlas/learning-paths/{learningPathId}/start", "get /api/atlas/learning-paths/{learningPathId}",
+                "get /api/atlas/learning-paths/{learningPathId}/relative-navigation", "get /api/atlas/learning-paths/{learningPathId}/navigation",
+                "get /api/atlas/learning-paths/{learningPathId}/navigation-overview", "get /api/atlas/learning-paths/{learningPathId}/competency-progress",
+                "get /api/atlas/learning-paths/{learningPathId}/competency-graph", "get /api/atlas/learning-paths/{learningPathId}/competencies",
+                "get /api/atlas/learning-paths/{learningPathId}/competencies/{competencyId}/learning-objects", "get /api/atlas/courses/{courseId}/learning-paths",
+                "get /api/atlas/courses/{courseId}/learning-path/me", "get /api/atlas/courses/{courseId}/learning-path/competency-instructor-graph",
+                "get /api/atlas/courses/{courseId}/learning-path/average-progress", "get /api/atlas/courses/{courseId}/learning-path-health");
     }
 
     /**
@@ -59,6 +95,104 @@ class OpenApiSpecificationTest {
             }
         });
         assertThat(postPaths).isEmpty();
+    }
+
+    /**
+     * The whole {@code fileupload.web} package is scanned, without a path exclusion.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyTheFileUploadOperations() {
+        assertThat(operationsWithPrefix("/api/fileupload/")).containsExactlyInAnyOrder("post /api/fileupload/file-upload-exercises",
+                "post /api/fileupload/file-upload-exercises/import", "get /api/fileupload/file-upload-exercises", "put /api/fileupload/file-upload-exercises/{exerciseId}",
+                "get /api/fileupload/courses/{courseId}/file-upload-exercises", "get /api/fileupload/file-upload-exercises/{exerciseId}",
+                "get /api/fileupload/file-upload-exercises/{exerciseId}/for-exam", "delete /api/fileupload/file-upload-exercises/{exerciseId}",
+                "post /api/fileupload/file-upload-exercises/{exerciseId}/export-submissions", "get /api/fileupload/file-upload-exercises/{exerciseId}/export",
+                "put /api/fileupload/file-upload-exercises/{exerciseId}/re-evaluate", "post /api/fileupload/exercises/{exerciseId}/file-upload-submissions",
+                "get /api/fileupload/file-upload-submissions/{submissionId}", "get /api/fileupload/exercises/{exerciseId}/file-upload-submissions",
+                "get /api/fileupload/exercises/{exerciseId}/file-upload-submissions/assessed-by-me",
+                "get /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment", "get /api/fileupload/participations/{participationId}/file-upload-editor",
+                "get /api/fileupload/participations/{participationId}/file-upload-editor/for-staff", "get /api/fileupload/file-upload-submissions/{submissionId}/result",
+                "get /api/fileupload/file-upload-submissions/{submissionId}/result/for-instructor", "put /api/fileupload/file-upload-submissions/{submissionId}/feedback",
+                "put /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint",
+                "put /api/fileupload/file-upload-submissions/{submissionId}/cancel-assessment",
+                "delete /api/fileupload/participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}");
+    }
+
+    /**
+     * The generic context names are reserved for the Course, Exercise and Exam migrations, and the course-management union for the Course migration.
+     */
+    @Test
+    void applicationSpecificationDoesNotClaimReservedSchemaNames() {
+        JsonNode schemas = specification.path("components").path("schemas");
+        assertThat(List.of("CourseContext", "ExerciseGroupContext", "ExamContext", "CourseManagementExercise")).noneMatch(schemas::has);
+    }
+
+    /**
+     * The search documents its parameters as {@code PageUtil} checks them: a page and a page size of at least 1 and a sorted column are required, a missing
+     * sorting order means descending, a missing search term means "", and both filters default to true. A parameter listed twice fails as well.
+     */
+    @Test
+    void fileUploadSearchDocumentsWhatTheServerAccepts() {
+        List<String> parameters = new ArrayList<>();
+        specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> {
+            JsonNode schema = resolveReference(parameter.path("schema"));
+            List<String> enumValues = new ArrayList<>();
+            schema.path("enum").forEach(value -> enumValues.add(value.asString()));
+            parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false) + " type=" + schema.path("type").asString() + " minimum="
+                    + schema.path("minimum").asString("-") + " default=" + schema.path("default").asString("-") + " enum=" + enumValues);
+        });
+        assertThat(parameters).containsExactlyInAnyOrder("page required=true type=integer minimum=1 default=- enum=[]",
+                "pageSize required=true type=integer minimum=1 default=- enum=[]", "sortedColumn required=true type=string minimum=- default=- enum=[]",
+                "sortingOrder required=false type=string minimum=- default=- enum=[ASCENDING, DESCENDING]", "searchTerm required=false type=string minimum=- default=- enum=[]",
+                "isCourseFilter required=false type=boolean minimum=- default=true enum=[]", "isExamFilter required=false type=boolean minimum=- default=true enum=[]");
+    }
+
+    /**
+     * The server accepts a deletion with {@code 202} and runs it in the background, and refuses a second one with {@code 409} while the first runs.
+     */
+    @Test
+    void fileUploadExerciseDeletionIsAcceptedOrConflicts() {
+        List<String> statuses = new ArrayList<>();
+        specification.path("paths").path(FILE_UPLOAD_EXERCISE).path("delete").path("responses").properties().forEach(response -> statuses.add(response.getKey()));
+        assertThat(statuses).containsExactlyInAnyOrder("202", "409");
+    }
+
+    /**
+     * The server answers {@code 200} with an empty body when no submission is eligible, see {@code @NullableSuccessBody}.
+     */
+    @Test
+    void fileUploadSubmissionWithoutAssessmentMayHaveAnEmptyBody() {
+        JsonNode branches = specification.path("paths").path(FILE_UPLOAD_SUBMISSION_WITHOUT_ASSESSMENT).path("get").path("responses").path("200").path("content")
+                .path("application/json").path("schema").path("oneOf");
+        List<String> descriptions = new ArrayList<>();
+        branches.forEach(branch -> descriptions.add(branch.has("$ref") ? branch.path("$ref").asString() : branch.path("type").asString()));
+        assertThat(descriptions).containsExactly("#/components/schemas/FileUploadSubmission", "null");
+    }
+
+    /**
+     * Spring requires both parts, so the request body is required too: OpenAPI 3.1 treats a request body without {@code required: true} as optional.
+     */
+    @Test
+    void fileUploadSubmissionIsAMultipartRequestWithASubmissionAndAFile() {
+        JsonNode requestBody = specification.path("paths").path(FILE_UPLOAD_SUBMISSION_CREATION).path("post").path("requestBody");
+        assertThat(requestBody.path("required").asBoolean(false)).isTrue();
+        JsonNode schema = requestBody.path("content").path("multipart/form-data").path("schema");
+        assertThat(schema.path("properties").path("submission").path("$ref").asString()).isEqualTo("#/components/schemas/FileUploadSubmissionInput");
+        assertThat(schema.path("properties").path("file").path("format").asString()).isEqualTo("binary");
+        List<String> required = new ArrayList<>();
+        schema.path("required").forEach(name -> required.add(name.asString()));
+        assertThat(required).containsExactlyInAnyOrder("submission", "file");
+    }
+
+    /**
+     * An enum parameter refers to its shared schema, so follow the reference to read its type and values.
+     */
+    private static JsonNode resolveReference(JsonNode schema) {
+        String reference = schema.path("$ref").asString("");
+        if (reference.isEmpty()) {
+            return schema;
+        }
+        return specification.path("components").path("schemas").path(reference.substring(reference.lastIndexOf('/') + 1));
     }
 
     private static List<String> operationsWithPrefix(String prefix) {

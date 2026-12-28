@@ -9,8 +9,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal 
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CompetencyWithTailRelationDTO, CourseCompetency, CourseCompetencyType, getIcon } from 'app/atlas/shared/entities/competency.model';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { filter, map } from 'rxjs/operators';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { Subject } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -174,6 +173,7 @@ export class CompetencyManagementTableComponent {
         const dialogData: ImportAllCompetenciesDialogData = {
             //unary operator is necessary as otherwise courseId is seen as a string and will not match.
             disabledIds: [this.courseId()],
+            courseId: this.courseId(),
         };
         const dialogRef = this.dialogService.open<ImportAllCompetenciesComponent, ImportAllFromCourseResult, ImportAllCompetenciesDialogData>(ImportAllCompetenciesComponent, {
             header: this.translateService.instant(`artemisApp.${this.competencyType()}.importAll.title`),
@@ -188,23 +188,17 @@ export class CompetencyManagementTableComponent {
             if (result) {
                 const courseTitle = result.courseForImportDTO.title ?? '';
 
-                this.service
-                    .importAll(this.courseId(), result.courseForImportDTO.id!, result.importRelations)
-                    .pipe(
-                        filter((res: HttpResponse<Array<CompetencyWithTailRelationDTO>>) => res.ok),
-                        map((res: HttpResponse<Array<CompetencyWithTailRelationDTO>>) => res.body ?? []),
-                    )
-                    .subscribe({
-                        next: (res: Array<CompetencyWithTailRelationDTO>) => {
-                            if (res.length > 0) {
-                                this.alertService.success(`artemisApp.${this.competencyType()}.importAll.success`, { noOfCompetencies: res.length, courseTitle: courseTitle });
-                                this.updateDataAfterImportAll(res);
-                            } else {
-                                this.alertService.warning(`artemisApp.${this.competencyType()}.importAll.warning`, { courseTitle: courseTitle });
-                            }
-                        },
-                        error: (res: HttpErrorResponse) => onError(this.alertService, res),
-                    });
+                this.service.importAll(this.courseId(), result.courseForImportDTO.id!, result.importRelations).subscribe({
+                    next: (res) => {
+                        if (res.length > 0) {
+                            this.alertService.success(`artemisApp.${this.competencyType()}.importAll.success`, { noOfCompetencies: res.length, courseTitle: courseTitle });
+                            this.updateDataAfterImportAll(res);
+                        } else {
+                            this.alertService.warning(`artemisApp.${this.competencyType()}.importAll.warning`, { courseTitle: courseTitle });
+                        }
+                    },
+                    error: (res: HttpErrorResponse) => onError(this.alertService, res),
+                });
             }
         });
     }

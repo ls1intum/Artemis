@@ -54,32 +54,43 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
             """)
     List<TutorialGroupRegistrationSummary> findRegistrationSummariesForCourse(@Param("courseId") long courseId, @Param("userId") long userId);
 
+    /**
+     * Deletes the registrations of the given students in the tutorial groups of the course, except the given ones, whose registration date is kept.
+     *
+     * @param students            the students whose registrations are deleted
+     * @param type                the registration type to delete
+     * @param course              the course of the tutorial groups
+     * @param registrationsToKeep the registrations of students who stay in their tutorial group
+     */
     @Transactional // ok because of delete
     @Modifying
     @Query("""
             DELETE FROM TutorialGroupRegistration registration
             WHERE registration.student IN :students AND registration.type = :type
                 AND registration.tutorialGroup IN (SELECT tg FROM TutorialGroup tg WHERE tg.course = :course)
+                AND registration NOT IN :registrationsToKeep
             """)
-    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course);
+    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, Set<TutorialGroupRegistration> registrationsToKeep);
 
     /**
-     * Replaces the registrations of the given type that the students hold in the course. A student that holds a registration of another type for a target group stays
-     * registered through it, because a student is registered at most once for a tutorial group.
+     * Replaces the registrations of the given type that the students hold in the course. A student that is already registered in the target group keeps that registration,
+     * whatever its type, because a student is registered at most once for a tutorial group.
      *
      * @param students     the students whose registrations are replaced
      * @param type         the type of the registrations to replace
      * @param course       the course of the tutorial groups
-     * @param replacements the new registrations
+     * @param replacements the new registrations, with one target group per student
      */
     @Transactional // ok because the deleted registrations have to survive if an insert is rejected
     default void replaceImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, List<TutorialGroupRegistration> replacements) {
-        deleteImportedRegistrations(students, type, course);
-        var groups = replacements.stream().map(TutorialGroupRegistration::getTutorialGroup).collect(Collectors.toSet());
-        var remainingStudents = findAllByTutorialGroupIn(groups).stream().collect(
-                Collectors.groupingBy(registration -> registration.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
-        saveAll(replacements.stream().filter(replacement -> !remainingStudents.getOrDefault(replacement.getTutorialGroup().getId(), Set.of()).contains(replacement.getStudent()))
-                .toList());
+        var targetGroups = replacements.stream().map(TutorialGroupRegistration::getTutorialGroup).collect(Collectors.toSet());
+        var studentsByTargetGroupId = replacements.stream().collect(
+                Collectors.groupingBy(replacement -> replacement.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
+        var registrationsToKeep = findAllByTutorialGroupIn(targetGroups).stream()
+                .filter(registration -> studentsByTargetGroupId.get(registration.getTutorialGroup().getId()).contains(registration.getStudent())).collect(Collectors.toSet());
+        var studentsToKeep = registrationsToKeep.stream().map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
+        deleteImportedRegistrations(students, type, course, registrationsToKeep);
+        saveAll(replacements.stream().filter(replacement -> !studentsToKeep.contains(replacement.getStudent())).toList());
     }
 
     /**

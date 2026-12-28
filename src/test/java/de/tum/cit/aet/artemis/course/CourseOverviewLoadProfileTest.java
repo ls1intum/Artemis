@@ -69,7 +69,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -85,7 +85,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
  * <p>
  * The table reports Hibernate prepared statement counts. Testcontainers timings are useful for local comparisons only.
  */
-class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependentTest {
+class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final Logger log = LoggerFactory.getLogger(CourseOverviewLoadProfileTest.class);
 
@@ -290,8 +290,8 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void courseEntryLoadsOnlyTheAuthorizedHeaderAndCapabilities() throws Exception {
         var url = "/api/course/courses/" + course.getId();
-        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
-        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimes(2);
+        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimes(3);
     }
 
     @Test

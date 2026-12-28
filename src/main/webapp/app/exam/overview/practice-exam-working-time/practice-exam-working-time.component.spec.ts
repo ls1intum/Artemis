@@ -15,29 +15,27 @@ describe('PracticeExamWorkingTimeComponent', () => {
     let studentExam: StudentExam;
     const currentDate = dayjs();
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(PracticeExamWorkingTimeComponent);
-                comp = fixture.componentInstance;
+        }).compileComponents();
 
-                exam = new Exam();
-                exam.startDate = currentDate.subtract(4, 'hour');
-                exam.endDate = currentDate;
-                exam.workingTime = 3 * 3600;
-                exam.examMode = ExamMode.PRACTICE;
+        fixture = TestBed.createComponent(PracticeExamWorkingTimeComponent);
+        comp = fixture.componentInstance;
 
-                studentExam = new StudentExam();
-                studentExam.exam = exam;
-                studentExam.submitted = true;
-                studentExam.started = true;
-                studentExam.startedDate = currentDate.subtract(4, 'hour');
-                studentExam.submissionDate = currentDate.subtract(2, 'hour');
-                studentExam.workingTime = exam.workingTime;
-            });
+        exam = new Exam();
+        exam.startDate = currentDate.subtract(4, 'hour');
+        exam.endDate = currentDate;
+        exam.workingTime = 3 * 3600;
+        exam.examMode = ExamMode.PRACTICE;
+
+        studentExam = new StudentExam();
+        studentExam.exam = exam;
+        studentExam.submitted = true;
+        studentExam.started = true;
+        studentExam.startedDate = currentDate.subtract(4, 'hour');
+        studentExam.submissionDate = currentDate.subtract(2, 'hour');
+        studentExam.workingTime = exam.workingTime;
     });
 
     afterEach(() => {

@@ -4,7 +4,7 @@ import { admin, studentOne } from '../../support/users';
 import { test } from '../../support/fixtures';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.lectureManagement.id } as any;
+const course = SEED_COURSES.lectureManagement;
 
 /**
  * Regression guard for the fullscreen-layout content projection: Angular's `ng-content select` does not match

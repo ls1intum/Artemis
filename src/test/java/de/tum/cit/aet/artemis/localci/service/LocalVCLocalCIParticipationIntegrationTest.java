@@ -8,8 +8,10 @@ import java.util.Locale;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -45,19 +47,16 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
         programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
     }
 
-    @Disabled // TODO enable - works isolated
-    @Test
+    @ParameterizedTest
+    @NullSource // exercises that never stored a branch use the default branch
+    @ValueSource(strings = "main")
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testStartParticipation() throws Exception {
-        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0);
-        Course course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
-        ProgrammingExercise programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+    void testStartParticipation(String storedBranch) throws Exception {
+        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
+        buildConfig.setBranch(storedBranch);
+        programmingExerciseBuildConfigRepository.save(buildConfig);
         String projectKey = programmingExercise.getProjectKey();
         programmingExercise.setStartDate(ZonedDateTime.now().minusHours(1));
-        // Set the branch to null to force the usage of LocalVCService#getDefaultBranch().
-        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setBranch(null);
-        programmingExerciseBuildConfigRepository.save(buildConfig);
         programmingExerciseRepository.save(programmingExercise);
         programmingExercise = programmingExerciseRepository.findWithAllParticipationsById(programmingExercise.getId()).orElseThrow();
 
@@ -80,7 +79,6 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
         assertThat(studentAssignmentRepositoryUri.getLocalRepositoryPath(localVCBasePath)).exists();
 
         var studentGitToken = request.get("/api/account/student-git-token?participationId=" + participation.id(), HttpStatus.OK, String.class);
-        assertThat(studentGitToken).isNotNull();
         assertThat(studentGitToken).startsWith("vcpat");
 
         templateRepository.deleteWorkingCopy();
@@ -182,7 +180,7 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
         var user = userTestRepository.getUser();
         vcsAccessLogRepository.save(new VcsAccessLog(user, participation, "instructor", "instructorMail@mail.de", RepositoryActionType.READ, AuthenticationMechanism.SSH, "", ""));
         var li = request.getList("/api/programming/programming-exercise-participations/" + participation.getId() + "/vcs-access-log", HttpStatus.OK, VcsAccessLogDTO.class);
-        assertThat(li.size()).isEqualTo(1);
+        assertThat(li).hasSize(1);
         assertThat(li.getFirst().userId()).isEqualTo(user.getId());
     }
 
@@ -250,7 +248,7 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
         vcsAccessLogRepository.save(new VcsAccessLog(user, programmingExercise.getTemplateParticipation(), "instructor", "instructorMail@mail.de", RepositoryActionType.READ,
                 AuthenticationMechanism.SSH, "", ""));
         var li = request.getList("/api/programming/programming-exercises/" + programmingExercise.getId() + "/vcs-access-log/TEMPLATE", HttpStatus.OK, VcsAccessLogDTO.class);
-        assertThat(li.size()).isEqualTo(1);
+        assertThat(li).hasSize(1);
         assertThat(li.getFirst().userId()).isEqualTo(user.getId());
     }
 

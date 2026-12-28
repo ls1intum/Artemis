@@ -8,6 +8,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Request to continue a global search answer in the Iris chat of a course: the chat opens on the chosen lecture or exercise, with the question and the answer the
  * student saw already in it.
@@ -19,8 +21,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param runId    the global search run that produced the answer, whose material versions its citations are pinned to; {@code null} when unknown
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisGlobalSearchHandoffDTO(long courseId, @Valid @Nullable IrisPendingContextDTO context, @NotBlank @Size(max = MAX_QUESTION_LENGTH) String question,
-        @NotBlank @Size(max = MAX_ANSWER_LENGTH) String answer, @Nullable @Size(max = MAX_RUN_ID_LENGTH) String runId) {
+public record IrisGlobalSearchHandoffDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long courseId, @Valid @Nullable IrisPendingContextDTO context,
+        @NotBlank @Size(max = MAX_QUESTION_LENGTH) String question, @NotBlank @Size(max = MAX_ANSWER_LENGTH) String answer, @Nullable @Size(max = MAX_RUN_ID_LENGTH) String runId) {
 
     /** Far above any question typed into the search palette; bounds what a single request can store. */
     public static final int MAX_QUESTION_LENGTH = 2_000;

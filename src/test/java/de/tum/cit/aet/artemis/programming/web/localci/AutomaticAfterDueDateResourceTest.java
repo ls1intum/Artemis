@@ -102,20 +102,15 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     void previewAutomaticAfterDueDate_asEditorOfCourse_returnsOk() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
         ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
-        // Service may return null (no after-due-date phase) or a date — both are valid here;
-        // what matters is that the request is not rejected.
-        // If it is non-null it must be after the due date.
-        if (result != null) {
-            assertThat(result.toInstant()).isAfterOrEqualTo(courseExercise.getDueDate().toInstant());
-        }
+        assertThat(result).as("The exercise has no build phase after the due date").isNull();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void previewAutomaticAfterDueDate_asInstructorOfCourse_returnsOk() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        // Must not throw (i.e. response is 200 or the body is null — both are fine)
-        request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        assertThat(result).as("The exercise has no build phase after the due date").isNull();
     }
 
     /**

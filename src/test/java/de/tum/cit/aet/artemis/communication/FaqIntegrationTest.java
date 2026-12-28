@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.communication;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,9 +61,8 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     void initTestCase() throws Exception {
         int numberOfTutors = 2;
         userUtilService.addUsers(TEST_PREFIX, 2, numberOfTutors, 0, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, numberOfTutors);
-        this.course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        this.course2 = courses.getLast();
+        this.course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        this.course2 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         this.faq = FaqFactory.generateFaq(course1, FaqState.PROPOSED, "answer", "title");
         faqRepository.save(this.faq);
         // Add users that are not in the course
@@ -106,6 +106,7 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var rejected = FaqFactory.generateFaq(course1, FaqState.REJECTED, "rejected", "rejected");
         rejected.setCategories(Set.of("rejected-category"));
         rejected = faqRepository.save(rejected);
+        setCreationDatesOneSecondApart(faq, accepted, rejected);
         String base = "/api/communication/courses/" + course1.getId();
         assertThat(request.getList(base + "/faqs/for-management", HttpStatus.OK, FaqDTO.class)).extracting(FaqDTO::id).containsExactly(rejected.getId(), accepted.getId(),
                 faq.getId());
@@ -319,22 +320,15 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         List<Faq> faqs = faqRepository.findAllByCourseIdAndFaqStateOrderByCreatedDateDesc(course1.getId(), FaqState.ACCEPTED);
         List<FaqDTO> returnedFaqs = request.getList("/api/communication/courses/" + course1.getId() + "/faqs", HttpStatus.OK, FaqDTO.class);
         assertThat(returnedFaqs).hasSize(faqs.size());
-        assertThat(returnedFaqs.size()).isEqualTo(faqs.size());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getFaqs_shouldReturnFaqsSortedByCreationDateDescending() throws Exception {
-        Faq faq1 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest1", "answer1");
-        faqRepository.save(faq1);
-        Thread.sleep(10);
-
-        Faq faq2 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest2", "answer2");
-        faqRepository.save(faq2);
-        Thread.sleep(10);
-
-        Faq faq3 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest3", "answer3");
-        faqRepository.save(faq3);
+        Faq faq1 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest1", "answer1"));
+        Faq faq2 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest2", "answer2"));
+        Faq faq3 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest3", "answer3"));
+        setCreationDatesOneSecondApart(faq1, faq2, faq3);
 
         List<FaqDTO> returnedFaqs = request.getList("/api/communication/courses/" + course1.getId() + "/faqs/for-management", HttpStatus.OK, FaqDTO.class);
 
@@ -345,6 +339,18 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(createdFaqs.get(0).questionTitle()).isEqualTo("SortTest3"); // Newest
         assertThat(createdFaqs.get(1).questionTitle()).isEqualTo("SortTest2");
         assertThat(createdFaqs.get(2).questionTitle()).isEqualTo("SortTest1"); // Oldest
+    }
+
+    /**
+     * Sets the creation dates explicitly, because MySQL stores them only to the second and FAQs saved one after the other would have no defined order.
+     *
+     * @param faqs the FAQs from the oldest to the newest
+     */
+    private void setCreationDatesOneSecondApart(Faq... faqs) {
+        Instant oldest = Instant.now().minusSeconds(faqs.length);
+        for (int i = 0; i < faqs.length; i++) {
+            faqRepository.setCreationDate(faqs[i].getId(), oldest.plusSeconds(i));
+        }
     }
 
     @Test

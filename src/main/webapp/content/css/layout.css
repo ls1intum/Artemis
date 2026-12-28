@@ -112,8 +112,8 @@
  * its scrollbar, therefore end at the bar, which is always visible, instead of running behind a bar that sticks to the
  * bottom of a region that scrolls as a whole.
  *
- * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam) the page fills the
- * card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
+ * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam; `admin-body`: the one of the
+ * administration) the page fills the card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
  * scrolling itself then. The page is placed relative to the card rather than sized with a percentage, so it does not
  * depend on the elements between the two. The content takes over the padding of the card, so the headline bar that sticks
  * to the top of the content (`top: -1rem`) behaves as it did when the card scrolled.
@@ -317,12 +317,12 @@ jhi-form-fold + jhi-form-fold {
     }
 }
 
-.scrollable-content:has(.page-scroll-layout) {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) {
     position: relative;
     overflow: hidden;
 }
 
-.scrollable-content:has(.page-scroll-layout) .page-scroll-layout {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) .page-scroll-layout {
     position: absolute;
     inset: 0;
 }
@@ -498,6 +498,43 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /*
+ * A page with a form that has no course or administration shell around it, such as creating or requesting a course. It brings the
+ * frame of the shells: a title bar above the content card, together filling the space between navbar and footer.
+ */
+.standalone-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--navbar-height) - var(--footer-height) - var(--spacing-divider) - var(--shell-top-spacing, 0px));
+    padding: var(--spacing-divider) var(--spacing-divider) 0;
+}
+
+.standalone-page__title-bar {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--title-bar-height);
+    margin-bottom: var(--spacing-divider);
+    padding: var(--title-bar-padding-block) 1rem;
+    background: var(--module-bg);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+.standalone-page__title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* As high as the window leaves, unlike the card of the course shell. */
+.standalone-page__body.scrollable-content {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+
+/*
  * Makes a page that brings its own sidebar (exercises, lectures, exams, communication, …) fill the shell's content
  * region, so the gap above the footer is one divider rather than a divider plus whatever height the page settles on.
  *
@@ -509,23 +546,25 @@ jhi-form-fold + jhi-form-fold {
  * their arbitrary content its natural block layout. Exam conduction drives its own full-viewport layout via
  * `.exam-wrapper`, and is excluded.
  *
- * The `:has(… > *:only-child)` gate means "the routed page renders exactly one root element", which is the case the
+ * The `.course-body-fill` gate means "the routed page renders exactly one root element", which is the case the
  * fill is safe for. Pages that render several at once — exam participation with its test-run banner beside the exam
  * content, lecture details with its spinner over the previously loaded lecture — would otherwise give each root
  * `flex: 1 1 auto` and have them share the region, ballooning a banner or spinner to half of it. Those pages keep
  * their intrinsic height, since the gate withholds the container's `display: flex` as well. Note `.exam-wrapper`
  * only covers exam conduction once the exam has *started*: the intro, summary and test-run states arrive here, which
  * is why the gate is load-bearing rather than defensive.
+ *
+ * The shell sets the class through `observeCourseBodyFill` instead of a `:has(> … > *:only-child)` on the container:
+ * a `:has()` on this ancestor followed by descendant selectors makes Firefox re-evaluate the page on every DOM
+ * insertion below it, which froze Firefox for minutes when a few hundred table rows were re-sorted.
  */
-.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child) {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill {
     display: flex;
     flex-direction: column;
 }
 
 /* `router-outlet` is an empty anchor and `.refresh-overlay` is absolutely positioned; neither may take height. */
-.layout-content:not(.exam-wrapper)
-    > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child)
-    > *:not(router-outlet):not(.refresh-overlay) {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill > *:not(router-outlet):not(.refresh-overlay) {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
@@ -533,10 +572,7 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /* The page's own root wrapper has to fill it as well, or the page keeps its intrinsic height. */
-.layout-content:not(.exam-wrapper)
-    > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child)
-    > *:not(router-outlet):not(.refresh-overlay)
-    > * {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill > *:not(router-outlet):not(.refresh-overlay) > * {
     flex: 1 1 auto;
     min-height: 0;
 }
@@ -547,10 +583,7 @@ jhi-form-fold + jhi-form-fold {
  * few pixels short of what the shell computes, and the difference shows up as extra space above the footer. Only
  * direct flex children are touched, so a scroll region nested deeper keeps whatever height it sets for itself.
  */
-.layout-content:not(.exam-wrapper)
-    > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child)
-    .horizontal-scroll
-    > .scrollable-content {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill .horizontal-scroll > .scrollable-content {
     height: auto;
 }
 
@@ -559,10 +592,7 @@ jhi-form-fold + jhi-form-fold {
  * that wrapper breaks the chain, so a page nested inside it cannot fill and its cards end short of the divider.
  * Pinning it passes the definite height through. The spinner branch keeps its natural height.
  */
-.layout-content:not(.exam-wrapper)
-    > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child)
-    jhi-loading-indicator-container
-    > div:not(.spinner) {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill jhi-loading-indicator-container > div:not(.spinner) {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -570,23 +600,19 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /* The sidebar column fills too, so its card ends level with the content pane beside it. */
-.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child) jhi-sidebar {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill jhi-sidebar {
     display: flex;
     height: 100%;
     min-height: 0;
 }
 
-.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child) jhi-sidebar > .sidebar-wrap {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill jhi-sidebar > .sidebar-wrap {
     display: flex;
     min-height: 0;
 }
 
 /* The wrapper's margin is the divider; the card must not add a second one on top of it. */
-.layout-content:not(.exam-wrapper)
-    > .course-body-container:not(.scrollable-content):has(> *:not(router-outlet):not(.refresh-overlay) > *:only-child)
-    jhi-sidebar
-    > .sidebar-wrap
-    > .sidebar {
+.layout-content:not(.exam-wrapper) > .course-body-container:not(.scrollable-content).course-body-fill jhi-sidebar > .sidebar-wrap > .sidebar {
     min-height: 0;
     margin-right: 0;
 }

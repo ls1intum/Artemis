@@ -55,9 +55,13 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var before = visits.count();
         queryInterceptor.startQueryCount();
         var result = get();
+        // The tabs have an independent feature projection. Discussions reuse the header instead of a third lookup.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("info_sharing_config")).hasSize(2)
+                .anySatisfy(sql -> assertThat(sql).contains("student_welcome_context"));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course_iris_settings ")).hasSizeLessThanOrEqualTo(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(result.course().id()).isEqualTo(course.getId());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from lecture ") && sql.contains("max(case ")).hasSize(1);
         assertThat(result.visit().firstVisit()).isTrue();
         assertThat(result.visit().newSince()).isEqualTo(result.asOf().minusSeconds(7 * 86400));
         assertThat(result.welcome().welcomeCase()).isEqualTo(CourseHomeWelcomeCase.FIRST_VISIT);
@@ -124,8 +128,7 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void teamPaginationUsesTheSamePublicProjection() throws Exception {
-        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class)).hasBeenCalledAtMostTimes(3);
         assertThat(team.items()).hasSize(2);
         request.get(url() + "/teaching-team?page=-1", HttpStatus.BAD_REQUEST, CourseHomeTeachingTeamDTO.class);
     }

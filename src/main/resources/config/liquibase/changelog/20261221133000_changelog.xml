@@ -28,7 +28,7 @@
             )
         </sql>
         <rollback>
-            <!-- The deleted rows were duplicates of a kept row and carry no data of their own beyond their type, so there is nothing to restore. Restore the backup that
+            <!-- The deleted rows were duplicates of a kept row and carry no data of their own beyond their type and date, so there is nothing to restore. Restore the backup that
                  was taken before the migration if they are needed. -->
         </rollback>
     </changeSet>

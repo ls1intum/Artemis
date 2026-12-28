@@ -38,6 +38,8 @@ public final class ExamOpenApiSpecification {
 
     public static final String LIVE_EVENTS_RESPONSE = "/paths/~1api~1exam~1courses~1{courseId}~1exams~1{examId}~1student-exams~1live-events/get/responses/200/content/application~1json/schema";
 
+    public static final String EXAM_ROOM_OVERVIEW_RESPONSE = "/paths/~1api~1exam~1rooms~1overview/get/responses/200/content/application~1json/schema";
+
     public static final String SUBMISSION = "/components/schemas/SubmitExamSubmission";
 
     public static final String QUIZ_QUESTION = "/components/schemas/QuizQuestionForExam";

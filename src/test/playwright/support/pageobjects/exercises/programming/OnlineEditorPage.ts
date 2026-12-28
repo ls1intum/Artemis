@@ -1,6 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { BASE_API } from '../../../constants';
-import { getExercise, setMonacoEditorContentByLocator } from '../../../utils';
+import { getExercise, setMonacoEditorContent } from '../../../utils';
 import { Fixtures } from '../../../../fixtures/fixtures';
 
 export class OnlineEditorPage {
@@ -25,81 +25,88 @@ export class OnlineEditorPage {
     }
 
     findFileBrowser(exerciseID: number) {
-        return getExercise(this.page, exerciseID).locator('[data-testid="cardFiles"]');
+        return getExercise(this.page, exerciseID).getByTestId('cardFiles');
     }
 
     async typeSubmission(exerciseID: number, submission: ProgrammingExerciseSubmission): Promise<WrittenFile[]> {
         const written: WrittenFile[] = [];
         for (const newFile of submission.files) {
-            let repositoryPath: string;
-            if (submission.createFilesInRootFolder) {
-                repositoryPath = await this.createFileInRootFolder(exerciseID, newFile.name);
-            } else {
-                repositoryPath = await this.createFileInRootPackage(exerciseID, newFile.name, submission.packageName!);
-            }
+            const repositoryPath = await this.createFileInRootFolder(exerciseID, newFile.name);
             const fileContent = await Fixtures.get(newFile.path);
-            // Set the file content through the Monaco API (with a verify-and-retry + sustained-value
-            // check) rather than dispatching a synthetic ClipboardEvent paste. Monaco's paste handler
-            // lives on a hidden textarea, so a synthetic paste on `.view-lines` is occasionally dropped
-            // — most often when the JS main thread is saturated under heavy multi-node load. A dropped
-            // paste committed an empty file on submit, producing a spurious 0% build result (the
-            // "Re-renders the sidebar card" test failed exactly this way). setMonacoEditorContentByLocator
-            // confirms Monaco actually holds the content before we submit.
-            const editorContainer = getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco');
-            await setMonacoEditorContentByLocator(this.page, editorContainer, fileContent!);
+            await this.awaitFileOpened(exerciseID, repositoryPath);
+            await setMonacoEditorContent(getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco'), fileContent!);
             written.push({ repositoryPath, content: fileContent! });
         }
-        await this.page.waitForTimeout(500);
         return written;
     }
 
     async deleteFile(exerciseID: number, name: string) {
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/**`);
-        await this.findFile(exerciseID, name).locator('[data-testid="file-browser-file-delete"]').click();
-        await this.page.locator('[data-testid="delete-file"]').click();
+        await this.findFile(exerciseID, name).getByTestId('file-browser-file-delete').click();
+        await this.page.getByTestId('delete-file').click();
         const response = await responsePromise;
         expect(response.status()).toBe(200);
         await expect(this.findFile(exerciseID, name)).not.toBeVisible();
     }
 
     private findFile(exerciseID: number, name: string) {
-        return this.findFileBrowser(exerciseID).locator('[data-testid="file-browser-file"]', { hasText: name });
+        return this.findFileBrowser(exerciseID).getByTestId('file-browser-file').filter({ hasText: name });
     }
 
     async openFileWithName(exerciseID: number, name: string) {
         await this.findFile(exerciseID, name).click();
-        await this.page.waitForTimeout(500);
+        await this.awaitFileOpened(exerciseID, name);
     }
 
     /**
-     * Clicks submit. By default also waits for the build result score to appear (the standard non-exam flow).
-     * Pass `waitForResult = false` for exam setup, where the score-producing build only runs after the due
-     * date and is verified separately — waiting here would block on a result that is not (yet) produced and
-     * could overrun the enclosing hook/exam window. In that case we still wait for the commit to be persisted
-     * server-side (the `#submit_button` click commits via POST .../repository/commit), so the caller can hand
-     * in the exam without risking that the commit lands too late and an empty repository gets built.
+     * Waits until the editor shows the given file. Opening a file loads it from the server and replaces the text of the editor, so only from
+     * then on does the text that a test sets belong to this file and stay.
+     *
+     * @param path - The end of the path of the file in the repository; the name is enough if it is unique.
      */
-    async submit(exerciseID: number, waitForResult = true) {
-        const submitButton = this.page.locator('#submit-exercise, [data-testid="submit-exercise-popover"], #submit_button').first();
-        if (waitForResult) {
-            await submitButton.click();
-            await expect(this.latestResultScore()).toBeVisible({ timeout: 200000 });
-            return;
-        }
-        // Wait for the commit request triggered by the submit click to complete before returning. Tolerant of
-        // a missing response (e.g. nothing to commit) so it never hangs — it degrades to proceeding immediately.
-        const commitResponse = this.page
-            .waitForResponse((response) => /\/programming\/participations\/\d+\/repository\/commit$/.test(response.url()) && response.request().method() === 'POST', {
-                timeout: 30000,
-            })
-            .catch(() => undefined);
-        await submitButton.click();
-        await commitResponse;
+    private async awaitFileOpened(exerciseID: number, path: string) {
+        const editor = getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco .monaco-editor').first();
+        const openedPath = () =>
+            editor
+                .evaluate(
+                    (node) => {
+                        const editors = (window as any).monaco?.editor?.getEditors() ?? [];
+                        return editors.find((candidate: any) => candidate.getDomNode()?.contains(node))?.getModel()?.uri.path as string | undefined;
+                    },
+                    undefined,
+                    { timeout: 1000 },
+                )
+                .catch(() => undefined);
+        await expect.poll(async () => (await openedPath())?.endsWith(`/${path}`) ?? false, { message: `the editor should open ${path}`, timeout: 30_000 }).toBe(true);
     }
 
-    async submitPractice(exerciseID: number) {
+    /**
+     * Submits and waits until the server has committed the files. By default also waits for the build result score to appear (the standard
+     * non-exam flow). Pass `waitForResult = false` for exam setup, where the score-producing build only runs after the due date and is
+     * verified separately: waiting here would block on a result that is not (yet) produced and could overrun the enclosing hook/exam window.
+     */
+    async submit(exerciseID: number, waitForResult = true) {
+        await this.commit();
+        if (waitForResult) {
+            await expect(this.latestResultScore()).toBeVisible({ timeout: 200000 });
+        }
+    }
+
+    /**
+     * Presses the submit button and waits for the commit. The client sends files with unsaved changes along with the commit, so there are two
+     * requests that can commit: the update of the files, or the plain commit if everything is saved already.
+     */
+    private async commit() {
+        const committed = this.page.waitForResponse((response) => {
+            const { pathname, searchParams } = new URL(response.url());
+            const isPlainCommit = response.request().method() === 'POST' && /\/programming\/participations\/\d+\/repository\/commit$/.test(pathname);
+            const isUpdateWithCommit = response.request().method() === 'PUT' && /\/repository\/files$/.test(pathname) && searchParams.get('commit') === 'yes';
+            return isPlainCommit || isUpdateWithCommit;
+        });
+        // A course shows the button in the exercise header, an exam in the toolbar of the editor
         await this.page.locator('#submit-exercise, [data-testid="submit-exercise-popover"], #submit_button').first().click();
-        await expect(this.latestResultScore()).toBeVisible({ timeout: 200000 });
+        const response = await committed;
+        expect(response.status(), 'the server committed the submission').toBe(200);
     }
 
     /**
@@ -112,52 +119,18 @@ export class OnlineEditorPage {
 
     async createFileInRootFolder(exerciseID: number, fileName: string): Promise<string> {
         await getExercise(this.page, exerciseID).locator('[id="create_file_root"]').click();
-        await this.page.waitForTimeout(500);
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/file?file=${fileName}`);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').pressSequentially(fileName);
-        await this.page.waitForTimeout(500);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').press('Enter');
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').pressSequentially(fileName);
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').press('Enter');
         const response = await responsePromise;
         expect(response.status()).toBe(200);
         this.rememberParticipationId(response.url());
         await expect(this.findFileBrowser(exerciseID).filter({ hasText: fileName })).toBeVisible();
-        await this.page.waitForTimeout(500);
         return fileName;
-    }
-
-    async createFileInRootPackage(exerciseID: number, fileName: string, packageName: string): Promise<string> {
-        const packagePath = packageName.replace(/\./g, '/');
-        const filePath = `src/${packagePath}/${fileName}`;
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-folder-create-file"]').nth(2).click();
-        await this.page.waitForTimeout(500);
-        const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/file?file=${filePath}`);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').pressSequentially(fileName);
-        await this.page.waitForTimeout(500);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').press('Enter');
-        const response = await responsePromise;
-        expect(response.status()).toBe(200);
-        this.rememberParticipationId(response.url());
-        await expect(this.findFileBrowser(exerciseID).filter({ hasText: fileName })).toBeVisible();
-        await this.page.waitForTimeout(500);
-        return filePath;
-    }
-
-    async getResultPanel() {
-        return this.page.locator('#result');
-    }
-
-    async getResultScore() {
-        const resultScore = this.page.locator('#result-score');
-        await resultScore.waitFor({ state: 'visible' });
-        return resultScore;
     }
 
     getResultScoreFromExercise(exerciseID: number) {
         return getExercise(this.page, exerciseID).locator('#result-score');
-    }
-
-    async getBuildOutput() {
-        return this.page.locator('[data-testid="cardBuildOutput"]');
     }
 
     async toggleCompressFileTree(exerciseID: number) {
@@ -172,43 +145,37 @@ export class OnlineEditorPage {
             await this.deleteFile(exerciseID, deleteFile);
         }
         const written = await this.typeSubmission(exerciseID, submission);
-        await this.awaitRepositoryContentBeforeSubmit(written);
-        await this.submit(exerciseID);
+        await this.commit();
+        await this.expectRepositoryContent(written);
+        await expect(this.latestResultScore()).toBeVisible({ timeout: 200000 });
         await verifyOutput();
     }
 
     /**
-     * Reads the submitted files back out of the participation's repository and compares them to what was typed.
+     * Reads the submitted files back out of the participation's repository right after the commit and compares them to what was typed.
      * <p>
-     * Waited for rather than checked afterwards, because submitting commits what the server holds, not what the
-     * browser shows. A commit that overtakes the editor's save captures the previous content, and the build then runs
-     * against the template code: it produces a real result with real failing tests, so the caller's score assertion
-     * reports 0% and reads as a grading or product bug while the submission simply never arrived. Reading the file
-     * back after the commit does not catch that at all, since the save has landed by then.
+     * A commit that overtakes the editor's report of the last change captures the previous content, and the build then runs against the
+     * template code: it produces a real result with real failing tests, so the caller's score assertion reports 0% and reads as a grading or
+     * product bug while the submission simply never arrived. The files are read once and not polled, because the client saves such a change
+     * later on its own and a poll would then succeed although the commit does not hold it.
      * <p>
      * The fixture content is known exactly, so a mismatch is unambiguous. It needs the participation id, which is
      * captured from the editor's own file-creation request, and skips when that was not observed (a submission flow
      * that creates no file). It must diagnose failures, never invent them.
      */
-    private async awaitRepositoryContentBeforeSubmit(written: WrittenFile[]) {
-        if (this.participationId === undefined || written.length === 0) {
+    private async expectRepositoryContent(written: WrittenFile[]) {
+        if (this.participationId === undefined) {
             return;
         }
         for (const file of written) {
             const url = `${BASE_API}/programming/participations/${this.participationId}/repository/file?file=${encodeURIComponent(file.repositoryPath)}`;
-            const expected = normalizeSource(file.content);
-            const readBack = async () => {
-                const response = await this.page.request.get(url).catch(() => undefined);
-                return response?.ok() ? normalizeSource(await response.text()) : undefined;
-            };
-            await expect
-                .poll(readBack, {
-                    timeout: 30000,
-                    message:
-                        `The editor's changes to ${file.repositoryPath} never reached the repository. The build would run against the wrong ` +
-                        `content and score 0% — this is lost editor content, not a grading failure.`,
-                })
-                .toBe(expected);
+            const response = await this.page.request.get(url);
+            expect(response.status(), `the repository holds ${file.repositoryPath}`).toBe(200);
+            expect(
+                normalizeSource(await response.text()),
+                `The editor's changes to ${file.repositoryPath} were not part of the commit. The build runs against the wrong content and scores 0%: ` +
+                    `this is lost editor content, not a grading failure.`,
+            ).toBe(normalizeSource(file.content));
         }
     }
 }
@@ -234,7 +201,6 @@ function normalizeSource(source: string): string {
  */
 export interface ProgrammingExerciseSubmission {
     deleteFiles: string[];
-    createFilesInRootFolder: boolean;
     files: ProgrammingExerciseFile[];
     expectedResult: string;
     packageName?: string;

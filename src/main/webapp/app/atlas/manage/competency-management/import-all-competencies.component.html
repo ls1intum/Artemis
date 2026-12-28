@@ -1,66 +1,54 @@
-<form>
-    <div>
-        <tumaet-ui-table-layout [loading]="loading()" [empty]="content().resultsOnPage.length === 0 && !loading()">
-            <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
-                <input
-                    tumAetUiInput
-                    tumAetUiInputSize="small"
-                    type="search"
-                    name="searchCourse"
-                    class="max-w-lg min-w-24 flex-1"
-                    [placeholder]="'artemisApp.competency.importAll.search' | artemisTranslate"
-                    [attr.aria-label]="'artemisApp.competency.importAll.search' | artemisTranslate"
-                    [(ngModel)]="searchTerm"
-                />
-                <span class="flex-1"></span>
-                <label class="items-center gap-1 text-sm whitespace-nowrap">
-                    <input type="checkbox" [(ngModel)]="importRelations" name="importRelations" />
-                    <span jhiTranslate="artemisApp.competency.import.importRelations"></span>
-                </label>
-            </div>
-            <table tumAetUiTable size="small" striped [sortField]="sortedColumn" [sortOrder]="listSorting ? 1 : -1" (sortChange)="onTableSort($event)">
-                <thead>
-                    <!-- ID column, always present -->
-                    <tr>
-                        <th class="w-16" tumAetUiSortableColumn="ID"><span>#</span></th>
-                        @for (column of columns; track column) {
-                            <th [tumAetUiSortableColumn]="column.name">
-                                <span>{{ 'artemisApp.competency.importAll.table.' + column.name | artemisTranslate }}</span>
-                            </th>
-                        }
-                        <th class="w-24"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (course of content().resultsOnPage; track trackId($index, course)) {
-                        <tr>
-                            <td>{{ course.id }}</td>
-                            @for (column of columns; track column) {
-                                <td class="break-words">
-                                    <jhi-search-highlight [result]="column.getProperty(course)" [term]="searchTerm" />
-                                </td>
-                            }
-                            <td>
-                                <jhi-button
-                                    [btnType]="ButtonType.SECONDARY"
-                                    (onClick)="selectImport(course)"
-                                    [disabled]="disabledIds.includes(course.id!)"
-                                    [title]="'artemisApp.competency.importAll.table.doImport'"
-                                />
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            <tumaet-ui-paginator
-                tumAetUiTableFooter
-                [page]="state.page - 1"
-                [pageSize]="state.pageSize"
-                [totalRecords]="total()"
-                [showRowsPerPage]="false"
-                [showCurrentPageReport]="false"
-                (pageChange)="onPageChange($event + 1)"
-            />
-        </tumaet-ui-table-layout>
+<tumaet-ui-table-layout [loading]="loading()" [empty]="content().resultsOnPage.length === 0 && !loading()">
+    <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
+        <tumaet-ui-search-field class="min-w-24 flex-1" size="small" placeholder="global.importTable.searchPlaceholder" [(value)]="searchTerm" />
+        <tumaet-ui-checkbox inputId="importRelations" [(checked)]="importRelations" />
+        <label for="importRelations" class="mb-0" jhiTranslate="artemisApp.courseCompetency.importSettings.importRelationsLabel"></label>
     </div>
-</form>
+    <table tumAetUiTable size="small" [sortField]="sortedColumn" [sortOrder]="listSorting ? 1 : -1" (sortChange)="onTableSort($event)">
+        <thead>
+            <tr>
+                @for (column of columns; track column) {
+                    <th [tumAetUiSortableColumn]="column.name" [class.max-sm:hidden]="!$first">
+                        <span>{{ 'artemisApp.competency.importAll.table.' + column.name | artemisTranslate }}</span>
+                    </th>
+                }
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (course of content().resultsOnPage; track trackId($index, course)) {
+                <tr>
+                    @for (column of columns; track column) {
+                        <td class="break-words" [class]="$first ? 'font-medium' : 'max-sm:hidden'">
+                            <jhi-search-highlight [result]="column.getProperty(course)" [term]="searchTerm" />
+                            @if ($first) {
+                                <jhi-import-row-details [details]="[course.shortName, course.semester]" />
+                            }
+                        </td>
+                    }
+                    <td class="text-right">
+                        <button
+                            tumAetUiButton
+                            type="button"
+                            size="small"
+                            severity="secondary"
+                            variant="outlined"
+                            [disabled]="disabledIds.includes(course.id!)"
+                            (click)="selectImport(course)"
+                            jhiTranslate="entity.action.import"
+                        ></button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <tumaet-ui-paginator
+        tumAetUiTableFooter
+        [page]="state.page - 1"
+        [pageSize]="state.pageSize"
+        [totalRecords]="total()"
+        [showRowsPerPage]="false"
+        [showCurrentPageReport]="false"
+        (pageChange)="onPageChange($event + 1)"
+    />
+</tumaet-ui-table-layout>

@@ -61,6 +61,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -116,6 +117,7 @@ import de.tum.cit.aet.artemis.core.config.ConditionalMetricsExclusionConfigurati
 import de.tum.cit.aet.artemis.core.config.JGitConfig;
 import de.tum.cit.aet.artemis.core.config.StaticResourcesConfiguration;
 import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
+import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkDrainExtension;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -197,6 +199,16 @@ class ArchitectureTest extends AbstractArchitectureTest {
         ArchRule noJunitJupiterAssertions = noClasses().should().dependOnClassesThat().haveNameMatching("org.junit.jupiter.api.Assertions");
 
         noJunitJupiterAssertions.check(testClasses);
+    }
+
+    @Test
+    void testDisabledTestsStateTheReason() {
+        String reason = "a disabled test without a reason is never enabled again. Fix or delete the test, or state in the annotation what has to happen before it can run.";
+        DescribedPredicate<JavaAnnotation<?>> disabledWithoutReason = DescribedPredicate.describe("@Disabled without a reason",
+                annotation -> annotation.getRawType().isEquivalentTo(Disabled.class) && annotation.get("value").map(Object::toString).orElse("").isBlank());
+
+        noClasses().should().beAnnotatedWith(disabledWithoutReason).because(reason).check(testClasses);
+        noMethods().should().beAnnotatedWith(disabledWithoutReason).because(reason).check(testClasses);
     }
 
     @Test
@@ -513,7 +525,6 @@ class ArchitectureTest extends AbstractArchitectureTest {
             "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission.plagiarismComparison",
             "de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation.programmingExercise",
             "de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation.programmingExercise",
-            "de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy.programmingExercise",
             "de.tum.cit.aet.artemis.quiz.domain.QuizPointStatistic.pointCounters", "de.tum.cit.aet.artemis.quiz.domain.QuizQuestionStatistic.quizQuestion",
             "de.tum.cit.aet.artemis.text.domain.TextBlock.feedback", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupChannel",
             "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupSchedule", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule.tutorialGroup");
@@ -938,7 +949,9 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AssessmentUploadConstructorTest", "AuxiliaryRepositoryResourceTest", "BuildJobQueueResourceTest", "CourseArchiveResourceTest",
                 "ProgrammingExerciseParticipationResourceResetTest", "PublicProgrammingExerciseResultResourceTest", "RepositoryProgrammingExerciseParticipationResourceTest",
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
-                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest" };
+                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest", "AdminSystemNotificationResourceTest",
+                // Compares the OpenAPI description of the complaint list with the parameters of its handlers, and calls none of them.
+                "ComplaintQueryOpenApiCustomizerTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",
@@ -1232,7 +1245,8 @@ class ArchitectureTest extends AbstractArchitectureTest {
     }
 
     private static ArchCondition<JavaMethod> callAWaitMethod() {
-        var isDirectlyWaiting = callMethod(Mockito.class, "timeout").or(callMethod(Mockito.class, "after")).or(callMethod(Awaitility.class, "await"));
+        var isDirectlyWaiting = callMethod(Mockito.class, "timeout").or(callMethod(Mockito.class, "after")).or(callMethod(Awaitility.class, "await"))
+                .or(callMethod(AsyncWorkDrainExtension.class, "awaitAsyncWork"));
         var isWaiting = new DescribedPredicate<JavaCall<?>>("is waiting") {
 
             @Override

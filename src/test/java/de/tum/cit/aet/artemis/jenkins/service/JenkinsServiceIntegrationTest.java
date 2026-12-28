@@ -110,8 +110,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
     @WithMockUser(roles = "USER", username = TEST_PREFIX + "instructor1")
     void testCreateBuildPlanForExerciseThrowsExceptionOnTemplateError() {
         var programmingExercise = continuousIntegrationTestService.programmingExercise;
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
 
         var exerciseRepoUri = programmingExercise.getVcsTemplateRepositoryUri();
@@ -136,8 +135,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
         programmingExercise.setProgrammingLanguage(programmingLanguage);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
 
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
 
         var exerciseRepoUri = programmingExercise.getVcsTemplateRepositoryUri();
@@ -155,8 +153,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
     @WithMockUser(roles = "USER", username = TEST_PREFIX + "instructor1")
     void testDeleteBuildPlan() {
         var programmingExercise = continuousIntegrationTestService.programmingExercise;
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
 
         final String projectKey = programmingExercise.getProjectKey();
@@ -173,8 +170,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
     @WithMockUser(roles = "USER", username = TEST_PREFIX + "instructor1")
     void testRecreateBuildPlanDeletedFolder() throws Exception {
         var programmingExercise = continuousIntegrationTestService.programmingExercise;
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
 
         final String projectKey = programmingExercise.getProjectKey();
@@ -213,8 +209,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
 
     private void testFailToUpdatePlanRepositoryRestClientException(HttpStatus expectedStatus) throws IOException {
         var programmingExercise = continuousIntegrationTestService.programmingExercise;
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
 
@@ -238,8 +233,7 @@ class JenkinsServiceIntegrationTest extends AbstractProgrammingIntegrationJenkin
             mockedUtils.when(() -> JenkinsBuildPlanUtils.replaceScriptParameters(any(), toBeReplacedCaptor.capture(), replacementCaptor.capture())).thenCallRealMethod();
 
             var programmingExercise = continuousIntegrationTestService.programmingExercise;
-            programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-            programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+            programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
             programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
             var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
 

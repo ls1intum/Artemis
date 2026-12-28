@@ -27,9 +27,9 @@ describe('Create Test Run Modal Component', () => {
         fixture.componentRef.setInput('exam', exam);
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
         exam = { id: 1, course, started: true, startDate: dayjs(), endDate: dayjs().add(20, 'seconds'), exerciseGroups: [exerciseGroup1] } as Exam;
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
         createComponent();

@@ -2,6 +2,7 @@ import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { Course } from 'app/course/shared/entities/course.model';
 
 import { expect } from '@playwright/test';
+import { probeActiveModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { instructor, studentOne } from '../../support/users';
 import { SEED_COURSES } from '../../support/seedData';
@@ -50,11 +51,7 @@ test.describe('Iris lecture chat (real Pyris)', { tag: '@slow' }, () => {
 
     test.beforeAll(async ({ browser }) => {
         // Probe the server's module features; skip the whole suite if Iris is not active.
-        const probeContext = await browser.newContext();
-        const info = await probeContext.request.get('management/info');
-        const features: string[] = info.ok() ? ((await info.json())?.activeModuleFeatures ?? []) : [];
-        await probeContext.close();
-        test.skip(!features.includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
+        test.skip(!(await probeActiveModuleFeatures(browser)).includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
     });
 
     test.beforeEach(async ({ courseManagementAPIRequests, page }) => {
@@ -84,7 +81,6 @@ test.describe('Iris lecture chat (real Pyris)', { tag: '@slow' }, () => {
         await page.setViewportSize({ width: 1440, height: 900 });
 
         await login(studentOne, `/courses/${course.id}/lectures/${lecture.id}`);
-        await Commands.ensureRendered(page);
 
         const chat = new IrisChat(page);
 
@@ -106,7 +102,6 @@ test.describe('Iris lecture chat (real Pyris)', { tag: '@slow' }, () => {
         await page.setViewportSize({ width: 1440, height: 900 });
 
         await login(studentOne, `/courses/${course.id}/lectures/${lecture.id}`);
-        await Commands.ensureRendered(page);
 
         const chat = new IrisChat(page);
         await chat.openChat();

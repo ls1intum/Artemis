@@ -215,20 +215,6 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
     List<LectureUnitProcessingState> findWithLectureUnitByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Find all processing states for a lecture.
-     *
-     * @param lectureId the ID of the lecture
-     * @return list of processing states for all units in the lecture
-     */
-    @Query("""
-            SELECT ps
-            FROM LectureUnitProcessingState ps
-                JOIN FETCH ps.lectureUnit lu
-            WHERE lu.lecture.id = :lectureId
-            """)
-    List<LectureUnitProcessingState> findByLectureId(@Param("lectureId") Long lectureId);
-
-    /**
      * Find all processing states currently in active processing phases.
      * Used by Iris reset to mark all in-flight jobs as failed regardless of
      * retry state or last-updated time.

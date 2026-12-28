@@ -9,8 +9,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +41,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentConfigurationOverrides;
 import de.tum.cit.aet.artemis.localci.service.DockerClientTestService;
+import de.tum.cit.aet.artemis.localci.service.LocalCIResultProcessingService;
 import de.tum.cit.aet.artemis.localci.service.LocalCIService;
 import de.tum.cit.aet.artemis.localci.service.LocalCITriggerService;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
@@ -85,8 +84,6 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     // Shared by both contexts: one container, but each context gets its own collection prefix (see the subclasses),
     // because their databases have overlapping entity ids and a shared collection would let them see each other's rows.
     protected static final WeaviateContainer weaviateContainer = WeaviateTestContainerFactory.getContainer();
-
-    private static final Logger log = LoggerFactory.getLogger(AbstractSpringIntegrationLocalCILocalVCTestBase.class);
 
     // Spy is only used for simulating non-feasible failure scenarios. Please use the real bean otherwise.
     @MockitoSpyBean
@@ -136,6 +133,13 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
 
     @Autowired
     protected LocalVCService versionControlService;
+
+    /**
+     * Injected here so that this lazy bean listens to the result queue before the first test starts a build. The listener processes one result for each result that arrives,
+     * so a result that arrived before it existed would stay in the queue and hold back the result of every later test.
+     */
+    @Autowired
+    protected LocalCIResultProcessingService localCIResultProcessingService;
 
     @MockitoSpyBean
     protected LocalCIService continuousIntegrationService;
@@ -232,12 +236,6 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     protected static final Path PARTLY_SUCCESSFUL_TEST_RESULTS_PATH = GRADLE_TEST_RESULTS_PATH.resolve("partly-successful");
 
     protected static final Path ALL_SUCCEED_TEST_RESULTS_PATH = GRADLE_TEST_RESULTS_PATH.resolve("all-succeed");
-
-    protected static final Path FAULTY_FILES_TEST_RESULTS_PATH = GRADLE_TEST_RESULTS_PATH.resolve("faulty-files");
-
-    protected static final Path OLD_REPORT_FORMAT_TEST_RESULTS_PATH = GRADLE_TEST_RESULTS_PATH.resolve("old-report-format");
-
-    protected static final Path EMPTY_TEST_RESULTS_PATH = GRADLE_TEST_RESULTS_PATH.resolve("empty");
 
     private static final Path SCA_REPORTS_PATH = Path.of("src", "test", "resources", "test-data", "static-code-analysis", "reports");
 

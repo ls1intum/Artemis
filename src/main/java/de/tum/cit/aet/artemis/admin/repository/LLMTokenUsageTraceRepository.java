@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.CourseLlmCostDTO;
 import de.tum.cit.aet.artemis.admin.dto.LLMTokenUsageExportDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -50,18 +51,11 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
     List<LLMTokenUsageExportDTO> findRequestsForCourseExport(@Param("courseId") long courseId);
 
     @Query("""
-            SELECT COALESCE(SUM(req.totalCostUsd), 0.0)
+            SELECT COALESCE(SUM(req.totalCostUsd), 0.0), COUNT(req) FILTER (WHERE req.totalCostUsd IS NULL)
             FROM LLMTokenUsageRequest req
             WHERE req.trace.courseId = :courseId
             """)
-    Double calculateTotalLlmCostInUsdForCourse(@Param("courseId") Long courseId);
-
-    @Query("""
-            SELECT COUNT(req)
-            FROM LLMTokenUsageRequest req
-            WHERE req.trace.courseId = :courseId AND req.totalCostUsd IS NULL
-            """)
-    long countUnpricedRequestsForCourse(@Param("courseId") Long courseId);
+    CourseLlmCostDTO findCourseCost(long courseId);
 
     @Query("""
             SELECT COALESCE(SUM(req.numInputTokens + req.numOutputTokens), 0)

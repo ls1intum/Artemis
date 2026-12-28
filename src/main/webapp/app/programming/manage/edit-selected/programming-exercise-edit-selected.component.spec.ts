@@ -29,8 +29,8 @@ describe('ProgrammingExercise Edit Selected Component', () => {
     let fixture: ComponentFixture<ProgrammingExerciseEditSelectedComponent>;
     let programmingExerciseService: ProgrammingExerciseService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 LocalStorageService,
                 SessionStorageService,

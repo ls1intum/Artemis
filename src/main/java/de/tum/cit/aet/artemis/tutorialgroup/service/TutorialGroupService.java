@@ -355,14 +355,14 @@ public class TutorialGroupService {
             tutorialGroupToRegisteredUsers.computeIfAbsent(tutorialGroup, key -> new HashSet<>()).add(user);
         }
 
-        // All instructor registrations for these students are replaced. No per-group registration lookup
-        // is needed after the delete. Student registrations of other types remain untouched.
+        // The instructor registrations of these students are replaced. Students who are already registered in their target group keep that
+        // registration, so its date and the channel membership survive a repeated import. Student registrations of other types remain untouched.
         if (!tutorialGroupToRegisteredUsers.isEmpty()) {
             var students = new HashSet<>(uniqueRegistrationsWithMatchingUsers.values());
             var replacements = tutorialGroupToRegisteredUsers.entrySet().stream().flatMap(entry -> entry.getValue().stream()
                     .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION))).toList();
             tutorialGroupRegistrationRepository.replaceImportedRegistrations(students, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course, replacements);
-            tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
+            tutorialGroupChannelManagementService.removeUsersFromOtherTutorialGroupChannelsInCourse(course, tutorialGroupToRegisteredUsers);
             tutorialGroupToRegisteredUsers
                     .forEach((group, members) -> tutorialGroupChannelManagementService.registerUsers(group, members, Optional.ofNullable(group.getTutorialGroupChannel())));
         }

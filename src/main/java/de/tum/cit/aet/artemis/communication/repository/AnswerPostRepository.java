@@ -12,6 +12,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -322,4 +323,8 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
             throw new AccessForbiddenException("AnswerPost", answerPostIds);
         }
     }
+
+    @EntityGraph(attributePaths = { "author", "reactions.user" })
+    Set<AnswerPost> findThreadRepliesByPostId(long postId);
+
 }

@@ -120,4 +120,10 @@ public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCours
             """)
     void deleteByUser_Id(@Param("userId") Long userId);
 
+    @Query("""
+            SELECT r.role
+            FROM UserCourseRole r
+            WHERE r.user.id = :userId AND r.course.id = :courseId
+            """)
+    Set<CourseRole> findRolesInCourse(long userId, long courseId);
 }

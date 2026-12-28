@@ -4,6 +4,7 @@
             "title": "Request a new course",
             "description": "Fill out the basic course information. We will notify you once an administrator processes your request.",
             "form": {
+                "course": "Course",
                 "title": "Course title",
                 "shortName": "Short name",
                 "shortNameHint": "Must be unique, 3-7 characters recommended, letters and numbers only.",
@@ -17,13 +18,16 @@
                 "testCourse": "This is a test course",
                 "additionalTestCourse": "Also create a test course",
                 "additionalTestCourseHint": "If the request is accepted, a second course is created whose title starts with \"Test: \". It is red, and you become an instructor of both courses.",
+                "previousCourse": "Previous instance of this course",
+                "previousCourseHint": "Choose the earlier instance of this course, for example last year. Artemis then offers its material first when you import, and keeps the instances together.",
                 "gradeRelevant": "This course is grade-relevant",
                 "gradeRelevantHint": "Select this if the results of the course count towards official grades or exam records. This determines how long student data is kept before it is deleted. Uncheck it for courses that are not grade-relevant.",
                 "gradeRelevantTestCourseHint": "A test course is never grade-relevant.",
                 "reason": "Reason",
                 "reasonPlaceholder": "Why do you need this course?",
                 "submit": "Submit request",
-                "dateError": "The start date must be before the end date."
+                "dateError": "The start date must be before the end date.",
+                "ready": "Ready to submit"
             },
             "success": "Your course request was submitted successfully. We'll be in touch soon.",
             "error": "The course request could not be submitted.",

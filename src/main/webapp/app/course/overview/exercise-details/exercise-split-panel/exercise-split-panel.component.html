@@ -1,11 +1,17 @@
 <!-- Only the modeling editor may sit flush, because it draws its own frame. Before the participation starts there is
      no editor panel, so the problem statement takes the left panel, and flush would put its text on the panel edge. -->
+@if (learningPathLink(); as link) {
+    <a tumAetUiButton class="mb-2 self-start" [routerLink]="link" data-testid="learning-path-open-exercise">
+        {{ 'artemisApp.conversationsLayout.goToExercise' | artemisTranslate }}
+    </a>
+}
 <jhi-resizable-panels
     class="h-full! flex-auto overflow-hidden!"
     [useViewportWidthForCollapse]="true"
     [flushLeftPanel]="exercise().type === ExerciseType.MODELING && showEditorPanel()"
     [leftMinWidthPx]="320"
     storageKey="exercise-details-split"
+    [collapsedStateStorageKey]="showEditorPanel() ? undefined : 'course-side-panel-collapsed-' + courseId()"
 >
     @if (showEditorPanel()) {
         <ng-template jhiPanel [label]="editorLabelKey()" [icon]="getIcon(exercise().type)">

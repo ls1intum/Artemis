@@ -103,7 +103,7 @@ class TutorialGroupServiceTest {
 
         assertThatThrownBy(() -> service.importRegistrations(course, Set.of(importRow))).isSameAs(rejectedInsert);
 
-        verify(channels, never()).removeUsersFromAllTutorialGroupChannelsInCourse(any(), any());
+        verify(channels, never()).removeUsersFromOtherTutorialGroupChannelsInCourse(any(), any());
         verify(channels, never()).registerUsers(any(), any(), any());
     }
 

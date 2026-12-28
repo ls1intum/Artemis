@@ -42,7 +42,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.test_repository.ScienceEventTestRepository;
-import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -194,24 +193,6 @@ public class UserTestService {
                 .isEqualTo(user.getVisibleRegistrationNumber());
     }
 
-    private void assertThatUserWasSoftDeleted(User originalUser, User deletedUser) {
-        assertThat(deletedUser.isDeleted()).isTrue();
-        assertThat(deletedUser.getFirstName()).isEqualTo(Constants.USER_FIRST_NAME_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getLastName()).isEqualTo(Constants.USER_LAST_NAME_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getLogin()).isNotEqualTo(originalUser.getLogin());
-        assertThat(deletedUser.getPassword()).isNotEqualTo(originalUser.getPassword());
-        assertThat(deletedUser.getEmail()).endsWith(Constants.USER_EMAIL_DOMAIN_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getRegistrationNumber()).isNull();
-        assertThat(deletedUser.getImageUrl()).isNull();
-        assertThat(deletedUser.getActivated()).isFalse();
-
-        // check only if owner of event is asserted
-        if (originalUser.getLogin().equals(scienceEvent.getIdentity())) {
-            final var deletedEvent = scienceEventRepository.findById(scienceEvent.getId()).orElseThrow();
-            assertThat(deletedEvent.getIdentity()).isEqualTo(deletedUser.getLogin());
-        }
-    }
-
     private void assertThatUserWasNotSoftDeleted(User originalUser, User deletedUser) {
         assertThat(deletedUser.isDeleted()).isFalse();
         assertThat(deletedUser.getFirstName()).isEqualTo(originalUser.getFirstName());
@@ -239,6 +220,7 @@ public class UserTestService {
 
         // Permanent rather than soft deletion: the row itself is gone, so there is nothing left to anonymize.
         assertThat(userTestRepository.findById(student.getId())).isEmpty();
+        assertThat(scienceEventRepository.findById(scienceEvent.getId())).isEmpty();
     }
 
     /**
@@ -505,22 +487,6 @@ public class UserTestService {
         final var userInDB = userTestRepository.findById(response.getId()).orElseThrow();
 
         assertThat(userInDB.getPassword()).isNotBlank();
-    }
-
-    // Test
-    public void createUser_withExternalUserManagement() throws Exception {
-        userTestRepository.findOneByLogin("batman").ifPresent(userTestRepository::delete);
-
-        var newUser = student;
-        newUser.setId(null);
-        newUser.setLogin("batman");
-        newUser.setEmail("foobar@tum.com");
-
-        request.post("/api/account/admin/users", new ManagedUserVM(newUser), HttpStatus.CREATED);
-
-        var createdUser = userTestRepository.findOneByEmailIgnoreCase(newUser.getEmail());
-        assertThat(createdUser).isPresent();
-        assertThat(createdUser.get().getId()).isNotNull();
     }
 
     // Test

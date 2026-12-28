@@ -14,23 +14,22 @@ type SupportedFixtures = ComponentFixture<SupportedForms>;
 type SupportedFormData = TutorialGroupsConfigurationFormData;
 
 export const generateClickSubmitButton = (component: SupportedForms, fixture: SupportedFixtures, expectedEventFormData?: SupportedFormData) => {
-    return (expectSubmitEvent: boolean) => {
+    return async (expectSubmitEvent: boolean) => {
         const submitFormSpy = vi.spyOn(component, 'submitForm');
         const submitFormEventSpy = vi.spyOn(component.formSubmitted, 'emit');
 
-        const submitButton = fixture.debugElement.nativeElement.querySelector('#submitButton');
+        const submitButton = fixture.debugElement.nativeElement.querySelector('#save-entity');
         submitButton.click();
 
-        return fixture.whenStable().then(() => {
-            if (expectSubmitEvent) {
-                expect(submitFormSpy).toHaveBeenCalledOnce();
-                expect(submitFormEventSpy).toHaveBeenCalledOnce();
-                expect(submitFormEventSpy).toHaveBeenCalledWith(expectedEventFormData);
-            } else {
-                expect(submitFormSpy).not.toHaveBeenCalled();
-                expect(submitFormEventSpy).not.toHaveBeenCalled();
-            }
-        });
+        await fixture.whenStable();
+        if (expectSubmitEvent) {
+            expect(submitFormSpy).toHaveBeenCalledOnce();
+            expect(submitFormEventSpy).toHaveBeenCalledOnce();
+            expect(submitFormEventSpy).toHaveBeenCalledWith(expectedEventFormData);
+        } else {
+            expect(submitFormSpy).not.toHaveBeenCalled();
+            expect(submitFormEventSpy).not.toHaveBeenCalled();
+        }
     };
 };
 
@@ -38,25 +37,23 @@ export const generateTestFormIsInvalidOnMissingRequiredProperty = (
     component: SupportedForms,
     fixture: SupportedFixtures,
     setValidFormValues: () => void,
-    clickSubmit: (expectSubmitEvent: boolean) => void,
+    clickSubmit: (expectSubmitEvent: boolean) => Promise<void>,
 ) => {
-    return (controlName: string, subFormName?: string) => {
+    return async (controlName: string, subFormName?: string) => {
         setValidFormValues();
 
-        runOnPushChangeDetection(fixture);
+        await runOnPushChangeDetection(fixture);
         expect(component.form.valid).toBe(true);
-        expect(component.isSubmitPossible).toBe(true);
 
         if (subFormName) {
             component.form.get(subFormName)!.get(controlName)!.setValue(null);
         } else {
             component.form.get(controlName)!.setValue(undefined);
         }
-        runOnPushChangeDetection(fixture);
-        expect(component.form.invalid).toBe(true);
-        expect(component.isSubmitPossible).toBe(false);
+        await runOnPushChangeDetection(fixture);
+        expect(component.form.valid).toBe(false);
 
-        clickSubmit(false);
+        await clickSubmit(false);
     };
 };
 

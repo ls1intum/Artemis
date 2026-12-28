@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
+import { SearchResultPageDTOLearningPathInformation } from 'app/openapi/model/search-result-page-dto-learning-path-information';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { LearningPathAverageProgressDTO, LearningPathInformationDTO } from 'app/atlas/shared/entities/learning-path.model';
-import { SearchResult, SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { onError } from 'app/foundation/util/global.utils';
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
@@ -15,6 +15,7 @@ import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service
 import { FormsModule } from '@angular/forms';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { lastValueFrom } from 'rxjs';
 
 enum TableColumn {
     ID = 'ID',
@@ -39,19 +40,19 @@ enum TableColumn {
     templateUrl: './learning-paths-table.component.html',
 })
 export class LearningPathsTableComponent {
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly alertService = inject(AlertService);
     private readonly dialogService = inject(TumAetUiDialogService);
 
     readonly courseId = input.required<number>();
 
     readonly isLoading = signal<boolean>(false);
-    private readonly searchResults = signal<SearchResult<LearningPathInformationDTO> | undefined>(undefined);
+    private readonly searchResults = signal<SearchResultPageDTOLearningPathInformation | undefined>(undefined);
     readonly learningPaths = computed(() => this.searchResults()?.resultsOnPage ?? []);
 
     readonly searchTerm = signal<string>('');
     readonly page = signal<number>(1);
-    private readonly sortingOrder = signal<SortingOrder>(SortingOrder.ASCENDING);
+    private readonly sortingOrder = signal<SortingOrder>(SortingOrder.Ascending);
     private readonly sortedColumn = signal<TableColumn>(TableColumn.ID);
     readonly pageSize = signal<number>(100).asReadonly();
     readonly collectionSize = computed(() => (this.searchResults()?.numberOfPages ?? 1) * this.pageSize());
@@ -74,14 +75,9 @@ export class LearningPathsTableComponent {
     private async loadLearningPaths(courseId: number): Promise<void> {
         try {
             this.isLoading.set(true);
-            const searchState = {
-                page: this.page(),
-                pageSize: this.pageSize(),
-                searchTerm: this.searchTerm(),
-                sortingOrder: this.sortingOrder(),
-                sortedColumn: this.sortedColumn(),
-            } satisfies SearchTermPageableSearch;
-            const searchResults = await this.learningPathApiService.getLearningPathInformation(courseId, searchState);
+            const searchResults = await lastValueFrom(
+                this.learningPathApi.getLearningPathsOnPage(courseId, this.page(), this.pageSize(), this.sortedColumn(), this.sortingOrder(), this.searchTerm()),
+            );
             this.searchResults.set(searchResults);
         } catch (error) {
             onError(this.alertService, error);
@@ -92,8 +88,8 @@ export class LearningPathsTableComponent {
 
     private async loadAverageProgress(courseId: number): Promise<void> {
         try {
-            const dto: LearningPathAverageProgressDTO = await this.learningPathApiService.getAverageProgressForCourse(courseId);
-            this.averageProgress.set(dto.averageProgress);
+            const { averageProgress } = await lastValueFrom(this.learningPathApi.getAverageProgressForCourse(courseId));
+            this.averageProgress.set(averageProgress);
         } catch (error) {
             onError(this.alertService, error);
             this.averageProgress.set(undefined);

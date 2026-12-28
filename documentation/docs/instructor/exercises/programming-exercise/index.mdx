@@ -10,10 +10,15 @@ import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../../src/components/Image/Image";
 
 import exerciseWorkflow from '../assets/programming/ExerciseWorkflow.png';
+import trailerInstructor from '../assets/programming/trailer-instructor.mp4';
 
 Start with [Your First Programming Exercise](/instructor/exercises/programming-exercise/first-programming-exercise) for a Java example
 or [reuse a previous exercise](/instructor/exercises/programming-exercise/reuse-an-exercise). Students work in their own copies of the
 template. Artemis runs the tests according to your build settings and returns scores and feedback.
+
+This one-minute trailer gives an overview of the workflow, from creating an exercise to grading and assessing submissions:
+
+<video controls preload="metadata" src={trailerInstructor} title="Programming exercises for instructors" style={{width: '100%', borderRadius: '8px'}} />
 
 Artemis supports a wide range of programming languages. It hosts the repositories and, with Local CI, runs the builds itself ([Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle), Local Version Control and Local CI). Instances that have not migrated yet still run the builds in Jenkins. Jenkins is deprecated and Artemis 11 (planned for March 2027) removes it, so the **Jenkins** columns below only matter for instances that have not yet [migrated to Local CI](/admin/jenkins-to-localci-migration).
 
@@ -161,7 +166,8 @@ In the creation form, the option is **Run structural tests before behavior tests
 
 For some languages — Java, Kotlin, Swift, Go and Dart — you can specify the package that the exercise template uses, which defines the package structure students must follow. This keeps submissions consistent, which matters when tests locate classes by their fully qualified name.
 
-For Java and Kotlin, the package name must not be a package that the test security (Ares 2) reserves, nor a package that contains one, nor a package of a library that the tests bring along. The names `de`, `de.tum`, `de.tum.cit`, `de.tum.cit.ase`, `com`, `org`, `net`, `com.ibm` and `com.tngtech` are rejected, and so is every name inside a reserved package such as `java`, `org.apache`, `org.junit` or `de.tum.cit.ase.ares`, for example `java.util` or `org.apache.commons`. Every test of such an exercise would fail with an Ares security error, or the build would refuse the classes, so the template and the solution could not be built. `de.tum.in`, `de.test`, `org.example` or `edu.example.sorting` are fine. Java exercises of the black-box project type are not affected, because their tests do not run with Ares. The package name of an existing exercise cannot be changed, so an exercise that already uses a rejected name needs to be created again with another one.
+Artemis proposes a package name from the course and exercise short names, which you can change before you create the exercise.
+For Java and Kotlin, the package name must not be a package that the test security (Ares 2) reserves, nor a package that contains one, nor a package of a library that the tests bring along. The names `de`, `de.tum`, `de.tum.cit`, `de.tum.cit.ase`, `com`, `org`, `net`, `com.ibm` and `com.tngtech` are rejected, and so is every name inside a reserved package such as `java`, `org.apache`, `org.junit` or `de.tum.cit.ase.ares`, for example `java.util` or `org.apache.commons`. Every test of such an exercise would fail with an Ares security error, or the build would refuse the classes, so the template and the solution could not be built. `de.tum.in`, `de.test`, `org.example` or `edu.example.sorting` are fine. Java exercises of the black-box project type are not affected, because their tests do not run with Ares. Kotlin package names additionally must not contain a Kotlin keyword that Java allows, such as `when`, `fun`, `in` or `object`, because the Kotlin templates would not compile. `de.tum.in` therefore works for Java, but not for Kotlin. The package name of an existing exercise cannot be changed, so an exercise that already uses a rejected name needs to be created again with another one.
 
 #### Solution Repository Checkout
 

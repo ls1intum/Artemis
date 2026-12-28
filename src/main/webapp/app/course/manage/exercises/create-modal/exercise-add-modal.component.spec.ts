@@ -19,7 +19,7 @@ import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-togg
 import { MockFeatureToggleService } from 'test/helpers/mocks/service/mock-feature-toggle.service';
 import { ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { IMPORT_DIALOG_BACK } from 'app/course/manage/exercises/create-modal/import-dialog-footer.component';
-import { ExerciseImportTabsComponent } from 'app/exercise/import/exercise-import-tabs/exercise-import-tabs.component';
+import { ExerciseImportComponent } from 'app/exercise/import/exercise-import.component';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
 describe('ExerciseAddModalComponent', () => {
@@ -279,11 +279,11 @@ describe('ExerciseAddModalComponent', () => {
             fixture.componentRef.setInput('courseId', 42);
         });
 
-        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.QUIZ])('opens the tabbed import dialog with the import from a file for %s', (type) => {
+        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.QUIZ])('opens the import dialog with the import from a file for %s', (type) => {
             component.startImport(type);
             expect(dialogService.open).toHaveBeenLastCalledWith(
-                ExerciseImportTabsComponent,
-                expect.objectContaining({ data: expect.objectContaining({ exerciseType: type, courseId: 42 }) }),
+                ExerciseImportComponent,
+                expect.objectContaining({ data: expect.objectContaining({ exerciseType: type, courseId: 42, fileImport: true }) }),
             );
         });
 

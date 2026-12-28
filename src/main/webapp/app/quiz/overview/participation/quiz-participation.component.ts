@@ -724,6 +724,10 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
         } else if (!this.quizBatch() || !this.quizBatch()!.started) {
             // quiz hasn't started yet
             this.waitingForQuizStart.set(true);
+            // After a reload, the initial subscription ran before the server restored the assigned batch.
+            if (this.mode() === 'live' && this.quizBatch()) {
+                this.subscribeToWebsocketChannels();
+            }
 
             if (this.quizBatch() && this.quizBatch()!.startTime) {
                 // synchronize time with server

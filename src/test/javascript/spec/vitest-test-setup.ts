@@ -107,18 +107,6 @@ Object.defineProperty(window, 'matchMedia', {
     })),
 });
 
-// Ensure Element.prototype.matches exists (used by PrimeNG/PrimeUIX utils)
-if (typeof Element.prototype.matches === 'undefined') {
-    Element.prototype.matches = function (this: Element, selector: string): boolean {
-        const matches = (this.ownerDocument || document).querySelectorAll(selector);
-        let i = matches.length;
-        while (--i >= 0 && matches.item(i) !== this) {
-            // no body: the loop condition walks i back to the matching element
-        }
-        return i > -1;
-    } as typeof Element.prototype.matches;
-}
-
 // Ensure Element.prototype.checkVisibility exists (jsdom does not implement it; every supported browser does)
 if (typeof Element.prototype.checkVisibility === 'undefined') {
     Element.prototype.checkVisibility = function (this: Element): boolean {
@@ -152,51 +140,39 @@ window.addEventListener('error', (event) => {
     }
 });
 
-// Suppress noisy console.error messages from jsdom and Angular in test environment
-const originalConsoleError = console.error;
-console.error = (...args: unknown[]) => {
-    const msg = args[0];
-    if (typeof msg === 'string') {
-        // Suppress CSS variable parsing errors from jsdom
-        if (msg.includes('Cannot create property') && msg.includes('border')) {
+/** Drops the console messages that `isNoise` recognizes by their text, and stray output of a single `undefined`. */
+function suppressNoise(method: 'error' | 'warn', isNoise: (message: string) => boolean): void {
+    const original = console[method];
+    console[method] = (...args: unknown[]) => {
+        const [message] = args;
+        if ((typeof message === 'string' && isNoise(message)) || (args.length === 1 && message === undefined)) {
             return;
         }
-        // Suppress jsdom "Not implemented" warnings for navigation
-        if (msg.includes('Not implemented')) {
-            return;
-        }
-    }
-    // Suppress stray undefined output
-    if (args.length === 1 && args[0] === undefined) {
-        return;
-    }
-    originalConsoleError.apply(console, args);
-};
+        original.apply(console, args);
+    };
+}
 
-// Suppress noisy console.warn messages from Angular and jsdom in test environment
-const originalConsoleWarn = console.warn;
-console.warn = (...args: unknown[]) => {
-    const msg = args[0];
-    if (typeof msg === 'string') {
-        // Suppress Angular NG0953: Unexpected emit for destroyed OutputRef.
-        // This warning fires during test teardown when components with output() signals
-        // are destroyed while subscriptions are still active. It's harmless in tests
-        // because Angular cleans up these subscriptions automatically, but the warning
-        // fires before cleanup completes. In production, takeUntilDestroyed() prevents this.
-        if (msg.includes('NG0953')) {
-            return;
-        }
-        // Suppress jsdom "Not implemented" warnings (e.g., window.scroll)
-        if (msg.includes('Not implemented')) {
-            return;
-        }
-    }
-    // Suppress stray undefined output
-    if (args.length === 1 && args[0] === undefined) {
-        return;
-    }
-    originalConsoleWarn.apply(console, args);
-};
+suppressNoise(
+    'error',
+    (message) =>
+        // CSS variables that jsdom cannot parse
+        (message.includes('Cannot create property') && message.includes('border')) ||
+        // Browser features that jsdom does not have, such as navigation
+        message.includes('Not implemented'),
+);
+suppressNoise(
+    'warn',
+    (message) =>
+        // Angular NG0953: Unexpected emit for destroyed OutputRef. This warning fires during test teardown when components with
+        // output() signals are destroyed while subscriptions are still active. It's harmless in tests because Angular cleans up
+        // these subscriptions automatically, but the warning fires before cleanup completes. In production, takeUntilDestroyed()
+        // prevents this.
+        message.includes('NG0953') ||
+        // Browser features that jsdom does not have, such as window.scroll
+        message.includes('Not implemented') ||
+        // Angular Aria prints the whole element, thousands of lines per spec file, before it names the violation in the next message.
+        message.startsWith('Violations found on element'),
+);
 
 // Patch CSSStyleDeclaration to handle CSS custom properties gracefully
 const originalSetProperty = CSSStyleDeclaration.prototype.setProperty;

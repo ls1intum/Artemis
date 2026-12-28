@@ -6,6 +6,7 @@ import { TutorialGroupsConfigurationSettings } from 'app/tutorialgroup/manage/se
 @Component({ selector: 'jhi-tutorial-groups-configuration-form', template: '' })
 export class TutorialGroupsConfigurationFormStubComponent {
     isEditMode = input(false);
+    isSaving = input(false);
     formData = input<TutorialGroupsConfigurationFormData>();
     formSubmitted = output<TutorialGroupsConfigurationSettings>();
 

@@ -556,7 +556,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // index row are written on an executor that is synchronous under the test profile, so they are counted here although a
                 // running server does not make the request wait for them.
                 // The response header can independently refresh the cached LTI platform origins.
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(40);
+                .hasBeenCalledAtMostTimes(40);
         assertThat(receivedFileUploadExercise.dueDate()).isCloseTo(dueDate, HalfSecond());
         assertThat(receivedFileUploadExercise.course()).as("course was set for normal exercise").isNotNull();
         assertThat(receivedFileUploadExercise.exerciseGroup()).as("exerciseGroup was not set for normal exercise").isNull();
@@ -816,8 +816,9 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // Includes the four fixed queries used to reload and enrich the response DTO, the one insert that queues the
                 // global search update in the Weaviate outbox, the lookup of the exercise's channel for the same update and the four reads
                 // of the team assignment and the plagiarism detection configuration that the response and the version snapshot report (an
-                // exercise does not carry them by itself). The response header can independently refresh the LTI origin cache.
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(57);
+                // exercise does not carry them by itself). The response header can independently refresh the LTI origin cache. The ceiling is
+                // the number this flow actually performs; it guards against new N+1 queries rather than describing an optimum.
+                .hasBeenCalledAtMostTimes(57);
         FileUploadExercise updatedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(updatedFileUploadExerciseDTO.id());
         List<Result> updatedResults = participationUtilService.getResultsForExercise(updatedFileUploadExercise);
         assertThat(GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getId().equals(usedInstruction.getId())).orElseThrow().getCredits())
@@ -901,6 +902,18 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         assertThat(updatedResults.getFirst().getScore()).isZero();
         assertThat(updatedResults.getFirst().getFeedbacks()).isEmpty();
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateFileUploadExercise_withoutDeleteFeedback_succeeds() throws Exception {
+        Course course = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
+        FileUploadExercise fileUploadExercise = ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released");
+
+        FileUploadExerciseDTO updatedFileUploadExerciseDTO = request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/re-evaluate",
+                UpdateFileUploadExerciseDTO.of(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.OK);
+
+        assertThat(updatedFileUploadExerciseDTO.id()).isEqualTo(fileUploadExercise.getId());
     }
 
     @Test
@@ -1257,6 +1270,52 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         assertThat(result.getResultsOnPage().getFirst().course()).isNotNull();
         assertThat(result.getResultsOnPage().getFirst().course().title()).isEqualTo(course.getTitle());
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testGetAllExercisesOnPageWithoutSortingOrderSortsDescending() throws Exception {
+        String title = TEST_PREFIX + "searchWithoutSortingOrder";
+        final Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        final var now = ZonedDateTime.now();
+        FileUploadExercise first = FileUploadExerciseFactory.generateFileUploadExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), "pdf", course);
+        first.setTitle(title + "-first");
+        first = fileUploadExerciseRepository.save(first);
+        FileUploadExercise second = FileUploadExerciseFactory.generateFileUploadExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), "pdf", course);
+        second.setTitle(title + "-second");
+        second = fileUploadExerciseRepository.save(second);
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch(title));
+        params.remove("sortingOrder");
+        SearchResultPageDTO<FileUploadExerciseDTO> result = request.getSearchResult("/api/fileupload/file-upload-exercises", HttpStatus.OK, FileUploadExerciseDTO.class, params);
+        assertThat(result.getResultsOnPage()).extracting(FileUploadExerciseDTO::id).containsExactly(second.getId(), first.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetAllExercisesOnPageAppliesCourseAndExamFilters() throws Exception {
+        String title = TEST_PREFIX + "searchFileUploadFilters";
+        final Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        final var now = ZonedDateTime.now();
+        FileUploadExercise courseExercise = FileUploadExerciseFactory.generateFileUploadExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), "pdf", course);
+        courseExercise.setTitle(title + "-course");
+        courseExercise = fileUploadExerciseRepository.save(courseExercise);
+        ExerciseGroup exerciseGroup = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, TEST_PREFIX);
+        FileUploadExercise examExercise = FileUploadExerciseFactory.generateFileUploadExerciseForExam(creationFilePattern, exerciseGroup);
+        examExercise.setTitle(title + "-exam");
+        examExercise = fileUploadExerciseRepository.save(examExercise);
+
+        var examOnly = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch(title));
+        examOnly.add("isCourseFilter", "false");
+        SearchResultPageDTO<FileUploadExerciseDTO> examResult = request.getSearchResult("/api/fileupload/file-upload-exercises", HttpStatus.OK, FileUploadExerciseDTO.class,
+                examOnly);
+        assertThat(examResult.getResultsOnPage()).extracting(FileUploadExerciseDTO::id).containsExactly(examExercise.getId());
+
+        var courseOnly = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch(title));
+        courseOnly.add("isExamFilter", "false");
+        SearchResultPageDTO<FileUploadExerciseDTO> courseResult = request.getSearchResult("/api/fileupload/file-upload-exercises", HttpStatus.OK, FileUploadExerciseDTO.class,
+                courseOnly);
+        assertThat(courseResult.getResultsOnPage()).extracting(FileUploadExerciseDTO::id).containsExactly(courseExercise.getId());
     }
 
     @Test

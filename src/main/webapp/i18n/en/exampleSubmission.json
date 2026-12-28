@@ -60,7 +60,7 @@
             "trainingGuidance": "Training rationale & feedback",
             "useAsExampleSubmission": "Use as Example Submission",
             "useAsExampleSubmissionLabel": "Use as an Example Submission",
-            "searchSubmission": "Search for Submission",
+            "searchSubmission": "Search by student",
             "submissionSize": "Submission Size",
             "textSubmissionSizeHint": "This value shows the number of words in the text.",
             "modelingSubmissionSizeHint": "This value shows the number of elements used in the model.",

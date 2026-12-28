@@ -37,7 +37,6 @@ import java.util.stream.Stream;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -529,13 +528,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         verifyStudentExamsExercises(studentExams.stream().map(StudentExamDTO::id).toList(), exam.getNumberOfExercisesInExam());
     }
 
-    private void verifyStudentExams(List<StudentExam> studentExams, int expectedNumberOfStudentExams) {
-        assertThat(studentExams).hasSize(expectedNumberOfStudentExams);
-        for (StudentExam studentExam : studentExams) {
-            assertThat(studentExam.getWorkingTime()).as("Working time is set correctly").isEqualTo(120 * 60);
-        }
-    }
-
     private void verifyStudentExamsExercises(List<Long> ids, int expected) {
         List<StudentExam> studentExamsWithExercises = studentExamRepository.findAllWithEagerExercisesById(ids);
         // Without this completeness check the loop below passes vacuously when the lookup returns nothing, so a
@@ -601,12 +593,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-student-exams", Optional.empty(), StudentExam.class, HttpStatus.FORBIDDEN);
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-missing-student-exams", Optional.empty(), StudentExam.class,
                 HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    void testSaveExamWithExerciseGroupWithExerciseToDatabase() {
-        examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
     }
 
     private void testAllPreAuthorize(Course course, Exam exam) throws Exception {
@@ -1835,7 +1821,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(persistedIds).containsExactlyElementsOf(reorderedIds);
         JsonNode reloadedQuizQuestions = findQuizQuestions(reloadedGroups);
         assertThat(reloadedQuizQuestions).isNotNull();
-        assertThat(reloadedQuizQuestions.size()).isEqualTo(expectedQuestionCount);
+        assertThat(reloadedQuizQuestions).hasSize(expectedQuestionCount);
     }
 
     /**
@@ -1968,15 +1954,23 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        var exams = request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
+        var assigned = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 5400);
+        examUtilService.addStudentExamWithUserAndWorkingTime(practiceExam, student1, 8100);
+        var exams = assertThatDb(() -> request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class))
+                .hasBeenCalledAtMostTimes(2);
+        var sidebar = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
 
         assertThat(exams).hasSize(3);
 
         ExamForOverviewDTO returnedExam = exams.stream().filter(e -> e.id() == exam.getId()).findFirst().orElseThrow();
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
+        assertThat(returnedExam.workingTime()).isEqualTo(exam.getWorkingTime());
+        assertThat(returnedExam.personalWorkingTime()).isEqualTo(assigned.getWorkingTime());
+        assertThat(sidebar).extracting(ExamSidebarDataDTO::workingTime).containsExactly(returnedExam.personalWorkingTime());
 
         ExamForOverviewDTO returnedPracticeExam = exams.stream().filter(e -> e.id() == practiceExam.getId()).findFirst().orElseThrow();
         assertThat(returnedPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        assertThat(returnedPracticeExam.personalWorkingTime()).isNull();
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
         assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
@@ -2481,6 +2475,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamScore_wrongCourseAndMissingExam() throws Exception {
+        var page = Map.of("page", 0, "size", 50, "sort", "name", "ascending", true);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor6", roles = "USER")
     void testGetExamScore_tutorNotInCourse_forbidden() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores", HttpStatus.FORBIDDEN, ExamScoresDTO.class);
@@ -2502,7 +2504,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), true);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
-        assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
         assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
         assertThat(returnedStatistics.numberOfAllComplaints()).isEqualTo(actualStatistics.numberOfAllComplaints());
         assertThat(returnedStatistics.numberOfAllComplaintsDone()).isEqualTo(actualStatistics.numberOfAllComplaintsDone());
@@ -4033,7 +4034,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     @Test
-    @Disabled("Test requires actual LocalCI implementation since we converted LocalVC from mock to a real service.")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithExercises_successfulWithImportToOtherCourse() throws Exception {
         setupMocks();

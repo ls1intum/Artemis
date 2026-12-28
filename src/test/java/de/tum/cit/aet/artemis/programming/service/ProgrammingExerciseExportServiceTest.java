@@ -1229,7 +1229,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
         String details = ZipTestUtil.readEntryAsString(Files.readAllBytes(exportedArchive), "Exercise-Details-" + programmingExercise.getTitle() + ".json");
-        assertThat(JsonObjectMapper.get().readTree(details).get("gradingCriteria").size()).as("both stored criteria are exported").isEqualTo(2);
+        assertThat(JsonObjectMapper.get().readTree(details).get("gradingCriteria")).as("both stored criteria are exported").hasSize(2);
 
         // the import reads the same file, so the second criterion has to survive the request binding and the database
         var importRequest = JsonObjectMapper.get().readValue(details, ImportProgrammingExerciseRequestDTO.class);

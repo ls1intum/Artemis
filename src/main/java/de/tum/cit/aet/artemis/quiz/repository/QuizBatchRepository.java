@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchAssignmentDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchTimingDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 
 /**
@@ -61,6 +63,21 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
 
     Set<QuizBatch> findAllByQuizExerciseAndCreator(QuizExercise quizExercise, Long creator);
 
+    // Prefer a previous assignment, otherwise return the shared batch even on the first visit.
+    @Query("""
+            SELECT batch.id, batch.startTime
+            FROM QuizBatch batch
+            WHERE batch.quizExercise = :quizExercise
+            ORDER BY CASE WHEN EXISTS (
+                SELECT 1
+                FROM QuizSubmission submission
+                    JOIN TREAT(submission.participation AS StudentParticipation) participation
+                WHERE submission.quizBatch = batch.id AND participation.exercise = :quizExercise AND participation.student.login = :login
+            ) THEN 0 ELSE 1 END, batch.id
+            LIMIT 1
+            """)
+    Optional<QuizBatchTimingDTO> findSynchronizedBatch(QuizExercise quizExercise, String login);
+
     Optional<QuizBatch> findByQuizExerciseAndPassword(QuizExercise quizExercise, String password);
 
     Optional<QuizBatch> findFirstByQuizExercise(QuizExercise quizExercise);
@@ -73,14 +90,26 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
      * @return QuizBatch for given quiz exercise and studentLogin
      */
     @Query("""
-            SELECT quizBatch
+            SELECT quizBatch.id, quizBatch.startTime
             FROM QuizBatch quizBatch
                 JOIN QuizSubmission submission ON quizBatch.id = submission.quizBatch
                 JOIN TREAT(submission.participation AS StudentParticipation) participation
             WHERE participation.exercise = :quizExercise
                 AND participation.student.login = :studentLogin
             """)
-    Optional<QuizBatch> findByQuizExerciseAndStudentLogin(@Param("quizExercise") QuizExercise quizExercise, @Param("studentLogin") String studentLogin);
+    Optional<QuizBatchTimingDTO> findByQuizExerciseAndStudentLogin(@Param("quizExercise") QuizExercise quizExercise, @Param("studentLogin") String studentLogin);
+
+    // Only the exercise details response includes the password for the student's own batch.
+    @Query("""
+            SELECT batch.id, batch.startTime, batch.password
+            FROM QuizBatch batch
+                JOIN QuizSubmission submission ON submission.quizBatch = batch.id
+                JOIN TREAT(submission.participation AS StudentParticipation) participation
+            WHERE batch.quizExercise = :quizExercise
+                AND participation.exercise = :quizExercise
+                AND participation.student.login = :studentLogin
+            """)
+    Optional<QuizBatchAssignmentDTO> findAssignedBatchForDetails(QuizExercise quizExercise, String studentLogin);
 
     /**
      * Checks whether a student joined a quiz batch, i.e. has a quiz submission assigned to it.

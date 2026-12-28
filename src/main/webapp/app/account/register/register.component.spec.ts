@@ -26,8 +26,8 @@ describe('Register Component Tests', () => {
         let translateService: TranslateService;
         let registerService: RegisterService;
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [RegisterComponent],
                 providers: [
                     FormBuilder,

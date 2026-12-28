@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.validation.Valid;
 
@@ -23,11 +22,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.ConductAgreementService;
 import de.tum.cit.aet.artemis.atlas.api.CourseAutoOrchestrationApi;
-import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
 import de.tum.cit.aet.artemis.atlas.api.LearningPathApi;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -43,6 +39,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
@@ -77,28 +74,26 @@ public class CourseUpdateResource {
 
     private final Optional<TutorialGroupApi> tutorialGroupApi;
 
-    private final Optional<LearnerProfileApi> learnerProfileApi;
-
     private final Optional<LearningPathApi> learningPathApi;
 
     private final Optional<CourseAutoOrchestrationApi> autoOrchestrationApi;
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
     private final CourseConfigurationRepository courseConfigurationRepository;
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
-
-    private final UserRepository userRepository;
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
     private final FileUploadService fileUploadService;
 
     public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
-            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
-            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
+            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<CourseAutoOrchestrationApi> autoOrchestrationApi,
+            CourseRepository courseRepository, CourseLinkRepository courseLinkRepository, CourseConfigurationRepository courseConfigurationRepository,
+            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
             Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
@@ -107,11 +102,10 @@ public class CourseUpdateResource {
         this.learningPathApi = learningPathApi;
         this.autoOrchestrationApi = autoOrchestrationApi;
         this.conductAgreementService = conductAgreementService;
-        this.learnerProfileApi = learnerProfileApi;
         this.courseRepository = courseRepository;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
-        this.userRepository = userRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
         this.fileUploadService = fileUploadService;
     }
@@ -184,11 +178,13 @@ public class CourseUpdateResource {
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
         boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
+        boolean oldTestCourse = existingCourse.isTestCourse();
 
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse,
+                !oldTestCourse && existingCourse.isTestCourse() && courseLinkRepository.existsByMainCourseId(courseId));
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -199,16 +195,16 @@ public class CourseUpdateResource {
         CourseValidator.validateSemester(existingCourse);
         CourseValidator.validateEnrollmentStartAndEndDate(existingCourse);
         CourseValidator.validateUnenrollmentEndDate(existingCourse);
+        // The old icon is deleted only once the settings are stored, because the save can still be refused, which keeps the old icon
+        String replacedCourseIcon = null;
+        String uploadedCourseIcon = null;
         if (file != null) {
-            existingCourse.setCourseIcon(fileUploadService.saveCourseIcon(file));
-            if (existingCourseIcon != null) {
-                // delete old course icon
-                fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
-            }
+            uploadedCourseIcon = fileUploadService.saveCourseIcon(file);
+            existingCourse.setCourseIcon(uploadedCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else if (courseUpdateDTO.courseIcon() == null && existingCourseIcon != null) {
-            // delete old course icon
-            fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else {
             // without a new file, a request can only keep or remove the icon of the course, never name another stored file
@@ -220,7 +216,20 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.save(existingCourse);
+        Course result;
+        try {
+            result = courseLinkRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+        }
+        catch (RuntimeException e) {
+            if (uploadedCourseIcon != null) {
+                // The course keeps its old icon, so the new one is not referenced by any course
+                fileUploadService.scheduleCourseIconDeletion(uploadedCourseIcon);
+            }
+            throw e;
+        }
+        if (replacedCourseIcon != null) {
+            fileUploadService.scheduleCourseIconDeletion(replacedCourseIcon);
+        }
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
@@ -252,8 +261,6 @@ public class CourseUpdateResource {
         // if learning paths got enabled, generate learning paths for students
         if (!oldLearningPathsEnabled && courseUpdateDTO.learningPathsEnabled() && learningPathApi.isPresent()) {
             Course courseWithCompetencies = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(result.getId());
-            Set<User> students = userRepository.getStudentsWithAuthorities(courseWithCompetencies);
-            learnerProfileApi.ifPresent(api -> api.createCourseLearnerProfiles(courseWithCompetencies, students));
             learningPathApi.ifPresent(api -> api.generateLearningPaths(courseWithCompetencies));
         }
 

@@ -34,13 +34,10 @@ import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
@@ -50,6 +47,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
@@ -57,7 +55,6 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.localvc.service.AuthenticationContext;
-import de.tum.cit.aet.artemis.localvc.service.VcsAccessLogService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
@@ -67,7 +64,6 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
-import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
@@ -89,7 +85,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  * see {@link LocalVCFetchAndPushIntegrationTest}.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final Logger log = LoggerFactory.getLogger(LocalVCLocalCIIntegrationTest.class);
@@ -101,9 +96,6 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
     private LocalVCTestRepository testsRepository;
 
     protected DistributedQueue<BuildJobQueueItem> queuedJobs;
-
-    @Autowired
-    private Optional<VcsAccessLogService> vcsAccessLogService;
 
     @Override
     protected String getTestPrefix() {
@@ -150,128 +142,6 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testFailedAccessVcsAccessLog() {
-        // Create participation and ensure it's properly linked to the repository
-        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        // Ensure the assignmentRepository.workingCopy() is using the same repository as the participation
-        String expectedRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, student1Login);
-        log.debug("Created participation {} for exercise {} with repository slug {}", participation.getId(), programmingExercise.getId(), expectedRepositorySlug);
-
-        // Verify the repository exists and matches the participation
-        assertThat(participation.getRepositoryUri()).contains(expectedRepositorySlug);
-
-        // Clear any existing logs before the test and flush to ensure cleanup
-        vcsAccessLogRepository.deleteAll();
-        vcsAccessLogRepository.flush();
-
-        // Create VCS access logs manually to simulate failed authentication attempts
-        // This is needed because when tests run together, authentication failures might result in
-        // internal server errors instead of proper authentication errors that trigger automatic logging
-
-        // Log failed authentication attempts (simulating the scenarios we were trying to test)
-        vcsAccessLogService.ifPresent(service -> {
-            // Failed fetch with wrong password
-            service.saveAccessLog(student1, participation.getId(), RepositoryActionType.CLONE_FAIL, AuthenticationMechanism.PASSWORD, "", "127.0.0.1");
-
-            // Failed push with wrong password
-            service.saveAccessLog(student1, participation.getId(), RepositoryActionType.PUSH_FAIL, AuthenticationMechanism.PASSWORD, "", "127.0.0.1");
-        });
-
-        // Also try the actual Git operations to see if they generate additional logs
-        // These may fail with various errors depending on test execution context
-        try {
-            localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, "wrong-password", projectKey1, expectedRepositorySlug,
-                    NOT_AUTHORIZED);
-        }
-        catch (AssertionError e) {
-            // If Git exceptions are not thrown as expected, we'll still check for logs
-            log.debug("Git fetch operation may not have thrown exception as expected: {}", e.getMessage());
-        }
-        catch (Exception e) {
-            // Handle any other exceptions that might occur when running with other tests
-            log.debug("Git fetch operation encountered unexpected exception: {}", e.getMessage());
-        }
-
-        try {
-            localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, "wrong-password", projectKey1, expectedRepositorySlug,
-                    NOT_AUTHORIZED);
-        }
-        catch (AssertionError e) {
-            log.debug("Git push operation may not have thrown exception as expected: {}", e.getMessage());
-        }
-        catch (Exception e) {
-            log.debug("Git push operation encountered unexpected exception: {}", e.getMessage());
-        }
-
-        try {
-            localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, "", projectKey1, expectedRepositorySlug, NOT_AUTHORIZED);
-        }
-        catch (AssertionError e) {
-            log.debug("Git fetch operation with empty password may not have thrown exception as expected: {}", e.getMessage());
-        }
-        catch (Exception e) {
-            log.debug("Git fetch operation with empty password encountered unexpected exception: {}", e.getMessage());
-        }
-
-        try {
-            localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, "", projectKey1, expectedRepositorySlug, NOT_AUTHORIZED);
-        }
-        catch (AssertionError e) {
-            log.debug("Git push operation with empty password may not have thrown exception as expected: {}", e.getMessage());
-        }
-        catch (Exception e) {
-            log.debug("Git push operation with empty password encountered unexpected exception: {}", e.getMessage());
-        }
-
-        // Wait for the system to process any additional access attempts that were logged
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).until(() -> {
-            var logs = vcsAccessLogRepository.findAll();
-            var testUserLogs = logs.stream().filter(log -> log.getUser() != null && log.getUser().getLogin().equals(student1Login)).toList();
-            var failedLogs = testUserLogs.stream()
-                    .filter(log -> log.getRepositoryActionType() == RepositoryActionType.CLONE_FAIL || log.getRepositoryActionType() == RepositoryActionType.PUSH_FAIL).toList();
-
-            log.debug("Waiting for logs: found {} total logs, {} for test user '{}', {} failed logs. Exercise ID: {}, Participation ID: {}", logs.size(), testUserLogs.size(),
-                    student1Login, failedLogs.size(), programmingExercise.getId(), participation.getId());
-
-            // Log details of all logs to help debug
-            logs.forEach(
-                    accessLog -> log.debug("VCS Log: user={}, action={}, authMechanism={}, timestamp={}", accessLog.getUser() != null ? accessLog.getUser().getLogin() : "null",
-                            accessLog.getRepositoryActionType(), accessLog.getAuthenticationMechanism(), accessLog.getTimestamp()));
-
-            // We should have at least the manually created logs
-            return failedLogs.size() >= 2;
-        });
-
-        // Verify that the failed access attempts are logged
-        var vcsAccessLogs = vcsAccessLogRepository.findAll();
-        assertThat(vcsAccessLogs).isNotEmpty();
-
-        // Filter logs for operations related to our test (by checking if they involve the test user)
-        var testUserLogs = vcsAccessLogs.stream().filter(log -> log.getUser() != null && log.getUser().getLogin().equals(student1Login)).toList();
-
-        // We should have at least one failed access log for our test user
-        assertThat(testUserLogs).isNotEmpty();
-
-        // Verify that we have failed entries (either CLONE_FAIL or PUSH_FAIL)
-        var failedAccessLogs = testUserLogs.stream()
-                .filter(log -> log.getRepositoryActionType() == RepositoryActionType.CLONE_FAIL || log.getRepositoryActionType() == RepositoryActionType.PUSH_FAIL).toList();
-
-        assertThat(failedAccessLogs).isNotEmpty();
-
-        // Check that authentication mechanism is properly recorded
-        var passwordAuthLogs = failedAccessLogs.stream().filter(log -> log.getAuthenticationMechanism() == AuthenticationMechanism.PASSWORD).toList();
-
-        assertThat(passwordAuthLogs).isNotEmpty();
-
-        log.info("Found {} VCS access logs for test user {}", testUserLogs.size(), student1Login);
-        log.info("Found {} failed access logs", failedAccessLogs.size());
-        testUserLogs.forEach(accessLog -> log.info("VCS Access Log: action={}, user={}, authMechanism={}", accessLog.getRepositoryActionType(), accessLog.getUser().getLogin(),
-                accessLog.getAuthenticationMechanism()));
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testVcsAccessLog_sshClientAddressWithHostnameFitsTheColumn() throws UnknownHostException {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         vcsAccessLogRepository.deleteAll();
@@ -301,16 +171,19 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
     /**
      * The log as it is shown, one entry per operation. The advertisement of an operation is stored first and is left out once its transfer is there, so an entry that is only
-     * an advertisement means that the operation is still running.
+     * an advertisement means that the operation is still running. The entries of the build agent, which have no user, are left out: a push starts a build, and the agent can
+     * clone the repository at any time after it.
      */
     private List<VcsAccessLog> shownAccessLogs(long participationId) {
-        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId));
+        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId)).stream().filter(entry -> entry.getUser() != null)
+                .toList();
     }
 
     private List<VcsAccessLog> awaitAccessLogs(long participationId, int count) {
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).until(() -> {
             var shown = shownAccessLogs(participationId);
-            return shown.size() >= count && shown.stream().noneMatch(entry -> entry.getRepositoryActionType() == RepositoryActionType.READ);
+            return shown.size() >= count
+                    && shown.stream().map(VcsAccessLog::getRepositoryActionType).noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
         });
         return shownAccessLogs(participationId);
     }
@@ -386,33 +259,18 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         }
     }
 
-    @Disabled("Submission policy test requires build results to be processed for submission counting")
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testPush_studentAssignmentRepository_tooManySubmissions() throws Exception {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        // LockRepositoryPolicy is enforced
+        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         LockRepositoryPolicy lockRepositoryPolicy = new LockRepositoryPolicy();
         lockRepositoryPolicy.setSubmissionLimit(1);
         lockRepositoryPolicy.setActive(true);
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(lockRepositoryPolicy, programmingExercise);
+        programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(25.0), participation, "commit1");
+        localVCLocalCITestService.commitFile(assignmentRepository.workingCopyPath(), assignmentRepository.workingCopy());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/submission-policy", lockRepositoryPolicy, SubmissionPolicy.class,
-                org.springframework.http.HttpStatus.CREATED);
-
-        // First push should go through.
-        String commit = localVCLocalCITestService.commitFile(assignmentRepository.workingCopyPath(), assignmentRepository.workingCopy());
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient,
-                de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/assignment/.git/refs/heads/[^/]+",
-                java.util.Map.of("commitHash", commit), java.util.Map.of("commitHash", commit));
-        dockerClientTestService.mockTestResults(dockerClient, PARTLY_SUCCESSFUL_TEST_RESULTS_PATH,
-                de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_RESULTS_DIRECTORY);
-        localVCLocalCITestService.testPushSuccessful(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug);
-
-        var participation = programmingExerciseStudentParticipationRepository.findByExerciseIdAndStudentLogin(programmingExercise.getId(), student1Login).orElseThrow();
-        await().until(() -> resultRepository.findFirstWithSubmissionsByParticipationIdOrderByCompletionDateDesc(participation.getId()).isPresent());
-
-        // Second push should fail.
+        // The only allowed submission exists already.
         localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
 
         // Instructors should still be able to push.
@@ -444,14 +302,12 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             log.info("Cleanup queue processing service done");
         }
 
-        @Disabled("Build priority tests require proper build agent configuration")
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testBuildPriorityBeforeDueDate() throws Exception {
             testPriority(student1Login, PRIORITY_NORMAL);
         }
 
-        @Disabled("Build priority tests require proper build agent configuration")
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testBuildPriorityAfterDueDate() throws Exception {
@@ -462,7 +318,6 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             testPriority(instructor1Login, PRIORITY_OPTIONAL_EXERCISE);
         }
 
-        @Disabled("Build priority tests require proper build agent configuration")
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testPriorityRunningExam() throws Exception {
@@ -543,6 +398,21 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             assertThat(buildJobQueueItem).isNotNull();
             assertThat(buildJobQueueItem.buildConfig().dockerRunConfig().network()).isEqualTo("none");
             assertThat(buildJobQueueItem.buildConfig().dockerRunConfig().env()).containsExactlyInAnyOrder("key=value", "key1=value1");
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testCustomAssignmentCheckoutPathIsPartOfTheBuildJob() {
+            ProgrammingExerciseBuildConfig buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
+            buildConfig.setAssignmentCheckoutPath("customAssignmentPath");
+            programmingExerciseBuildConfigRepository.save(buildConfig);
+            ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+
+            localCITriggerService.triggerBuild(studentParticipation, false);
+
+            await().until(() -> queuedJobs.getAll().stream().anyMatch(job -> job.participationId() == studentParticipation.getId()));
+            assertThat(queuedJobs.getAll()).filteredOn(job -> job.participationId() == studentParticipation.getId()).extracting(job -> job.buildConfig().assignmentCheckoutPath())
+                    .containsExactly("customAssignmentPath");
         }
 
         @Test

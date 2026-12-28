@@ -4,6 +4,7 @@ import static jakarta.persistence.Persistence.getPersistenceUtil;
 
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -245,13 +246,20 @@ public class TutorialGroupChannelManagementService {
     }
 
     /**
-     * Removes the given users from all tutorial group channels of the given course.
+     * Removes the given users from all tutorial group channels of the given course, except the channel of their target group, where they keep their membership.
      *
-     * @param course the course of the tutorial groups
-     * @param users  the users to be removed from the channels
+     * @param course             the course of the tutorial groups
+     * @param targetGroupToUsers the users to be removed from the other channels, by their target group
      */
-    public void removeUsersFromAllTutorialGroupChannelsInCourse(Course course, Set<User> users) {
-        tutorialGroupRepository.findChannelsWithMembers(course.getId(), users).forEach(channel -> conversationService.deregisterUsersFromAConversation(course, users, channel));
+    public void removeUsersFromOtherTutorialGroupChannelsInCourse(Course course, Map<TutorialGroup, Set<User>> targetGroupToUsers) {
+        var users = targetGroupToUsers.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        tutorialGroupRepository.findChannelsWithMembers(course.getId(), users).forEach(channel -> {
+            var usersToRemove = targetGroupToUsers.entrySet().stream().filter(entry -> !channel.equals(entry.getKey().getTutorialGroupChannel()))
+                    .flatMap(entry -> entry.getValue().stream()).collect(Collectors.toSet());
+            if (!usersToRemove.isEmpty()) {
+                conversationService.deregisterUsersFromAConversation(course, usersToRemove, channel);
+            }
+        });
     }
 
     /**
