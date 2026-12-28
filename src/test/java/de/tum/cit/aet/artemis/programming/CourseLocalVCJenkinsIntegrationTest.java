@@ -1466,6 +1466,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         StudentParticipation practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
                 student);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
         participationTestRepository.save(practiceParticipation);
         Submission practiceSubmission = participationUtilService.addSubmission(practiceParticipation, new ProgrammingSubmission());
         Result practiceResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), practiceSubmission);
