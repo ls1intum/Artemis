@@ -105,7 +105,7 @@ public class GenerationVariantDraftService {
         }
         var commits = new ProgrammingExerciseSnapshotDTO.CommitHashesDTO(heads.get(RepositoryType.TEMPLATE), heads.get(RepositoryType.SOLUTION), heads.get(RepositoryType.TESTS),
                 Map.of());
-        var metadata = ExerciseSnapshotDTO.of(source, config, commits);
+        var metadata = ExerciseSnapshotDTO.of(source, config, null, commits);
         var frozen = mapper.readValue(mapper.writeValueAsString(metadata), ExerciseSnapshotDTO.class);
         Long groupId = source.getExerciseGroup() == null ? null : source.getExerciseGroup().getId();
         return new SourceSnapshot(heads, frozen, source.getCourseViaExerciseGroupOrCourseMember().getId(), groupId);
@@ -127,7 +127,7 @@ public class GenerationVariantDraftService {
         ProgrammingExercise source = loadSource(sourceId);
         capabilities.requireSupportedConfiguration(source);
         ProgrammingExercise destination = skeleton(source, request);
-        ProgrammingExercise prepared = imports.prepareImport(source, buildConfigs.getProgrammingExerciseBuildConfigElseThrow(sourceId), destination, null);
+        ProgrammingExercise prepared = imports.prepareImport(source, buildConfigs.getProgrammingExerciseBuildConfigElseThrow(sourceId), destination, null, null);
         return reserve.apply(prepared);
     }
 

@@ -204,7 +204,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         testCaseRepository.deleteAll(testCaseRepository.findByExerciseId(programmingExercise.getId()));
 
         Double scoreBeforeUpdate = result.getScore();
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(result.getScore()).isEqualTo(scoreBeforeUpdate);
     }
@@ -231,7 +231,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.feedbacks(feedbacks);
         int originalFeedbackSize = result.getFeedbacks().size();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         var duplicateFeedbackEntries = result.getFeedbacks().stream()
                 .filter(feedback -> feedback.getDetailText() != null && feedback.getDetailText().contains("This is a duplicate test case.")).toList();
@@ -260,12 +260,12 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, testCases.get("test1"), true);
         addTestCaseFeedback(result, testCases.get("test2"), false);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
         long afterFirstRun = countDuplicateTestCaseFeedback(result);
 
         // a re-evaluation grades the very same result again
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(afterFirstRun).isEqualTo(1);
         assertThat(countDuplicateTestCaseFeedback(result)).isEqualTo(afterFirstRun);
@@ -289,7 +289,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.setSuccessful(false);
         result.setAssessmentType(AssessmentType.AUTOMATIC);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // Only one of 3 active tests (weight sum = 5) passed -> 8.4P / 20%
         Double expectedScore = 20D;
@@ -311,7 +311,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         programmingExercise.setMaxPoints(0.0);
         programmingExercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(result.getScore()).isZero();
     }
@@ -334,7 +334,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.SEMI_AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         Double expectedScore = 20D;
 
@@ -360,12 +360,12 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, testCases.get("test1"), false);
         addTestCaseFeedback(result, testCases.get("test2"), true);
 
-        result = gradingService.calculateScoreForResult(result, programmingExercise, false);
+        result = gradingService.calculateScoreForResult(result, programmingExercise, false, null);
         assertThat(result.getScore()).isZero();
         testCases.get("test2").active(true).visibility(Visibility.ALWAYS).weight(0.8000000000);
         testCaseRepository.saveAll(testCases.values());
 
-        result = gradingService.calculateScoreForResult(result, programmingExercise, false);
+        result = gradingService.calculateScoreForResult(result, programmingExercise, false, null);
         assertThat(result.getScore()).isPositive();
     }
 
@@ -417,7 +417,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         Submission submissionBF = participationUtilService.addSubmission(participation, new ProgrammingSubmission());
         var resultBF = new Result().feedbacks(List.of()).rated(true).score(0D).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
         resultBF.setSubmission(submissionBF);
-        gradingService.calculateScoreForResult(resultBF, programmingExercise, true);
+        gradingService.calculateScoreForResult(resultBF, programmingExercise, true, null);
 
         // Missing feedback
         var resultMF = new Result();
@@ -425,7 +425,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         resultMF.setSubmission(submissionMF);
         addTestCaseFeedback(resultMF, testCases.get("test3"), true);
         resultMF.rated(true).score(0D).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
-        gradingService.calculateScoreForResult(resultMF, programmingExercise, true);
+        gradingService.calculateScoreForResult(resultMF, programmingExercise, true, null);
 
         // Assertions result1 - calculated
         assertThat(result1.getScore()).isEqualTo(55D, Offset.offset(offsetByTenThousandth));
@@ -538,7 +538,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // All available test cases are fulfilled, however there are more test cases that will be run after due date.
         Double expectedScore = 25D;
@@ -567,7 +567,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, false);
+        gradingService.calculateScoreForResult(result, programmingExercise, false, null);
 
         // All available test cases are fulfilled.
         Double expectedScore = 25D;
@@ -596,7 +596,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // All available test cases are fulfilled.
         Double expectedScore = 25D;
@@ -1041,7 +1041,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, tests.get("test3"), test3Passes);
         result.rated(true).successful(test1Passes && test2Passes && test3Passes).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
         result.setExerciseId(programmingExercise.getId());
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
         return resultRepository.save(result);
     }
 
@@ -1107,7 +1107,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
             result2b.addFeedback(new Feedback().result(result2b).detailText("Well done unreferenced!").credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED));
             result2b.addFeedback(new Feedback().result(result2b).detailText("Well done general!").credits(0.00));
 
-            gradingService.calculateScoreForResult(result2b, programmingExercise, true);
+            gradingService.calculateScoreForResult(result2b, programmingExercise, true, null);
             assertThat(result2b.getScore()).isEqualTo(61);
             result2b = resultRepository.save(result2b);
         }
@@ -1152,7 +1152,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
                     .completionDate(ZonedDateTime.now())
                     .assessmentType(AssessmentType.AUTOMATIC);
             // @formatter:on
-            gradingService.calculateScoreForResult(result5, programmingExercise, true);
+            gradingService.calculateScoreForResult(result5, programmingExercise, true, null);
             result5 = resultRepository.save(result5);
         }
         testParticipations[4] = participation5;
@@ -1181,7 +1181,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         // Add feedback with unsupported rule
         addScaFeedback(result1, StaticCodeAnalysisTool.CHECKSTYLE, "doesNotExist");
 
-        Result updatedResult = gradingService.calculateScoreForResult(result1, programmingExerciseSCAEnabled, true);
+        Result updatedResult = gradingService.calculateScoreForResult(result1, programmingExerciseSCAEnabled, true, null);
 
         assertThat(updatedResult.getFeedbacks()).hasSize(1);
         assertThat(updatedResult.getScaFeedbacks()).isEmpty();
@@ -1630,7 +1630,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.rated(true).successful(test1Passes && test2Passes && test3Passes).completionDate(completionDate).assessmentType(AssessmentType.AUTOMATIC);
         result.setExerciseId(programmingExerciseSCAEnabled.getId());
 
-        gradingService.calculateScoreForResult(result, programmingExerciseSCAEnabled, true);
+        gradingService.calculateScoreForResult(result, programmingExerciseSCAEnabled, true, null);
 
         resultRepository.save(result);
     }

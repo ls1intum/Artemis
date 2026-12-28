@@ -1110,10 +1110,10 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         LockRepositoryPolicy policy = new LockRepositoryPolicy();
         policy.setActive(true);
         policy.setSubmissionLimit(3);
-        newExercise.setSubmissionPolicy(policy);
 
         var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig(), policy), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.CREATED);
         createdExercisesToCleanUp.add(programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow());
 
         SubmissionPolicy stored = submissionPolicyRepository.findByProgrammingExerciseId(response.id());

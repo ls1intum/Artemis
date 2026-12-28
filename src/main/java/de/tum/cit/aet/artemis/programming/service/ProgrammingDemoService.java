@@ -121,8 +121,8 @@ public class ProgrammingDemoService {
         // The build configuration is owned by the creation path and only handed in, mirroring ProgrammingExerciseCreationResource#createProgrammingExercise.
         ProgrammingExerciseBuildConfig buildConfig = new ProgrammingExerciseBuildConfig();
         try {
-            programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, course);
-            ProgrammingExercise createdExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, false);
+            programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, null, course);
+            ProgrammingExercise createdExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, null, false);
             // Like ProgrammingExerciseCreationResource#createProgrammingExercise, which records the initial version after the setup, not the creation service.
             exerciseVersionService.createExerciseVersion(createdExercise);
             log.info("Created demo programming exercise '{}' with id {}", DEMO_EXERCISE_TITLE, createdExercise.getId());

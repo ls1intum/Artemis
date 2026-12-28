@@ -58,6 +58,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
@@ -126,6 +128,9 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private SubmissionPolicyRepository submissionPolicyRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -534,7 +539,13 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         // The owner details URL always has the student projection, including for a staff owner.
         exercise.filterSensitiveInformation();
         ObjectNode wire = objectMapper.createObjectNode();
-        wire.set("exercise", objectMapper.valueToTree(exercise));
+        ObjectNode exerciseWire = objectMapper.valueToTree(exercise);
+        // the entity carried its submission policy, which is read next to the exercise now
+        SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
+        if (submissionPolicy != null) {
+            exerciseWire.set("submissionPolicy", objectMapper.valueToTree(submissionPolicy));
+        }
+        wire.set("exercise", exerciseWire);
         plagiarismCaseApi.getPlagiarismCaseInfoForExerciseAndUser(exercise.getId(), user.getId()).ifPresent(info -> wire.set("plagiarismCaseInfo", objectMapper.valueToTree(info)));
         return wire;
     }

@@ -408,7 +408,7 @@ public class StudentExamService {
      */
     public StudentExamWithGradeDTO getStudentExamWithGradeDTO(long examId, long studentExamId) {
         StudentExam studentExam = studentExamRepository.findForInstructorDetailByIdElseThrow(studentExamId);
-        submissionPolicyRepository.attachTo(studentExam.getExercises().stream().filter(ProgrammingExercise.class::isInstance).map(ProgrammingExercise.class::cast).toList());
+        var submissionPolicies = submissionPolicyRepository.findAllByExerciseId(studentExam.getExercises());
         examService.loadQuizExercisesForStudentExam(studentExam);
         // fetch participations, latest submissions and results for these exercises, note: exams only contain individual exercises for now
         // fetching all participations at once is more effective
@@ -437,7 +437,7 @@ public class StudentExamService {
         else {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
         }
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, true, submissions);
+        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, true, submissions, submissionPolicies);
     }
 
     /**

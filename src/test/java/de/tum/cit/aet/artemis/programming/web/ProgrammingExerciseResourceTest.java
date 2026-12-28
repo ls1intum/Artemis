@@ -1315,10 +1315,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     private void assertStoredPolicy(long policyId, int submissionLimit) {
         // scope the row count to this exercise: the submission_policy table is shared with every other test in the run
         assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(programmingExercise.getId()))).extracting(entry -> entry.getId()).containsExactly(policyId);
-        var exerciseFromDb = programmingExerciseUtilService.findWithSubmissionPolicy(programmingExercise.getId());
-        assertThat(exerciseFromDb.getSubmissionPolicy().getId()).isEqualTo(policyId);
-        assertThat(exerciseFromDb.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(submissionLimit);
-        assertThat(exerciseFromDb.getSubmissionPolicy().isActive()).isTrue();
+        var policyFromDb = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
+        assertThat(policyFromDb.getId()).isEqualTo(policyId);
+        assertThat(policyFromDb.getSubmissionLimit()).isEqualTo(submissionLimit);
+        assertThat(policyFromDb.isActive()).isTrue();
     }
 
     /**

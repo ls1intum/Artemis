@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -156,10 +157,11 @@ public class ProgrammingExerciseImportBasicService {
      * @param sourceBuildConfig the stored build configuration of the source exercise
      * @param newExercise       the new exercise (potentially already carrying caller-provided overrides) to be persisted
      * @param newBuildConfig    the build configuration the caller supplied, or {@code null} to copy the source's
+     * @param submissionPolicy  the submission policy of the new exercise, or {@code null} for none; the source's is not copied
      * @return the newly created exercise, re-fetched with its import-relevant associations initialized
      */
     public ProgrammingExercise importProgrammingExerciseBasis(final ProgrammingExercise sourceExercise, final ProgrammingExerciseBuildConfig sourceBuildConfig,
-            ProgrammingExercise newExercise, @Nullable ProgrammingExerciseBuildConfig newBuildConfig) {
+            ProgrammingExercise newExercise, @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy) {
         // The channel name is a transient, client-supplied field, so it does not survive the re-fetch at the end of this
         // method. Capture it here to create the channel with the name the user chose during the import.
         final String channelName = newExercise.getChannelName();
@@ -210,7 +212,9 @@ public class ProgrammingExerciseImportBasicService {
         // configuration with the defaults rather than a copy of the source's.
         final var storedTeamAssignmentConfig = teamAssignmentConfigRepository.initializeFor(newExercise, desiredTeamAssignmentConfig);
         final var storedPlagiarismDetectionConfig = plagiarismDetectionConfigRepository.initializeFor(newExercise, desiredPlagiarismDetectionConfig);
-        final var storedSubmissionPolicy = submissionPolicyRepository.createFor(newExercise, newExercise.getSubmissionPolicy());
+        if (submissionPolicy != null) {
+            submissionPolicyRepository.createFor(newExercise, submissionPolicy);
+        }
         exerciseDefaultConfigurationsRepository.ensureDefaultConfigurations(newExercise);
         if (!competencyLinks.isEmpty()) {
             for (var link : competencyLinks) {
@@ -265,7 +269,6 @@ public class ProgrammingExerciseImportBasicService {
         newExercise = programmingExerciseRepository.saveForCreation(newExercise);
         newExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
         newExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
-        newExercise.setSubmissionPolicy(storedSubmissionPolicy);
         // Restore the transient channel name on the re-fetched exercise, so the serialized import response reports the
         // channel the caller asked for.
         newExercise.setChannelName(channelName);
