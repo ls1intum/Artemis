@@ -96,8 +96,9 @@ func (r *Runner) checkTarget(ctx context.Context, network, host, port string) (r
 	}
 	if net.ParseIP(host) == nil && host != "localhost" && containerName.MatchString(host) {
 		// The build network can resolve a name to other addresses. nc alone
-		// would try only one of them.
-		code := r.probe(ctx, network, `command -v nslookup >/dev/null || exit 5; addresses=$(nslookup `+host+` 2>/dev/null | awk '/^Name:/ {found=1} found && /^Address/ {print $NF}' | sort -u); `+
+		// would try only one of them. If the host has a DNS search domain,
+		// nslookup asks for the name itself only with a dot at the end.
+		code := r.probe(ctx, network, `command -v nslookup >/dev/null || exit 5; addresses=$(for name in `+host+` `+host+`.; do nslookup $name; done 2>/dev/null | awk '/^Server:/ {found=0} /^Name:/ {found=1} found && /^Address/ {print $NF}' | sort -u); `+
 			connect+port+` && exit 0; done; exit 1`)
 		if code == 0 {
 			return true, false
