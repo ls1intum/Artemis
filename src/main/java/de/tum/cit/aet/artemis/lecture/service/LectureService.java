@@ -258,9 +258,7 @@ public class LectureService {
         Set<Exercise> relatedExercises = lecture.getLectureUnits().stream().filter(Objects::nonNull).filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast)
                 .map(ExerciseUnit::getExercise).collect(Collectors.toSet());
 
-        Set<Long> exerciseIdsUserIsAllowedToSee = exerciseService.filterOutExercisesThatUserShouldNotSee(relatedExercises, user).stream().map(Exercise::getId)
-                .collect(Collectors.toSet());
-        Map<Long, Exercise> exerciseIdToExercise = exerciseService.loadExercisesWithInformationForDashboard(exerciseIdsUserIsAllowedToSee, user).stream()
+        var exerciseIdToExercise = exerciseService.filterOutExercisesThatUserShouldNotSee(relatedExercises, user).stream()
                 .collect(Collectors.toMap(Exercise::getId, Function.identity()));
 
         List<LectureUnit> lectureUnitsUserIsAllowedToSee = lecture.getLectureUnits().stream().filter(lectureUnit -> switch (lectureUnit) {
@@ -268,20 +266,9 @@ public class LectureService {
             case ExerciseUnit exerciseUnit -> exerciseUnit.getExercise() != null && authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)
                     && exerciseIdToExercise.containsKey(exerciseUnit.getExercise().getId());
             default -> authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user);
-        }).peek(lectureUnit -> {
-            // lecture units already contain the competency links, so we do not need to load them again
-            if (lectureUnit instanceof ExerciseUnit exerciseUnit) {
-                Exercise exercise = exerciseUnit.getExercise();
-                // we replace the exercise with one that contains all the information needed for correct display
-                Exercise exerciseWithInfo = exerciseIdToExercise.get(exercise.getId());
-                if (exerciseWithInfo != null) {
-                    exerciseUnit.setExercise(exerciseWithInfo);
-                }
-                // re-add the competencies already loaded with the exercise unit
-                exerciseUnit.getExercise().setCompetencyLinks(exercise.getCompetencyLinks());
-            }
         }).toList();
 
+        exerciseService.enrichLectureExercises(exerciseIdToExercise, user);
         lecture.setLectureUnits(lectureUnitsUserIsAllowedToSee);
         return lecture;
     }
@@ -393,7 +380,7 @@ public class LectureService {
         }
         lectureUnit.setCompleted(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, user.getId()).isPresent());
         if (lectureUnit instanceof ExerciseUnit exerciseUnit && exerciseUnit.getExercise() != null) {
-            exerciseService.loadExercisesWithInformationForDashboard(Set.of(exerciseUnit.getExercise().getId()), user).stream().findFirst().ifPresent(exerciseUnit::setExercise);
+            exerciseService.enrichLectureExercises(Map.of(exerciseUnit.getExercise().getId(), exerciseUnit.getExercise()), user);
         }
         Lecture lecture = lectureUnit.getLecture();
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(),

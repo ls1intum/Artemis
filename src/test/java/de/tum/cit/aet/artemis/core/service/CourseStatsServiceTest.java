@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
-import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
 import de.tum.cit.aet.artemis.course.service.CourseStatsService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -44,9 +43,6 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private LLMTokenUsageService llmTokenUsageService;
-
-    @Autowired
-    private LLMTokenUsageTraceTestRepository llmTokenUsageTraceRepository;
 
     @Autowired
     private ExerciseTestRepository exerciseRepository;
@@ -111,9 +107,9 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
         long expectedUnpriced = allUnknown ? 3 : 1;
         assertThat(trace.getLLMRequests().stream().filter(request -> request.getTotalCostUsd() == null)).hasSize((int) expectedUnpriced);
         double expectedCost = allUnknown ? 0 : knownCallCost * 2;
-        assertThat(llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isEqualTo(expectedCost);
-        assertThat(llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId())).isEqualTo(expectedUnpriced);
+        queryInterceptor.startQueryCount();
         var stats = courseStatsService.getStatsForDetailView(course, null);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from llm_token_usage_request ")).hasSize(1);
         assertThat(stats.currentTotalLlmCostInUsd()).isEqualTo(expectedCost);
         assertThat(stats.unpricedLlmRequestCount()).isEqualTo(expectedUnpriced);
     }

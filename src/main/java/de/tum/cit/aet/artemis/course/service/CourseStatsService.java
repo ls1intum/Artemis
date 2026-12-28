@@ -146,13 +146,12 @@ public class CourseStatsService {
      */
     public CourseManagementDetailViewDTO getStatsForDetailView(Course course, GradingScale gradingScale) {
 
-        double currentTotalLlmCostInUsd = llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId());
-        long unpricedLlmRequestCount = llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId());
+        var cost = llmTokenUsageTraceRepository.findCourseCost(course.getId());
         long start = System.currentTimeMillis();
         var courseExercises = exerciseScoringRepository.findExercisePointsByCourseId(course.getId());
         log.debug("exerciseScoringRepository.findExercisePointsByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
         if (courseExercises.isEmpty()) {
-            return new CourseManagementDetailViewDTO(0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0.0, 0.0, currentTotalLlmCostInUsd, unpricedLlmRequestCount);
+            return new CourseManagementDetailViewDTO(0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0.0, 0.0, cost.totalCostUsd(), cost.unpricedRequests());
         }
         // For the average score we need to only consider scores which are included completely or as bonus
         var includedExercises = courseExercises.stream().filter(exercise -> exercise.includedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED).toList();
@@ -198,7 +197,7 @@ public class CourseStatsService {
         double currentPercentageAverageScore = currentMaxAverageScore > 0.0 ? roundScoreSpecifiedByCourseSettings(averageScoreForCourse, course) : 0.0;
         return new CourseManagementDetailViewDTO(currentPercentageAssessments, numberOfAssessments, numberOfSubmissions, currentPercentageComplaints, currentAbsoluteComplaints,
                 currentMaxComplaints, currentPercentageMoreFeedbacks, currentAbsoluteMoreFeedbacks, currentMaxMoreFeedbacks, currentPercentageAverageScore,
-                currentAbsoluteAverageScore, currentMaxAverageScore, currentTotalLlmCostInUsd, unpricedLlmRequestCount);
+                currentAbsoluteAverageScore, currentMaxAverageScore, cost.totalCostUsd(), cost.unpricedRequests());
     }
 
     private DueDateStat countSubmissions(Set<Long> exerciseIds) {

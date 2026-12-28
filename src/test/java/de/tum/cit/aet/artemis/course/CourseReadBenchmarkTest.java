@@ -76,6 +76,21 @@ class CourseReadBenchmarkTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(card.participationResults()).hasSize(34);
         var detail = stats.getStatsForDetailView(course, null);
         assertThat(detail.currentMaxAssessments()).isEqualTo(102L * students);
+        long late = users.stream().filter(user -> user.getId() % 4 != 0).count();
+        for (int i = -3; i < 9; i++) {
+            queryInterceptor.startQueryCount();
+            long start = System.nanoTime();
+            var counts = submissions.countSubmittedParticipationsByExercise(ids);
+            long elapsed = System.nanoTime() - start;
+            assertThat(queryInterceptor.getQueryCount()).isOne();
+            assertThat(counts).hasSize(ids.size()).allSatisfy(row -> {
+                assertThat(row.onTime()).isEqualTo(students);
+                assertThat(row.late()).isEqualTo(late);
+            });
+            if (i >= 0) {
+                log.info("DASHBOARD_COUNTS,{},{},{}", students, i, elapsed);
+            }
+        }
         // Rotate the three reads so each occupies every position equally often.
         for (int i = -3; i < 9; i++) {
             for (int position = 0; position < 3; position++) {

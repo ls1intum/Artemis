@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.communication.dto.CourseHomeCommunicationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CourseHomeQuestionsDTO;
 import de.tum.cit.aet.artemis.communication.service.CourseHomeCommunicationService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
 import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
@@ -99,11 +100,12 @@ public class CourseHomeSectionsService {
      * @param user     the authenticated student
      * @param now      the snapshot timestamp
      * @param since    the preserved publication baseline
+     * @param sharing  course communication configuration from the header
      * @return the section summary with an explicit availability state
      */
-    public CourseHomeCommunicationDTO discussions(long courseId, User user, Instant now, Instant since) {
+    public CourseHomeCommunicationDTO discussions(long courseId, User user, Instant now, Instant since, CourseInformationSharingConfiguration sharing) {
         try {
-            return communication.load(courseId, user, now, since);
+            return communication.load(courseId, user, now, since, sharing);
         }
         catch (DataAccessException ex) {
             return new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()), null, List.of());

@@ -1039,9 +1039,9 @@ public class ExamResource {
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
             @Valid @RequestBody ScorePageRequestDTO request) {
-        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
-                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+        var access = examAccessService.checkScoreAccess(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page(access.userId(), "exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, access.accuracyOfScores()),
                 ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
