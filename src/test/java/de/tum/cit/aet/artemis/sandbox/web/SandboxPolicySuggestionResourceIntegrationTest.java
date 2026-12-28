@@ -358,7 +358,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         anApplicationRuns();
 
         startSuggestion(HttpStatus.CONFLICT);
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody(savePath(), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
         request.postWithResponseBody(loopPath(3), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.CONFLICT);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         assertThat(pushedHead()).isEqualTo(headBefore);

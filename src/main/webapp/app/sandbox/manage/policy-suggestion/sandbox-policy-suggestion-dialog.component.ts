@@ -509,6 +509,10 @@ export class SandboxPolicySuggestionDialogComponent {
                         // The change is pushed, but its builds did not start; a retry starts them without changing the repository again.
                         this.confirmedSave.set({ saved, hash: '' });
                         this.unprocessed.set(true);
+                    } else if (errorKey === LOOP_RUNNING) {
+                        // Another instructor started an automatic application meanwhile, so this save changed nothing.
+                        this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+                        this.loop()?.reload();
                     } else if (error.status === 409 && isSuggestionOf(this.suggestion(), saved)) {
                         this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
                     } else {
@@ -517,9 +521,6 @@ export class SandboxPolicySuggestionDialogComponent {
                         const message = this.errorMessage(error, `${PREFIX}.saveFailed`);
                         this.load();
                         this.failure.set(message);
-                        if (errorKey === LOOP_RUNNING) {
-                            this.loop()?.reload();
-                        }
                     }
                 },
             });
