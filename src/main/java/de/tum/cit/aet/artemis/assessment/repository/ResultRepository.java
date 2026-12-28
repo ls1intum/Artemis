@@ -514,7 +514,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.participation p
                 JOIN p.exercise e
             WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
-                AND TYPE(p) <> ExampleParticipation
+                AND TYPE(p) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL

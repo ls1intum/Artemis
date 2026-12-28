@@ -257,8 +257,8 @@ public class ProgrammingExerciseImportBasicService {
             auxiliaryRepositoryRepository.save(newAuxiliaryRepository);
         }
 
-        // Final save persisting the participation references, the remapped problem statement, the test repository uri
-        // and the auxiliary repositories set above. This runs without an open session, so the returned exercise must
+        // Final save persisting the remapped problem statement, the test repository uri and the auxiliary repositories
+        // set above. This runs without an open session, so the returned exercise must
         // carry the associations its consumers (the surrounding import flow and the serialized response) read rather
         // than relying on lazy proxies. saveForCreation re-fetches the complete new-exercise graph for exactly this
         // reason, so we reuse it here (the import produces a new exercise just like a regular creation).

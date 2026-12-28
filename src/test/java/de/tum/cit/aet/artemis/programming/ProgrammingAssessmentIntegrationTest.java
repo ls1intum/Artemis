@@ -1115,7 +1115,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void cancelAssessmentRejectsTemplateAndSolutionSubmissionsWithoutMutation(boolean solution) throws Exception {
-        var participation = solution ? programmingExercise.getSolutionParticipation() : programmingExercise.getTemplateParticipation();
+        var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExercise.getId());
+        var participation = solution ? exercise.getSolutionParticipation() : exercise.getTemplateParticipation();
         ProgrammingSubmission submission = programmingExerciseUtilService.createProgrammingSubmission(participation, false);
         assertThat(submission.getParticipation()).isNotInstanceOf(StudentParticipation.class);
         request.put("/api/programming/programming-submissions/" + submission.getId() + "/cancel-assessment", null, HttpStatus.FORBIDDEN);

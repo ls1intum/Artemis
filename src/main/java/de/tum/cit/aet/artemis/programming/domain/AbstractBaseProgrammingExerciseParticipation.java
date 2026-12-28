@@ -44,17 +44,22 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
     @Override
     @JsonIgnore
     public Exercise getExercise() {
-        return getProgrammingExercise();
+        return exercise;
     }
 
     @Override
     public void setExercise(Exercise exercise) {
-        if (exercise == null) {
-            setProgrammingExercise(null);
-        }
-        else if (exercise instanceof ProgrammingExercise) {
-            setProgrammingExercise((ProgrammingExercise) exercise);
-        }
+        this.exercise = exercise;
+    }
+
+    @Override
+    public ProgrammingExercise getProgrammingExercise() {
+        return (ProgrammingExercise) exercise;
+    }
+
+    @Override
+    public void setProgrammingExercise(ProgrammingExercise programmingExercise) {
+        setExercise(programmingExercise);
     }
 
     @Override

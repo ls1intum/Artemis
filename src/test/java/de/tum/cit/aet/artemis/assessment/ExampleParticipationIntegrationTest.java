@@ -26,17 +26,21 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /**
- * An example belongs to its exercise like the participation of a student, so everything that counts or lists the work of students has to leave it out.
+ * An example belongs to its exercise like the participation of a student, and so do the template and the solution of a programming exercise. Everything that counts or lists the
+ * work of students has to leave them out.
  */
 class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -103,6 +107,29 @@ class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(countWorkOfStudents()).isEqualTo(withoutExamples);
     }
 
+    /**
+     * The queries only look at the kind of the participation, so a text exercise can stand in for a programming exercise. Its submissions are also the only ones that the
+     * queries about manual assessments accept.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void shouldNotCountTemplateAndSolutionAsWorkOfStudents(boolean submittedInTime) {
+        exercise.setDueDate(submittedInTime ? null : SUBMITTED.minusHours(1));
+        exercise = exerciseRepository.save(exercise);
+        addResult(participationUtilService.addSubmission(exercise, submission(), TEST_PREFIX + "student1"), ASSESSED, submittedInTime);
+        addResult(participationUtilService.addSubmission(exercise, submission(), TEST_PREFIX + "student2"), null, submittedInTime);
+        Map<String, Object> workOfStudents = countWorkOfStudents();
+
+        for (Participation participation : List.of(new TemplateProgrammingExerciseParticipation(), new SolutionProgrammingExerciseParticipation())) {
+            participation.setExercise(exercise);
+            Participation stored = participationRepository.save(participation);
+            addResult(submissionRepository.save(submissionOf(stored)), ASSESSED, submittedInTime);
+            addResult(submissionRepository.save(submissionOf(stored)), null, submittedInTime);
+        }
+
+        assertThat(countWorkOfStudents()).isEqualTo(workOfStudents);
+    }
+
     @Test
     void shouldKeepExamplesAndStudentParticipationsApart() {
         participationUtilService.addSubmission(exercise, submission(), TEST_PREFIX + "student1");
@@ -156,6 +183,12 @@ class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndep
         example.getSubmission().setSubmissionDate(SUBMITTED);
         example.getSubmission().setSubmitted(true);
         return participationUtilService.addExampleSubmission(example);
+    }
+
+    private static Submission submissionOf(Participation participation) {
+        TextSubmission submission = submission();
+        submission.setParticipation(participation);
+        return submission;
     }
 
     private static TextSubmission submission() {

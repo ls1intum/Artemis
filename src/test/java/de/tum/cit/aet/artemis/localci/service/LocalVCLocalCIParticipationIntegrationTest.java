@@ -245,8 +245,8 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetVcsAccessLogOfTemplateParticipation() throws Exception {
         var user = userTestRepository.getUser();
-        vcsAccessLogRepository.save(new VcsAccessLog(user, programmingExercise.getTemplateParticipation(), "instructor", "instructorMail@mail.de", RepositoryActionType.READ,
-                AuthenticationMechanism.SSH, "", ""));
+        var template = templateProgrammingExerciseParticipationRepository.findByProgrammingExerciseIdElseThrow(programmingExercise.getId());
+        vcsAccessLogRepository.save(new VcsAccessLog(user, template, "instructor", "instructorMail@mail.de", RepositoryActionType.READ, AuthenticationMechanism.SSH, "", ""));
         var li = request.getList("/api/programming/programming-exercises/" + programmingExercise.getId() + "/vcs-access-log/TEMPLATE", HttpStatus.OK, VcsAccessLogDTO.class);
         assertThat(li).hasSize(1);
         assertThat(li.getFirst().userId()).isEqualTo(user.getId());

@@ -258,8 +258,8 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
                 : null;
         SubmissionPolicyDTO submissionPolicy = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
-        TemplateSolutionParticipationDTO templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation());
-        TemplateSolutionParticipationDTO solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation());
+        TemplateSolutionParticipationDTO templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(exercise.getLoadedTemplateParticipation());
+        TemplateSolutionParticipationDTO solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(exercise.getLoadedSolutionParticipation());
 
         if (forExport) {
             // Every id below is the identity of a row of this instance. The importer reading the file creates a new

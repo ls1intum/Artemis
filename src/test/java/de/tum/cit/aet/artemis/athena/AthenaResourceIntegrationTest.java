@@ -550,7 +550,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         courseUtilService.saveWithConfigurations(course);
         var foreignCourse = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
         var foreignExercise = ExerciseUtilService.getFirstExerciseWithType(foreignCourse, ProgrammingExercise.class);
-        var template = templateParticipationRepository.findByIdElseThrow(foreignExercise.getTemplateParticipation().getId());
+        var template = templateParticipationRepository.findByProgrammingExerciseIdElseThrow(foreignExercise.getId());
         assertThat(template.getExercise().getId()).isEqualTo(foreignExercise.getId());
         var submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission.setParticipation(template);

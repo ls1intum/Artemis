@@ -1021,12 +1021,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         StudentParticipation participation = new StudentParticipation();
         participation.setParticipant(user);
-        participation.setExercise(null);
-        StudentParticipation studentParticipation = studentParticipationRepository.save(participation);
-        request.get("/api/modeling/participations/" + studentParticipation.getId() + "/latest-modeling-submission", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
-
         participation.setExercise(textExercise);
-        studentParticipation = studentParticipationRepository.save(participation);
+        StudentParticipation studentParticipation = studentParticipationRepository.save(participation);
         request.get("/api/modeling/participations/" + studentParticipation.getId() + "/latest-modeling-submission", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
     }
 

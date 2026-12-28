@@ -640,7 +640,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
                 .hasBeenCalledAtMostTimes(7);
 
-        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("'TPEP'"));
         assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
     }
 
@@ -1682,6 +1682,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetLatestPendingSubmission_notProgrammingParticipation() throws Exception {
         StudentParticipation studentParticipation = new StudentParticipation();
+        studentParticipation.setExercise(programmingExercise);
         studentParticipation = participationRepository.save(studentParticipation);
         request.get(participationsBaseUrl + studentParticipation.getId() + "/latest-pending-submission", HttpStatus.NOT_FOUND, ProgrammingSubmission.class);
     }
