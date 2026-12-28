@@ -444,8 +444,7 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
     void testGetTeam() throws Exception {
         Team team = teamUtilService.addTeamForExercise(exercise, tutor);
 
-        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
+        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class)).hasBeenCalledAtMostTimes(6);
 
         assertThat(serverTeam.name()).as("Team name was fetched correctly").isEqualTo(team.getName());
         assertThat(serverTeam.shortName()).as("Team short name was fetched correctly").isEqualTo(team.getShortName());

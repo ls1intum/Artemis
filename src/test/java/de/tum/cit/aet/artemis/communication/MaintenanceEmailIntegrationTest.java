@@ -20,8 +20,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -52,7 +50,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * and that the JPQL recipient queries return correct results.
  * Uses GreenMail (in-process SMTP server) to intercept and inspect emails sent by the application.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class MaintenanceEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final int EMAIL_TIMEOUT_MS = 5000;

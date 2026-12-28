@@ -346,10 +346,6 @@
                         "name": "Tutor:innen-Training",
                         "description": "Beispielabgaben mit Beispielbewertungen zur Schulung der Tutor:innen."
                     },
-                    "TUTOR_EFFORT": {
-                        "name": "Aufwand der Tutor:innen",
-                        "description": "Statistiken zur Zeit, die Tutor:innen für Bewertungen aufwenden."
-                    },
                     "GRADING_KEYS": {
                         "name": "Notenschlüssel",
                         "description": "Notenstufen von Kursen und Klausuren."

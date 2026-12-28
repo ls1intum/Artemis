@@ -10,8 +10,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -37,7 +35,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Uses GreenMail to verify template rendering, i18n resolution, and SMTP delivery
  * for the digest and alert email templates.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class IrisDashboardEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final int EMAIL_TIMEOUT_MS = 5000;

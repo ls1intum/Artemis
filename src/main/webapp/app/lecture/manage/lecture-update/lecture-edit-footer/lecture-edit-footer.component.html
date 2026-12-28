@@ -24,11 +24,7 @@
             <span class="min-w-0 truncate font-medium" jhiTranslate="artemisApp.lecture.editFooter.noChanges" data-testid="lecture-edit-footer-status"></span>
         }
         @if (!invalidReasons().length) {
-            <span
-                class="page-bottom-bar-optional min-w-0 shrink-[100] truncate text-muted-color"
-                data-testid="lecture-edit-footer-hint"
-                [jhiTranslate]="isEditMode() ? 'artemisApp.lecture.editFooter.contentHint' : 'artemisApp.lecture.editFooter.createHint'"
-            ></span>
+            <span class="page-bottom-bar-optional min-w-0 shrink-[100] truncate text-muted-color" data-testid="lecture-edit-footer-hint" [jhiTranslate]="hintKey()"></span>
         }
     </div>
     @if (invalidReasons().length) {

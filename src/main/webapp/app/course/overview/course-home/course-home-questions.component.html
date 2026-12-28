@@ -22,9 +22,19 @@
                                 [severity]="question.state === 'RESOLVED' ? 'success' : 'secondary'"
                                 size="sm"
                             />
-                            <span class="text-muted-color">{{ 'artemisApp.courseHome.replies' | artemisTranslate: { count: question.totalReplies } }}</span>
+                            <span class="text-muted-color">{{
+                                (question.totalReplies === 1 ? 'artemisApp.courseHome.oneReply' : 'artemisApp.courseHome.replies')
+                                    | artemisTranslate: { count: question.totalReplies }
+                            }}</span>
                             @if ((question.unreadReplies ?? 0) > 0) {
-                                <tumaet-ui-tag [value]="'artemisApp.courseHome.unread' | artemisTranslate: { count: question.unreadReplies }" severity="info" size="sm" />
+                                <tumaet-ui-tag
+                                    [value]="
+                                        (question.unreadReplies === 1 ? 'artemisApp.courseHome.oneUnread' : 'artemisApp.courseHome.unread')
+                                            | artemisTranslate: { count: question.unreadReplies }
+                                    "
+                                    severity="info"
+                                    size="sm"
+                                />
                             }
                         </div>
                     </li>

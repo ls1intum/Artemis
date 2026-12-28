@@ -27,8 +27,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,7 +51,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  * are read like the endpoint of the log does, which leaves out the advertisement of an operation that went on to move data.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final String TEST_PREFIX = "vcsaccesshttps";
@@ -370,6 +367,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void aFetchAndAPushWithAWrongPasswordAreLoggedOnceEachAsFailedAttempts() throws Exception {
         try (Git clone = cloneOverHttps()) {
+            awaitEntries(1);
             vcsAccessLogRepository.deleteAll();
 
             localVCLocalCITestService.testFetchReturnsError(clone, student1Login, "wrong-password", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
@@ -386,6 +384,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void aFetchWithoutAnyPasswordIsNoAttempt() throws Exception {
         try (Git clone = cloneOverHttps()) {
+            awaitEntries(1);
             vcsAccessLogRepository.deleteAll();
 
             localVCLocalCITestService.testFetchReturnsError(clone, student1Login, "", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);

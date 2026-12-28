@@ -135,5 +135,10 @@ sonar {
             "src/main/webapp/app/core/config/monaco.config.ts",
             "src/main/webapp/app/core/config/prod.config.ts",
         ].join(",")
+
+        // The generated OpenAPI client also stays out of the duplication check. The generator writes the same
+        // code for endpoints of the same shape, for example two paged searches, and nobody can share that code
+        // by hand. All other rules still apply to it.
+        property "sonar.cpd.exclusions", "src/main/webapp/app/openapi/**"
     }
 }

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.quiz;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZoneOffset;
@@ -119,7 +119,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         LeaderboardWithCurrentUserEntryDTO leaderboardDTO = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK,
                 LeaderboardWithCurrentUserEntryDTO.class);
         List<LeaderboardEntryDTO> leaderboardEntryDTO = leaderboardDTO.leaderboardEntries();
-        assertThat(leaderboardEntryDTO.size()).isEqualTo(2);
+        assertThat(leaderboardEntryDTO).hasSize(2);
         assertThat(leaderboardEntryDTO).isEqualTo(testList);
         assertThat(leaderboardEntryDTO.getFirst().answeredCorrectly()).isEqualTo(10);
         assertThat(leaderboardEntryDTO.getFirst().answeredWrong()).isEqualTo(10);

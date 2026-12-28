@@ -104,7 +104,7 @@ class CompetencyExpertToolsServiceTest {
             assertThat(actualJsonNode.get("courseId").asLong()).isEqualTo(123L);
             assertThat(actualJsonNode.get("competencies")).isNotNull();
             assertThat(actualJsonNode.get("competencies").isArray()).isTrue();
-            assertThat(actualJsonNode.get("competencies").size()).isEqualTo(2);
+            assertThat(actualJsonNode.get("competencies")).hasSize(2);
         }
 
         @Test
@@ -117,7 +117,7 @@ class CompetencyExpertToolsServiceTest {
             assertThat(actualResult).isNotNull();
             JsonNode actualJsonNode = objectMapper.readTree(actualResult);
             assertThat(actualJsonNode.get("courseId").asLong()).isEqualTo(123L);
-            assertThat(actualJsonNode.get("competencies").size()).isZero();
+            assertThat(actualJsonNode.get("competencies")).isEmpty();
         }
 
         @Test
@@ -320,7 +320,7 @@ class CompetencyExpertToolsServiceTest {
             assertThat(actualJsonNode.get("updated").asInt()).isZero();
             assertThat(actualJsonNode.get("failed").asInt()).isEqualTo(1);
 
-            assertThat(errorsNode.size()).isEqualTo(1);
+            assertThat(errorsNode).hasSize(1);
             assertThat(error.get("competencyTitle").asString()).isEqualTo("Invalid");
             assertThat(error.get("errorType").asString()).isEqualTo("NOT_FOUND");
             assertThat(error.get("details").asString()).contains("ID: 999");
@@ -539,7 +539,7 @@ class CompetencyExpertToolsServiceTest {
             assertThat(jsonNode.get("sessionId").asString()).isEqualTo(sessionId);
             assertThat(jsonNode.get("competencies")).isNotNull();
             assertThat(jsonNode.get("competencies").isArray()).isTrue();
-            assertThat(jsonNode.get("competencies").size()).isEqualTo(1);
+            assertThat(jsonNode.get("competencies")).hasSize(1);
 
             CompetencyExpertToolsService.clearCurrentSessionId();
         }

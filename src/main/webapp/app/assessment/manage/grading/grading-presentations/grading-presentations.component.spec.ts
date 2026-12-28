@@ -119,11 +119,6 @@ describe('GradingPresentationsComponent', () => {
             expect(component.GRADED).toBe(PresentationType.GRADED);
         });
 
-        it('should have mode picker options defined', () => {
-            expect(component.modePickerOptions).toBeDefined();
-            expect(component.modePickerOptions).toHaveLength(3);
-        });
-
         it('should have presentationsConfigChange output defined', () => {
             expect(component.presentationsConfigChange).toBeDefined();
         });

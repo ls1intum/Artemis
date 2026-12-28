@@ -219,8 +219,8 @@ public class JenkinsRequestMockProvider {
         mockCopyBuildPlanFromPlanType(sourceProjectKey, targetProjectKey, planKey, TEMPLATE, true);
     }
 
-    public void mockCopyBuildPlanFromSolution(String sourceProjectKey, String targetProjectKey, String planKey) throws IOException {
-        mockCopyBuildPlanFromPlanType(sourceProjectKey, targetProjectKey, planKey, SOLUTION, false);
+    public void mockCopyBuildPlanFromSolutionIntoExistingTargetFolder(String sourceProjectKey, String targetProjectKey, String planKey) throws IOException {
+        mockCopyBuildPlanFromPlanType(sourceProjectKey, targetProjectKey, planKey, SOLUTION, true);
     }
 
     private void mockCopyBuildPlanFromPlanType(String sourceProjectKey, String targetProjectKey, String planKey, BuildPlanType planType, boolean folderExists) throws IOException {

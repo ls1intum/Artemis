@@ -36,9 +36,7 @@ class PasskeySaml2IntegrationTest extends AbstractSpringIntegrationLocalVCSamlTe
 
         // The request must NOT be redirected to a SAML2 IdP
         assertThat(statusCode).as("POST /login/webauthn should not be redirected to SAML2 IdP").isNotEqualTo(HttpStatus.FOUND.value());
-        if (redirectUrl != null) {
-            assertThat(redirectUrl).as("POST /login/webauthn must not redirect to SAML2 endpoints").doesNotContain("saml2");
-        }
+        assertThat(redirectUrl).as("POST /login/webauthn must not redirect to SAML2 endpoints").isNull();
 
         // The WebAuthn filter should handle the request and return 401 (invalid credentials)
         // or 400 (malformed request), but NOT a redirect

@@ -86,7 +86,7 @@ describe('ProgrammingExerciseGitDiffReport Component', () => {
 
     let mockDiffInformation: RepositoryDiffInformation;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         mockDiffInformation = {
             diffInformations: [
                 {
@@ -135,7 +135,7 @@ describe('ProgrammingExerciseGitDiffReport Component', () => {
             },
         } as unknown as RepositoryDiffInformation;
         MockIntersectionObserver.instances.length = 0;
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [GitDiffReportComponent, MockPipe(ArtemisTranslatePipe), MockComponent(GitDiffLineStatComponent)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient(), provideHttpClientTesting()],
         })

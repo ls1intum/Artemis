@@ -9,7 +9,7 @@ import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 
 /**
@@ -27,10 +27,7 @@ test.describe('Exam grace period', { tag: '@slow' }, () => {
         return { exerciseGroup, exercise };
     }
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A student who hands in during the grace period is accepted', async ({
         browser,
@@ -66,7 +63,7 @@ test.describe('Exam grace period', { tag: '@slow' }, () => {
         expect(dayjs(studentExam.submissionDate).isBefore(end.add(60, 'seconds')), 'the hand-in was inside the grace period').toBe(true);
 
         // What the student typed before the exam ran out is what was handed in.
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
         await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, textFixture);
     });
 

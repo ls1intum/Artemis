@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.programming;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -122,7 +123,7 @@ class ProgrammingExerciseReEvaluationRateLimitIntegrationTest extends AbstractPr
 
         // without the user scope, the second call would be refused by the limit of one request per minute
         for (int i = 0; i < 3; i++) {
-            limiter.enforceBudget("someOtherClassInstructor", RateLimitType.RE_EVALUATION);
+            assertThatCode(() -> limiter.enforceBudget("someOtherClassInstructor", RateLimitType.RE_EVALUATION)).doesNotThrowAnyException();
         }
     }
 }

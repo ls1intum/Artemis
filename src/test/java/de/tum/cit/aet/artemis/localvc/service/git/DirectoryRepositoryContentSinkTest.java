@@ -133,6 +133,6 @@ class DirectoryRepositoryContentSinkTest {
             sink.createDirectory(".git/objects/pack/");
         }
 
-        assertThat(Files.isDirectory(root.resolve(".git/objects/pack"))).isTrue();
+        assertThat(root.resolve(".git/objects/pack")).isDirectory();
     }
 }

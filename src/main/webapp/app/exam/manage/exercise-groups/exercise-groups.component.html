@@ -140,7 +140,7 @@
 }
 
 @if (groupImportVisible()) {
-    <tumaet-ui-dialog [(visible)]="groupImportVisible" [header]="'artemisApp.examManagement.importExam' | artemisTranslate" size="large">
+    <tumaet-ui-dialog [(visible)]="groupImportVisible" [header]="'artemisApp.examManagement.exerciseGroup.import' | artemisTranslate" size="large">
         <jhi-exam-import [subsequentExerciseGroupSelection]="true" [targetCourseId]="courseId()" [targetExamId]="examId()" (imported)="onExerciseGroupsImported($event)" />
     </tumaet-ui-dialog>
 }

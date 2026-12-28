@@ -7,15 +7,15 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_JENKINS;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_SCHEDULING;
 
-import java.io.IOException;
-import java.net.ServerSocket;
-
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+
+import de.tum.cit.aet.artemis.shared.TestPorts;
+import de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration;
 
 // REMOVE_IN_ARTEMIS_11 (Jenkins): test infrastructure for the Jenkins setup, delete with Jenkins support
 /**
@@ -45,8 +45,8 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCBatchTest extends A
 
     // Static initializer runs before @DynamicPropertySource, ensuring ports are available when Spring context starts
     static {
-        serverPort = findAvailableTcpPort();
-        sshPort = findAvailableTcpPort();
+        serverPort = TestPorts.findFreePort();
+        sshPort = TestPorts.findFreePort();
     }
 
     @DynamicPropertySource
@@ -58,16 +58,6 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCBatchTest extends A
 
         // Every test context needs its own Weaviate collection: they share the container but have separate
         // databases whose entity ids overlap, so one shared collection lets them observe each other's rows.
-        de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration.registerWeaviateProperties(registry, weaviateContainer, "JenkinsLocalVC_Batch_");
-    }
-
-    private static int findAvailableTcpPort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
-        catch (IOException e) {
-            throw new IllegalStateException("Could not find an available TCP port", e);
-        }
+        WeaviateTestConfiguration.registerWeaviateProperties(registry, weaviateContainer, "JenkinsLocalVC_Batch_");
     }
 }

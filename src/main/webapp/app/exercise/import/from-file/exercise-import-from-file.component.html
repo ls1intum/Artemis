@@ -1,11 +1,10 @@
-<div class="p-4">
+<div class="flex flex-wrap items-center gap-2">
     <input
         [attr.aria-label]="'accessibility.importExercise' | artemisTranslate"
         type="file"
         data-testid="import-from-file-input"
         accept="application/zip"
         (change)="setFileForExerciseImport($event)"
-        style="margin-right: -10px; padding-right: -10px"
     />
     <tumaet-ui-button
         severity="secondary"
@@ -16,5 +15,5 @@
         (clicked)="uploadExercise()"
         ><span jhiTranslate="artemisApp.exercise.importFromFile.uploadForImport"></span
     ></tumaet-ui-button>
-    <jhi-help-icon text="artemisApp.exercise.importFromFile.description" style="margin-left: 15px" />
+    <jhi-help-icon text="artemisApp.exercise.importFromFile.description" />
 </div>

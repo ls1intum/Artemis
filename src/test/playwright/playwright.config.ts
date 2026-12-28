@@ -29,7 +29,8 @@ export default defineConfig({
         ['./completion-reporter.cjs'],
         ['list'],
         ['junit', { outputFile: process.env.PLAYWRIGHT_TEST_TYPE ? `./test-reports/results-${process.env.PLAYWRIGHT_TEST_TYPE}.xml` : './test-reports/results.xml' }],
-        ...(process.env.PLAYWRIGHT_COVERAGE !== 'off'
+        // Off unless requested: collecting coverage slows down every page, and the report takes more than a minute after the last test.
+        ...(process.env.PLAYWRIGHT_COVERAGE === 'on'
             ? ([
                   [
                       // addCoverageReport matches 'monocart-reporter' in this path to find the output directory for each run.
@@ -100,19 +101,11 @@ export default defineConfig({
         },
     },
 
-    /* Configure projects for fast, slow, and multi-node tests */
+    /* Configure projects for slow, fast, and multi-node tests */
     projects: [
-        // Tests with @fast tag or without any tags. These are the lightweight tests with lower timeout.
-        // grepInvert excludes @multi-node so single-node runs do not pick up cluster-only assertions.
-        {
-            name: 'fast-tests',
-            grep: /@fast|^[^@]*$/,
-            grepInvert: /@multi-node/,
-            timeout: (parseNumber(process.env.FAST_TEST_TIMEOUT_SECONDS) ?? 60) * 1000,
-            use: { browserName: 'chromium', viewport: { width: 1920, height: 1080 } },
-        },
-        // Tests with @slow tag. These tests are expected to run longer
-        // than faster tests and have higher timeout.
+        // Tests with @slow tag. These tests are expected to run longer than faster tests and have higher timeout.
+        // Playwright starts the projects in this order. The long tests come first, so that the short ones fill the workers at
+        // the end of the run instead of leaving them idle while the last long test finishes.
         {
             name: 'slow-tests',
             grep: /@slow/,
@@ -122,6 +115,16 @@ export default defineConfig({
                 browserName: 'chromium',
                 viewport: { width: 1920, height: 1080 },
             },
+        },
+        // Tests with @fast tag or without any tags. These are the lightweight tests with lower timeout.
+        // grepInvert excludes @multi-node so single-node runs do not pick up cluster-only assertions, and @slow because a
+        // @slow test inside a @fast describe block carries both tags and would run in both projects.
+        {
+            name: 'fast-tests',
+            grep: /@fast|^[^@]*$/,
+            grepInvert: /@slow|@multi-node/,
+            timeout: (parseNumber(process.env.FAST_TEST_TIMEOUT_SECONDS) ?? 60) * 1000,
+            use: { browserName: 'chromium', viewport: { width: 1920, height: 1080 } },
         },
         // Tests with @multi-node tag. These exercise the Redis and ActiveMQ and
         // are skipped by the single-node fast pipeline. The multi-node runner opts in explicitly.

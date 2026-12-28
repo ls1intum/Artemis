@@ -35,10 +35,6 @@ export class ExamGradingPage {
         await this.page.getByRole('option', { name: gradeName, exact: true }).click();
     }
 
-    async generateDefaultGrading() {
-        await this.page.locator('button', { hasText: 'Set Default Grading Key' }).click();
-    }
-
     async saveGradingKey() {
         await this.page.locator('button', { hasText: 'Save' }).click();
     }

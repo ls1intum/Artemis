@@ -100,8 +100,9 @@ export function getExamLiveEventsResource(courseId: Signal<number | undefined> |
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'studentExamId', queryParams.studentExamId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/live-events${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/live-events${query}`;
     });
 }
 
@@ -232,8 +233,9 @@ export function getStudentExamGradesForSummaryResource(courseId: Signal<number |
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'includeStudentExam', queryParams.includeStudentExam);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/${studentExamIdValue}/grade-summary${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/${studentExamIdValue}/grade-summary${query}`;
     });
 }
 

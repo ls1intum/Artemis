@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 
 import jakarta.annotation.PreDestroy;
@@ -158,11 +159,11 @@ public class BuildAgentInformationService {
         }
     }
 
-    public void updateLocalBuildAgentInformation(boolean isPaused) {
+    public void updateLocalBuildAgentInformation(BooleanSupplier isPaused) {
         updateLocalBuildAgentInformationWithRecentJob(null, isPaused, false, DEFAULT_CONSECUTIVE_FAILURES);
     }
 
-    public void updateLocalBuildAgentInformation(boolean isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
+    public void updateLocalBuildAgentInformation(BooleanSupplier isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
         updateLocalBuildAgentInformationWithRecentJob(null, isPaused, isPausedDueToFailures, consecutiveFailures);
     }
 
@@ -171,12 +172,13 @@ public class BuildAgentInformationService {
      * Uses the build agent's short name as the stable map key.
      *
      * @param recentBuildJob        the most recent build job
-     * @param isPaused              whether the build agent is paused
+     * @param isPaused              whether the build agent is paused. It is read only under the key lock: an update that read it before waiting for the lock could
+     *                                  overwrite a pause that was published meanwhile.
      * @param isPausedDueToFailures whether the build agent is paused due to consecutive failures
      * @param consecutiveFailures   number of consecutive build failures on the build agent
      */
-    public void updateLocalBuildAgentInformationWithRecentJob(BuildJobQueueItem recentBuildJob, boolean isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
-        updateLocalBuildAgentInformation(agent -> getUpdatedLocalBuildAgentInformation(agent, recentBuildJob, isPaused, isPausedDueToFailures, consecutiveFailures));
+    public void updateLocalBuildAgentInformationWithRecentJob(BuildJobQueueItem recentBuildJob, BooleanSupplier isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
+        updateLocalBuildAgentInformation(agent -> getUpdatedLocalBuildAgentInformation(agent, recentBuildJob, isPaused.getAsBoolean(), isPausedDueToFailures, consecutiveFailures));
     }
 
     /** Applies an update to the current agent record while holding its distributed key lock. */

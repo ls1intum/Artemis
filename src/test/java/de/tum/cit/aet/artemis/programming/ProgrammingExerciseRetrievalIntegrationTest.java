@@ -370,8 +370,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         assertThat(templateResultIdsBefore).containsExactly(templateResult.getId());
 
         String path = "/api/programming/courses/" + course.getId() + "/programming-exercises";
-        List<ProgrammingExerciseListItemDTO> exercises = assertThatDb(() -> request.getList(path, HttpStatus.OK, ProgrammingExerciseListItemDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        List<ProgrammingExerciseListItemDTO> exercises = assertThatDb(() -> request.getList(path, HttpStatus.OK, ProgrammingExerciseListItemDTO.class)).hasBeenCalledAtMostTimes(5);
 
         assertThat(exercises).hasSize(4).filteredOn(item -> !exercise.getId().equals(item.id())).allSatisfy(item -> {
             assertThat(item.templateParticipation().submissions()).singleElement().satisfies(submission -> {

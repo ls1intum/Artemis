@@ -13,7 +13,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
     let course: Course;
 
     test.beforeEach('Create course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin, '/');
+        await login(admin);
         const uid = generateUUID();
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Onboarding ' + uid, courseShortName: 'pw' + uid });
     });
@@ -109,7 +109,12 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         await expect(page.getByTestId('preparation-access')).toBeVisible();
     });
 
-    test('Shows imported course material in preparation after the instructor chooses what to reuse', async ({ page, courseManagementAPIRequests, exerciseAPIRequests }) => {
+    test('Shows imported course material in preparation after the instructor chooses what to reuse', async ({
+        cleanup,
+        page,
+        courseManagementAPIRequests,
+        exerciseAPIRequests,
+    }) => {
         const source = await courseManagementAPIRequests.createCourse();
         try {
             const exercise = await exerciseAPIRequests.createTextExercise({ course: source });
@@ -124,7 +129,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
             await expect(page.getByTestId('preparation-content').getByRole('link')).toContainText(exercise.title!);
             await expect(page.getByTestId('preparation-access')).toBeVisible();
         } finally {
-            await courseManagementAPIRequests.deleteCourse(source, admin);
+            cleanup.deleteCourse(source);
         }
     });
 
@@ -141,20 +146,20 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         const nextResponse1 = page.waitForResponse((resp) => resp.url().includes(`${COURSE_UPDATE_BASE}/${course.id}`) && resp.request().method() === 'PUT');
         await courseOnboarding.clickNext();
         await nextResponse1;
-        await expect(page.locator('[data-testid="onboarding_enrollmentEnabled"]')).toBeVisible();
+        await expect(page.getByTestId('onboarding_enrollmentEnabled')).toBeVisible();
         await courseOnboarding.expectPreviousButtonVisible();
 
         // Advance to step 2: Communication
         const nextResponse2 = page.waitForResponse((resp) => resp.url().includes(`${COURSE_UPDATE_BASE}/${course.id}`) && resp.request().method() === 'PUT');
         await courseOnboarding.clickNext();
         await nextResponse2;
-        await expect(page.locator('[data-testid="onboarding_communicationEnabled"]')).toBeVisible();
+        await expect(page.getByTestId('onboarding_communicationEnabled')).toBeVisible();
 
         // Advance to step 3: Assessment & AI
         const nextResponse3 = page.waitForResponse((resp) => resp.url().includes(`${COURSE_UPDATE_BASE}/${course.id}`) && resp.request().method() === 'PUT');
         await courseOnboarding.clickNext();
         await nextResponse3;
-        await expect(page.locator('[data-testid="onboarding_complaintsEnabled"]')).toBeVisible();
+        await expect(page.getByTestId('onboarding_complaintsEnabled')).toBeVisible();
         await courseOnboarding.expectFinishButtonVisible();
 
         // Finish setup (saves onboardingDone=true and advances to step 4: Explore)
@@ -177,7 +182,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         const nextResponse = page.waitForResponse((resp) => resp.url().includes(`${COURSE_UPDATE_BASE}/${course.id}`) && resp.request().method() === 'PUT');
         await courseOnboarding.clickNext();
         await nextResponse;
-        await expect(page.locator('[data-testid="onboarding_enrollmentEnabled"]')).toBeVisible();
+        await expect(page.getByTestId('onboarding_enrollmentEnabled')).toBeVisible();
 
         // Go back to step 0
         await courseOnboarding.clickPrevious();
@@ -212,7 +217,5 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         await expect(page.getByTestId('onboarding-wizard')).toBeVisible();
     });
 
-    test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
 });

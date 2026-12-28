@@ -8,16 +8,13 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { UserCredentials } from '../../support/users';
 import { Page } from '@playwright/test';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** Two students hand in the same text in an exam: the plagiarism check finds the pair, a confirmed pair becomes one case per student, and a verdict is recorded. */
 test.describe('Exam plagiarism', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     async function handInText(page: Page, exercise: Exercise, text: string) {
         const response = await page.request.post(`api/text/exercises/${exercise.id}/text-submissions`, { data: { text, submitted: true, language: 'ENGLISH' } });

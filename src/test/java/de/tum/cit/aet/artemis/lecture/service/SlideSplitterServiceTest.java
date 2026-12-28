@@ -88,7 +88,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
     private PDDocument testDocument;
 
     @BeforeEach
-    void initTestCase() {
+    void initTestCase() throws IOException {
         var lecture = lectureUtilService.createCourseWithLecture(true);
         // Create a test attachment video unit with a PDF file
         testAttachmentVideoUnit = lectureUtilService.createAttachmentVideoUnitWithSlidesAndFile(lecture, 3, true);
@@ -99,6 +99,8 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         for (int i = 0; i < 3; i++) {
             testDocument.addPage(new PDPage());
         }
+        // The split jobs read the stored file and render every page of it, so it holds these three pages instead of a long lecture
+        testDocument.save(testAttachmentVideoUnit.getAttachment().fileLocation().orElseThrow().path().toFile());
     }
 
     @Test
@@ -114,7 +116,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         for (int i = 0; i < slides.size(); i++) {
             Slide slide = slides.get(i);
@@ -258,7 +260,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // First slide should be hidden with exercise
         Slide firstSlide = slides.stream().filter(s -> s.getSlideNumber() == 1).findFirst().orElse(null);
@@ -335,7 +337,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3); // Should now have 3 slides
+        assertThat(slides).hasSize(3); // Should now have 3 slides
 
         // Verify new slide was created with order 2
         boolean hasSlideWithOrder2 = slides.stream().anyMatch(s -> s.getSlideNumber() == 2);
@@ -393,7 +395,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(2); // Should only have 2 slides attached to unit
+        assertThat(slides).hasSize(2); // Should only have 2 slides attached to unit
 
         // Slide 3 is out of the deck, which keeps the row and marks it rather than deleting it
         Slide slide3 = slideRepository.findById(slideIds.get(2)).orElseThrow();
@@ -807,7 +809,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
                 new SlideOrderDTO(createdSlides.get(1).getId().toString(), 3));
 
         // Verify we have 2 slides before starting the test
-        assertThat(slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId()).size()).isEqualTo(2);
+        assertThat(slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId())).hasSize(2);
 
         // Instead of using the async method, use the direct method with the loaded document
         // This avoids issues with file loading in the asynchronous context
@@ -825,7 +827,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3); // Should have 3 slides now
+        assertThat(slides).hasSize(3); // Should have 3 slides now
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);
@@ -886,23 +888,19 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
             slideSplitterService.splitAttachmentVideoUnitIntoSingleSlides(loadedDoc, testAttachmentVideoUnit, "test-slides.pdf", hiddenPages, pageOrder);
         }
 
-        // Since the method is no longer asynchronous, we can check immediately, but add a small wait time for any DB
-        // operations
-        Thread.sleep(500);
-
         // Get the slides
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
 
-        // If we still don't have slides after waiting, test should fail with useful message
+        // If there are no slides, the test should fail with a useful message
         if (slides == null || slides.isEmpty() || slides.size() < 3) {
             // For debugging, let's check what happened
-            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + " after waiting 500ms. " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", "
-                    + "PDF file size: " + tempPdfPath.toFile().length() + " bytes, " + "Page order: " + pageOrder);
+            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + ". " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", " + "PDF file size: "
+                    + tempPdfPath.toFile().length() + " bytes, " + "Page order: " + pageOrder);
         }
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);
@@ -1081,23 +1079,19 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
             slideSplitterService.splitAttachmentVideoUnitIntoSingleSlides(loadedDoc, testAttachmentVideoUnit, "test-slides.pdf", hiddenPagesList, pageOrderList);
         }
 
-        // Since the method is no longer asynchronous, we can check immediately, but add a small wait time for any DB
-        // operations
-        Thread.sleep(500);
-
         // Get the slides
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
 
-        // If we still don't have slides after waiting, test should fail with useful message
+        // If there are no slides, the test should fail with a useful message
         if (slides == null || slides.isEmpty() || slides.size() < 3) {
             // For debugging, let's check what happened
-            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + " after waiting 500ms. " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", "
-                    + "PDF file size: " + tempPdfPath.toFile().length() + " bytes, ");
+            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + ". " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", " + "PDF file size: "
+                    + tempPdfPath.toFile().length() + " bytes, ");
         }
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);

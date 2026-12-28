@@ -257,12 +257,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         User enrolled = enrolledUser(TEST_PREFIX + "enrolled", longAgo); // enrolled -> keep
         User recent = notEnrolledUser(TEST_PREFIX + "recent", ZonedDateTime.now().toInstant()); // recently active -> keep
 
-        // The Iris bot is excluded from both query phases; set it up (already warned past grace) only if the deployment
-        // did not already seed it, so this test also verifies that it remains untouched.
-        User irisBot = userUtilService.userExistsWithLogin(User.IRIS_BOT_LOGIN) ? null : notEnrolledUser(User.IRIS_BOT_LOGIN, longAgo);
-        if (irisBot != null) {
-            userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
-        }
+        // The Iris bot is excluded from both phases. All tests share it, so remove a warning that another test recorded.
+        User irisBot = userUtilService.getOrCreateIrisBotUser();
+        userActivityService.recordLogin(User.IRIS_BOT_LOGIN, longAgo);
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, null);
 
         // Phase 1 (warn): exactly the one candidate is counted (enrolled, recent, and the bot excluded).
         assertThat(dataCleanupService.countNotEnrolledUsersWarning().users()).isEqualTo(baselineWarnCount + 1);
@@ -276,8 +274,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         dataCleanupService.deleteNotEnrolledUsers();
         assertThat(userRepository.findById(toDeleteId)).get().extracting(User::isDeleted).isEqualTo(false);
 
-        // Backdate the warning past the 30-day grace; now the account is due for deletion.
+        // Backdate the warning past the 30-day grace; now the account is due for deletion. The bot stays even with such a warning.
         userActivityService.recordDeletionWarning(originalLogin, ZonedDateTime.now().minusDays(31).toInstant());
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
         dataCleanupService.deleteNotEnrolledUsers();
 
         // The warned, past-grace account has no blocking references and is physically deleted.
@@ -286,11 +285,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // Enrolled and recently-active users are untouched; the Iris bot is never deleted even when warned past grace.
         assertThat(userRepository.findById(enrolled.getId())).get().extracting(User::isDeleted).isEqualTo(false);
         assertThat(userRepository.findById(recent.getId())).get().extracting(User::isDeleted).isEqualTo(false);
-        if (irisBot != null) {
-            User irisBotAfter = userRepository.findById(irisBot.getId()).orElseThrow();
-            assertThat(irisBotAfter.isDeleted()).isFalse();
-            assertThat(irisBotAfter.getLogin()).isEqualTo(User.IRIS_BOT_LOGIN);
-        }
+        assertThat(userRepository.findById(irisBot.getId())).get().extracting(User::isDeleted).isEqualTo(false);
     }
 
     @Test

@@ -56,7 +56,7 @@ describe('AttachmentVideoUnitsComponent', () => {
     const numberOfPages = 60;
 
     beforeEach(async () => {
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FormsModule,
                 FaIconComponent,
@@ -127,6 +127,7 @@ describe('AttachmentVideoUnitsComponent', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -220,22 +221,24 @@ describe('AttachmentVideoUnitsComponent', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('should get slides to remove', async () => {
+    it('should get slides to remove', () => {
+        vi.useFakeTimers();
         const expectedSlideIndexes = [1, 2, 3];
         // slide indexes are increased by 1 for display in the client
         const expectedSlideNumbers = expectedSlideIndexes.map((n) => n + 1);
         attachmentVideoUnitsComponent.searchTerm = 'key, phrases';
         const getSlidesToRemoveSpy = vi.spyOn(attachmentVideoUnitApi, 'getSlidesToRemove').mockReturnValue(of(expectedSlideIndexes));
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        vi.advanceTimersByTime(500);
         expect(getSlidesToRemoveSpy).toHaveBeenCalledTimes(1);
         expect(attachmentVideoUnitsComponent.removedSlidesNumbers()).toEqual(expectedSlideNumbers);
     });
 
-    it('should not get slides to remove if query is empty', async () => {
+    it('should not get slides to remove if query is empty', () => {
+        vi.useFakeTimers();
         attachmentVideoUnitsComponent.removedSlidesNumbers.set([1, 2, 3]);
         attachmentVideoUnitsComponent.searchTerm = '';
         const getSlidesToRemoveSpy = vi.spyOn(attachmentVideoUnitApi, 'getSlidesToRemove');
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        vi.advanceTimersByTime(500);
         expect(getSlidesToRemoveSpy).not.toHaveBeenCalled();
         expect(attachmentVideoUnitsComponent.removedSlidesNumbers()).toEqual([]);
     });
@@ -254,8 +257,6 @@ describe('AttachmentVideoUnitsComponent', () => {
         await vi.advanceTimersByTimeAsync(1000 * 60 * attachmentVideoUnitsComponent.MINUTES_UNTIL_DELETION);
 
         expect(uploadSlidesSpy).toHaveBeenCalledTimes(2);
-
-        vi.useRealTimers();
     });
 
     it('should say how many sections Artemis found and offer to create that many items', () => {

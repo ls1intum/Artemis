@@ -113,6 +113,30 @@ class UnwrappedSchemaOpenApiCustomizerTest {
     }
 
     @Test
+    void keepsARuleOfTheChildForTheWholeObject() {
+        Schema<?> child = batch().addProperty("password", new StringSchema());
+        child.setAdditionalProperties(false);
+        Map<String, Schema> schemas = schemas(Map.of("BatchDTO", batch(), "BatchWithPasswordDTO", child));
+
+        UnwrappedSchemaOpenApiCustomizer.composeUnwrappedSchemas(schemas, Map.of("BatchWithPasswordDTO", "BatchDTO"));
+
+        assertThat(schemas.get("BatchWithPasswordDTO")).isSameAs(child);
+    }
+
+    @Test
+    void doesNotApplyARuleOfTheParentForTheWholeObjectToTheChild() {
+        Schema<?> child = batch().addProperty("password", new StringSchema());
+        Schema<?> parent = batch();
+        parent.setAdditionalProperties(false);
+        Map<String, Schema> schemas = schemas(Map.of("BatchDTO", parent, "BatchWithPasswordDTO", child));
+
+        UnwrappedSchemaOpenApiCustomizer.composeUnwrappedSchemas(schemas, Map.of("BatchWithPasswordDTO", "BatchDTO"));
+
+        // As an entry of allOf, the closed parent would reject the password.
+        assertThat(schemas.get("BatchWithPasswordDTO")).isSameAs(child);
+    }
+
+    @Test
     void keepsTheUnionBackReferenceOfAMemberFirstAndAddsTheEmbeddedSchema() {
         Schema<?> child = new Schema<>().allOf(List.of(new Schema<>().$ref(REFERENCE_PREFIX + "ResponseDTO"), batch().addProperty("type", new StringSchema())));
         child.setRequired(List.of("type"));
@@ -126,6 +150,15 @@ class UnwrappedSchemaOpenApiCustomizerTest {
         assertThat(parts).extracting(Schema::get$ref).containsExactly(REFERENCE_PREFIX + "ResponseDTO", REFERENCE_PREFIX + "BatchDTO", null);
         assertThat(parts.getLast().getProperties()).containsOnlyKeys("type");
         assertThat(schemas.get("LiveBatchDTO").getRequired()).containsExactly("type");
+    }
+
+    @Test
+    void ignoresAnEmbeddingThatTheApiDoesNotDescribe() {
+        Map<String, Schema> schemas = schemas(Map.of("BatchDTO", batch()));
+
+        UnwrappedSchemaOpenApiCustomizer.composeUnwrappedSchemas(schemas, Map.of("BatchWithPasswordDTO", "BatchDTO"));
+
+        assertThat(schemas).containsOnlyKeys("BatchDTO");
     }
 
     @Test

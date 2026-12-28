@@ -74,34 +74,13 @@ export class ModelingExerciseAssessmentEditor extends AbstractExerciseAssessment
         return super.acceptComplaint(response, examMode, ExerciseType.MODELING);
     }
 
-    async closeAssessmentPanel() {
-        // No-op with the API-driven flow — kept so existing callers (and any UI assertions that
-        // rely on the popover being closed) do not break. Press Escape defensively in case a
-        // popover happened to open via stray click.
-        await this.page.keyboard.press('Escape');
-    }
-
     async submitExample() {
         await this.page.getByText('Save Example Assessment').click();
         await expect(this.page.getByText('Your assessment was saved successfully!')).toBeVisible({ timeout: 30000 });
     }
 
     override async submit() {
-        // Retry transient assessment errors on multi-node runs.
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const responsePromise = this.page.waitForResponse(`${BASE_API}/modeling/modeling-submissions/*/results/*/assessment*`);
-            await super.submitWithoutInterception();
-            const response = await responsePromise;
-            if (response.status() < 400) {
-                return response;
-            }
-            if (attempt === 2) {
-                expect(response.status()).toBe(200);
-                return response;
-            }
-            await this.page.waitForTimeout(1500);
-        }
-        throw new Error('ModelingExerciseAssessmentEditor.submit exhausted retries');
+        return await this.submitAndRetryServerError(`${BASE_API}/modeling/modeling-submissions/*/results/*/assessment*`, () => this.submitWithoutInterception());
     }
 
     /**

@@ -43,21 +43,21 @@
                 (keyup.space)="$event.target === $event.currentTarget ? keyboardAction29.click() : undefined"
             >
                 <div class="flex items-center justify-between">
-                    <span data-testid="sidebar-card-title" class="mr-2 truncate text-sm font-semibold" [title]="sidebarItem.title">
+                    <span data-testid="sidebar-card-title" class="mr-2 flex min-w-0 items-center gap-1 text-sm font-semibold" [title]="sidebarItem.title">
                         @if (sidebarItem.icon) {
                             <fa-icon
+                                class="shrink-0"
                                 [tumAetUiTooltip]="!examTimeLineView() ? (getExerciseIconTooltip(exercises()[i]) | artemisTranslate) : ''"
                                 [fixedWidth]="true"
                                 [icon]="sidebarItem.icon"
                             />
                         }
                         @if (!isCollapsed()) {
-                            <span class="auto-collapse">
-                                {{ sidebarItem.title }}
-                            </span>
+                            <span class="auto-collapse truncate">{{ sidebarItem.title }}</span>
                         }
                     </span>
                     <span
+                        class="shrink-0"
                         data-testid="sidebar-exercise-status"
                         [attr.data-status]="getExerciseButtonStatus(i)"
                         [class]="getExerciseButtonStatus(i)"

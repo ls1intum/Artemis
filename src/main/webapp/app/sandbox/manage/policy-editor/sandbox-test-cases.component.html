@@ -147,7 +147,11 @@
                                             }
                                             <button
                                                 type="button"
-                                                class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) text-sm"
+                                                class="-my-1"
+                                                tumAetUiButton
+                                                severity="secondary"
+                                                variant="text"
+                                                size="small"
                                                 [disabled]="disabled()"
                                                 [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + declared.simpleName"
                                                 [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"
@@ -200,7 +204,11 @@
         }
         <button
             type="button"
-            class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) text-sm"
+            class="-my-1"
+            tumAetUiButton
+            severity="secondary"
+            variant="text"
+            size="small"
             [disabled]="disabled() || (testCase && testCasesWaitForStructure())"
             [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + label"
             [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"

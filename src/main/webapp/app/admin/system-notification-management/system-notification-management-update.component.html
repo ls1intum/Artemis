@@ -1,102 +1,122 @@
-<div class="flex justify-center">
-    <div class="w-full md:w-2/3">
-        <h5 *adminTitleBarTitle id="myNotificationLabel" class="mb-0" jhiTranslate="artemisApp.systemNotification.createOrEditLabel"></h5>
-        <form name="editForm" role="form" (ngSubmit)="save()" #editForm="ngForm" [formGroup]="form">
-            <div>
-                <div class="mb-4 flex flex-col gap-2">
-                    <label for="title" class="font-bold" jhiTranslate="artemisApp.systemNotification.title"></label>
-                    <input
-                        id="title"
-                        type="text"
-                        tumAetUiInput
-                        class="w-full"
-                        name="title"
-                        formControlName="title"
-                        [attr.aria-invalid]="titleControl.errors?.['maxlength'] ? 'true' : null"
-                        [attr.aria-describedby]="titleControl.errors?.['maxlength'] ? 'title-maxlength-error' : null"
-                    />
-                    @if (titleControl.errors?.['maxlength']) {
-                        <small id="title-maxlength-error" class="text-state-danger leading-[calc(1.25/0.875)]" jhiTranslate="artemisApp.systemNotification.titleMaxlength"></small>
-                    }
-                </div>
-                <div class="mb-4 flex flex-col gap-2">
-                    <label for="text" class="font-bold" jhiTranslate="artemisApp.systemNotification.text"></label>
-                    <input
-                        id="text"
-                        type="text"
-                        tumAetUiInput
-                        class="w-full"
-                        name="text"
-                        formControlName="text"
-                        [attr.aria-invalid]="textControl.errors?.['maxlength'] ? 'true' : null"
-                        [attr.aria-describedby]="textControl.errors?.['maxlength'] ? 'text-maxlength-error' : null"
-                    />
-                    @if (textControl.errors?.['maxlength']) {
-                        <small id="text-maxlength-error" class="text-state-danger leading-[calc(1.25/0.875)]" jhiTranslate="artemisApp.systemNotification.textMaxlength"></small>
-                    }
-                </div>
-                <div class="mb-4 flex flex-col gap-2">
-                    <label for="type" class="font-bold" jhiTranslate="artemisApp.systemNotification.type"></label>
-                    <tumaet-ui-select inputId="type" [options]="systemNotificationTypes" optionLabel="name" optionValue="value" formControlName="type" class="w-full" />
-                </div>
-                <div class="mb-4 flex flex-col gap-2">
-                    <label for="notificationDate" class="font-bold" jhiTranslate="artemisApp.systemNotification.notificationDate"></label>
-                    <tumaet-ui-date-picker
-                        inputId="notificationDate"
-                        [hideLabelName]="true"
-                        formControlName="notificationDate"
-                        [shouldDisplayTimeZoneWarning]="false"
-                        [ariaRequired]="true"
-                    />
-                </div>
-                <div class="mb-4 flex flex-col gap-2">
-                    <label for="expireDate" class="font-bold" jhiTranslate="artemisApp.systemNotification.expireDate"></label>
-                    <tumaet-ui-date-picker
-                        inputId="expireDate"
-                        [hideLabelName]="true"
-                        formControlName="expireDate"
-                        [shouldDisplayTimeZoneWarning]="false"
-                        [invalid]="!!expireDate?.errors?.expireMustBeAfterNotification"
-                        [ariaRequired]="true"
-                        [ariaDescribedBy]="expireDate?.errors?.expireMustBeAfterNotification ? 'expireDate-order-error' : undefined"
-                    />
-                    @if (expireDate?.errors?.expireMustBeAfterNotification) {
-                        <small
-                            id="expireDate-order-error"
-                            class="text-state-danger leading-[calc(1.25/0.875)]"
-                            jhiTranslate="error.systemNotificationNeedsNotificationBeforeExpiration"
-                        ></small>
-                    }
-                </div>
-                @if (!form.get('id')?.value) {
-                    <div class="mb-4">
-                        <div class="flex items-center gap-2">
-                            <tumaet-ui-checkbox
-                                [inputId]="'sendMaintenanceEmail'"
-                                [ngModel]="sendMaintenanceEmail()"
-                                (ngModelChange)="sendMaintenanceEmail.set($event)"
-                                [ngModelOptions]="{ standalone: true }"
-                            />
-                            <label for="sendMaintenanceEmail" jhiTranslate="artemisApp.systemNotification.sendMaintenanceEmail"></label>
+<h5
+    *adminTitleBarTitle
+    id="myNotificationLabel"
+    class="mb-0 truncate"
+    [jhiTranslate]="form.controls.id.value ? 'artemisApp.systemNotification.editLabel' : 'artemisApp.systemNotification.createLabel'"
+></h5>
+<form class="page-scroll-layout" name="editForm" novalidate [formGroup]="form">
+    <div class="form-page">
+        <div class="page-scroll-layout__content" cdkScrollable>
+            <jhi-form-section [titleKey]="generalSectionKey">
+                <div class="form-fields">
+                    <tumaet-ui-form-field
+                        controlId="title"
+                        [required]="true"
+                        [invalid]="titleControl.hasError('maxlength') || (titleControl.dirty && titleControl.invalid)"
+                        [error]="(titleControl.hasError('maxlength') ? 'artemisApp.systemNotification.titleMaxlength' : 'entity.validation.required') | artemisTranslate"
+                    >
+                        <span tumAetUiFormFieldLabel id="title-label" jhiTranslate="artemisApp.systemNotification.title"></span>
+                        <input id="title" aria-labelledby="title-label" type="text" tumAetUiInput class="w-full" formControlName="title" />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field controlId="type" [label]="'artemisApp.systemNotification.type' | artemisTranslate" [required]="true">
+                        <tumaet-ui-select
+                            inputId="type"
+                            [options]="[
+                                { value: SystemNotificationType.INFO, label: ('artemisApp.systemNotification.types.INFO' | artemisTranslate) },
+                                { value: SystemNotificationType.WARNING, label: ('artemisApp.systemNotification.types.WARNING' | artemisTranslate) },
+                            ]"
+                            optionLabel="label"
+                            optionValue="value"
+                            formControlName="type"
+                            class="w-full"
+                        />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field
+                        class="col-span-full"
+                        controlId="text"
+                        [invalid]="textControl.invalid"
+                        [error]="'artemisApp.systemNotification.textMaxlength' | artemisTranslate"
+                    >
+                        <span tumAetUiFormFieldLabel id="text-label" jhiTranslate="artemisApp.systemNotification.text"></span>
+                        <input id="text" aria-labelledby="text-label" type="text" tumAetUiInput class="w-full" formControlName="text" />
+                    </tumaet-ui-form-field>
+                    @if (!form.controls.id.value) {
+                        <div class="col-span-full">
+                            <div class="flex items-center gap-2">
+                                <tumaet-ui-checkbox
+                                    inputId="sendMaintenanceEmail"
+                                    [ngModel]="sendMaintenanceEmail()"
+                                    (ngModelChange)="sendMaintenanceEmail.set($event)"
+                                    [ngModelOptions]="{ standalone: true }"
+                                />
+                                <label for="sendMaintenanceEmail" jhiTranslate="artemisApp.systemNotification.sendMaintenanceEmail"></label>
+                            </div>
+                            @if (sendMaintenanceEmail() && recipientCount() !== undefined) {
+                                <tumaet-ui-message severity="info" class="mt-2">
+                                    <span
+                                        [jhiTranslate]="
+                                            recipientCount() === 1
+                                                ? 'artemisApp.systemNotification.maintenanceEmailInfo.one'
+                                                : 'artemisApp.systemNotification.maintenanceEmailInfo.other'
+                                        "
+                                        [translateValues]="{ count: recipientCount() }"
+                                    ></span>
+                                </tumaet-ui-message>
+                            }
                         </div>
-                        @if (sendMaintenanceEmail() && recipientCount() !== undefined) {
-                            <tumaet-ui-message severity="info" class="mt-2">
-                                <span jhiTranslate="artemisApp.systemNotification.maintenanceEmailInfo" [translateValues]="{ count: recipientCount() }"></span>
-                            </tumaet-ui-message>
-                        }
-                    </div>
-                }
-            </div>
-            <div class="mt-4 flex items-center gap-2">
-                <button id="cancelButton" type="button" tumAetUiButton size="small" severity="secondary" (click)="goToOverview()">
-                    <fa-icon [icon]="faBan" />
-                    <span jhiTranslate="entity.action.cancel"></span>
-                </button>
-                <button id="saveButton" type="submit" tumAetUiButton size="small" [disabled]="editForm.form.invalid || isSaving()">
-                    <fa-icon [icon]="faSave" />
-                    <span jhiTranslate="entity.action.save"></span>
-                </button>
-            </div>
-        </form>
+                    }
+                </div>
+            </jhi-form-section>
+            <jhi-form-section [titleKey]="scheduleSectionKey">
+                <div class="form-fields">
+                    <tumaet-ui-form-field
+                        #notificationDateField
+                        controlId="notificationDate"
+                        [label]="'artemisApp.systemNotification.notificationDate' | artemisTranslate"
+                        [required]="true"
+                        [hint]="'entity.timeZoneWarning' | artemisTranslate: { timeZone: currentTimeZone }"
+                    >
+                        <tumaet-ui-date-picker
+                            inputId="notificationDate"
+                            [hideLabelName]="true"
+                            formControlName="notificationDate"
+                            [shouldDisplayTimeZoneWarning]="false"
+                            [ariaLabelledBy]="notificationDateField.labelId()"
+                            [ariaDescribedBy]="notificationDateField.describedBy()"
+                            [ariaRequired]="true"
+                        />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field
+                        #expireDateField
+                        controlId="expireDate"
+                        [label]="'artemisApp.systemNotification.expireDate' | artemisTranslate"
+                        [required]="true"
+                        [invalid]="expireDateControl.hasError('expireMustBeAfterNotification')"
+                        [error]="'error.systemNotificationNeedsNotificationBeforeExpiration' | artemisTranslate"
+                    >
+                        <tumaet-ui-date-picker
+                            inputId="expireDate"
+                            [hideLabelName]="true"
+                            formControlName="expireDate"
+                            [shouldDisplayTimeZoneWarning]="false"
+                            [invalid]="expireDateControl.hasError('expireMustBeAfterNotification')"
+                            [ariaLabelledBy]="expireDateField.labelId()"
+                            [ariaDescribedBy]="expireDateField.describedBy()"
+                            [ariaRequired]="true"
+                        />
+                    </tumaet-ui-form-field>
+                </div>
+            </jhi-form-section>
+        </div>
     </div>
-</div>
+    <jhi-form-footer
+        [hasNotification]="false"
+        [submitsWithEnter]="true"
+        [isCreation]="!form.controls.id.value"
+        createKey="global.generic.create"
+        [isSaving]="isSaving()"
+        [invalidReasons]="invalidReasons()"
+        (save)="save()"
+        (onCancel)="goToOverview()"
+    />
+</form>

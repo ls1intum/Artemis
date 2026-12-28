@@ -10,9 +10,9 @@ import { CourseManagementExercisesComponent } from 'app/course/manage/exercises/
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseVariantGroupDTO, ExerciseVariantGroupService } from 'app/course/manage/exercises/exercise-variant-group.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SortService } from 'app/foundation/service/sort.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -89,9 +89,9 @@ describe('Course Management Exercises Component', () => {
                 MockProvider(QuizExerciseService, {
                     findForCourse: () => of([]),
                 }),
-                MockProvider(TextExerciseService),
+                MockProvider(TextExerciseApi),
                 MockProvider(FileUploadExerciseService),
-                MockProvider(ModelingExerciseService),
+                MockProvider(ModelingExerciseApi),
                 ProgrammingExerciseService,
                 MockProvider(ExerciseService),
                 MockProvider(SortService),
@@ -510,7 +510,7 @@ describe('Course Management Exercises Component', () => {
         beforeEach(() => {
             comp.ngOnInit();
             programmingDelete = vi.spyOn(TestBed.inject(ProgrammingExerciseService), 'delete').mockReturnValue(of(new HttpResponse<void>()));
-            textDelete = vi.spyOn(TestBed.inject(TextExerciseService), 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            textDelete = vi.spyOn(TestBed.inject(TextExerciseApi), 'deleteTextExercise').mockReturnValue(of(undefined));
         });
 
         it('emits an empty error and skips the server when nothing is selected', () => {
@@ -678,7 +678,7 @@ describe('Course Management Exercises Component', () => {
 
         it('deletes quiz, modeling and file-upload exercises via their services', () => {
             const quizDelete = vi.spyOn(TestBed.inject(QuizExerciseDeletionApi), 'deleteQuizExercise').mockReturnValue(of(undefined));
-            const modelingDelete = vi.spyOn(TestBed.inject(ModelingExerciseService), 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            const modelingDelete = vi.spyOn(TestBed.inject(ModelingExerciseApi), 'deleteModelingExercise').mockReturnValue(of(undefined));
             const fileUploadDelete = vi.spyOn(TestBed.inject(FileUploadExerciseService), 'delete').mockReturnValue(of(undefined));
             comp.exercises.set([
                 { id: 3, type: ExerciseType.QUIZ } as Exercise,
