@@ -31,7 +31,6 @@ import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTes
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
@@ -117,6 +116,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         for (int i = 0; i < 3; i++) {
             var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Graded exercise " + i, TEST_PREFIX);
             var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+            exercise.setDueDate(ZonedDateTime.now().minusHours(2));
             exercise.setAssessmentDueDate(ZonedDateTime.now().minusHours(1));
             exercise.setProblemStatement("Large statement".repeat(200));
             exercise.setGradingInstructions("For assessors");
@@ -124,7 +124,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             exercise.setExampleSolutionPublicationDate(ZonedDateTime.now().minusMinutes(5));
             exerciseRepository.save(exercise);
             var participation = participations.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
-            participations.addSubmissionWithFinishedResultsWithAssessor(participation, new TextSubmission(), TEST_PREFIX + "tutor1");
+            participations.createSubmissionAndResult(participation, 80, true);
         }
         var viewer = userTestRepository.getUserWithCourseRolesAndAuthorities();
         var projected = assertThatDb(() -> courseService.findAllForDashboardWithExercisesForUser(viewer)).hasBeenCalledAtMostTimes(3);
@@ -143,7 +143,8 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0);
             var actual = projected.stream().filter(candidate -> candidate.getId().equals(course.getId())).findFirst().orElseThrow();
             var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0);
-            assertThat(response.participationResults()).hasSize(1);
+            assertThat(response.participationResults()).singleElement().satisfies(result -> assertThat(result.score()).isEqualTo(80.0));
+            assertThat(response.totalScores().studentScores().absoluteScore()).isPositive();
             assertThat(response).isEqualTo(expected);
         }
     }
