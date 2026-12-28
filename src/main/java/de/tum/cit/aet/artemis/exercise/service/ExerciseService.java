@@ -26,13 +26,13 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -116,7 +116,7 @@ public class ExerciseService {
 
     private final RatingService ratingService;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final Optional<ExamLiveEventsApi> examLiveEventsApi;
 
@@ -134,7 +134,7 @@ public class ExerciseService {
             TeamRepository teamRepository, ProgrammingExerciseRepository programmingExerciseRepository, StudentParticipationRepository studentParticipationRepository,
             ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
             ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, GradingCriterionRepository gradingCriterionRepository,
-            FeedbackRepository feedbackRepository, RatingService ratingService, ExampleSubmissionRepository exampleSubmissionRepository,
+            FeedbackRepository feedbackRepository, RatingService ratingService, ExampleParticipationRepository exampleParticipationRepository,
             Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, SubmissionPolicyRepository submissionPolicyRepository) {
@@ -154,7 +154,7 @@ public class ExerciseService {
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.feedbackRepository = feedbackRepository;
         this.ratingService = ratingService;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.examLiveEventsApi = examLiveEventsApi;
         this.groupNotificationScheduleService = groupNotificationScheduleService;
         this.competencyRelationApi = competencyRelationApi;
@@ -386,11 +386,11 @@ public class ExerciseService {
      */
     public void checkExampleSubmissions(Exercise exercise) {
         // Avoid recursions
-        if (!exercise.getExampleSubmissions().isEmpty()) {
-            Set<ExampleSubmission> exampleSubmissionsWithResults = exampleSubmissionRepository.findAllWithResultByExerciseId(exercise.getId());
-            exercise.setExampleSubmissions(exampleSubmissionsWithResults);
-            exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmission.setExercise(null));
-            exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmission.setTutorParticipations(null));
+        if (!exercise.getExampleParticipations().isEmpty()) {
+            Set<ExampleParticipation> exampleParticipationsWithResults = exampleParticipationRepository.findAllWithResultByExerciseId(exercise.getId());
+            exercise.setExampleParticipations(exampleParticipationsWithResults);
+            exercise.getExampleParticipations().forEach(exampleParticipation -> exampleParticipation.setExercise(null));
+            exercise.getExampleParticipations().forEach(exampleParticipation -> exampleParticipation.setTutorParticipations(null));
         }
     }
 
@@ -400,8 +400,8 @@ public class ExerciseService {
      * @param exercise the exercise for which example submissions should be found
      * @return the example submissions for the given exercise
      */
-    public Set<ExampleSubmission> findExampleSubmissionsForExercise(Exercise exercise) {
-        return exampleSubmissionRepository.findAllWithResultByExerciseId(exercise.getId());
+    public Set<ExampleParticipation> findExampleSubmissionsForExercise(Exercise exercise) {
+        return exampleParticipationRepository.findAllWithResultByExerciseId(exercise.getId());
     }
 
     /**

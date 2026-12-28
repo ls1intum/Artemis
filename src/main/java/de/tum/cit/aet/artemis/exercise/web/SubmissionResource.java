@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -124,7 +125,8 @@ public class SubmissionResource {
 
         Optional<Submission> submission = submissionRepository.findWithEagerResultsAndAssessorById(submissionId);
 
-        if (submission.isEmpty()) {
+        // An example is deleted as a whole through the example submission endpoint. Deleting only its submission would leave an empty example behind.
+        if (submission.isEmpty() || submission.get().getParticipation() instanceof ExampleParticipation) {
             log.error("Submission with id: {} cannot be deleted", submissionId);
             return ResponseEntity.notFound().build();
         }

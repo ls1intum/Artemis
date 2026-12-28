@@ -49,7 +49,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.connector.AthenaRequestMockProvider;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -118,7 +118,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     private SubmissionTestRepository submissionRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -524,7 +524,28 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addExampleSubmission(exampleSubmission);
         request.delete("/api/text/exercises/" + exampleSubmission.getExercise().getId() + "/example-submissions/" + exampleSubmission.getId() + "/example-text-assessment/feedback",
                 HttpStatus.FORBIDDEN);
-        assertThat(exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult()).isNotNull();
+        assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void openingAnExampleAsStudentWork_notFound() throws Exception {
+        var withoutAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise, true));
+        var withAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assessed example text", textExercise, true));
+        participationUtilService.addResultToSubmission(withAssessment.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
+        long resultId = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withAssessment.getId()).getSubmission().getLatestResult().getId();
+
+        for (var example : List.of(withoutAssessment, withAssessment)) {
+            request.get("/api/text/text-submissions/" + example.getSubmission().getId() + "/for-assessment", HttpStatus.NOT_FOUND, TextParticipationDTO.class);
+        }
+
+        assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withoutAssessment.getId()).getSubmission().getResults())
+                .as("no draft was started on the example").isEmpty();
+        assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withAssessment.getId()).getSubmission().getResults()).singleElement()
+                .satisfies(result -> {
+                    assertThat(result.getId()).isEqualTo(resultId);
+                    assertThat(result.getAssessor()).as("the tutor did not claim the example assessment").isNull();
+                });
     }
 
     @Test
@@ -537,7 +558,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addExampleSubmission(exampleSubmission);
         request.delete("/api/text/exercises/" + exampleSubmission.getExercise().getId() + "/example-submissions/" + exampleSubmission.getId() + "/example-text-assessment/feedback",
                 HttpStatus.NO_CONTENT);
-        assertThat(exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult()).isNull();
+        assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult()).isNull();
         assertThat(textBlockRepository.findAllBySubmissionId(exampleSubmission.getSubmission().getId())).isEmpty();
     }
 
@@ -551,7 +572,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addExampleSubmission(exampleSubmission);
         long randomId = 4532;
         request.delete("/api/text/exercises/" + randomId + "/example-submissions/" + exampleSubmission.getId() + "/example-text-assessment/feedback", HttpStatus.BAD_REQUEST);
-        assertThat(exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult().getFeedbacks()).isEmpty();
+        assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.getId()).getSubmission().getLatestResult().getFeedbacks())
+                .isEmpty();
         assertThat(textBlockRepository.findAllBySubmissionId(exampleSubmission.getSubmission().getId())).isEmpty();
     }
 
@@ -1371,9 +1393,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         userUtilService.enrollUserInCourse(user, textExercise.getCourseViaExerciseGroupOrCourseMember(), CourseRole.TEACHING_ASSISTANT);
         request.get(url + "/for-instructor", HttpStatus.FORBIDDEN, TextExampleResultDTO.class);
         request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
-        example = exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
+        example = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         example.setUsedForTutorial(false);
-        exampleSubmissionRepository.save(example);
+        exampleParticipationRepository.save(example);
         var nonTutorial = request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
         assertThat(nonTutorial.id()).isEqualTo(management.id());
         assertThat(nonTutorial.feedbacks()).extracting(FeedbackDTO::detailText).containsExactlyInAnyOrder("private solution", "general solution");

@@ -13,10 +13,10 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
@@ -47,11 +47,11 @@ public class ModelingExerciseImportService extends ExerciseImportService {
 
     private final CompetencyExerciseLinkService competencyExerciseLinkService;
 
-    public ModelingExerciseImportService(ModelingExerciseRepository modelingExerciseRepository, ExampleSubmissionRepository exampleSubmissionRepository,
+    public ModelingExerciseImportService(ModelingExerciseRepository modelingExerciseRepository, ExampleParticipationRepository exampleParticipationRepository,
             SubmissionRepository submissionRepository, ResultRepository resultRepository, ChannelService channelService, FeedbackService feedbackService,
             Optional<CompetencyProgressApi> competencyProgressApi, CompetencyExerciseLinkService competencyExerciseLinkService,
             ExerciseConfigurationService exerciseConfigurationService) {
-        super(exampleSubmissionRepository, submissionRepository, resultRepository, feedbackService, exerciseConfigurationService);
+        super(exampleParticipationRepository, submissionRepository, resultRepository, feedbackService, exerciseConfigurationService);
         this.modelingExerciseRepository = modelingExerciseRepository;
         this.channelService = channelService;
         this.competencyProgressApi = competencyProgressApi;
@@ -91,7 +91,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
         final ModelingExercise persistedExercise = savedExercise;
 
         channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(persistedExercise.getChannelName()));
-        persistedExercise.setExampleSubmissions(copyExampleSubmission(sourceExercise, persistedExercise, gradingInstructionCopyTracker));
+        persistedExercise.setExampleParticipations(copyExampleSubmission(sourceExercise, persistedExercise, gradingInstructionCopyTracker));
 
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(persistedExercise));
 
@@ -129,47 +129,46 @@ public class ModelingExerciseImportService extends ExerciseImportService {
      * @param gradingInstructionCopyTracker The mapping from original GradingInstruction Ids to new GradingInstruction instances.
      * @return The cloned set of example submissions
      */
-    private Set<ExampleSubmission> copyExampleSubmission(Exercise sourceExercise, Exercise newExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    private Set<ExampleParticipation> copyExampleSubmission(Exercise sourceExercise, Exercise newExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         log.debug("Copying the ExampleSubmissions to new Exercise: {}", newExercise);
-        Set<ExampleSubmission> newExampleSubmissions = new HashSet<>();
-        for (ExampleSubmission originalExampleSubmission : sourceExercise.getExampleSubmissions()) {
-            ModelingSubmission originalSubmission = (ModelingSubmission) originalExampleSubmission.getSubmission();
-            ModelingSubmission newSubmission = (ModelingSubmission) copySubmission(originalSubmission, newExercise, gradingInstructionCopyTracker);
+        Set<ExampleParticipation> newExampleParticipations = new HashSet<>();
+        for (ExampleParticipation originalExampleParticipation : sourceExercise.getExampleParticipations()) {
+            ModelingSubmission originalSubmission = (ModelingSubmission) originalExampleParticipation.getSubmission();
 
-            ExampleSubmission newExampleSubmission = new ExampleSubmission();
-            newExampleSubmission.setExercise(newExercise);
-            newExampleSubmission.setSubmission(newSubmission);
-            newExampleSubmission.setAssessmentExplanation(originalExampleSubmission.getAssessmentExplanation());
+            ExampleParticipation newExampleParticipation = new ExampleParticipation();
+            newExampleParticipation.setExercise(newExercise);
+            newExampleParticipation.setAssessmentExplanation(originalExampleParticipation.getAssessmentExplanation());
+            newExampleParticipation = exampleParticipationRepository.save(newExampleParticipation);
 
-            exampleSubmissionRepository.save(newExampleSubmission);
-            newExampleSubmissions.add(newExampleSubmission);
+            newExampleParticipation.setSubmission(copySubmission(originalSubmission, newExampleParticipation, gradingInstructionCopyTracker));
+            newExampleParticipations.add(newExampleParticipation);
         }
-        return newExampleSubmissions;
+        return newExampleParticipations;
     }
 
     /**
      * Copies a submission and its latest assessment for use as an example in the target exercise.
      *
      * @param originalSubmission            the submission to copy
-     * @param targetExercise                the exercise that owns the copy
+     * @param targetExample                 the saved example that owns the copy
      * @param gradingInstructionCopyTracker mapping from original instruction IDs to instructions in the target exercise
      * @return the copied submission
      */
-    public Submission copySubmission(Submission originalSubmission, Exercise targetExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    public Submission copySubmission(Submission originalSubmission, ExampleParticipation targetExample, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         ModelingSubmission newSubmission = new ModelingSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
             newSubmission.setExampleSubmission(true);
             newSubmission.setSubmissionDate(originalSubmission.getSubmissionDate());
             newSubmission.setType(originalSubmission.getType());
-            newSubmission.setParticipation(originalSubmission.getParticipation());
+            newSubmission.setParticipation(targetExample);
             newSubmission.setExplanationText(((ModelingSubmission) originalSubmission).getExplanationText());
             newSubmission.setModel(((ModelingSubmission) originalSubmission).getModel());
 
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
             Result originalResult = originalSubmission.getLatestResult();
             if (originalResult != null) {
-                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, targetExercise, gradingInstructionCopyTracker));
+                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, targetExample.getExercise(), gradingInstructionCopyTracker));
             }
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
         }

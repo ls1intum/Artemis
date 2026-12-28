@@ -514,6 +514,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.participation p
                 JOIN p.exercise e
             WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
+                AND TYPE(p) <> ExampleParticipation
                 AND e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL
@@ -595,7 +596,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     @Query("""
             SELECT COUNT(DISTINCT p)
-            FROM Participation p
+            FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE p.exercise.id = :exerciseId
@@ -609,7 +610,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     @Query("""
             SELECT COUNT(DISTINCT p)
-            FROM Participation p
+            FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE p.exercise.id = :exerciseId

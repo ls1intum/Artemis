@@ -46,6 +46,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Submission s
             WHERE s.submissionDate >= :startDate
                 AND s.submissionDate <= :endDate
+                AND TYPE(s.participation) <> ExampleParticipation
                 AND (
                     s.participation.exercise.exerciseGroup IS NOT NULL
                     OR EXISTS (SELECT c FROM Course c WHERE s.participation.exercise.course.testCourse = FALSE)
@@ -63,6 +64,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Submission s
             WHERE s.submissionDate >= :startDate
                 AND s.submissionDate <= :endDate
+                AND TYPE(s.participation) <> ExampleParticipation
                 AND s.participation.exercise.id IN :exerciseIds
             GROUP BY s.submissionDate
             ORDER BY s.submissionDate ASC
@@ -78,6 +80,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Submission s
             WHERE s.submissionDate >= :startDate
                 AND s.submissionDate <= :endDate
+                AND TYPE(s.participation) <> ExampleParticipation
                 AND s.participation.exercise.id = :exerciseId
             GROUP BY s.submissionDate
             ORDER BY s.submissionDate ASC
@@ -318,6 +321,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Result r
             WHERE r.completionDate >= :startDate
                 AND r.completionDate <= :endDate
+                AND TYPE(r.submission.participation) <> ExampleParticipation
                 AND (
                     r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL
                     OR r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC
@@ -371,6 +375,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Result r
             WHERE r.completionDate >= :startDate
                 AND r.completionDate <= :endDate
+                AND TYPE(r.submission.participation) <> ExampleParticipation
                 AND (
                     r.submission.participation.exercise.exerciseGroup IS NOT NULL
                     OR EXISTS (SELECT c FROM Course c WHERE r.submission.participation.exercise.course.testCourse = FALSE)
@@ -416,6 +421,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             FROM Result r
             WHERE r.completionDate >= :startDate
                 AND r.completionDate <= :endDate
+                AND TYPE(r.submission.participation) <> ExampleParticipation
                 AND (
                     r.submission.participation.exercise.exerciseGroup IS NOT NULL
                     OR EXISTS(SELECT c FROM Course c WHERE r.submission.participation.exercise.course.testCourse = FALSE ))

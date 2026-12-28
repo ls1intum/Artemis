@@ -86,6 +86,7 @@ public interface RatingRepository extends ArtemisJpaRepository<Rating, Long> {
                 JOIN s.participation p
                 LEFT JOIN Rating ra ON ra.result = r
             WHERE r.completionDate IS NOT NULL
+                AND TYPE(p) <> ExampleParticipation
                 AND p.exercise.id IN :exerciseIds
             GROUP BY p.exercise.id
             """)

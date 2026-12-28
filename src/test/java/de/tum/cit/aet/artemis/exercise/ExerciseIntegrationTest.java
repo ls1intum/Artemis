@@ -1247,7 +1247,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         participationUtilService.addResultToSubmission(toRead.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1")).assessedExercise(exercise)
                 .status(TutorParticipationStatus.TRAINED);
-        tutorParticipation.addTrainedExampleSubmissions(toAssess);
+        tutorParticipation.addTrainedExampleParticipation(toAssess);
         tutorParticipationRepo.save(tutorParticipation);
 
         Map<String, Object> json = getJsonMap("/api/exercise/exercises/" + exercise.getId() + "/for-assessment-dashboard");

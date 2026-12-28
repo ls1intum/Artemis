@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -70,11 +70,11 @@ public record ExampleSubmissionDetailDTO(Long id, boolean usedForTutorial, @Null
     /**
      * Maps an example submission to the response.
      *
-     * @param exampleSubmission the example submission to map
+     * @param exampleParticipation the example submission to map
      * @return the response
      */
-    public static ExampleSubmissionDetailDTO of(ExampleSubmission exampleSubmission) {
-        return new ExampleSubmissionDetailDTO(exampleSubmission.getId(), exampleSubmission.isUsedForTutorial(), exampleSubmission.getAssessmentExplanation(),
-                SubmissionContentDTO.of(exampleSubmission.getSubmission()));
+    public static ExampleSubmissionDetailDTO of(ExampleParticipation exampleParticipation) {
+        return new ExampleSubmissionDetailDTO(exampleParticipation.getId(), exampleParticipation.isUsedForTutorial(), exampleParticipation.getAssessmentExplanation(),
+                SubmissionContentDTO.of(exampleParticipation.getSubmission()));
     }
 }

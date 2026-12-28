@@ -251,7 +251,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     Optional<ProgrammingExercise> findWithAuxiliaryRepositoriesById(long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
-            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleSubmissions" })
+            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleParticipations" })
     Optional<ProgrammingExercise> findForUpdateById(long exerciseId);
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
@@ -1003,7 +1003,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT DISTINCT e
             FROM ProgrammingExercise e
                 LEFT JOIN FETCH e.gradingCriteria
-                LEFT JOIN FETCH e.exampleSubmissions
+                LEFT JOIN FETCH e.exampleParticipations
             WHERE e.id = :exerciseId
             """)
     Optional<ProgrammingExercise> findByIdWithGradingCriteriaAndExampleSubmissions(@Param("exerciseId") long exerciseId);
@@ -1451,7 +1451,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         CompetencyLinks(ProgrammingExercise_.COMPETENCY_LINKS),
         Teams(ProgrammingExercise_.TEAMS),
         TutorParticipations(ProgrammingExercise_.TUTOR_PARTICIPATIONS),
-        ExampleSubmissions(ProgrammingExercise_.EXAMPLE_SUBMISSIONS),
+        ExampleSubmissions(ProgrammingExercise_.EXAMPLE_PARTICIPATIONS),
         PlagiarismCases(ProgrammingExercise_.PLAGIARISM_CASES);
         // @formatter:on
 

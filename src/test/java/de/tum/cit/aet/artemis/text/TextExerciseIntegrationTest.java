@@ -53,7 +53,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -61,7 +61,6 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
@@ -154,9 +153,6 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private TextSubmissionTestRepository textSubmissionRepository;
-
-    @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepo;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -911,13 +907,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setProblemStatement("New problem statement");
 
         // add example submission to exercise
-        TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Lorem Ipsum Foo Bar", Language.ENGLISH, true);
-        textSubmissionRepository.save(textSubmission);
-        ExampleSubmission exampleSubmission = new ExampleSubmission();
-        exampleSubmission.setSubmission(textSubmission);
-        exampleSubmission.setExercise(textExercise);
-        exampleSubmissionRepo.save(exampleSubmission);
-        textExercise.addExampleSubmission(exampleSubmission);
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Lorem Ipsum Foo Bar", textExercise, true));
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, textExercise, 1)));
 
         TextExerciseResponseDTO updatedTextExercise = request.putWithResponseBody("/api/text/text-exercises",
@@ -1310,8 +1300,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
                 UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
-        assertThat(newTextExercise.getExampleSubmissions()).hasSize(1);
-        ExampleSubmission newExampleSubmission = newTextExercise.getExampleSubmissions().iterator().next();
+        assertThat(newTextExercise.getExampleParticipations()).hasSize(1);
+        ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
         var textBlocks = ((TextSubmission) newExampleSubmission.getSubmission()).getBlocks();
         assertThat(textBlocks).hasSize(2);
 
@@ -1346,8 +1336,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
                 UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
-        assertThat(newTextExercise.getExampleSubmissions()).as("the example submission is imported even without a result").hasSize(1);
-        ExampleSubmission newExampleSubmission = newTextExercise.getExampleSubmissions().iterator().next();
+        assertThat(newTextExercise.getExampleParticipations()).as("the example submission is imported even without a result").hasSize(1);
+        ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
         assertThat(newExampleSubmission.getSubmission().getResults()).as("no result is invented for an unassessed example submission").isEmpty();
     }
 
@@ -1381,7 +1371,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         assertThat(newTextExercise.competencyLinks()).hasSize(1);
         var savedExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExercise.id());
-        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+        assertThat(savedExercise.getExampleParticipations()).singleElement().satisfies(example -> {
             var copiedResult = example.getSubmission().getLatestResult();
             assertThat(copiedResult.getExerciseId()).isEqualTo(newTextExercise.id());
             assertThat(copiedResult.getScore()).isEqualTo(12.5D);
@@ -2264,7 +2254,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setGradingCriteria(gradingCriteria);
 
         // Create example submission
-        Set<ExampleSubmission> exampleSubmissionSet = new HashSet<>();
+        Set<ExampleParticipation> exampleSubmissionSet = new HashSet<>();
         var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise, true);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         TextSubmission textSubmission = (TextSubmission) participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL,
@@ -2275,7 +2265,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textSubmission.addResult(result);
         textSubmissionRepository.save(textSubmission);
         exampleSubmissionSet.add(exampleSubmission);
-        textExercise.setExampleSubmissions(exampleSubmissionSet);
+        textExercise.setExampleParticipations(exampleSubmissionSet);
 
         request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate" + "?deleteFeedback=false",
                 de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.OK);
@@ -2425,7 +2415,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         var imported = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(importedTextExercise.id());
-        var importedExampleSubmission = imported.getExampleSubmissions().iterator().next();
+        var importedExampleSubmission = imported.getExampleParticipations().iterator().next();
         var importedResult = importedExampleSubmission.getSubmission().getLatestResult();
         assertThat(importedResult.getExerciseId()).isEqualTo(importedTextExercise.id());
         assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());

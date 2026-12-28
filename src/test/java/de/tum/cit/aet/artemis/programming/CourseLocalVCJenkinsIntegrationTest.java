@@ -1683,7 +1683,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
             CourseAssessmentDashboardDTO course = request.get("/api/course/courses/" + testCourse.getId() + "/for-assessment-dashboard", HttpStatus.OK,
                     CourseAssessmentDashboardDTO.class);
             if (course.exercises() != null && !course.exercises().isEmpty()) {
-                assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from example_submission ") || sql.contains("trained_example_submissions"));
+                assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("discriminator='EP'") || sql.contains("tutor_participation_trained_example"));
                 assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
                 if (course.exercises().stream().anyMatch(exercise -> !"programming".equals(exercise.type()))) {
                     assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(" join submission ")

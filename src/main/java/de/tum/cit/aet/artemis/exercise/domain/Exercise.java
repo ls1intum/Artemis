@@ -46,7 +46,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -165,7 +165,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnoreProperties("exercise")
-    private Set<ExampleSubmission> exampleSubmissions = new HashSet<>();
+    private Set<ExampleParticipation> exampleParticipations = new HashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIncludeProperties({ "id" })
@@ -463,23 +463,12 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         return exam;
     }
 
-    public Set<ExampleSubmission> getExampleSubmissions() {
-        return exampleSubmissions;
+    public Set<ExampleParticipation> getExampleParticipations() {
+        return exampleParticipations;
     }
 
-    public Exercise addExampleSubmission(ExampleSubmission exampleSubmission) {
-        this.exampleSubmissions.add(exampleSubmission);
-        exampleSubmission.setExercise(this);
-        return this;
-    }
-
-    public void removeExampleSubmission(ExampleSubmission exampleSubmission) {
-        this.exampleSubmissions.remove(exampleSubmission);
-        exampleSubmission.setExercise(null);
-    }
-
-    public void setExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        this.exampleSubmissions = exampleSubmissions;
+    public void setExampleParticipations(Set<ExampleParticipation> exampleParticipations) {
+        this.exampleParticipations = exampleParticipations;
     }
 
     public Set<PlagiarismCase> getPlagiarismCases() {
@@ -930,7 +919,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * Just setting the collections to {@code null} breaks the automatic orphan removal and change detection in the database.
      */
     public void disconnectRelatedEntities() {
-        Stream.of(teams, gradingCriteria, studentParticipations, tutorParticipations, exampleSubmissions, plagiarismCases).filter(Objects::nonNull).forEach(Collection::clear);
+        Stream.of(teams, gradingCriteria, studentParticipations, tutorParticipations, exampleParticipations, plagiarismCases).filter(Objects::nonNull).forEach(Collection::clear);
     }
 
     /**

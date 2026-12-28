@@ -21,10 +21,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionDetailDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionRequestDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
- * REST controller for managing ExampleSubmission.
+ * REST controller for managing ExampleParticipation.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -63,7 +63,7 @@ public class ExampleSubmissionResource {
 
     private final ExampleSubmissionService exampleSubmissionService;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final AuthorizationCheckService authCheckService;
 
@@ -71,10 +71,10 @@ public class ExampleSubmissionResource {
 
     private final Optional<TextSubmissionExportApi> textSubmissionExportApi;
 
-    public ExampleSubmissionResource(ExampleSubmissionService exampleSubmissionService, ExampleSubmissionRepository exampleSubmissionRepository,
+    public ExampleSubmissionResource(ExampleSubmissionService exampleSubmissionService, ExampleParticipationRepository exampleParticipationRepository,
             AuthorizationCheckService authCheckService, ExerciseRepository exerciseRepository, Optional<TextSubmissionExportApi> textSubmissionExportApi) {
         this.exampleSubmissionService = exampleSubmissionService;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.authCheckService = authCheckService;
         this.exerciseRepository = exerciseRepository;
         this.textSubmissionExportApi = textSubmissionExportApi;
@@ -117,11 +117,11 @@ public class ExampleSubmissionResource {
             return createExampleSubmission(exerciseId, exampleSubmission);
         }
         checkRequestAndExerciseAccess(exerciseId, exampleSubmission);
-        ExampleSubmission existingExampleSubmission = exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.id());
-        if (!existingExampleSubmission.getExercise().getId().equals(exerciseId)) {
+        ExampleParticipation existingExampleParticipation = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmission.id());
+        if (!existingExampleParticipation.getExercise().getId().equals(exerciseId)) {
             throw new BadRequestAlertException("The exercise id in the path does not match the exercise id of the submission", ENTITY_NAME, "idsNotMatching");
         }
-        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleSubmissionService.update(existingExampleSubmission, exampleSubmission)));
+        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleSubmissionService.update(existingExampleParticipation, exampleSubmission)));
     }
 
     /**
@@ -148,7 +148,7 @@ public class ExampleSubmissionResource {
      * Currently only used for {@link TextExercise TextExercise} to create automatic text blocks.
      *
      * @param exerciseId          the id of the corresponding exercise
-     * @param exampleSubmissionId the id of the exampleSubmission to prepare
+     * @param exampleSubmissionId the id of the exampleParticipation to prepare
      * @return ResponseEntity with status 200 (OK)
      */
     @PostMapping("exercises/{exerciseId}/example-submissions/{exampleSubmissionId}/prepare-assessment")
@@ -156,50 +156,50 @@ public class ExampleSubmissionResource {
     @ManualConfig
     public ResponseEntity<Void> prepareExampleAssessment(@PathVariable Long exerciseId, @PathVariable Long exampleSubmissionId) {
         log.debug("REST request to prepare ExampleSubmission for assessment : {}", exampleSubmissionId);
-        ExampleSubmission exampleSubmission = exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleSubmission.getExercise(), null);
-        if (!exampleSubmission.getExercise().getId().equals(exerciseId)) {
+        ExampleParticipation exampleParticipation = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleParticipation.getExercise(), null);
+        if (!exampleParticipation.getExercise().getId().equals(exerciseId)) {
             throw new BadRequestAlertException("The exercise id in the path does not match the exercise id of the submission", ENTITY_NAME, "idsNotMatching");
         }
 
         // Prepare text blocks for fresh assessment
-        if (exampleSubmission.getExercise().getExerciseType() == ExerciseType.TEXT && exampleSubmission.getSubmission() != null) {
+        if (exampleParticipation.getExercise().getExerciseType() == ExerciseType.TEXT && exampleParticipation.getSubmission() != null) {
             textSubmissionExportApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionExportApi.class))
-                    .prepareTextBlockForExampleSubmission(exampleSubmission.getSubmission().getId());
+                    .prepareTextBlockForExampleSubmission(exampleParticipation.getSubmission().getId());
         }
 
         return ResponseEntity.ok(null);
     }
 
     /**
-     * GET /example-submissions/:exampleSubmissionId : get the "id" exampleSubmission.
+     * GET /example-submissions/:exampleSubmissionId : get the "id" exampleParticipation.
      *
-     * @param exampleSubmissionId the id of the exampleSubmission to retrieve
-     * @return the ResponseEntity with status 200 (OK) and with body the exampleSubmission, or with status 404 (Not Found)
+     * @param exampleSubmissionId the id of the exampleParticipation to retrieve
+     * @return the ResponseEntity with status 200 (OK) and with body the exampleParticipation, or with status 404 (Not Found)
      */
     @GetMapping("example-submissions/{exampleSubmissionId}")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<ExampleSubmissionDetailDTO> getExampleSubmission(@PathVariable Long exampleSubmissionId) {
         log.debug("REST request to get ExampleSubmission : {}", exampleSubmissionId);
-        ExampleSubmission exampleSubmission = exampleSubmissionRepository.findWithSubmissionResultExerciseGradingCriteriaById(exampleSubmissionId)
+        ExampleParticipation exampleParticipation = exampleParticipationRepository.findWithSubmissionResultExerciseGradingCriteriaById(exampleSubmissionId)
                 .orElseThrow(() -> new EntityNotFoundException("ExampleSubmission", exampleSubmissionId));
 
         // For TextExercise, we need to load the text blocks as well
-        if (exampleSubmission.getExercise().getExerciseType() == ExerciseType.TEXT && exampleSubmission.getSubmission() != null) {
+        if (exampleParticipation.getExercise().getExerciseType() == ExerciseType.TEXT && exampleParticipation.getSubmission() != null) {
             Optional<TextSubmission> textSubmission = textSubmissionExportApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionExportApi.class))
-                    .getSubmissionForExampleSubmission(exampleSubmission.getSubmission().getId());
-            textSubmission.ifPresent(exampleSubmission::setSubmission);
+                    .getSubmissionForExampleSubmission(exampleParticipation.getSubmission().getId());
+            textSubmission.ifPresent(exampleParticipation::setSubmission);
         }
 
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exampleSubmission.getExercise(), null);
-        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleSubmission));
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exampleParticipation.getExercise(), null);
+        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleParticipation));
     }
 
     /**
-     * DELETE /example-submissions/:exampleSubmissionId : delete the "id" exampleSubmission.
+     * DELETE /example-submissions/:exampleSubmissionId : delete the "id" exampleParticipation.
      *
-     * @param exampleSubmissionId the id of the exampleSubmission to delete
+     * @param exampleSubmissionId the id of the exampleParticipation to delete
      * @return the ResponseEntity with status 200 (OK), or with status 404 (Not Found)
      */
     @DeleteMapping("example-submissions/{exampleSubmissionId}")
@@ -207,10 +207,10 @@ public class ExampleSubmissionResource {
     @ManualConfig
     public ResponseEntity<Void> deleteExampleSubmission(@PathVariable Long exampleSubmissionId) {
         log.debug("REST request to delete ExampleSubmission : {}", exampleSubmissionId);
-        ExampleSubmission exampleSubmission = exampleSubmissionRepository.findWithSubmissionResultExerciseGradingCriteriaById(exampleSubmissionId)
+        ExampleParticipation exampleParticipation = exampleParticipationRepository.findWithSubmissionResultExerciseGradingCriteriaById(exampleSubmissionId)
                 .orElseThrow(() -> new EntityNotFoundException("ExampleSubmission", exampleSubmissionId));
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleSubmission.getExercise(), null);
-        exampleSubmissionService.deleteById(exampleSubmission.getId());
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleParticipation.getExercise(), null);
+        exampleSubmissionService.deleteById(exampleParticipation.getId());
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, exampleSubmissionId.toString())).build();
     }
 
@@ -229,7 +229,7 @@ public class ExampleSubmissionResource {
             throw new BadRequestAlertException("A valid sourceSubmissionId must be provided to import an example submission", ENTITY_NAME, "sourceSubmissionIdMissing");
         }
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        ExampleSubmission exampleSubmission = exampleSubmissionService.importStudentSubmissionAsExampleSubmission(sourceSubmissionId, exercise);
-        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleSubmission));
+        ExampleParticipation exampleParticipation = exampleSubmissionService.importStudentSubmissionAsExampleSubmission(sourceSubmissionId, exercise);
+        return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleParticipation));
     }
 }

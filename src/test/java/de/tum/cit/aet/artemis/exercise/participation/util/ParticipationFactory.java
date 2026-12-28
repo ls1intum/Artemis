@@ -11,11 +11,13 @@ import java.util.Locale;
 import org.jspecify.annotations.NonNull;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionRequestDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -184,19 +186,37 @@ public class ParticipationFactory {
     }
 
     /**
-     * Generates an ExampleSubmission for the given Submission and Exercise.
+     * Generates an ExampleParticipation for the given Submission and Exercise.
      *
-     * @param submission      The Submission the ExampleSubmission belongs to
-     * @param exercise        The Exercise the ExampleSubmission belongs to
-     * @param usedForTutorial True, if the ExampleSubmission is used for a tutorial
-     * @return The generated ExampleSubmission
+     * @param submission      The Submission the ExampleParticipation belongs to
+     * @param exercise        The Exercise the ExampleParticipation belongs to
+     * @param usedForTutorial True, if the ExampleParticipation is used for a tutorial
+     * @return The generated ExampleParticipation
      */
-    public static ExampleSubmission generateExampleSubmission(Submission submission, Exercise exercise, boolean usedForTutorial) {
-        ExampleSubmission exampleSubmission = new ExampleSubmission();
+    public static ExampleParticipation generateExampleSubmission(Submission submission, Exercise exercise, boolean usedForTutorial) {
+        ExampleParticipation exampleSubmission = new ExampleParticipation();
         exampleSubmission.setSubmission(submission);
         exampleSubmission.setExercise(exercise);
         exampleSubmission.setUsedForTutorial(usedForTutorial);
         return exampleSubmission;
+    }
+
+    /**
+     * Creates the request with which the client saves or assesses the given example.
+     *
+     * @param example The ExampleParticipation to send, with its submission and the loaded results of the submission
+     * @return The request body
+     */
+    public static ExampleSubmissionRequestDTO toExampleSubmissionRequest(ExampleParticipation example) {
+        Submission submission = example.getSubmission();
+        String text = submission instanceof TextSubmission textSubmission ? textSubmission.getText() : null;
+        String model = submission instanceof ModelingSubmission modelingSubmission ? modelingSubmission.getModel() : null;
+        String explanationText = submission instanceof ModelingSubmission modelingSubmission ? modelingSubmission.getExplanationText() : null;
+        List<ExampleSubmissionRequestDTO.ResultRequestDTO> results = submission.getResults().stream()
+                .map(result -> new ExampleSubmissionRequestDTO.ResultRequestDTO(result.getFeedbacks().stream().map(FeedbackDTO::of).toList())).toList();
+        return new ExampleSubmissionRequestDTO(example.getId(), example.isUsedForTutorial(), example.getAssessmentExplanation(),
+                new ExampleSubmissionRequestDTO.ExerciseReferenceDTO(example.getExercise().getId()),
+                new ExampleSubmissionRequestDTO.SubmissionRequestDTO(submission.getId(), text, model, explanationText, results));
     }
 
     /**
