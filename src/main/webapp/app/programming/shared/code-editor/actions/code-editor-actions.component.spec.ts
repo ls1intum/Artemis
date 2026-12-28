@@ -13,7 +13,7 @@ import { CodeEditorActionsComponent } from 'app/programming/shared/code-editor/a
 import { MockCodeEditorConflictStateService } from 'test/helpers/mocks/service/mock-code-editor-conflict-state.service';
 import { MockCodeEditorRepositoryFileService } from 'test/helpers/mocks/service/mock-code-editor-repository-file.service';
 import { MockCodeEditorRepositoryService } from 'test/helpers/mocks/service/mock-code-editor-repository.service';
-import { CommitState, EditorState, FileSubmission, GitConflictState } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { CommitState, EditorState, FileSubmission, GitConflictState, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
@@ -250,8 +250,9 @@ describe('CodeEditorActionsComponent', () => {
 
     it.each(['save', 'autosave'])('should forward individual file results after a partial %s', (action) => {
         vi.useFakeTimers();
-        const files = { 'New.java': 'line\n'.repeat(5000), 'Main.java': 'edited' };
-        const result = { 'New.java': 'onlineEditorFileLineLimitExceeded', 'Main.java': undefined };
+        // A file named "error" must not turn a per-file result into a request error.
+        const files = { error: 'line\n'.repeat(5000), 'Main.java': 'edited' };
+        const result = { error: 'onlineEditorFileLineLimitExceeded', 'Main.java': undefined };
         fixture.componentRef.setInput('unsavedFiles', files);
         comp.editorState.set(EditorState.UNSAVED_CHANGES);
         const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
@@ -266,13 +267,25 @@ describe('CodeEditorActionsComponent', () => {
 
         expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith(
             [
-                { fileName: 'New.java', fileContent: files['New.java'] },
+                { fileName: 'error', fileContent: files.error },
                 { fileName: 'Main.java', fileContent: files['Main.java'] },
             ],
             false,
         );
         expect(onSavedFilesSpy).toHaveBeenCalledExactlyOnceWith(result);
         fixture.destroy();
+    });
+
+    it('should not forward a checkout conflict as a per-file result', () => {
+        fixture.componentRef.setInput('unsavedFiles', { error: 'edited' });
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        updateFilesStub.mockReturnValue(of({ error: RepositoryError.CHECKOUT_CONFLICT, participationId: 1, fileName: 'error' }));
+        fixture.detectChanges();
+
+        comp.onSave();
+
+        expect(updateFilesStub).toHaveBeenCalledOnce();
+        expect(onSavedFilesSpy).not.toHaveBeenCalled();
     });
 
     it('should keep rejected content unsaved after submit exceeds the file line limit', () => {

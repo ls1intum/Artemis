@@ -565,8 +565,9 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         assertThat(Files.readString(savedFile)).isEqualTo("// shortened");
     }
 
-    @Test
-    void updateParticipationFiles_savesValidFilesAlongsideAnOversizedFileWithoutCommitting(@TempDir Path directory) throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void updateParticipationFiles_savesValidFilesAlongsideAnOversizedFileWithoutCommitting(boolean commitBudgetExceeded, @TempDir Path directory) throws Exception {
         withAccessibleParticipation();
         Path oversizedFile = Files.createFile(directory.resolve("New.java"));
         Path validFile = Files.createFile(directory.resolve("Main.java"));
@@ -575,9 +576,15 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         String atLimit = "// line\n".repeat(4_999);
         var submissions = List.of(fileSubmission("New.java", atLimit + "\n"), fileSubmission("Main.java", atLimit));
 
-        var response = resource.updateParticipationFiles(PARTICIPATION_ID, submissions, false);
-
-        assertThat(response.getBody()).containsEntry("New.java", "onlineEditorFileLineLimitExceeded").containsEntry("Main.java", null);
+        if (commitBudgetExceeded) {
+            doThrow(new RateLimitExceededException(30)).when(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
+            assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, submissions, true))
+                    .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("onlineEditorFileLineLimitExceeded"));
+        }
+        else {
+            var response = resource.updateParticipationFiles(PARTICIPATION_ID, submissions, false);
+            assertThat(response.getBody()).containsEntry("New.java", "onlineEditorFileLineLimitExceeded").containsEntry("Main.java", null);
+        }
         assertThat(oversizedFile).isEmptyFile();
         assertThat(Files.readString(validFile)).isEqualTo(atLimit);
         verify(repositoryService, never()).commitChanges(any(), any());

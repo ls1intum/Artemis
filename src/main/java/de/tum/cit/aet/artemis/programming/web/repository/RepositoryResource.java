@@ -63,7 +63,7 @@ public abstract class RepositoryResource {
 
     private static final int MAX_FILE_LINES = 5_000;
 
-    private static final String FILE_LINE_LIMIT_ERROR = "onlineEditorFileLineLimitExceeded";
+    protected static final String FILE_LINE_LIMIT_ERROR = "onlineEditorFileLineLimitExceeded";
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n|[\\r\\n]");
 
@@ -421,13 +421,17 @@ public abstract class RepositoryResource {
             if (existingFile.isEmpty() || !exceedsFileLineLimit(new String(Files.readAllBytes(existingFile.get().toPath()), StandardCharsets.UTF_8))) {
                 // A commit must fail before any file is written. A plain save can still persist the other edits.
                 if (commit) {
-                    throw new BadRequestAlertException("Shorten the file to " + MAX_FILE_LINES + " lines or fewer before saving.", "repository", FILE_LINE_LIMIT_ERROR,
-                            Map.of("fileName", fileName, "maxLines", MAX_FILE_LINES));
+                    throw fileLineLimitException(fileName);
                 }
                 rejectedFiles.add(fileName);
             }
         }
         return rejectedFiles;
+    }
+
+    protected static BadRequestAlertException fileLineLimitException(String fileName) {
+        return new BadRequestAlertException("Shorten the file to " + MAX_FILE_LINES + " lines or fewer before saving.", "repository", FILE_LINE_LIMIT_ERROR,
+                Map.of("fileName", fileName, "maxLines", MAX_FILE_LINES));
     }
 
     private static boolean exceedsFileLineLimit(String content) {

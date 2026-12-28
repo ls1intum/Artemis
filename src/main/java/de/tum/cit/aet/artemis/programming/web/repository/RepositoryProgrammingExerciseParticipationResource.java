@@ -513,7 +513,15 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
         }
         catch (RateLimitExceededException e) {
-            saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId));
+            var results = saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId)).getBody();
+            // The editor treats a commit budget error as confirmation that all files were saved.
+            if (results != null) {
+                for (var entry : results.entrySet()) {
+                    if (FILE_LINE_LIMIT_ERROR.equals(entry.getValue())) {
+                        throw fileLineLimitException(entry.getKey());
+                    }
+                }
+            }
             throw e;
         }
     }

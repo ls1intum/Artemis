@@ -27,6 +27,7 @@ import {
     CodeEditorRepositoryFileService,
     CodeEditorRepositoryService,
     ConnectionError,
+    checkIfSubmissionIsError,
     isOnlineEditorFileLineLimitError,
 } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorConflictStateService } from 'app/programming/shared/code-editor/services/code-editor-conflict-state.service';
@@ -258,7 +259,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             const unsavedFiles = Object.entries(unsavedFilesValue).map(([fileName, fileContent]) => ({ fileName, fileContent }));
             return this.repositoryFileService.updateFiles(unsavedFiles, andCommit).pipe(
                 tap((fileSubmission: FileSubmission | FileSubmissionError) => {
-                    if (!('error' in fileSubmission)) {
+                    if (!checkIfSubmissionIsError(fileSubmission)) {
                         const completedFiles = Object.fromEntries(
                             Object.entries(fileSubmission).filter(([fileName, error]) => error || this.unsavedFiles()[fileName] === unsavedFilesValue[fileName]),
                         );
