@@ -102,8 +102,6 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
  *                                                       {@code type}, so both stay on the wire
  * @param visibleToStudents                          whether the exercise is already visible to students; computed
  *                                                       from the release date, {@code false} for exam exercises
- * @param studentAssignedTeamIdComputed              whether the transient team assignment was computed for the
- *                                                       requesting user
  * @param defaultTestCaseVisibility                  the visibility new test cases get; derived from course vs. exam
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -119,7 +117,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
         SubmissionPolicyDTO submissionPolicy, ProgrammingExerciseCourseDTO course, ProgrammingExerciseExamGroupDTO exerciseGroup,
         TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation, ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
         List<ProgrammingExerciseStudentParticipationDTO> studentParticipations, List<AuxiliaryRepositoryDTO> auxiliaryRepositories, ExerciseType exerciseType,
-        boolean visibleToStudents, boolean studentAssignedTeamIdComputed, Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
+        boolean visibleToStudents, Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
 
     /**
      * The constant Jackson subtype id of {@link ProgrammingExercise}.
@@ -162,7 +160,21 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      */
     public static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
             @Nullable SubmissionPolicy submissionPolicy) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), false);
+        return ofForManagement(exercise, buildConfig, submissionPolicy, false);
+    }
+
+    /**
+     * Creates the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
+     *
+     * @param exercise                       the exercise to convert (may be {@code null})
+     * @param buildConfig                    its build configuration, or {@code null} when the response does not carry one
+     * @param submissionPolicy               its submission policy, or {@code null} when it has none or the response does not carry it
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static ProgrammingExerciseResponseDTO ofForManagement(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), gradingInstructionFeedbackUsed, false);
     }
 
     /**
@@ -189,7 +201,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      */
     public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
             @Nullable SubmissionPolicy submissionPolicy) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), true);
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), false, true);
     }
 
     /**
@@ -201,11 +213,11 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, false);
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, false, false);
     }
 
     private static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfigDto,
-            @Nullable SubmissionPolicyDTO submissionPolicyDto, boolean forExport) {
+            @Nullable SubmissionPolicyDTO submissionPolicyDto, boolean gradingInstructionFeedbackUsed, boolean forExport) {
         if (exercise == null) {
             return null;
         }
@@ -279,10 +291,9 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 exercise.getGradingInstructions(), gradingCriteria, competencyLinks, plagiarismDetectionConfig, exercise.getProgrammingLanguage(), exercise.getPackageName(),
                 exercise.getProjectType(), exercise.getProjectKey(), exercise.getTestRepositoryUri(), exercise.isStaticCodeAnalysisEnabled(),
                 exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(), exercise.isReleaseTestsWithExampleSolution(), exercise.getTestCasesChanged(),
-                exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineIde(), exercise.isGradingInstructionFeedbackUsed(), buildConfig,
-                submissionPolicy, course, exerciseGroup, templateParticipation, solutionParticipation,
-                ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations, auxiliaryRepositories, exercise.getExerciseType(),
-                exercise.isVisibleToStudents(), exercise.isStudentAssignedTeamIdComputed(), exercise.getDefaultTestCaseVisibility());
+                exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineIde(), gradingInstructionFeedbackUsed, buildConfig, submissionPolicy, course,
+                exerciseGroup, templateParticipation, solutionParticipation, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations,
+                auxiliaryRepositories, exercise.getExerciseType(), exercise.isVisibleToStudents(), exercise.getDefaultTestCaseVisibility());
     }
 
     /**
@@ -300,7 +311,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 showTestNamesToStudents, releaseTestsWithExampleSolution, testCasesChanged, allowOnlineEditor, allowOfflineIde, allowOnlineIde, gradingInstructionFeedbackUsed,
                 buildConfig, submissionPolicy, course, exerciseGroup, templateParticipation == null ? null : templateParticipation.withoutRepository(),
                 solutionParticipation == null ? null : solutionParticipation.withoutRepository(), exerciseVariantGroup, studentParticipations, null, exerciseType,
-                visibleToStudents, studentAssignedTeamIdComputed, defaultTestCaseVisibility);
+                visibleToStudents, defaultTestCaseVisibility);
     }
 
     /**

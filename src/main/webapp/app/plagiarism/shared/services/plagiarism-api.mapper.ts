@@ -72,7 +72,7 @@ function toExerciseType(type: PlagiarismCaseExerciseDto['type']): ExerciseType {
 }
 
 function toPlagiarismCaseUser(user: PlagiarismCaseUserDto): PlagiarismCaseUser {
-    return { id: user.id, login: user.login, name: user.name, visibleRegistrationNumber: user.visibleRegistrationNumber };
+    return { id: user.id, login: user.login, name: user.name };
 }
 
 function toOptionalPlagiarismCaseUser(user: PlagiarismCaseUserDto | undefined): PlagiarismCaseUser | undefined {

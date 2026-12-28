@@ -39,8 +39,6 @@ export interface ExamExerciseForConduction {
     secondCorrectionEnabled?: boolean;
     allowComplaintsForAutomaticAssessments?: boolean;
     allowFeedbackRequests?: boolean;
-    gradingInstructionFeedbackUsed?: boolean;
-    studentAssignedTeamIdComputed?: boolean;
     visibleToStudents?: boolean;
     exerciseGroup?: ExerciseGroupForConduction;
     studentParticipations?: Array<StudentParticipationForConduction>;

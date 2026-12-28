@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionVersionRepository;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -77,6 +78,8 @@ public class SubmissionResource {
 
     private final SubmissionService submissionService;
 
+    private final SubmissionDeletionService submissionDeletionService;
+
     private final BuildLogEntryService buildLogEntryService;
 
     private final ResultService resultService;
@@ -93,11 +96,12 @@ public class SubmissionResource {
 
     private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
 
-    public SubmissionResource(SubmissionService submissionService, SubmissionRepository submissionRepository, BuildLogEntryService buildLogEntryService,
-            ResultService resultService, StudentParticipationRepository studentParticipationRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,
-            ExerciseRepository exerciseRepository, SubmissionVersionRepository submissionVersionRepository,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+    public SubmissionResource(SubmissionService submissionService, SubmissionDeletionService submissionDeletionService, SubmissionRepository submissionRepository,
+            BuildLogEntryService buildLogEntryService, ResultService resultService, StudentParticipationRepository studentParticipationRepository,
+            AuthorizationCheckService authCheckService, UserRepository userRepository, ExerciseRepository exerciseRepository,
+            SubmissionVersionRepository submissionVersionRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.submissionService = submissionService;
+        this.submissionDeletionService = submissionDeletionService;
         this.submissionRepository = submissionRepository;
         this.buildLogEntryService = buildLogEntryService;
         this.resultService = resultService;
@@ -138,7 +142,7 @@ public class SubmissionResource {
         if (submission.get() instanceof ProgrammingSubmission programmingSubmission) {
             buildLogEntryService.deleteBuildLogEntriesForProgrammingSubmission(programmingSubmission);
         }
-        submissionRepository.deleteById(submissionId);
+        submissionDeletionService.delete(submission.get());
 
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, submissionId.toString())).build();
     }

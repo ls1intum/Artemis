@@ -267,14 +267,13 @@ public class PublicAccountResource {
             }
         }
 
-        user.setVisibleRegistrationNumber();
         UserDTO userDTO = getUserDTO(user, shouldPromptUserToSetupPasskey, isLoggedInWithPasskey, isPasskeySuperAdminApproved);
         log.debug("GET /account {} took {}ms", user.getLogin(), System.currentTimeMillis() - start);
         return ResponseEntity.ok(userDTO);
     }
 
     private UserDTO getUserDTO(User user, boolean shouldPromptUserToSetupPasskey, boolean isLoggedInWithPasskey, boolean isPasskeySuperAdminApproved) {
-        UserDTO userDTO = new UserDTO(user);
+        UserDTO userDTO = UserDTO.ofWithRegistrationNumber(user);
         var preference = userAiPreferenceService.findRecordedDecision(user.getId());
         userDTO.setSelectedLLMUsage(preference.decision());
         userDTO.setSelectedLLMUsageTimestamp(preference.recordedAt());

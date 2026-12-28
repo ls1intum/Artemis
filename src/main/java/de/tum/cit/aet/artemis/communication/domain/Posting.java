@@ -7,7 +7,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -43,9 +42,6 @@ public abstract class Posting extends DomainObject {
     @Column(name = "content", length = 5000)
     private String content;
 
-    @Transient
-    private UserRole authorRoleTransient;
-
     public User getAuthor() {
         return author;
     }
@@ -78,14 +74,6 @@ public abstract class Posting extends DomainObject {
         this.content = content;
     }
 
-    public UserRole getAuthorRole() {
-        return authorRoleTransient;
-    }
-
-    public void setAuthorRole(UserRole authorRole) {
-        this.authorRoleTransient = authorRole;
-    }
-
     public abstract Set<Reaction> getReactions();
 
     public abstract void setReactions(Set<Reaction> reactions);
@@ -98,7 +86,6 @@ public abstract class Posting extends DomainObject {
         getReactions().remove(reaction);
     }
 
-    @Transient
     @Nullable
     public abstract Course getCoursePostingBelongsTo();
 

@@ -313,7 +313,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * <p>
      * Two entity properties are deliberately absent, because the entity payload did not carry them either:
      * {@code submissions} is a lazy collection that this route never initializes (and re-emitting it would repeat the
-     * submission subtree), and {@code submissionCount} is a transient that only the participation dashboards set.
+     * submission subtree), and the number of submissions is only reported by the participation dashboards.
      *
      * @param id                           the participation id
      * @param type                         the constant discriminator, e.g. {@code "programming"}
@@ -416,27 +416,25 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * ({@code ltiCreated}, {@code resetDate}, {@code selectedLLMUsage} and its timestamp)
      * moved off the entity into their own tables (#13546) and left the wire with them.
      *
-     * @param id                        the user id
-     * @param login                     the login
-     * @param name                      the display name, i.e. first and last name
-     * @param firstName                 the first name
-     * @param lastName                  the last name
-     * @param email                     the email address
-     * @param imageUrl                  the profile picture URL
-     * @param langKey                   the preferred language
-     * @param activated                 whether the account is activated
-     * @param deleted                   whether the account is soft-deleted
-     * @param internal                  whether the account is managed by Artemis rather than by an external system
-     * @param testUser                  whether this is a test user
-     * @param bot                       whether this is the Iris bot account
-     * @param participantIdentifier     the login, under the name the participant interface uses
-     * @param visibleRegistrationNumber the registration number, when a caller was allowed to unmask it
-     * @param createdDate               when the account was created
+     * @param id                    the user id
+     * @param login                 the login
+     * @param name                  the display name, i.e. first and last name
+     * @param firstName             the first name
+     * @param lastName              the last name
+     * @param email                 the email address
+     * @param imageUrl              the profile picture URL
+     * @param langKey               the preferred language
+     * @param activated             whether the account is activated
+     * @param deleted               whether the account is soft-deleted
+     * @param internal              whether the account is managed by Artemis rather than by an external system
+     * @param testUser              whether this is a test user
+     * @param bot                   whether this is the Iris bot account
+     * @param participantIdentifier the login, under the name the participant interface uses
+     * @param createdDate           when the account was created
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ParticipantRefDTO(Long id, String login, String name, String firstName, String lastName, String email, String imageUrl, String langKey, boolean activated,
-            boolean deleted, boolean internal, boolean testUser, boolean bot, String participantIdentifier, String visibleRegistrationNumber, Instant createdDate)
-            implements Serializable {
+            boolean deleted, boolean internal, boolean testUser, boolean bot, String participantIdentifier, Instant createdDate) implements Serializable {
 
         /**
          * Converts a {@link User} into a {@link ParticipantRefDTO}.
@@ -450,7 +448,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
             }
             return new ParticipantRefDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), user.getEmail(), user.getImageUrl(),
                     user.getLangKey(), user.getActivated(), user.isDeleted(), user.isInternal(), user.isTestUser(), user.isBot(), user.getParticipantIdentifier(),
-                    user.getVisibleRegistrationNumber(), user.getCreatedDate());
+                    user.getCreatedDate());
         }
     }
 

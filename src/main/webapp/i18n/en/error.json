@@ -293,11 +293,6 @@
             "noRoomProvided": "Please specify a room",
             "noAutomaticSeat": "Can't automatically determine seat of unpersisted room"
         },
-        "examUser": {
-            "service": {
-                "multipleExams": "All exam users must belong to the same exam, but currently they belong to {{ foundExams }} different exams"
-            }
-        },
         "notEnoughExamSeats": "The selected rooms can only seat {{ numberOfUsableSeats }} of the {{ numberOfExamUsers }} students",
         "noRoomIDs": "You didn't select any rooms",
         "invalidRoomIDs": "At least one of your selected rooms doesn't exist or is outdated",

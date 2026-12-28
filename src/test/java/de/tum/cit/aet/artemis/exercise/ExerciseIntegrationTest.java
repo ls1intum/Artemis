@@ -650,11 +650,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         Map<String, Object> response = getJsonMap("/api/exercise/exercises/" + exercise.getId() + "/for-staff");
         assertThat(response.keySet()).containsExactlyInAnyOrder("id", "type", "exerciseType", "title", "shortName", "problemStatement", "gradingInstructions", "releaseDate",
                 "startDate", "dueDate", "assessmentDueDate", "exampleSolutionPublicationDate", "maxPoints", "bonusPoints", "assessmentType", "difficulty", "mode", "teamMode",
-                "visibleToStudents", "includedInOverallScore", "allowComplaintsForAutomaticAssessments", "presentationScoreEnabled", "secondCorrectionEnabled",
-                "studentAssignedTeamIdComputed", "gradingInstructionFeedbackUsed", "categories", "teamAssignmentConfig", "course", "gradingCriteria", "allowOnlineEditor",
-                "allowOfflineIde", "allowOnlineIde", "staticCodeAnalysisEnabled", "maxStaticCodeAnalysisPenalty", "showTestNamesToStudents",
-                "buildAndTestStudentSubmissionsAfterDueDate", "releaseTestsWithExampleSolution", "programmingLanguage", "projectType", "packageName", "projectKey",
-                "testRepositoryUri", "testCasesChanged", "defaultTestCaseVisibility");
+                "visibleToStudents", "includedInOverallScore", "allowComplaintsForAutomaticAssessments", "presentationScoreEnabled", "secondCorrectionEnabled", "categories",
+                "teamAssignmentConfig", "course", "gradingCriteria", "allowOnlineEditor", "allowOfflineIde", "allowOnlineIde", "staticCodeAnalysisEnabled",
+                "maxStaticCodeAnalysisPenalty", "showTestNamesToStudents", "buildAndTestStudentSubmissionsAfterDueDate", "releaseTestsWithExampleSolution", "programmingLanguage",
+                "projectType", "packageName", "projectKey", "testRepositoryUri", "testCasesChanged", "defaultTestCaseVisibility");
 
         assertThat(response).as("Values the external client reads, pinned by hand")
                 .containsAllEntriesOf(Map.ofEntries(Map.entry("type", "programming"), Map.entry("exerciseType", "programming"), Map.entry("title", TITLE),
@@ -662,11 +661,11 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                         Map.entry("bonusPoints", 7.0), Map.entry("difficulty", "HARD"), Map.entry("mode", "TEAM"), Map.entry("teamMode", true),
                         Map.entry("visibleToStudents", true), Map.entry("includedInOverallScore", "INCLUDED_COMPLETELY"), Map.entry("assessmentType", "SEMI_AUTOMATIC"),
                         Map.entry("secondCorrectionEnabled", true), Map.entry("presentationScoreEnabled", true), Map.entry("allowComplaintsForAutomaticAssessments", true),
-                        Map.entry("studentAssignedTeamIdComputed", false), Map.entry("gradingInstructionFeedbackUsed", false), Map.entry("testRepositoryUri", TEST_REPOSITORY_URI),
-                        Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"), Map.entry("projectType", "PLAIN_GRADLE"),
-                        Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true), Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true),
-                        Map.entry("staticCodeAnalysisEnabled", true), Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true),
-                        Map.entry("releaseTestsWithExampleSolution", true), Map.entry("testCasesChanged", true)));
+                        Map.entry("testRepositoryUri", TEST_REPOSITORY_URI), Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"),
+                        Map.entry("projectType", "PLAIN_GRADLE"), Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true),
+                        Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true), Map.entry("staticCodeAnalysisEnabled", true),
+                        Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true), Map.entry("releaseTestsWithExampleSolution", true),
+                        Map.entry("testCasesChanged", true)));
         assertThat(response.get("categories")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactlyInAnyOrder("homework", "bonus");
         assertWireDate(response, "releaseDate", RELEASE_DATE);
         assertWireDate(response, "startDate", START_DATE);

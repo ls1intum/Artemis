@@ -445,10 +445,10 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPathOptional = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(course.getId(), student.getId());
         assertThat(learningPathOptional).isPresent();
-        assertThat(learningPathOptional.get().getCompetencies()).as("should contain new competency").extracting(CourseCompetency::getId).contains(newCompetency.id());
-        assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
+        assertThat(learningPathOptional.get().competencies()).as("should contain new competency").extracting(CourseCompetency::getId).contains(newCompetency.id());
+        assertThat(learningPathOptional.get().competencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
         final var oldCompetencies = Set.of(competencies[0], competencies[1], competencies[2], competencies[3], competencies[4]);
-        assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").containsAll(oldCompetencies);
+        assertThat(learningPathOptional.get().competencies()).as("should not remove old competencies").containsAll(oldCompetencies);
     }
 
     @Test
@@ -460,7 +460,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         createCompetencyRESTCall();
 
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
-        var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).learningPath();
         assertThat(learningPath.getProgress()).as("contains no completed competency").isEqualTo(0);
     }
 

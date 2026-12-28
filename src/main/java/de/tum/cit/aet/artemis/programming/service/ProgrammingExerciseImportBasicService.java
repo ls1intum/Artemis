@@ -499,9 +499,6 @@ public class ProgrammingExerciseImportBasicService {
         newExercise.setExampleSolutionPublicationDate(null);
         newExercise.setTemplateParticipation(null);
         newExercise.setSolutionParticipation(null);
-        newExercise.setNumberOfMoreFeedbackRequests(null);
-        newExercise.setNumberOfComplaints(null);
-        newExercise.setTotalNumberOfAssessments(null);
 
         newExercise.disconnectRelatedEntities();
 

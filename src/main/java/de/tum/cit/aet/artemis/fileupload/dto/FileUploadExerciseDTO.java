@@ -84,7 +84,18 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the full response DTO
      */
     public static FileUploadExerciseDTO of(FileUploadExercise exercise) {
-        return map(exercise, true, true, false);
+        return map(exercise, false, true, true, false);
+    }
+
+    /**
+     * Maps the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
+     *
+     * @param exercise                       the exercise to map
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the full response DTO
+     */
+    public static FileUploadExerciseDTO ofForManagement(FileUploadExercise exercise, boolean gradingInstructionFeedbackUsed) {
+        return map(exercise, gradingInstructionFeedbackUsed, true, true, false);
     }
 
     /**
@@ -97,7 +108,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the export response DTO
      */
     public static FileUploadExerciseDTO forExport(FileUploadExercise exercise) {
-        return map(exercise, true, true, true);
+        return map(exercise, false, true, true, true);
     }
 
     /**
@@ -107,7 +118,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the lean search response DTO
      */
     public static FileUploadExerciseDTO forSearch(FileUploadExercise exercise) {
-        return map(exercise, true, false, false);
+        return map(exercise, false, true, false, false);
     }
 
     /**
@@ -118,10 +129,11 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the lean course-list response DTO
      */
     public static FileUploadExerciseDTO forCourseList(FileUploadExercise exercise) {
-        return map(exercise, false, false, false);
+        return map(exercise, false, false, false, false);
     }
 
-    private static FileUploadExerciseDTO map(FileUploadExercise exercise, boolean includeContext, boolean includeInitializedAssociations, boolean forExport) {
+    private static FileUploadExerciseDTO map(FileUploadExercise exercise, boolean gradingInstructionFeedbackUsed, boolean includeContext, boolean includeInitializedAssociations,
+            boolean forExport) {
         Set<String> categories = initialized(exercise.getCategories()) ? Set.copyOf(exercise.getCategories()) : null;
         FileUploadTeamAssignmentConfigDTO teamAssignmentConfig = mapTeamAssignmentConfig(exercise, includeInitializedAssociations, forExport);
         List<GradingCriterionDTO> gradingCriteria = includeInitializedAssociations ? mapGradingCriteria(exercise.getGradingCriteria()) : null;
@@ -144,7 +156,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
                 exercise.getMode(), exercise.isTeamMode(), teamAssignmentConfig, exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getAllowFeedbackRequests(),
                 exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.getGradingInstructions(), exercise.getReleaseDate(),
                 exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(),
-                exercise.getFilePattern(), exercise.isGradingInstructionFeedbackUsed(), course, exerciseGroup, exerciseVariantGroup, gradingCriteria, competencyLinks,
+                exercise.getFilePattern(), gradingInstructionFeedbackUsed, course, exerciseGroup, exerciseVariantGroup, gradingCriteria, competencyLinks,
                 plagiarismDetectionConfig);
     }
 

@@ -62,7 +62,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
@@ -888,16 +888,12 @@ class HyperionCodeGenerationExecutionServiceTest {
     void extractBuildLogs_withProgrammingSubmission_returnsConcatenatedLogs() {
         Result mockResult = mock(Result.class);
         ProgrammingSubmission mockSubmission = mock(ProgrammingSubmission.class);
-        BuildLogEntry logEntry1 = mock(BuildLogEntry.class);
-        BuildLogEntry logEntry2 = mock(BuildLogEntry.class);
-        List<BuildLogEntry> logEntries = List.of(logEntry1, logEntry2);
+        List<BuildLogLine> logLines = List.of(new BuildLogLine(null, "Error in line 1"), new BuildLogLine(null, "Error in line 2"));
 
         when(mockResult.getSubmission()).thenReturn(mockSubmission);
         when(mockSubmission.getId()).thenReturn(42L);
         // extractBuildLogs reads the logs of the failed build through the service, which serves them from disk and falls back to the table.
-        when(buildLogEntryService.getLatestBuildLogs(mockSubmission)).thenReturn(logEntries);
-        when(logEntry1.getLog()).thenReturn("Error in line 1");
-        when(logEntry2.getLog()).thenReturn("Error in line 2");
+        when(buildLogEntryService.getLatestBuildLogs(mockSubmission)).thenReturn(logLines);
 
         String result = ReflectionTestUtils.invokeMethod(service, "extractBuildLogs", mockResult);
 
@@ -919,7 +915,6 @@ class HyperionCodeGenerationExecutionServiceTest {
     void extractBuildFeedback_withTestFeedback_appendsCompactSummary() {
         Result result = new Result();
         ProgrammingSubmission submission = mock(ProgrammingSubmission.class);
-        BuildLogEntry logEntry = mock(BuildLogEntry.class);
         ProgrammingExerciseTestCase passedTest = new ProgrammingExerciseTestCase().testName("testCompiles");
         ProgrammingExerciseTestCase failedTest = new ProgrammingExerciseTestCase().testName("testSorts");
         Feedback passedFeedback = new Feedback().testCase(passedTest).positive(true).type(FeedbackType.AUTOMATIC).detailText("Compilation works");
@@ -929,8 +924,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         result.setFeedbacks(List.of(passedFeedback, failedFeedback));
         // Production reads build logs through the service, not the lazy getter; stub that path so the real logs (not the fallback) are asserted.
         when(submission.getId()).thenReturn(7L);
-        when(buildLogEntryService.getLatestBuildLogs(submission)).thenReturn(List.of(logEntry));
-        when(logEntry.getLog()).thenReturn("javac: cannot find symbol Sort");
+        when(buildLogEntryService.getLatestBuildLogs(submission)).thenReturn(List.of(new BuildLogLine(null, "javac: cannot find symbol Sort")));
 
         String summary = ReflectionTestUtils.invokeMethod(service, "extractBuildFeedback", result);
 

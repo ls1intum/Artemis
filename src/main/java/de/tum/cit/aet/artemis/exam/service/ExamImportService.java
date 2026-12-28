@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -176,18 +177,19 @@ public class ExamImportService {
         // Use the same import data as the exam editor. Reusing the detached exam would also carry over
         // Hibernate's original collections and their orphan-removal snapshots into the new exam.
         Course targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
-        return importExamWithExercises(ExamImportDTO.of(examToCopy, targetCourseId).toEntity(targetCourse), null, null);
+        return importExamWithExercises(ExamImportDTO.of(examToCopy, targetCourseId).toEntity(targetCourse), null, null, null);
     }
 
     /**
      * Imports the given Exam with ExerciseGroups and Exercises to the given target Course, reporting live progress to the importing user over a websocket.
      *
-     * @param examToCopy a new exam built from the import data and associated with the target course
-     * @param importId   a client-supplied id identifying this import (used as the websocket progress channel), or {@code null} to disable progress reporting
-     * @param userLogin  the login of the importing user (progress is sent only to them), or {@code null} to disable progress reporting
+     * @param examToCopy  a new exam built from the import data and associated with the target course
+     * @param channelName the name of the channel of the new exam, or {@code null} to derive it from the title
+     * @param importId    a client-supplied id identifying this import (used as the websocket progress channel), or {@code null} to disable progress reporting
+     * @param userLogin   the login of the importing user (progress is sent only to them), or {@code null} to disable progress reporting
      * @return the result of the import, containing the copied exam and the titles of any exercises that could not be imported
      */
-    public ExamImportResultDTO importExamWithExercises(Exam examToCopy, String importId, String userLogin) throws IOException {
+    public ExamImportResultDTO importExamWithExercises(Exam examToCopy, @Nullable String channelName, String importId, String userLogin) throws IOException {
         ExamImportProgressNotifier progressNotifier = new ExamImportProgressNotifier(websocketMessagingService, userLogin, importId);
 
         // Save the new exam before copying its groups. The snapshot keeps their order after clearing the collection.
@@ -207,7 +209,7 @@ public class ExamImportService {
         List<String> skippedExerciseTitles = new ArrayList<>();
         List<String> incompleteExerciseTitles = new ArrayList<>();
         copyExerciseGroupsWithExercisesToExam(exerciseGroupsToCopy, examCopied, skippedExerciseTitles, incompleteExerciseTitles, progressNotifier);
-        channelService.createExamChannel(examCopied, Optional.ofNullable(examToCopy.getChannelName()));
+        channelService.createExamChannel(examCopied, Optional.ofNullable(channelName));
 
         if (!skippedExerciseTitles.isEmpty() || !incompleteExerciseTitles.isEmpty()) {
             log.warn("Imported exam {} into course {}; skipped exercises (not imported): {}; incomplete exercises (may need review): {}", examCopied.getId(),

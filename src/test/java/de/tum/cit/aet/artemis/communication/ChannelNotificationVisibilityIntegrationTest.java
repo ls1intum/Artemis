@@ -39,7 +39,7 @@ import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
-import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
+import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -267,9 +267,8 @@ class ChannelNotificationVisibilityIntegrationTest extends AbstractConversationT
         }
         else {
             var exam = channel.getExam();
-            exam.setChannelName(channel.getName());
             exam.setVisibleDate(date);
-            request.put("/api/exam/courses/" + exampleCourseId + "/exams", ExamUpdateDTO.of(exam), HttpStatus.OK);
+            request.put("/api/exam/courses/" + exampleCourseId + "/exams", ExamFactory.createRequest(exam, channel.getName()), HttpStatus.OK);
         }
     }
 

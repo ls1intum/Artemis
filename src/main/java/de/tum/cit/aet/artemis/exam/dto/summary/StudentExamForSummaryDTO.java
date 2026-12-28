@@ -13,7 +13,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseForConductionDTO;
-import de.tum.cit.aet.artemis.exam.dto.conduction.ExamSessionForConductionDTO;
 
 /**
  * Response projection of a {@link StudentExam} for the exam summary endpoint
@@ -21,10 +20,10 @@ import de.tum.cit.aet.artemis.exam.dto.conduction.ExamSessionForConductionDTO;
  * <p>
  * The summary wire is byte-compatible with the conduction wire for the student-facing masked graph the endpoint used
  * to return directly, so it reuses the conduction leaf projections ({@link ExamExerciseForConductionDTO} for the
- * exercises with their masked/assessed participations, submissions and results; {@link UserNameDTO} for the student;
- * {@link ExamSessionForConductionDTO} for the — for the summary always empty — sessions). Two shapes differ from
- * conduction: the nested exam additionally carries {@code publishResultsDate} ({@link ExamForSummaryDTO}) because the
- * summary client reads it to gate result / example-solution visibility; and, once the student exam's results are
+ * exercises with their masked/assessed participations, submissions and results; {@link UserNameDTO} for the student).
+ * Three shapes differ from conduction: the summary carries no exam sessions; the nested exam additionally carries
+ * {@code publishResultsDate} ({@link ExamForSummaryDTO}) because the summary client reads it to gate result /
+ * example-solution visibility; and, once the student exam's results are
  * published ({@link StudentExam#areResultsPublishedYet}), the exercise-level quiz questions are projected <em>with</em>
  * their solutions (mirroring the pre-DTO wire, which stopped masking quizzes after the publish date) so the post-publish
  * quiz summary UI can show which answers were correct. That publish flag is threaded through
@@ -38,8 +37,7 @@ import de.tum.cit.aet.artemis.exam.dto.conduction.ExamSessionForConductionDTO;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record StudentExamForSummaryDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate, boolean testRun,
-        Boolean ended, boolean finished, Instant createdDate, UserNameDTO user, ExamForSummaryDTO exam, List<ExamSessionForConductionDTO> examSessions,
-        List<ExamExerciseForConductionDTO> exercises) {
+        Boolean ended, boolean finished, Instant createdDate, UserNameDTO user, ExamForSummaryDTO exam, List<ExamExerciseForConductionDTO> exercises) {
 
     /**
      * Converts a (masked, summary-prepared) StudentExam into a StudentExamForSummaryDTO.
@@ -51,9 +49,6 @@ public record StudentExamForSummaryDTO(long id, Integer workingTime, Boolean sta
         if (studentExam == null) {
             return null;
         }
-        var entitySessions = studentExam.getExamSessions();
-        List<ExamSessionForConductionDTO> examSessions = (entitySessions == null || !Hibernate.isInitialized(entitySessions)) ? null
-                : entitySessions.stream().map(ExamSessionForConductionDTO::of).toList();
         // Single publish gate for quiz solutions: see StudentExam#shouldRevealQuizSolutions.
         boolean includeQuizSolutions = studentExam.shouldRevealQuizSolutions();
         var entityExercises = studentExam.getExercises();
@@ -61,6 +56,6 @@ public record StudentExamForSummaryDTO(long id, Integer workingTime, Boolean sta
                 : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, Map.of())).toList();
         return new StudentExamForSummaryDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
                 studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(),
-                UserNameDTO.of(studentExam.getUser()), ExamForSummaryDTO.of(studentExam.getExam()), examSessions, exercises);
+                UserNameDTO.of(studentExam.getUser()), ExamForSummaryDTO.of(studentExam.getExam()), exercises);
     }
 }

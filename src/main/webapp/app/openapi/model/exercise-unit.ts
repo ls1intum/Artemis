@@ -15,7 +15,6 @@ export interface ExerciseUnit {
     id?: number;
     name?: string;
     releaseDate?: string;
-    completed?: boolean;
     visibleToStudents?: boolean;
     competencyLinks?: Array<CompetencyLink>;
     exercise?: ExerciseUnitExerciseReference;

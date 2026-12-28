@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -76,10 +76,11 @@ public record ExerciseOverviewDTO(ExerciseType type, Long id, String title, Doub
     /**
      * Projects an exercise, together with the user's participations, for the course overview.
      *
-     * @param exercise the exercise to project
+     * @param exercise       the exercise to project
+     * @param assignedTeamId the team of the user in a team exercise, or null without a team
      * @return the projected exercise
      */
-    public static ExerciseOverviewDTO of(Exercise exercise) {
+    public static ExerciseOverviewDTO of(Exercise exercise, @Nullable Long assignedTeamId) {
         ProgrammingExercise programmingExercise = exercise instanceof ProgrammingExercise programming ? programming : null;
         QuizExercise quizExercise = exercise instanceof QuizExercise quiz ? quiz : null;
         Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : Set.of();
@@ -98,17 +99,6 @@ public record ExerciseOverviewDTO(ExerciseType type, Long id, String title, Doub
                 programmingExercise == null ? null : programmingExercise.getBuildAndTestStudentSubmissionsAfterDueDate(),
                 programmingExercise == null ? null : programmingExercise.getShowTestNamesToStudents(),
                 programmingExercise == null ? null : programmingExercise.getMaxStaticCodeAnalysisPenalty(), quizExercise == null ? null : quizExercise.isQuizEnded(), quizBatches,
-                exercise.getStudentAssignedTeamId(), exercise.isStudentAssignedTeamIdComputed(), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()),
-                studentParticipations);
-    }
-
-    /**
-     * Projects the exercises of a course for the course overview.
-     *
-     * @param exercises the exercises to project
-     * @return the projected exercises
-     */
-    public static Set<ExerciseOverviewDTO> of(Set<Exercise> exercises) {
-        return exercises == null ? Set.of() : exercises.stream().map(ExerciseOverviewDTO::of).collect(Collectors.toSet());
+                assignedTeamId, exercise.isTeamMode(), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations);
     }
 }

@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.atlas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,11 +21,14 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyLectureUnitLinkResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningObjectStatesDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 class CompetencyProvenanceDtoTest {
+
+    private static final LearningObjectStatesDTO NOTHING_DONE = new LearningObjectStatesDTO(Set.of(), Map.of());
 
     private static Competency competency(boolean generatedByAi) {
         Competency competency = new Competency("Sorting", "Understand sorting.", null, CourseCompetency.DEFAULT_MASTERY_THRESHOLD, CompetencyTaxonomy.UNDERSTAND, false);
@@ -39,7 +45,7 @@ class CompetencyProvenanceDtoTest {
         CompetencyExerciseLink link = new CompetencyExerciseLink(competency(false), null, 1.0);
         link.setGeneratedByAi(true);
 
-        assertThat(CompetencyExerciseLinkResponseDTO.of(link)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
+        assertThat(CompetencyExerciseLinkResponseDTO.of(link, NOTHING_DONE)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
         assertThat(CompetencyExerciseLinkDTO.of(link).generatedByAi()).isTrue();
     }
 
@@ -53,7 +59,7 @@ class CompetencyProvenanceDtoTest {
         CompetencyLectureUnitLink link = new CompetencyLectureUnitLink(competency(false), textUnit, 1.0);
         link.setGeneratedByAi(true);
 
-        assertThat(CompetencyLectureUnitLinkResponseDTO.of(link)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
+        assertThat(CompetencyLectureUnitLinkResponseDTO.of(link, NOTHING_DONE)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
         assertThat(de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO.of(link).generatedByAi()).isTrue();
     }
 

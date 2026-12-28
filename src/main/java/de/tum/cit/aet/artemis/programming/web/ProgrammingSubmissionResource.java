@@ -46,7 +46,6 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -388,7 +387,7 @@ public class ProgrammingSubmissionResource {
         Exercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
 
         final boolean examMode = exercise.isExamExercise();
-        List<ProgrammingSubmission> programmingSubmissions;
+        List<ProgrammingSubmissionForAssessmentDTO> programmingSubmissions;
         if (assessedByTutor) {
             User user = userRepository.getUserWithAuthorities();
             programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId, user, examMode,
@@ -398,17 +397,10 @@ public class ProgrammingSubmissionResource {
             programmingSubmissions = programmingSubmissionService.getProgrammingSubmissions(exerciseId, submittedOnly);
         }
 
-        if (!examMode) {
-            programmingSubmissions.forEach(Submission::removeNullResults);
+        if (!participationAuthCheckService.canSeeParticipantInformation(exercise)) {
+            programmingSubmissions = programmingSubmissions.stream().map(ProgrammingSubmissionForAssessmentDTO::withoutParticipantInformation).toList();
         }
-        // The nested exercise is not part of this list payload (the dashboard already holds the exercise), matching
-        // the service, which detaches it from the participations before returning them.
-        boolean hideParticipant = !participationAuthCheckService.canSeeParticipantInformation(exercise);
-        var submissionDTOs = programmingSubmissions.stream().map(submission -> {
-            var response = ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults(submission);
-            return hideParticipant ? response.withoutParticipantInformation() : response;
-        }).toList();
-        return ResponseEntity.ok().body(submissionDTOs);
+        return ResponseEntity.ok().body(programmingSubmissions);
     }
 
     /**

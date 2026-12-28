@@ -45,11 +45,10 @@ public record ExamUserDTO(
     public record ExamUserDetailsDTO(
         @Size(max = 50) String login,
         @Size(max = 101) String name, // first and last name with a space
-        @Nullable @Size(max = 10) String visibleRegistrationNumber,
         Long id
     ) {
         public static ExamUserDetailsDTO fromUser(User user) {
-            return new ExamUserDetailsDTO(user.getLogin(), user.getName(), user.getVisibleRegistrationNumber(), user.getId());
+            return new ExamUserDetailsDTO(user.getLogin(), user.getName(), user.getId());
         }
     }
 }

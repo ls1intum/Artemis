@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -325,8 +324,6 @@ public class ContinuousPlagiarismControlService {
         post.setDisplayPriority(DisplayPriority.NONE);
         post.setPlagiarismCase(plagiarismCase);
         post.setAuthor(author);
-        // The author was picked from the instructors of the course, so the role follows from how it was chosen
-        post.setAuthorRole(UserRole.INSTRUCTOR);
         post.setContent(ContinuousPlagiarismControlPostContentProvider.getPostContent(plagiarismCase, serverUrl));
         post.setCreationDate(ZonedDateTime.now());
         return post;

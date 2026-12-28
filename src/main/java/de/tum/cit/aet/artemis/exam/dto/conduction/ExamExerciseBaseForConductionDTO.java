@@ -23,9 +23,8 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamExerciseBaseForConductionDTO(String type, long id, String title, String shortName, Double maxPoints, Double bonusPoints, DifficultyLevel difficulty,
         ExerciseMode mode, boolean teamMode, ExerciseType exerciseType, IncludedInOverallScore includedInOverallScore, String problemStatement, Boolean presentationScoreEnabled,
-        boolean secondCorrectionEnabled, boolean allowComplaintsForAutomaticAssessments, boolean allowFeedbackRequests, boolean gradingInstructionFeedbackUsed,
-        boolean studentAssignedTeamIdComputed, boolean visibleToStudents, ExerciseGroupForConductionDTO exerciseGroup,
-        List<StudentParticipationForConductionDTO> studentParticipations) {
+        boolean secondCorrectionEnabled, boolean allowComplaintsForAutomaticAssessments, boolean allowFeedbackRequests, boolean visibleToStudents,
+        ExerciseGroupForConductionDTO exerciseGroup, List<StudentParticipationForConductionDTO> studentParticipations) {
 
     /**
      * Extracts the common exercise fields from a (masked) exam exercise.
@@ -40,7 +39,6 @@ public record ExamExerciseBaseForConductionDTO(String type, long id, String titl
         return new ExamExerciseBaseForConductionDTO(exercise.getType(), exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getMaxPoints(),
                 exercise.getBonusPoints(), exercise.getDifficulty(), exercise.getMode(), exercise.isTeamMode(), exercise.getExerciseType(), exercise.getIncludedInOverallScore(),
                 exercise.getProblemStatement(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.getAllowComplaintsForAutomaticAssessments(),
-                exercise.getAllowFeedbackRequests(), exercise.isGradingInstructionFeedbackUsed(), exercise.isStudentAssignedTeamIdComputed(), exercise.isVisibleToStudents(),
-                ExerciseGroupForConductionDTO.of(exercise.getExerciseGroup()), studentParticipations);
+                exercise.getAllowFeedbackRequests(), exercise.isVisibleToStudents(), ExerciseGroupForConductionDTO.of(exercise.getExerciseGroup()), studentParticipations);
     }
 }

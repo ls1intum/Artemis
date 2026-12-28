@@ -273,9 +273,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setId(template.getId());
         toBeImported.setTestCases(null);
         toBeImported.setStaticCodeAnalysisCategories(null);
-        toBeImported.setTotalNumberOfAssessments(template.getTotalNumberOfAssessments());
-        toBeImported.setNumberOfComplaints(template.getNumberOfComplaints());
-        toBeImported.setNumberOfMoreFeedbackRequests(template.getNumberOfMoreFeedbackRequests());
         toBeImported.setSolutionParticipation(null);
         toBeImported.setTemplateParticipation(null);
         toBeImported.setProblemStatement(template.getProblemStatement());
@@ -292,7 +289,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setStaticCodeAnalysisEnabled(template.isStaticCodeAnalysisEnabled());
         toBeImported.setTutorParticipations(null);
         toBeImported.setStudentParticipations(null);
-        toBeImported.setNumberOfSubmissions(template.getNumberOfSubmissions());
         toBeImported.setExampleParticipations(null);
         toBeImported.setTestRepositoryUri(template.getTestRepositoryUri());
         toBeImported.setProgrammingLanguage(template.getProgrammingLanguage());

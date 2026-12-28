@@ -228,7 +228,7 @@ public class ProgrammingExerciseRetrievalResource {
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
 
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, programmingExercise);
+        boolean gradingInstructionFeedbackUsed = exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria);
         if (programmingExercise.isCourseExercise()) {
             String channelName = channelRepository.findChannelNameByExerciseId(programmingExercise.getId());
             if (channelName != null) {
@@ -240,7 +240,7 @@ public class ProgrammingExerciseRetrievalResource {
 
         var buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId);
         var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
-        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.of(programmingExercise, buildConfig, submissionPolicy));
+        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.ofForManagement(programmingExercise, buildConfig, submissionPolicy, gradingInstructionFeedbackUsed));
     }
 
     /**

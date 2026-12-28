@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.dto.VerifyAnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.service.AnswerMessageService;
@@ -77,11 +79,10 @@ public class AnswerMessageResource {
     public ResponseEntity<AnswerPostResponseDTO> createAnswerMessage(@PathVariable Long courseId, @Valid @RequestBody CreateAnswerPostDTO answerMessage) throws URISyntaxException {
         log.debug("POST createAnswerMessage invoked for course {} with message {}", courseId, answerMessage.content());
         long start = System.nanoTime();
-        AnswerPost createdAnswerMessage = answerMessageService.createAnswerMessage(courseId, answerMessage);
+        AnswerPostResponseDTO createdAnswerMessage = answerMessageService.createAnswerMessage(courseId, answerMessage);
         // creation of answerMessage should not trigger alert
         log.debug("createAnswerMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/answer-messages/" + createdAnswerMessage.getId()))
-                .body(AnswerPostResponseDTO.from(createdAnswerMessage));
+        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/answer-messages/" + createdAnswerMessage.id())).body(createdAnswerMessage);
     }
 
     /**
@@ -99,9 +100,9 @@ public class AnswerMessageResource {
             @Valid @RequestBody UpdatePostingDTO updatedAnswer) {
         log.debug("PUT updateAnswerMessage invoked for course {} with message {}", courseId, updatedAnswer.content());
         long start = System.nanoTime();
-        AnswerPost updatedAnswerMessage = answerMessageService.updateAnswerMessage(courseId, answerMessageId, updatedAnswer);
+        AnswerPostResponseDTO updatedAnswerMessage = answerMessageService.updateAnswerMessage(courseId, answerMessageId, updatedAnswer);
         log.debug("updateAnswerMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(AnswerPostResponseDTO.from(updatedAnswerMessage));
+        return ResponseEntity.ok(updatedAnswerMessage);
     }
 
     /**
@@ -169,8 +170,11 @@ public class AnswerMessageResource {
         }
 
         log.debug("getSourceAnswerPostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
+        // source posts are shown without the role of the author and without bookmarks
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
         List<AnswerPostResponseDTO> body = answerPosts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? AnswerPostResponseDTO.from(source) : AnswerPostResponseDTO.fromForwardedSource(source)).toList();
+                .map(source -> directlyAccessibleIds.contains(source.getId()) ? AnswerPostResponseDTO.from(source, details) : AnswerPostResponseDTO.fromForwardedSource(source))
+                .toList();
         return ResponseEntity.ok().body(body);
     }
 
@@ -195,8 +199,8 @@ public class AnswerMessageResource {
             @Valid @RequestBody(required = false) VerifyAnswerMessageDTO verifyDto) {
         log.debug("PATCH verifyAnswerMessage invoked for course {} on message {}", courseId, answerMessageId);
         long start = System.nanoTime();
-        AnswerPost verifiedAnswer = answerMessageService.verifyAnswerMessage(courseId, answerMessageId, verifyDto);
+        AnswerMessageDTO verifiedAnswer = answerMessageService.verifyAnswerMessage(courseId, answerMessageId, verifyDto);
         log.debug("verifyAnswerMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(new AnswerMessageDTO(verifiedAnswer));
+        return ResponseEntity.ok(verifiedAnswer);
     }
 }

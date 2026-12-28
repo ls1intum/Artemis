@@ -12316,7 +12316,6 @@ components:
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
         type: {type: string}
-        submissionCount: {type: integer, format: int32}
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfo'}
@@ -13583,7 +13582,6 @@ components:
         id: {type: integer, format: int64}
         login: {type: string}
         name: {type: string}
-        visibleRegistrationNumber: {type: string}
       required: [id]
     PlagiarismCaseVerdictResponse:
       type: object
@@ -14074,7 +14072,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Slide'}
         slideMetadataPending: {type: boolean}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReference'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
@@ -14092,7 +14089,6 @@ components:
         id: {type: integer, format: int64}
         name: {type: string}
         releaseDate: {type: string, format: date-time}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         competencyLinks:
           type: array
@@ -14492,7 +14488,6 @@ components:
         initializationDate: {type: string, format: date-time}
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
-        submissionCount: {type: integer, format: int32}
         type: {type: string}
         testRun: {type: boolean}
         participantName: {type: string}
@@ -14826,7 +14821,6 @@ components:
         includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         teamMode: {type: boolean}
-        testRunParticipationsExist: {type: boolean}
         shortName: {type: string}
         projectKey: {type: string}
         allowOfflineIde: {type: boolean}
@@ -16858,7 +16852,6 @@ components:
       properties:
         login: {type: string, maxLength: 50, minLength: 0}
         name: {type: string, maxLength: 101, minLength: 0}
-        visibleRegistrationNumber: {type: string, maxLength: 10, minLength: 0}
         id: {type: integer, format: int64}
     ExamRegistrationResult:
       type: object
@@ -20015,8 +20008,6 @@ components:
         secondCorrectionEnabled: {type: boolean}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         allowFeedbackRequests: {type: boolean}
-        gradingInstructionFeedbackUsed: {type: boolean}
-        studentAssignedTeamIdComputed: {type: boolean}
         visibleToStudents: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupForConduction'}
         studentParticipations:
@@ -20236,7 +20227,6 @@ components:
         browserFingerprintHash: {type: string}
         instanceId: {type: string}
         ipAddress: {type: string}
-        initialSession: {type: boolean}
         createdDate: {type: string, format: date-time}
     StudentExamForDetail:
       type: object
@@ -20296,9 +20286,6 @@ components:
         createdDate: {type: string, format: date-time}
         user: {$ref: '#/components/schemas/UserName'}
         exam: {$ref: '#/components/schemas/ExamForSummary'}
-        examSessions:
-          type: array
-          items: {$ref: '#/components/schemas/ExamSessionForConduction'}
         exercises:
           type: array
           items: {$ref: '#/components/schemas/ExamExerciseForConduction'}

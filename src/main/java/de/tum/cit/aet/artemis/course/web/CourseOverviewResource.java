@@ -71,6 +71,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
@@ -119,6 +120,8 @@ public class CourseOverviewResource {
 
     private final CourseOverviewExerciseService courseOverviewExerciseService;
 
+    private final ExerciseService exerciseService;
+
     private final Optional<LtiApi> ltiApi;
 
     private final Optional<TutorialGroupApi> tutorialGroupApi;
@@ -130,8 +133,9 @@ public class CourseOverviewResource {
     public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
             EnrollmentService enrollmentService, CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi,
             ComplaintRepository complaintRepository, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
-            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService, Optional<LtiApi> ltiApi,
-            Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
+            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService,
+            ExerciseService exerciseService, Optional<LtiApi> ltiApi, Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository,
+            CourseConfigurationRepository courseConfigurationRepository) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authCheckService = authCheckService;
@@ -144,6 +148,7 @@ public class CourseOverviewResource {
         this.courseAvailableTabsService = courseAvailableTabsService;
         this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
         this.courseOverviewExerciseService = courseOverviewExerciseService;
+        this.exerciseService = exerciseService;
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
@@ -290,6 +295,7 @@ public class CourseOverviewResource {
         }
         Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
                 : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
+        Map<Long, Long> assignedTeamIds = exerciseService.findAssignedTeamIds(courses.stream().flatMap(course -> course.getExercises().stream()).toList(), user.getId());
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
         for (Course course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
@@ -297,7 +303,7 @@ public class CourseOverviewResource {
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
             CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
-                    unseenCounts.getOrDefault(course.getId(), 0L));
+                    unseenCounts.getOrDefault(course.getId(), 0L), assignedTeamIds);
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -29,10 +30,10 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
         Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures, Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies,
         Set<CoursePrerequisiteDTO> prerequisites) {
 
-    /** Maps the course only after the resource has applied all student visibility filters. */
-    public static CourseDashboardDTO of(Course course) {
+    /** Maps the course only after the resource has applied all student visibility filters, with the teams of the student by exercise. */
+    public static CourseDashboardDTO of(Course course, Map<Long, Long> assignedTeamIds) {
         Set<CourseDashboardExerciseDTO> exercises = initialized(course.getExercises())
-                ? course.getExercises().stream().map(CourseDashboardExerciseDTO::of).collect(Collectors.toSet())
+                ? course.getExercises().stream().map(exercise -> CourseDashboardExerciseDTO.of(exercise, assignedTeamIds.get(exercise.getId()))).collect(Collectors.toSet())
                 : Set.of();
         Set<LectureForCourseManagementDTO> lectures = initialized(course.getLectures())
                 ? course.getLectures().stream().map(LectureForCourseManagementDTO::of).collect(Collectors.toSet())

@@ -33,6 +33,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
+import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -44,7 +45,7 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
@@ -155,9 +156,9 @@ class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsL
             return null;
         }).when(submissions).deleteById(submission.getId());
 
-        var deletion = new ParticipationDeletionService(studentParticipationRepository, submissions, Optional.empty(), participationRepository, resultService,
-                mock(ProgrammingExerciseStudentParticipationRepository.class), Optional.empty(), Optional.empty(), mock(GitService.class), buildLogEntryService,
-                mock(StudentGitTokenService.class), Optional.empty());
+        var deletion = new ParticipationDeletionService(studentParticipationRepository, submissions, new SubmissionDeletionService(submissions, mock(FileService.class)),
+                Optional.empty(), participationRepository, resultService, mock(ProgrammingExerciseStudentParticipationRepository.class), Optional.empty(), Optional.empty(),
+                mock(GitService.class), buildLogEntryService, mock(StudentGitTokenService.class), Optional.empty());
 
         if (type == AssessmentType.AUTOMATIC) {
             deletion.deleteResultsAndSubmissionsOfParticipation(participation.getId());
@@ -181,17 +182,17 @@ class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsL
         var templateParticipation = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise).getTemplateParticipation();
         var templateSubmission = programmingExerciseUtilService.createProgrammingSubmission(templateParticipation, true);
         participationUtilService.addResultToSubmission(templateSubmission, AssessmentType.AUTOMATIC, programmingExercise.getId());
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(BUILD_LOG_TIME, "Some sample build log")), templateSubmission, templateSubmission.getLatestResult());
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogLine(BUILD_LOG_TIME, "Some sample build log")), templateSubmission, templateSubmission.getLatestResult());
 
         var solutionParticipation = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise).getSolutionParticipation();
         var solutionSubmission = programmingExerciseUtilService.createProgrammingSubmission(solutionParticipation, true);
         participationUtilService.addResultToSubmission(solutionSubmission, AssessmentType.AUTOMATIC, programmingExercise.getId());
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(BUILD_LOG_TIME, "Some sample build log")), solutionSubmission, solutionSubmission.getLatestResult());
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogLine(BUILD_LOG_TIME, "Some sample build log")), solutionSubmission, solutionSubmission.getLatestResult());
 
         var studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         var studentSubmission = programmingExerciseUtilService.createProgrammingSubmission(studentParticipation, true);
         participationUtilService.addResultToSubmission(studentSubmission, AssessmentType.AUTOMATIC, programmingExercise.getId());
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(BUILD_LOG_TIME, "Some sample build log")), studentSubmission, studentSubmission.getLatestResult());
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogLine(BUILD_LOG_TIME, "Some sample build log")), studentSubmission, studentSubmission.getLatestResult());
 
         // Delete and assert removal. The logs live on disk now, so the service is what says whether they are still there.
         assertThat(buildLogEntryService.getLatestBuildLogs(templateSubmission)).isNotEmpty();

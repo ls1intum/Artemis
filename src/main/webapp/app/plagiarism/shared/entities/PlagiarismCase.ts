@@ -39,7 +39,6 @@ export interface PlagiarismCaseUser {
     id?: number;
     login?: string;
     name?: string;
-    visibleRegistrationNumber?: string;
 }
 
 export interface PlagiarismCaseExercise {

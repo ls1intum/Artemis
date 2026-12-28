@@ -52,7 +52,18 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static TextExerciseResponseDTO of(TextExercise exercise) {
-        return of(exercise, false);
+        return of(exercise, false, false);
+    }
+
+    /**
+     * Creates the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
+     *
+     * @param exercise                       the text exercise to convert
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the corresponding DTO
+     */
+    public static TextExerciseResponseDTO ofForManagement(TextExercise exercise, boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, gradingInstructionFeedbackUsed, false);
     }
 
     /**
@@ -64,10 +75,10 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static TextExerciseResponseDTO forExport(TextExercise exercise) {
-        return of(exercise, true);
+        return of(exercise, false, true);
     }
 
-    private static TextExerciseResponseDTO of(TextExercise exercise, boolean forExport) {
+    private static TextExerciseResponseDTO of(TextExercise exercise, boolean gradingInstructionFeedbackUsed, boolean forExport) {
         if (exercise == null) {
             return null;
         }
@@ -126,7 +137,7 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
                 exercise.getSecondCorrectionEnabled(), exercise.getPresentationScoreEnabled(), exercise.getProblemStatement(), exercise.getExampleSolution(),
                 exercise.getGradingInstructions(), categories, exercise.getChannelName(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getAllowFeedbackRequests(),
                 context.courseId(), context.courseAccuracyOfScores(), context.course(), context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(),
-                teamAssignmentConfigDTO, gradingCriterionDTOs, competencyLinkDTOs, plagiarismDetectionConfigDTO, exercise.isGradingInstructionFeedbackUsed(), exampleSubmissionDTOs,
+                teamAssignmentConfigDTO, gradingCriterionDTOs, competencyLinkDTOs, plagiarismDetectionConfigDTO, gradingInstructionFeedbackUsed, exampleSubmissionDTOs,
                 exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(), exerciseVariantGroupDTO);
     }
 }

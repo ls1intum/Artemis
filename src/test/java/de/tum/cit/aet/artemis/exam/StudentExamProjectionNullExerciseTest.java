@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Map;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamSessionForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
@@ -67,7 +69,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromConductionProjection() {
-        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap(), Map.of());
+        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap(), Map.of(), new ExamSessionForConductionDTO(5L, "token", true, Instant.now()));
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);
@@ -89,7 +91,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromDetailProjection() {
-        var dto = StudentExamForDetailDTO.of(studentExamWithNullExerciseGap(), Map.of());
+        var dto = StudentExamForDetailDTO.of(studentExamWithNullExerciseGap());
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);

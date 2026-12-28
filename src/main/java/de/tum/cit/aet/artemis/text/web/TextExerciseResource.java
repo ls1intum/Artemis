@@ -209,8 +209,7 @@ public class TextExerciseResource {
         textExercise.setGradingCriteria(gradingCriteria);
         textExercise.setExampleParticipations(exampleParticipations);
 
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, textExercise);
-        return ResponseEntity.ok().body(TextExerciseResponseDTO.of(textExercise));
+        return ResponseEntity.ok().body(TextExerciseResponseDTO.ofForManagement(textExercise, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria)));
     }
 
     /**

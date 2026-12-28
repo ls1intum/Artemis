@@ -432,7 +432,7 @@ public class ModelingExerciseResource {
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         modelingExercise.setGradingCriteria(gradingCriteria);
 
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, modelingExercise);
+        boolean gradingInstructionFeedbackUsed = exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria);
 
         if (modelingExercise.isCourseExercise()) {
             String channelName = channelRepository.findChannelNameByExerciseId(modelingExercise.getId());
@@ -448,7 +448,7 @@ public class ModelingExerciseResource {
 
         // Guarantee exam.course is initialized before mapping, deterministically.
         ensureExamCourseInitialized(modelingExercise);
-        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.of(modelingExercise));
+        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.ofForManagement(modelingExercise, gradingInstructionFeedbackUsed));
     }
 
     /**

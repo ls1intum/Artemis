@@ -5,11 +5,9 @@ import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MIN_LENGTH;
 
 import java.util.Collections;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -23,7 +21,6 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -100,11 +97,6 @@ public class User extends AbstractAuditingEntity implements Participant {
     @Size(max = 20)
     @Column(name = "registration_number", length = 20, unique = true)
     private String registrationNumber;
-
-    // this value is typically null, except the registration number should be explicitly shown in the client
-    // currently this is only the case for the course scores page and its csv export, and also for the individual student exam detail
-    @Transient
-    private String visibleRegistrationNumberTransient = null;
 
     @Email
     @Size(max = 100)
@@ -373,22 +365,8 @@ public class User extends AbstractAuditingEntity implements Participant {
         this.registrationNumber = registrationNumber;
     }
 
-    public String getVisibleRegistrationNumber() {
-        return visibleRegistrationNumberTransient;
-    }
-
-    public void setVisibleRegistrationNumber(String visibleRegistrationNumber) {
-        this.visibleRegistrationNumberTransient = visibleRegistrationNumber;
-    }
-
-    public void setVisibleRegistrationNumber() {
-        this.visibleRegistrationNumberTransient = this.getRegistrationNumber();
-    }
-
     /**
-     * Returns an unmodifiable view: {@link #getCourseRolesByCourseId()} caches an index over this collection and can
-     * only invalidate it in {@link #setCourseRoles(Set)}, so mutating the returned set in place would leave the index
-     * stale and yield wrong authorization decisions. Replace the whole set via {@link #setCourseRoles(Set)} instead.
+     * Returns an unmodifiable view, so that authorization decisions only change through {@link #setCourseRoles(Set)}.
      * <p>
      * Note for callers that need to know whether the collection was loaded: do NOT test the returned value with
      * {@code Hibernate.isInitialized(...)} — the wrapper is never a {@code PersistentSet}, so it always reports
@@ -402,8 +380,8 @@ public class User extends AbstractAuditingEntity implements Participant {
     }
 
     /**
-     * Whether the lazy {@code courseRoles} collection has been loaded, so callers can decide between the in-memory
-     * index from {@link #getCourseRolesByCourseId()} and a database query.
+     * Whether the lazy {@code courseRoles} collection has been loaded, so callers can decide between
+     * {@link #getRolesInCourse(long)} and a database query.
      * <p>
      * This has to live on the entity: {@link #getCourseRoles()} hands out an unmodifiable wrapper, which is never a
      * Hibernate {@code PersistentSet} and therefore always reports as initialised. Only code with access to the field
@@ -417,28 +395,22 @@ public class User extends AbstractAuditingEntity implements Participant {
 
     public void setCourseRoles(Set<UserCourseRole> courseRoles) {
         this.courseRoles = courseRoles;
-        this.courseRolesByCourseIdTransient = null;
     }
 
-    @Transient
-    private transient Map<Long, EnumSet<CourseRole>> courseRolesByCourseIdTransient = null;
-
     /**
-     * In-memory index of this user's course roles grouped by course id, built lazily from {@link #courseRoles} and
-     * cached for the lifetime of this (request-scoped) entity instance. Enables O(1) membership lookups on hot paths
-     * that check many courses (e.g. the course dashboard), instead of scanning the whole collection per check.
+     * Finds the roles of this user in one course. The course roles must be loaded, see {@link #isCourseRolesLoaded()}.
      *
-     * @return a map from course id to the set of roles the user holds in that course (empty if no roles loaded)
+     * @param courseId the id of the course
+     * @return the roles that the user holds in the course, empty if there are none
      */
-    public Map<Long, EnumSet<CourseRole>> getCourseRolesByCourseId() {
-        if (courseRolesByCourseIdTransient == null) {
-            Map<Long, EnumSet<CourseRole>> map = new HashMap<>();
-            for (UserCourseRole courseRole : courseRoles) {
-                map.computeIfAbsent(courseRole.getCourse().getId(), key -> EnumSet.noneOf(CourseRole.class)).add(courseRole.getRole());
+    public Set<CourseRole> getRolesInCourse(long courseId) {
+        Set<CourseRole> roles = EnumSet.noneOf(CourseRole.class);
+        for (UserCourseRole courseRole : courseRoles) {
+            if (courseRole.getCourse().getId() == courseId) {
+                roles.add(courseRole.getRole());
             }
-            courseRolesByCourseIdTransient = map;
         }
-        return courseRolesByCourseIdTransient;
+        return roles;
     }
 
     public Set<Authority> getAuthorities() {

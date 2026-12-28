@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService.ExamAssessmentDates;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -344,15 +345,12 @@ public class ExerciseResource {
         // after the reload above, which answers from its own persistence context and carries no configuration
         courseAthenaConfigRepository.attachToCourseOf(exercise);
 
+        ExamAssessmentDates examAssessmentDates = null;
         if (exercise.isExamExercise()) {
             // let the client explain why assessment is not possible yet and from when on it is, instead of running into a 403
             ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
             var exam = exercise.getExam();
-            var examAssessmentDates = ExerciseDateService.computeExamAssessmentDates(exercise, exam, api.getLatestIndividualExamEndDate(exam));
-            if (examAssessmentDates != null) {
-                exercise.setLatestExamEndDate(examAssessmentDates.latestExamEndDate());
-                exercise.setAssessmentPossibleFrom(examAssessmentDates.assessmentPossibleFrom());
-            }
+            examAssessmentDates = ExerciseDateService.computeExamAssessmentDates(exercise, exam, api.getLatestIndividualExamEndDate(exam));
         }
 
         Set<ExampleParticipation> exampleParticipations = exerciseService.findExampleSubmissionsForExercise(exercise);
@@ -368,7 +366,7 @@ public class ExerciseResource {
             tutorParticipation.setStatus(TutorParticipationStatus.TRAINED);
         }
         exercise.setTutorParticipations(Set.of(tutorParticipation));
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, examAssessmentDates));
     }
 
     /**
@@ -486,7 +484,7 @@ public class ExerciseResource {
         // access to it, but course staff still open it from the course overview, which lists unreleased exercises for them
         CourseRole minimum = exercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT;
         var user = authCheckService.getCurrentUserWithCourseAccessElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), minimum);
-        exerciseService.setAssignedTeamIds(List.of(exercise), user.id());
+        Long assignedTeamId = exerciseService.findAssignedTeamIds(List.of(exercise), user.id()).get(exerciseId);
         // the page offers the AI feedback request based on these, and the config is lazy
         courseAthenaConfigRepository.attachToCourseOf(exercise);
 
@@ -507,7 +505,8 @@ public class ExerciseResource {
         BuildTimeWindow buildTimeWindow = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId)
                 : null;
         SubmissionPolicy submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exerciseId) : null;
-        return ResponseEntity.ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, buildTimeWindow, submissionPolicy, participations), plagiarismCaseInfo));
+        return ResponseEntity
+                .ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, assignedTeamId, buildTimeWindow, submissionPolicy, participations), plagiarismCaseInfo));
     }
 
     /**

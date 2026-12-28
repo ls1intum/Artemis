@@ -530,10 +530,7 @@ public class ResultService {
             if (participation.getParticipant() == null) {
                 continue;
             }
-            submissionFilterService.getLatestResultForExport(participation.getSubmissions()).ifPresent(result -> {
-                participation.setSubmissionCount(participation.getSubmissions().size());
-                submissionsByResultId.put(result.getId(), result.getSubmission());
-            });
+            submissionFilterService.getLatestResultForExport(participation.getSubmissions()).ifPresent(result -> submissionsByResultId.put(result.getId(), result.getSubmission()));
         }
 
         // Second pass: load feedbacks (and the assessor) for exactly the results selected above. The participations were loaded without feedbacks on purpose, because

@@ -32,6 +32,8 @@ import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -148,7 +150,7 @@ class AutonomousTutorServiceUnitTest {
         when(botService.getIrisBotUser()).thenReturn(bot);
         when(participants.findConversationParticipantByConversationIdAndUserId(3L, 99L)).thenReturn(Optional.of(new ConversationParticipant()));
         var tutor = user(4L);
-        tutor.getCourseRolesByCourseId().put(1L, java.util.EnumSet.of(de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT));
+        tutor.setCourseRoles(Set.of(new UserCourseRole(tutor, post.getConversation().getCourse(), CourseRole.TEACHING_ASSISTANT)));
         var tutorParticipant = ConversationParticipant.createWithDefaultValues(tutor, post.getConversation());
         tutorParticipant.setIsHidden(true);
         var studentParticipant = ConversationParticipant.createWithDefaultValues(user(5L), post.getConversation());

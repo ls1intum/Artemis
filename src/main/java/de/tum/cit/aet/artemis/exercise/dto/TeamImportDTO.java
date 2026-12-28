@@ -38,44 +38,29 @@ public record TeamImportDTO(@NotNull @Size(max = 250) String name, @NotNull @Siz
     /**
      * DTO for identifying a student by login or registration number.
      *
-     * @param login                     the login of the student
-     * @param visibleRegistrationNumber the visible registration number of the student
+     * @param login                     the login of the student, converted to the form in which logins are stored
+     * @param visibleRegistrationNumber the registration number of the student
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record StudentIdentifierDTO(@Nullable String login, @Nullable String visibleRegistrationNumber) {
 
-        /**
-         * Converts this identifier to a User object for lookup.
-         *
-         * @return a User with login or registration number set
-         */
-        public User toUser() {
-            User user = new User();
-            user.setLogin(login);
-            user.setVisibleRegistrationNumber(visibleRegistrationNumber);
-            return user;
+        public StudentIdentifierDTO {
+            login = User.canonicalLogin(login);
         }
     }
 
     /**
      * Converts this DTO to a Team entity.
-     * Note: The resulting team has students with only login/registration numbers set,
-     * which need to be resolved to actual users later.
      *
+     * @param students the users that belong to the student identifiers
      * @return a new Team entity
      */
-    public Team toTeam() {
+    public Team toTeam(Set<User> students) {
         Team team = new Team();
         team.setName(name);
         team.setShortName(shortName);
         team.setImage(image);
-
-        Set<User> studentUsers = new HashSet<>();
-        for (StudentIdentifierDTO studentId : studentsOrEmpty()) {
-            studentUsers.add(studentId.toUser());
-        }
-        team.setStudents(studentUsers);
-
+        team.setStudents(students);
         return team;
     }
 }

@@ -35,15 +35,13 @@ public record StudentExamForConductionDTO(long id, Integer workingTime, Boolean 
      *
      * @param studentExam        the student exam to convert
      * @param submissionPolicies the submission policies of its programming exercises by exercise id, empty when the response does not report them
+     * @param examSession        the session that this request started
      * @return the converted DTO, or null if the student exam is null
      */
-    public static StudentExamForConductionDTO of(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies) {
+    public static StudentExamForConductionDTO of(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies, ExamSessionForConductionDTO examSession) {
         if (studentExam == null) {
             return null;
         }
-        var entitySessions = studentExam.getExamSessions();
-        List<ExamSessionForConductionDTO> examSessions = (entitySessions == null || !Hibernate.isInitialized(entitySessions)) ? null
-                : entitySessions.stream().map(ExamSessionForConductionDTO::of).toList();
         var entityExercises = studentExam.getExercises();
         // Single publish gate for quiz solutions, shared with ExamService.loadQuizExercisesForStudentExam: see StudentExam#shouldRevealQuizSolutions.
         boolean includeQuizSolutions = studentExam.shouldRevealQuizSolutions();
@@ -51,6 +49,6 @@ public record StudentExamForConductionDTO(long id, Integer workingTime, Boolean 
                 : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, submissionPolicies)).toList();
         return new StudentExamForConductionDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
                 studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(),
-                UserNameDTO.of(studentExam.getUser()), ExamForConductionDTO.of(studentExam.getExam()), examSessions, exercises);
+                UserNameDTO.of(studentExam.getUser()), ExamForConductionDTO.of(studentExam.getExam()), List.of(examSession), exercises);
     }
 }

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -24,8 +25,11 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.dto.VerifyAnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
@@ -107,7 +111,7 @@ public class AnswerMessageService extends PostingService {
      * @param answerMessage answer message to create
      * @return created answer message that was persisted
      */
-    public AnswerPost createAnswerMessage(Long courseId, CreateAnswerPostDTO answerMessage) {
+    public AnswerPostResponseDTO createAnswerMessage(Long courseId, CreateAnswerPostDTO answerMessage) {
         final User author = this.userRepository.getUserWithCourseRolesAndAuthorities();
 
         var newAnswerMessage = new AnswerPost();
@@ -159,7 +163,6 @@ public class AnswerMessageService extends PostingService {
         var unreadRecipients = replyRecipients(usersInvolved, notificationRecipientsList, author.getId());
         AnswerPost savedAnswerMessage = answerPostRepository.saveWithUnreadMessages(newAnswerMessage, unreadRecipients.stream().map(User::getId).collect(Collectors.toSet()));
         savedAnswerMessage.getPost().setConversation(conversation);
-        setAuthorRoleForPosting(savedAnswerMessage, course);
 
         var newAnswerNotification = new NewAnswerNotification(courseId, conversation.getCourse().getTitle(), conversation.getCourse().getCourseIcon(), post.getContent(),
                 post.getCreationDate().toString(), post.getAuthor().getName(), post.getId(), newAnswerMessage.getContent(), newAnswerMessage.getCreationDate().toString(),
@@ -196,8 +199,8 @@ public class AnswerMessageService extends PostingService {
 
         // Both the broadcast and Iris need the new answer. The current viewer is the author on creation.
         post.addAnswerPost(savedAnswerMessage);
-        setSavedFlags(List.of(post), author.getId());
-        broadcastForPost(post, CommunicationCrudAction.UPDATE, courseId, null);
+        PostingDetailsDTO details = findDetails(List.of(post), author.getId(), Map.of(author.getId(), determineAuthorRole(author, course)));
+        broadcastForPost(post, CommunicationCrudAction.UPDATE, courseId, null, details);
         try {
             autonomousTutorApi.ifPresent(api -> api.onNewAnswerMessage(savedAnswerMessage, post, conversation, course));
         }
@@ -205,7 +208,7 @@ public class AnswerMessageService extends PostingService {
             log.error("Failed to forward answer message to autonomous tutor pipeline for answer post {}", savedAnswerMessage.getId(), e);
         }
 
-        return savedAnswerMessage;
+        return AnswerPostResponseDTO.from(savedAnswerMessage, details);
     }
 
     /**
@@ -232,7 +235,7 @@ public class AnswerMessageService extends PostingService {
      * @param answerMessage   answer message to update
      * @return updated answer message that was persisted
      */
-    public AnswerPost updateAnswerMessage(Long courseId, Long answerMessageId, UpdatePostingDTO answerMessage) {
+    public AnswerPostResponseDTO updateAnswerMessage(Long courseId, Long answerMessageId, UpdatePostingDTO answerMessage) {
         final User user = userRepository.getUserWithAuthorities();
 
         // checks
@@ -287,8 +290,8 @@ public class AnswerMessageService extends PostingService {
 
         syncAnswerPostWithWeaviate(updatedAnswerMessage, conversation);
 
-        this.preparePostAndBroadcast(updatedAnswerMessage, course);
-        return updatedAnswerMessage;
+        var details = this.preparePostAndBroadcast(updatedAnswerMessage, course.getId(), user.getId(), Map.of());
+        return AnswerPostResponseDTO.from(updatedAnswerMessage, details);
     }
 
     private Conversation mayUpdateOrDeleteAnswerMessageElseThrow(AnswerPost existingAnswerPost, User user) {
@@ -345,13 +348,12 @@ public class AnswerMessageService extends PostingService {
         // delete
         answerPostRepository.deleteById(answerMessageId);
         searchableEntityWeaviateService.ifPresent(service -> service.deleteEntityAsync(SearchableEntitySchema.TypeValues.ANSWER_POST, answerMessageId));
-        preparePostForBroadcast(updatedMessage);
 
         // Delete all connected saved posts
         var savedPosts = savedPostRepository.findSavedPostByPostIdAndPostType(answerMessageId, PostingType.ANSWER);
         savedPostRepository.deleteAll(savedPosts);
 
-        broadcastForPost(updatedMessage, CommunicationCrudAction.UPDATE, course.getId(), null);
+        broadcastPostUpdate(updatedMessage, course.getId(), user.getId());
     }
 
     /**
@@ -416,7 +418,7 @@ public class AnswerMessageService extends PostingService {
      * @param verifyDto       optional updated content; if null or blank, the existing content is kept
      * @return the persisted, verified answer message
      */
-    public AnswerPost verifyAnswerMessage(Long courseId, Long answerMessageId, VerifyAnswerMessageDTO verifyDto) {
+    public AnswerMessageDTO verifyAnswerMessage(Long courseId, Long answerMessageId, VerifyAnswerMessageDTO verifyDto) {
         final User user = userRepository.getUserWithAuthorities();
         var course = preCheckUserAndCourseForMessaging(user, courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, course, user);
@@ -465,8 +467,8 @@ public class AnswerMessageService extends PostingService {
         verifiedAnswerMessage.getPost().getAnswers().removeIf(answer -> !Objects.equals(answer.getId(), verifiedAnswerMessage.getId()) && answer.isUnverifiedIrisReply());
 
         sendMentionNotificationForAnswerMessage(course, conversation, verifiedAnswerMessage, mentionedUsers);
-        this.preparePostAndBroadcast(verifiedAnswerMessage, course);
-        return verifiedAnswerMessage;
+        var details = this.preparePostAndBroadcast(verifiedAnswerMessage, course.getId(), user.getId(), Map.of());
+        return new AnswerMessageDTO(verifiedAnswerMessage, details.savedAnswerIds().contains(answerMessageId));
     }
 
     private void sendMentionNotificationForAnswerMessage(Course course, Conversation conversation, AnswerPost answerMessage, Set<User> mentionedUsers) {
