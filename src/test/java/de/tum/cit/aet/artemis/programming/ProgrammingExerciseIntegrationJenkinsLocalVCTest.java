@@ -329,6 +329,12 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateProgrammingExercise_invalidSolutionVcs_badRequest() throws Exception {
+        programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionVcs_badRequest();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateProgrammingExercise_invalidSolutionBuildPlan_badRequest() throws Exception {
         programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionBuildPlan_badRequest();
     }

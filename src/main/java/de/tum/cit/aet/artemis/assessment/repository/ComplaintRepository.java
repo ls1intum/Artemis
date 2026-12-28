@@ -113,8 +113,8 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
      * of complaints for a student in a course. Requests for more feedback are not counted here.
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation -> exercise -> course.
      *
-     * @param studentId   the id of the student
-     * @param exerciseIds the ids of the exercises in the course
+     * @param studentId the id of the student
+     * @param courseId  the id of the course
      * @return the number of unaccepted complaints
      */
     @Query("""
@@ -122,10 +122,10 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             FROM Complaint c
             WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
                 AND c.student.id = :studentId
-                AND c.exerciseId IN :exerciseIds
+                AND c.exerciseId IN (SELECT e.id FROM Exercise e WHERE e.course.id = :courseId)
                 AND (c.accepted = FALSE OR c.accepted IS NULL)
             """)
-    long countUnacceptedComplaintsByStudentIdAndExerciseIds(@Param("studentId") Long studentId, @Param("exerciseIds") Set<Long> exerciseIds);
+    long countUnacceptedComplaintsByStudentIdAndCourseId(@Param("studentId") Long studentId, @Param("courseId") long courseId);
 
     /**
      * Count the number of unaccepted complaints of a team in a given course. Unaccepted means that they are either open/unhandled or rejected. We use this to limit the number
@@ -133,7 +133,7 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation -> exercise -> course.
      *
      * @param teamShortName the short name of the team
-     * @param exerciseIds   the ids of the exercises in the course
+     * @param courseId      the id of the course
      * @return the number of unaccepted complaints
      */
     @Query("""
@@ -141,10 +141,10 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             FROM Complaint c
             WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
                 AND c.team.shortName = :teamShortName
-                AND c.exerciseId IN :exerciseIds
+                AND c.exerciseId IN (SELECT e.id FROM Exercise e WHERE e.course.id = :courseId)
                 AND (c.accepted = FALSE OR c.accepted IS NULL)
             """)
-    long countUnacceptedComplaintsByTeamShortNameAndExerciseIds(@Param("teamShortName") String teamShortName, @Param("exerciseIds") Set<Long> exerciseIds);
+    long countUnacceptedComplaintsByTeamShortNameAndCourseId(@Param("teamShortName") String teamShortName, @Param("courseId") long courseId);
 
     record DashboardCounts(long complaints, long answeredComplaints, long feedbackRequests, long answeredFeedbackRequests) {
     }
@@ -160,9 +160,22 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
                 LEFT JOIN c.result r ON :examMode = TRUE
                 LEFT JOIN r.submission s
                 LEFT JOIN s.participation p
-            WHERE c.exerciseId = :exerciseId
+            WHERE c.exerciseId IN :exerciseIds
             """)
-    DashboardCounts countForExerciseDashboard(long exerciseId, boolean examMode);
+    DashboardCounts countForDashboard(Set<Long> exerciseIds, boolean examMode);
+
+    // Keep unassigned requests and those assessed by the requesting tutor. Filter before loading submissions.
+    @Query("""
+            SELECT c
+            FROM Complaint c
+                JOIN FETCH c.result r
+                LEFT JOIN FETCH r.assessor assessor
+                JOIN FETCH r.submission s
+                JOIN FETCH s.participation
+            WHERE c.exerciseId = :exerciseId AND c.complaintType = MORE_FEEDBACK
+                AND (assessor IS NULL OR assessor.login = :login)
+            """)
+    List<Complaint> findFeedbackRequestsForTutor(long exerciseId, String login);
 
     /**
      * Count complaints and requests for more feedback together, including requests without a submitted response.

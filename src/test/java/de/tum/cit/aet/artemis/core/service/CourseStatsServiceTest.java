@@ -21,8 +21,8 @@ import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
-import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
 import de.tum.cit.aet.artemis.course.service.CourseStatsService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -45,9 +45,6 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
     private LLMTokenUsageService llmTokenUsageService;
 
     @Autowired
-    private LLMTokenUsageTraceTestRepository llmTokenUsageTraceRepository;
-
-    @Autowired
     private ExerciseTestRepository exerciseRepository;
 
     @Autowired
@@ -64,6 +61,38 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
         userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 1);
     }
 
+    @Test
+    void countsSubmittedWorkAroundTheDeadlineInOneQuery() {
+        var due = ZonedDateTime.now().withNano(0);
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exercise = exerciseRepository.save(TextExerciseFactory.generateTextExercise(due.minusDays(2), due, due.plusDays(2), course));
+        var participation = new StudentParticipation();
+        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        participation.exercise(exercise);
+        studentParticipationRepo.save(participation);
+        for (int i = -1; i <= 2; i++) {
+            var submission = new TextSubmission();
+            submission.setSubmitted(i != 2);
+            submission.setParticipation(participation);
+            submission.setSubmissionDate(due.plusMinutes(i));
+            submissionRepository.save(submission);
+        }
+
+        var ids = Set.of(exercise.getId());
+        assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(2, 1));
+        course.setMaxComplaintTimeDays(7);
+        course.setMaxRequestMoreFeedbackTimeDays(7);
+        // Two cost queries, exercise points, average, two assessment counts, two submission counts and one complaint query.
+        var detail = assertThatDb(() -> courseStatsService.getStatsForDetailView(course, null)).hasBeenCalledAtMostTimes(9);
+        assertThat(detail.currentMaxAssessments()).isEqualTo(3L);
+        assertThat(detail.currentMaxComplaints()).isZero();
+        assertThat(detail.currentMaxMoreFeedbacks()).isZero();
+
+        exercise.setDueDate(null);
+        exerciseRepository.save(exercise);
+        assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(3, 0));
+    }
+
     @ParameterizedTest
     @CsvSource({ "0,false", "0.002000135,false", "0,true" })
     void consistencyCallsWithoutUsageRemainUnpricedInCourseTotals(double knownCallCost, boolean allUnknown) {
@@ -78,9 +107,9 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
         long expectedUnpriced = allUnknown ? 3 : 1;
         assertThat(trace.getLLMRequests().stream().filter(request -> request.getTotalCostUsd() == null)).hasSize((int) expectedUnpriced);
         double expectedCost = allUnknown ? 0 : knownCallCost * 2;
-        assertThat(llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isEqualTo(expectedCost);
-        assertThat(llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId())).isEqualTo(expectedUnpriced);
+        queryInterceptor.startQueryCount();
         var stats = courseStatsService.getStatsForDetailView(course, null);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from llm_token_usage_request ")).hasSize(1);
         assertThat(stats.currentTotalLlmCostInUsd()).isEqualTo(expectedCost);
         assertThat(stats.unpricedLlmRequestCount()).isEqualTo(expectedUnpriced);
     }
@@ -142,8 +171,29 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         var exerciseList = new HashSet<Long>();
         exerciseList.add(exercise.getId());
-        var activeStudents = courseStatsService.getActiveStudents(exerciseList, 0, 4, date);
+        var activeStudents = assertThatDb(() -> courseStatsService.getActiveStudents(exerciseList, 0, 4, date)).hasBeenCalledTimes(1);
         assertThat(activeStudents).hasSize(4).containsExactly(0, 1, 1, 2);
+    }
+
+    @Test
+    void weeklyActivityCountsRepeatedSubmissionsOnceAcrossTheYearBoundary() {
+        var monday = ZonedDateTime.of(2020, 12, 28, 0, 0, 0, 0, ZoneId.of("Europe/Berlin"));
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exercise = exerciseRepository.save(TextExerciseFactory.generateTextExercise(monday, monday.plusWeeks(3), monday.plusWeeks(4), course));
+        var participation = new StudentParticipation();
+        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        participation.exercise(exercise);
+        studentParticipationRepo.save(participation);
+        for (var date : List.of(monday, monday.plusDays(2), monday.plusDays(5), monday.plusDays(8), monday.plusDays(22))) {
+            var submission = new TextSubmission();
+            submission.setParticipation(participation);
+            submission.setSubmissionDate(date);
+            submissionRepository.save(submission);
+        }
+        var ids = Set.of(exercise.getId());
+        var counts = assertThatDb(() -> courseStatsService.getActiveStudents(ids, 0, 3, monday.plusDays(16))).hasBeenCalledTimes(1);
+        assertThat(counts).containsExactly(1, 1, 0);
+        assertThat(courseStatsService.getActiveStudents(ids, -1, 3, monday.plusDays(37))).isEqualTo(counts);
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.api.ConversationFileAccessApi;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.config.CoreLegacyFileRestPaths;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.FileUploadResponseDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -84,7 +86,7 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.Slide;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestionContent;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 
@@ -254,22 +256,33 @@ public class FileResource {
     /**
      * Pictures of a course quiz are only available for students once the quiz is released, those of an exam quiz once the exam content is available to them.
      *
-     * @param question the drag and drop question the picture belongs to
-     * @param course   the course of the quiz
-     * @param user     the current user, loaded with its course roles
-     * @throws AccessForbiddenException if the pictures are not available yet for the user
+     * @param questionId the owning question
+     * @param itemId     the question-local item ID, or null for the background
+     * @return the file name if present
      */
-    private void checkQuizPicturesAvailableElseThrow(DragAndDropQuestion question, Course course, User user) {
-        var exercise = question.getExercise();
-        if (exercise.isExamExercise()) {
-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(exercise, user);
+    @Nullable
+    private String quizPicture(long questionId, @Nullable Long itemId) {
+        var picture = quizQuestionRepository.findPictureByQuestionId(questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
+        if (picture.exerciseGroupId() != null) {
+            var quiz = quizQuestionRepository.findExamQuizForPicture(questionId, picture.exerciseGroupId())
+                    .orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(quiz,
+                    userRepository.getUserWithCourseRolesAndAuthorities());
         }
-        else if (!authorizationCheckService.isAtLeastStudentInCourse(course, user)) {
-            throw new AccessForbiddenException("You are not allowed to access this quiz");
+        else {
+            if (picture.courseId() == null) {
+                throw new AccessForbiddenException();
+            }
+            boolean released = picture.releaseDate() == null || picture.releaseDate().isBefore(ZonedDateTime.now());
+            authorizationCheckService.getCurrentUserWithCourseAccessElseThrow(picture.courseId(), released ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT);
         }
-        else if (!exercise.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
-            throw new AccessForbiddenException("The quiz is not released yet");
+        if (itemId == null) {
+            return picture.backgroundFilePath();
         }
+        if (picture.content() instanceof DragAndDropQuestionContent content) {
+            return content.getDragItems().stream().filter(item -> itemId.equals(item.getId())).findFirst().map(DragItem::getPictureFilePath).orElse(null);
+        }
+        return null;
     }
 
     /**
@@ -284,10 +297,7 @@ public class FileResource {
     @EnforceAtLeastStudent
     public ResponseEntity<byte[]> getDragAndDropBackgroundFile(@PathVariable Long questionId) {
         log.debug("REST request to get background for drag and drop question : {}", questionId);
-        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);
-        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());
-        String backgroundFilePath = question.getBackgroundFilePath();
+        String backgroundFilePath = quizPicture(questionId, null);
         if (backgroundFilePath == null) {
             throw new EntityNotFoundException("Drag and drop question " + questionId + " has no background file");
         }
@@ -313,11 +323,7 @@ public class FileResource {
     @EnforceAtLeastStudent
     public ResponseEntity<byte[]> getDragItemFile(@PathVariable Long questionId, @PathVariable Long dragItemId) {
         log.debug("REST request to get file for drag item {} of question {}", dragItemId, questionId);
-        DragAndDropQuestion question = quizQuestionRepository.findDnDQuestionByIdOrElseThrow(questionId);
-        Course course = question.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        checkQuizPicturesAvailableElseThrow(question, course, userRepository.getUserWithCourseRolesAndAuthorities());
-        DragItem dragItem = question.findDragItemById(dragItemId);
-        String pictureFilePath = dragItem == null ? null : dragItem.getPictureFilePath();
+        String pictureFilePath = quizPicture(questionId, dragItemId);
         if (pictureFilePath == null) {
             throw new EntityNotFoundException("Drag item " + dragItemId + " has no picture file");
         }

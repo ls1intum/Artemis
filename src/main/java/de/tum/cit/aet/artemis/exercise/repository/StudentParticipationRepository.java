@@ -5,6 +5,7 @@ import static java.util.stream.Collectors.toMap;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +53,10 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentCandidateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DashboardParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
@@ -773,6 +776,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Optional<StudentParticipation> findByIdWithEagerTeamStudents(@Param("participationId") long participationId);
 
+    @EntityGraph(attributePaths = { "student", "team.students", "exercise.course", "exercise.exerciseGroup.exam.course" })
+    Optional<StudentParticipation> findEditorContextById(long id);
+
     @Query("""
             SELECT COUNT(p) > 0
             FROM StudentParticipation p
@@ -1346,6 +1352,76 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 ))
             """)
     List<StudentParticipation> findAllForPlagiarism(@Param("exerciseId") long exerciseId, @Param("minimumScore") int minimumScore);
+
+    /**
+     * Fetch the latest participation data only for the given visible exercises.
+     *
+     * @param userId    dashboard viewer
+     * @param exercises visible exercises keyed by ID
+     * @return individual and team rows for the viewer
+     */
+    default List<DashboardParticipationRowDTO> findDashboardRows(long userId, Map<Long, Exercise> exercises) {
+        var idsByMode = exercises.values().stream().collect(Collectors.groupingBy(Exercise::getMode, Collectors.mapping(Exercise::getId, Collectors.toSet())));
+        List<DashboardParticipationRowDTO> rows = new ArrayList<>();
+        if (idsByMode.containsKey(ExerciseMode.INDIVIDUAL)) {
+            rows.addAll(findIndividualDashboardRows(userId, idsByMode.get(ExerciseMode.INDIVIDUAL)));
+        }
+        if (idsByMode.containsKey(ExerciseMode.TEAM)) {
+            rows.addAll(findTeamDashboardRows(userId, idsByMode.get(ExerciseMode.TEAM)));
+        }
+        return rows;
+    }
+
+    // Keep individual and team membership reads separate so each uses its own index. The latest candidate
+    // predicates mirror the entity reads below, without selecting the exercise a second time.
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.exercise.dto.DashboardParticipationRowDTO(
+                NEW de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO(
+                    p.exercise.id, p.id, TYPE(p), p.initializationState, p.initializationDate, p.testRun,
+                    p.individualDueDate, p.presentationScore, TREAT(p AS ProgrammingExerciseStudentParticipation).repositoryUri,
+                    s.id, s.submissionDate, s.submitted, s.type, programming.buildFailed,
+                    r.id, r.completionDate, r.score, r.rated, r.successful, r.assessmentType,
+                    r.codeIssueCount, r.testCaseCount, r.passedTestCaseCount),
+                programming.commitHash)
+            FROM StudentParticipation p
+                LEFT JOIN p.submissions s
+                LEFT JOIN ProgrammingSubmission programming ON programming.id = s.id
+                LEFT JOIN s.results r
+            WHERE p.student.id = :studentId AND p.testRun = FALSE
+                AND p.exercise.id IN :exerciseIds
+                AND (s.submissionDate IS NULL OR s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p))
+                AND (r.completionDate IS NULL OR r.completionDate = COALESCE((
+                    SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
+                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (TYPE(p.exercise) <> ProgrammingExercise AND r2.successful = TRUE))
+                ), r.completionDate))
+            """)
+    List<DashboardParticipationRowDTO> findIndividualDashboardRows(long studentId, Set<Long> exerciseIds);
+
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.exercise.dto.DashboardParticipationRowDTO(
+                NEW de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO(
+                    p.exercise.id, p.id, TYPE(p), p.initializationState, p.initializationDate, p.testRun,
+                    p.individualDueDate, p.presentationScore, TREAT(p AS ProgrammingExerciseStudentParticipation).repositoryUri,
+                    s.id, s.submissionDate, s.submitted, s.type, programming.buildFailed,
+                    r.id, r.completionDate, r.score, r.rated, r.successful, r.assessmentType,
+                    r.codeIssueCount, r.testCaseCount, r.passedTestCaseCount),
+                programming.commitHash)
+            FROM StudentParticipation p
+                JOIN p.team.students teamStudent
+                LEFT JOIN p.submissions s
+                LEFT JOIN ProgrammingSubmission programming ON programming.id = s.id
+                LEFT JOIN s.results r
+            WHERE teamStudent.id = :studentId
+                AND p.exercise.id IN :exerciseIds
+                AND (s.submissionDate IS NULL OR s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p))
+                AND (r.completionDate IS NULL OR r.completionDate = COALESCE((
+                    SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
+                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (TYPE(p.exercise) <> ProgrammingExercise AND r2.successful = TRUE))
+                ), r.completionDate))
+            """)
+    List<DashboardParticipationRowDTO> findTeamDashboardRows(long studentId, Set<Long> exerciseIds);
 
     @Query("""
             SELECT DISTINCT p
@@ -2634,4 +2710,33 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE p.id IN :ids AND p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
             """)
     void finishInitializedExamParticipations(List<Long> ids);
+
+    // Real exams select the student's assigned exercises. Practice participations belong to one specific attempt.
+    // Keep programming fields on a left join. Downcasting p in the projection filters out other exercise types.
+    @Query("""
+            SELECT p.id, p.exercise.id, p.initializationState, p.initializationDate, p.individualDueDate, p.attempt, s.id,
+                   prog.id IS NOT NULL, prog.repositoryUri, prog.branch, prog.buildPlanId
+            FROM StudentParticipation p
+                LEFT JOIN ProgrammingExerciseStudentParticipation prog ON prog.id = p.id
+                LEFT JOIN p.submissions s
+            WHERE p.testRun = FALSE
+                AND p.student.id = :studentId
+                AND p.exercise.id IN :exerciseIds
+                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM p.submissions last))
+            """)
+    List<ExamParticipationRowDTO> findForRealExamConduction(long studentId, Set<Long> exerciseIds);
+
+    @Query("""
+            SELECT p.id, p.exercise.id, p.initializationState, p.initializationDate, p.individualDueDate, p.attempt, s.id,
+                   prog.id IS NOT NULL, prog.repositoryUri, prog.branch, prog.buildPlanId
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+                LEFT JOIN ProgrammingExerciseStudentParticipation prog ON prog.id = p.id
+                LEFT JOIN p.submissions s
+            WHERE se.id = :studentExamId
+                AND se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND p.testRun = FALSE
+                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM p.submissions last))
+            """)
+    List<ExamParticipationRowDTO> findForPracticeExamConduction(long studentExamId);
 }

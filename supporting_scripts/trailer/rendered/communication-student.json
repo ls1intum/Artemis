@@ -1,0 +1,15 @@
+{
+    "video": "documentation/docs/student/assets/communication/trailer-student.mp4",
+    "screenshots": {
+        "documentation/docs/student/assets/communication/direct-message-page.png": "fcd64fd418bb689e2990c0a3a58bf58c2b842a2db0a879ee196e4e576d027977",
+        "documentation/docs/student/assets/communication/exercise-page.png": "90fe320ce40335183492d5ad76f850bcb788970531c90ccb86870f2463c8e9c7",
+        "documentation/docs/student/assets/communication/formatted-message-toolbar-expanded.png": "6fa621b7c0943ace775dae9482a60c47b04ed17f18caba20413ef70ff97b6acd",
+        "documentation/docs/student/assets/communication/forward-dialog.png": "84d6602ca8c1d5787f0b4d096e1eaed0a8b4364030356291500a2540e2d8fd5a",
+        "documentation/docs/student/assets/communication/lecture-page.png": "e8abfbd3bdc95a31695f36499eaac6766e055fe64bbece127046a6a5883bb285",
+        "documentation/docs/student/assets/communication/mark-resolved.png": "ecc0c1e4272a9c42354c19fbf3209fbce119757da4bc6e737c47f6a8bb2330de",
+        "documentation/docs/student/assets/communication/message-page.png": "6d7b3ae460b35c6c8671b88ee155bb12b28af0b67608804ae08c2170fe996161",
+        "documentation/docs/student/assets/communication/save-message.png": "b530aee6ee0142629804be87c73598419d56535eba42ff5938359ef876edf906",
+        "documentation/docs/student/assets/communication/slide-menu-view.png": "6a51c6339276fcc676d679a7590ed7812a133fb5d03ba8e1e19db02309edf12b",
+        "documentation/docs/student/assets/tutorial-groups/students-all-groups.png": "61e2c06825134288903dba5da830e1de3cd631756af43559433bd25eaf707b8d"
+    }
+}
