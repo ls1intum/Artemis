@@ -16,7 +16,6 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.ConcreteProxy;
@@ -25,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 
 /**
  * An IrisSession represents a list of messages of Artemis, a user, and an LLM.
@@ -57,13 +55,6 @@ public abstract class IrisSession extends DomainObject {
      */
     @Column(name = "latest_suggestions")
     private String latestSuggestions;
-
-    /**
-     * Citation metadata extracted from the session messages.
-     * This information is derived at runtime and not persisted.
-     */
-    @Transient
-    private List<IrisCitationMetaDTO> citationInfo;
 
     public IrisMessage newMessage() {
         var message = new IrisMessage();
@@ -116,14 +107,6 @@ public abstract class IrisSession extends DomainObject {
 
     public void setLatestSuggestions(String latestSuggestions) {
         this.latestSuggestions = latestSuggestions;
-    }
-
-    public List<IrisCitationMetaDTO> getCitationInfo() {
-        return citationInfo;
-    }
-
-    public void setCitationInfo(List<IrisCitationMetaDTO> citationInfo) {
-        this.citationInfo = citationInfo;
     }
 
     public long getUserId() {

@@ -7,7 +7,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
@@ -41,9 +43,9 @@ class ProgrammingExerciseResponseStaffContentTest {
         auxiliaryRepository.setName("helpers");
         auxiliaryRepository.setRepositoryUri("https://artemis.example/git/SORT/sort-helpers.git");
         exercise.setAuxiliaryRepositories(Set.of(auxiliaryRepository));
-        exercise.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig());
+        var settings = new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(new PlagiarismDetectionConfig()), null);
 
-        var full = ProgrammingExerciseResponseDTO.of(exercise);
+        var full = ProgrammingExerciseResponseDTO.of(exercise, null, null, settings);
         assertThat(full.gradingInstructions()).isEqualTo("Rubric for assessors");
         assertThat(full.gradingCriteria()).hasSize(1);
         assertThat(full.testRepositoryUri()).isNotNull();

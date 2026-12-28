@@ -57,7 +57,7 @@ public class TeamWebsocketService {
         // All current members need the updated team and participation, including when only the team name changes.
         if (updatedTeam != null) {
             TeamAssignmentPayloadDTO payload = new TeamAssignmentPayloadDTO(exercise.getId(), updatedTeam.getId(),
-                    participationsOfUpdatedTeam.stream().map(TeamParticipationDTO::of).toList());
+                    participationsOfUpdatedTeam.stream().map(participation -> TeamParticipationDTO.of(participation, null)).toList());
             updatedTeam.getStudents().forEach(user -> websocketMessagingService.sendMessageToUser(user.getLogin(), TEAM_ASSIGNMENTS.at(), payload));
         }
     }

@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
 import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
-
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { toCompetencyRelationDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getCurrentLocaleSignal, getErrorMessage } from 'app/foundation/util/global.utils';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
@@ -9,6 +9,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
+import { lastValueFrom } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
@@ -22,7 +23,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
     imports: [TranslateDirective, ArtemisTranslatePipe, FaIconComponent, FormsModule, TumAetUiButtonDirective, TumAetUiFormFieldComponent, TumAetUiSelectComponent],
 })
 export class CourseCompetencyRelationFormComponent {
-    private readonly courseCompetencyApiService = inject(CourseCompetencyApiService);
+    private readonly courseCompetencyApi = inject(CourseCompetencyApi);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
 
@@ -110,11 +111,14 @@ export class CourseCompetencyRelationFormComponent {
     protected async createRelation(): Promise<void> {
         try {
             this.isLoading.set(true);
-            const courseCompetencyRelation = await this.courseCompetencyApiService.createCourseCompetencyRelation(this.courseId(), {
-                headCompetencyId: this.headCompetencyId()!,
-                tailCompetencyId: Number(this.tailCompetencyId()!),
-                relationType: this.relationType()!,
-            });
+            const createdRelation = await lastValueFrom(
+                this.courseCompetencyApi.createCompetencyRelation(this.courseId(), {
+                    headCompetencyId: this.headCompetencyId()!,
+                    tailCompetencyId: Number(this.tailCompetencyId()!),
+                    relationType: this.relationType()!,
+                }),
+            );
+            const courseCompetencyRelation = toCompetencyRelationDTO(createdRelation);
             this.relations.update((relations) => [...relations, courseCompetencyRelation]);
             this.selectedRelationId.set(courseCompetencyRelation.id);
         } catch (error) {
@@ -138,9 +142,7 @@ export class CourseCompetencyRelationFormComponent {
         try {
             this.isLoading.set(true);
             const newRelationType = this.relationType()!;
-            await this.courseCompetencyApiService.updateCourseCompetencyRelation(this.courseId(), this.selectedRelationId()!, {
-                newRelationType: newRelationType,
-            });
+            await lastValueFrom(this.courseCompetencyApi.updateCompetencyRelation(this.courseId(), this.selectedRelationId()!, { newRelationType }));
             this.relations.update((relations) =>
                 relations.map((relation) => {
                     if (relation.id === this.selectedRelationId()) {
@@ -167,7 +169,7 @@ export class CourseCompetencyRelationFormComponent {
                 this.isLoading.set(false);
                 return;
             }
-            await this.courseCompetencyApiService.deleteCourseCompetencyRelation(this.courseId(), deletedRelation.id!);
+            await lastValueFrom(this.courseCompetencyApi.removeCompetencyRelation(this.courseId(), deletedRelation.id!));
             this.relations.update((relations) => relations.filter(({ id }) => id !== deletedRelation.id));
             this.selectedRelationId.set(undefined);
         } catch (error) {

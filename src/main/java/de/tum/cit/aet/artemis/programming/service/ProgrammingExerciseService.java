@@ -7,6 +7,7 @@ import static de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingE
 import static de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository.TemplateParticipationFetchOptions;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -209,9 +211,10 @@ public class ProgrammingExerciseService {
 
     /**
      * Find a programming exercise by its id, with eagerly loaded template and solution participation,
-     * including their latest submission with the latest result with feedback and test cases.
+     * including their latest submission with the latest result and its stored feedback. The automatic feedback of these results is loaded separately, see
+     * {@link #loadFeedbackOfTemplateAndSolutionResults(ProgrammingExercise)}.
      * <p>
-     * NOTICE: this method is quite expensive because it loads all feedback and test cases,
+     * NOTICE: this method is quite expensive because it loads all feedback,
      * IMPORTANT: you should generally avoid using this query except you really need all information!!
      *
      * @param programmingExerciseId of the programming exercise.
@@ -226,10 +229,6 @@ public class ProgrammingExerciseService {
         if (!programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().isEmpty()) {
             Optional<Result> latestResultForLatestSubmissionOfTemplate = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().getId());
-            // the automatic test-case and SCA feedback lives in typed tables - attach the synthesized legacy
-            // views so the method keeps its feedback promise (explicit exercise context, the result graph is detached)
-            latestResultForLatestSubmissionOfTemplate
-                    .ifPresent(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExerciseWithTemplate, false));
             Set<Result> resultsForLatestSubmissionTemplate = new HashSet<>();
             latestResultForLatestSubmissionOfTemplate.ifPresent(resultsForLatestSubmissionTemplate::add);
             programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().setResults(resultsForLatestSubmissionTemplate);
@@ -240,8 +239,6 @@ public class ProgrammingExerciseService {
         if (!solutionParticipationWithLatestSubmission.getSubmissions().isEmpty()) {
             Optional<Result> latestResultForLatestSubmissionOfSolution = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().getId());
-            latestResultForLatestSubmissionOfSolution
-                    .ifPresent(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExerciseWithTemplate, true));
             Set<Result> resultsForLatestSubmissionSolution = new HashSet<>();
             latestResultForLatestSubmissionOfSolution.ifPresent(resultsForLatestSubmissionSolution::add);
             solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().setResults(resultsForLatestSubmissionSolution);
@@ -252,6 +249,25 @@ public class ProgrammingExerciseService {
         programmingExerciseWithTemplate.setAuxiliaryRepositories(new LinkedHashSet<>(auxiliaryRepositories));
 
         return programmingExerciseWithTemplate;
+    }
+
+    /**
+     * Loads the feedback of the results of the template and solution participation, including the automatic feedback.
+     *
+     * @param exercise the exercise with the submissions and results of both participations, see
+     *                     {@link #findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(long)}
+     * @return the feedback items by result id
+     */
+    public Map<Long, List<FeedbackItemDTO>> loadFeedbackOfTemplateAndSolutionResults(ProgrammingExercise exercise) {
+        // the exercise is passed explicitly, because the results do not reach it without lazy loading
+        Map<Long, List<FeedbackItemDTO>> feedbackByResultId = new HashMap<>();
+        Stream.ofNullable(exercise.getTemplateParticipation()).flatMap(participation -> participation.getSubmissions().stream())
+                .flatMap(submission -> submission.getResults().stream())
+                .forEach(result -> feedbackByResultId.put(result.getId(), programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false)));
+        Stream.ofNullable(exercise.getSolutionParticipation()).flatMap(participation -> participation.getSubmissions().stream())
+                .flatMap(submission -> submission.getResults().stream())
+                .forEach(result -> feedbackByResultId.put(result.getId(), programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, true)));
+        return feedbackByResultId;
     }
 
     /**

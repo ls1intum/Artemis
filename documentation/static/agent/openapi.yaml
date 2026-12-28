@@ -507,7 +507,7 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The relations
           content:
             application/json:
               schema:
@@ -515,12 +515,12 @@ paths:
                 items: {$ref: '#/components/schemas/CompetencyRelationDTO'}
                 uniqueItems: true
                 maxItems: 10000
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
         '400': {description: 'The request is invalid. The body is an RFC 7807 problem
             document with a message and, for validation errors, a list of fieldErrors.'}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
         '404': {description: 'The course or object does not exist, or is not visible
             to the token''s owner.'}
     post:
@@ -542,18 +542,17 @@ paths:
         required: true
       responses:
         '200':
-          description: OK
+          description: The created relation
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CompetencyRelationDTO'}
-        '400': {description: 'The request is invalid. The body is an RFC 7807 problem
-            document with a message and, for validation errors, a list of fieldErrors.'}
+        '400': {description: 'The relation type is missing, a competency does not
+            belong to the course, or the relation would create a circular dependency.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The course or one of the competencies does not exist.}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
-        '404': {description: 'The course or object does not exist, or is not visible
-            to the token''s owner.'}
   /api/atlas/courses/{courseId}/competencies/import-standardized:
     post:
       tags: [competency-resource]
@@ -729,15 +728,14 @@ paths:
             schema: {$ref: '#/components/schemas/UpdateCourseCompetencyRelationDTO'}
         required: true
       responses:
-        '204': {description: The relation was updated.}
-        '400': {description: 'The request is invalid. The body is an RFC 7807 problem
-            document with a message and, for validation errors, a list of fieldErrors.'}
+        '204': {description: The relation was updated. The response has no body.}
+        '400': {description: 'The relation does not belong to the course, or the relation
+            type is not supported.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The relation or the course does not exist.}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
-        '404': {description: 'The course or object does not exist, or is not visible
-            to the token''s owner.'}
   /api/text/text-exercises/{exerciseId}:
     get:
       tags: [text-exercise-resource]
@@ -1052,19 +1050,18 @@ paths:
         schema: {type: boolean, default: false}
       responses:
         '200':
-          description: OK
+          description: The competencies and prerequisites, ordered by id
           content:
             application/json:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseCompetencyResponseDTO'}
                 maxItems: 10000
-        '400': {description: 'The request is invalid. The body is an RFC 7807 problem
-            document with a message and, for validation errors, a list of fieldErrors.'}
+        '400': {description: filter is not a boolean.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
         '404': {description: 'The course or object does not exist, or is not visible
             to the token''s owner.'}
   /api/atlas/courses/{courseId}/course-competencies/{competencyId}:
@@ -1085,18 +1082,16 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The competency or prerequisite
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseCompetencyResponseDTO'}
-        '400': {description: 'The request is invalid. The body is an RFC 7807 problem
-            document with a message and, for validation errors, a list of fieldErrors.'}
+        '400': {description: The competency does not belong to the course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The competency does not exist.}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
-        '404': {description: 'The course or object does not exist, or is not visible
-            to the token''s owner.'}
   /api/atlas/courses/{courseId}/competencies/{competencyId}:
     get:
       tags: [competency-resource]
@@ -1405,7 +1400,6 @@ components:
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
         type: {type: string}
-        submissionCount: {type: integer, format: int32}
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfoDTO'}
@@ -1472,6 +1466,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
       required: [id, usedForTutorial]
@@ -1550,7 +1545,7 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
-      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
         id, secondCorrectionEnabled]
     TextSubmissionResponseDTO:
       type: object
@@ -1747,12 +1742,7 @@ components:
         enrollmentEnabled: {type: boolean}
         unenrollmentEnabled: {type: boolean}
         onboardingDone: {type: boolean}
-        athenaGradingFeedbackEnabled: {type: boolean}
-        athenaFormativeFeedbackEnabled: {type: boolean}
         learningPathsEnabled: {type: boolean}
-        gradeRelevant: {type: boolean}
-        dataRetentionHold: {type: boolean}
-        trainingEnabled: {type: boolean}
         color: {type: string}
         courseIcon: {type: string}
         enrollmentConfirmationMessage: {type: string}
@@ -1870,7 +1860,6 @@ components:
           maxItems: 10000
         exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         visibleToStudents: {type: boolean}
-        studentAssignedTeamIdComputed: {type: boolean}
         defaultTestCaseVisibility: {$ref: '#/components/schemas/Visibility'}
     ProgrammingExerciseStudentParticipationDTO:
       type: object
@@ -2022,6 +2011,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmissionDTO'}
       required: [id, usedForTutorial]
@@ -2376,12 +2366,13 @@ components:
           items: {$ref: '#/components/schemas/SlideDTO'}
           maxItems: 10000
         slideMetadataPending: {type: boolean}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReferenceDTO'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
-        type: {type: string}
+        type:
+          type: string
+          enum: [attachment]
     AttachmentVideoUnitLectureReferenceDTO:
       type: object
       properties:
@@ -2552,6 +2543,7 @@ components:
       type: object
       properties:
         newRelationType: {$ref: '#/components/schemas/RelationType'}
+      required: [newRelationType]
     TextExerciseListItemDTO:
       type: object
       properties:

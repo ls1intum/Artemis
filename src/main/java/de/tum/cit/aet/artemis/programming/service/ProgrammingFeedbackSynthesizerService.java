@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,11 +21,10 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -33,20 +33,15 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.StaticCodeAnalysisIssue;
 
 /**
- * Synthesizes legacy {@link Feedback} views from the typed automatic feedback rows
- * ({@link TestCaseFeedback}, {@link ScaFeedback}) of a programming result, so that all existing
- * serialization paths (result details endpoint, websocket ResultDTO, complaint views) keep producing the
- * exact JSON shape the client already understands — including derived credits and visibility, the SCA
- * identifier/JSON encoding, and the long-feedback preview contract.
+ * Loads the feedback of results as {@link FeedbackItemDTO} values. Besides the rows of the feedback table, these contain the automatic feedback of programming results, which
+ * is stored in the compact tables of {@link TestCaseFeedback} and {@link ScaFeedback}: the points follow from the settings of the test cases, the visibility from the test
+ * case, and a code issue is encoded as text and JSON in the form that the clients read.
  * <p>
- * <b>Synthetic ids:</b> the views carry a NEGATIVE id encoding the typed row they come from — see
- * {@link #syntheticTestCaseId(long)}. The client uses feedback ids only as list keys and for fetching long
- * feedback; the long-feedback endpoint decodes negative ids back to the typed row. Incoming feedback with
- * a negative or missing id must never be persisted (the assessment save paths strip such echoes).
+ * <b>Synthetic ids:</b> the items of the typed rows carry a NEGATIVE id that encodes the row, see {@link #syntheticTestCaseId(long)}. The client uses feedback ids only as list
+ * keys and to fetch long feedback; that endpoint decodes negative ids back to the typed row. The assessment editor sends these items back when it saves; the request records
+ * drop them.
  * <p>
- * <b>Read-only:</b> the synthesized views are added to the (detached) result's feedback collection purely
- * for serialization. A result that was passed through this service must never be saved — the transient
- * views would be persisted as legacy feedback rows by the cascade.
+ * The results are never changed, except by {@link #hydrateTypedFeedback(Collection)}, which loads the typed rows into the result for the calculation of its score.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -77,23 +72,22 @@ public class ProgrammingFeedbackSynthesizerService {
     }
 
     /**
-     * Synthetic id of the legacy view of a test-case feedback row: the row id, negated so the client can tell
-     * a synthesized view from a stored {@code feedback} row, and multiplied by
-     * {@link Constants#SYNTHETIC_FEEDBACK_ID_STRIDE} so it cannot collide with an SCA view (the two tables
-     * have independent id sequences).
+     * Synthetic id of the item of a test-case feedback row: the row id, negated so that it cannot be taken for the id
+     * of a stored {@code feedback} row, and multiplied by {@link Constants#SYNTHETIC_FEEDBACK_ID_STRIDE} so it cannot
+     * collide with an SCA item (the two tables have independent id sequences).
      *
      * @param rowId the id of the {@code test_case_feedback} row
-     * @return the synthetic (negative, even) id of the view
+     * @return the synthetic (negative, even) id of the item
      */
     public static long syntheticTestCaseId(long rowId) {
         return -(rowId * SYNTHETIC_ID_STRIDE);
     }
 
     /**
-     * Synthetic id of the legacy view of an SCA feedback row, see {@link #syntheticTestCaseId(long)}.
+     * Synthetic id of the item of an SCA feedback row, see {@link #syntheticTestCaseId(long)}.
      *
      * @param rowId the id of the {@code sca_feedback} row
-     * @return the synthetic (negative, odd) id of the view
+     * @return the synthetic (negative, odd) id of the item
      */
     public static long syntheticScaId(long rowId) {
         return -(rowId * SYNTHETIC_ID_STRIDE + 1);
@@ -126,33 +120,37 @@ public class ProgrammingFeedbackSynthesizerService {
     }
 
     /**
-     * Attaches synthesized legacy feedback views for all typed automatic feedback of the given
-     * programming-exercise result to {@code result.getFeedbacks()}. Uses the already-initialized typed
-     * collections when present, otherwise loads them (with test case and message) from the database.
-     * No-op for results of other exercise types.
+     * Loads all feedback items of the given result: its stored feedback and, for a programming result, its automatic feedback. Uses the typed collections of the result when
+     * they are already filled, otherwise loads the rows with their test case and message.
      *
-     * @param result the (detached) result about to be serialized
+     * @param result the result, with its feedback loaded
+     * @return the stored items followed by the automatic ones; empty if the feedback of the result was not loaded
      */
-    public void attachSynthesizedFeedback(Result result) {
+    public List<FeedbackItemDTO> loadFeedbackItems(Result result) {
         ProgrammingExercise programmingExercise = exerciseOf(result);
         if (programmingExercise == null) {
-            return;
+            return FeedbackItemDTO.ofStored(result);
         }
-        attachSynthesizedFeedback(result, programmingExercise, TestCasePointsService.isForSolutionParticipation(result));
+        return loadFeedbackItems(result, programmingExercise, TestCasePointsService.isForSolutionParticipation(result));
     }
 
     /**
-     * Variant of {@link #attachSynthesizedFeedback(Result)} for callers whose result graph is detached or
-     * partial (the submission → participation → exercise chain would trigger lazy loading), providing the
-     * context explicitly instead.
+     * Variant of {@link #loadFeedbackItems(Result)} for callers whose result graph is detached or partial (the submission → participation → exercise chain would trigger lazy
+     * loading), providing the context explicitly instead.
      *
-     * @param result                  the (detached) result about to be serialized
+     * @param result                  the result, with its feedback loaded
      * @param exercise                the programming exercise the result belongs to
      * @param isSolutionParticipation true if the result belongs to the solution participation
+     * @return the stored items followed by the automatic ones; empty if the feedback of the result was not loaded
      */
-    public void attachSynthesizedFeedback(Result result, ProgrammingExercise exercise, boolean isSolutionParticipation) {
-        if (result == null || result.getId() == null || exercise == null) {
-            return;
+    public List<FeedbackItemDTO> loadFeedbackItems(Result result, ProgrammingExercise exercise, boolean isSolutionParticipation) {
+        if (!Hibernate.isInitialized(result.getFeedbacks())) {
+            // A caller that did not ask for the feedback does not send it either, e.g. the non-locking variant of the submission-without-assessment endpoint, which only needs
+            // the id of the submission.
+            return List.of();
+        }
+        if (result.getId() == null) {
+            return FeedbackItemDTO.ofStored(result);
         }
         List<TestCaseFeedback> testCaseFeedbacks = hasAuthoritativeTestCaseFeedback(result) ? List.copyOf(result.getTestCaseFeedbacks())
                 : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId());
@@ -160,32 +158,34 @@ public class ProgrammingFeedbackSynthesizerService {
                 : scaFeedbackRepository.findWithMessageByResultId(result.getId());
 
         Map<Long, Double> pointsByTestCaseId = testCaseFeedbacks.isEmpty() ? Map.of() : testCasePointsService.calculateTestCasePoints(exercise, isSolutionParticipation);
-        synthesizeAndAttach(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
+        return allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
     }
 
     /**
-     * Bulk variant of {@link #attachSynthesizedFeedback(Result)}: loads the typed feedback of all given
-     * programming results with two grouped queries and derives the per-exercise points map once per
-     * (exercise, participation-type) pair — instead of up to three queries per result.
+     * Bulk variant of {@link #loadFeedbackItems(Result)}: loads the typed feedback of all given results with two grouped queries and derives the points per test case once per
+     * (exercise, participation-type) pair, instead of up to three queries per result.
      *
-     * @param results the (detached) results about to be serialized; non-programming results are skipped
+     * @param results the results, with their feedback loaded
+     * @return the items by result id; a result whose feedback was not loaded has no entry
      */
-    public void attachSynthesizedFeedback(Collection<Result> results) {
-        List<Result> programmingResults = results.stream().filter(result -> result != null && exerciseOf(result) != null).toList();
-        if (programmingResults.isEmpty()) {
-            return;
-        }
+    public Map<Long, List<FeedbackItemDTO>> loadFeedbackItems(Collection<Result> results) {
+        List<Result> resultsWithFeedback = results.stream().filter(result -> result != null && result.getId() != null && Hibernate.isInitialized(result.getFeedbacks())).toList();
 
-        List<Long> idsToLoad = programmingResults.stream().filter(result -> !hasAuthoritativeTestCaseFeedback(result) || !hasAuthoritativeScaFeedback(result)).map(Result::getId)
-                .distinct().toList();
+        List<Long> idsToLoad = resultsWithFeedback.stream().filter(result -> exerciseOf(result) != null)
+                .filter(result -> !hasAuthoritativeTestCaseFeedback(result) || !hasAuthoritativeScaFeedback(result)).map(Result::getId).distinct().toList();
         Map<Long, List<TestCaseFeedback>> loadedTestCaseFeedback = loadByResultIdsInChunks(idsToLoad, testCaseFeedbackRepository::findWithTestCaseAndMessageByResultIds,
                 feedback -> feedback.getResult().getId());
         Map<Long, List<ScaFeedback>> loadedScaFeedback = loadByResultIdsInChunks(idsToLoad, scaFeedbackRepository::findWithMessageByResultIds,
                 feedback -> feedback.getResult().getId());
 
+        Map<Long, List<FeedbackItemDTO>> itemsByResultId = new HashMap<>();
         Map<String, Map<Long, Double>> pointsCache = new HashMap<>();
-        for (Result result : programmingResults) {
+        for (Result result : resultsWithFeedback) {
             ProgrammingExercise programmingExercise = exerciseOf(result);
+            if (programmingExercise == null) {
+                itemsByResultId.put(result.getId(), FeedbackItemDTO.ofStored(result));
+                continue;
+            }
             List<TestCaseFeedback> testCaseFeedbacks = hasAuthoritativeTestCaseFeedback(result) ? List.copyOf(result.getTestCaseFeedbacks())
                     : loadedTestCaseFeedback.getOrDefault(result.getId(), List.of());
             List<ScaFeedback> scaFeedbacks = hasAuthoritativeScaFeedback(result) ? List.copyOf(result.getScaFeedbacks())
@@ -197,8 +197,9 @@ public class ProgrammingFeedbackSynthesizerService {
                 pointsByTestCaseId = pointsCache.computeIfAbsent(programmingExercise.getId() + "|" + isSolutionParticipation,
                         key -> testCasePointsService.calculateTestCasePoints(programmingExercise, isSolutionParticipation));
             }
-            synthesizeAndAttach(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
+            itemsByResultId.put(result.getId(), allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId));
         }
+        return itemsByResultId;
     }
 
     /**
@@ -262,63 +263,35 @@ public class ProgrammingFeedbackSynthesizerService {
         return Hibernate.isInitialized(result.getScaFeedbacks()) && !result.getScaFeedbacks().isEmpty();
     }
 
-    private void synthesizeAndAttach(Result result, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks, Map<Long, Double> pointsByTestCaseId) {
-        // A view is addressed by the id of the row it is derived from, so the row has to be persisted first. Reaching this with an unsaved row means a caller serialized a
-        // result before saving it - fail with something diagnosable rather than a NullPointerException inside the stream below.
+    private static List<FeedbackItemDTO> allItems(Result result, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks, Map<Long, Double> pointsByTestCaseId) {
+        // The id of an item names the row it comes from, so the row has to be saved first. Reaching this with an unsaved row means a caller wants to send a result before
+        // saving it - fail with something diagnosable rather than a NullPointerException below.
         if (testCaseFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null) || scaFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null)) {
-            throw new IllegalStateException("The typed automatic feedback of result " + result.getId() + " has to be saved before its legacy views can be synthesized");
+            throw new IllegalStateException("The typed automatic feedback of result " + result.getId() + " has to be saved before it can be sent");
         }
-        if (testCaseFeedbacks.isEmpty() && scaFeedbacks.isEmpty()) {
-            return;
-        }
-        if (!Hibernate.isInitialized(result.getFeedbacks())) {
-            // The result was loaded without its feedback (e.g. the non-locking variant of the
-            // submission-without-assessment endpoint, which only needs the submission id). Adding to the
-            // uninitialized collection would throw outside a session, and a caller that did not ask for the
-            // feedback does not serialize it either - so there is nothing to attach the views to.
-            log.debug("Skipping feedback synthesis for result {}: the feedback collection was not loaded", result.getId());
-            return;
-        }
-        long resultId = result.getId();
-        testCaseFeedbacks.forEach(feedback -> result.getFeedbacks().add(synthesizeTestCaseFeedback(feedback, resultId, pointsByTestCaseId)));
-        scaFeedbacks.forEach(feedback -> result.getFeedbacks().add(synthesizeScaFeedback(feedback, resultId)));
+        List<FeedbackItemDTO> items = new ArrayList<>(FeedbackItemDTO.ofStored(result));
+        testCaseFeedbacks.forEach(feedback -> items.add(toItem(feedback, pointsByTestCaseId)));
+        scaFeedbacks.forEach(feedback -> items.add(toItem(feedback, result.getId())));
+        return List.copyOf(items);
     }
 
-    private Feedback synthesizeTestCaseFeedback(TestCaseFeedback source, long resultId, Map<Long, Double> pointsByTestCaseId) {
-        Feedback view = new Feedback();
-        view.setId(syntheticTestCaseId(source.getId()));
-        view.setType(FeedbackType.AUTOMATIC);
-        view.setTestCase(source.getTestCase());
-        view.setPositive(source.isPositive());
-        view.setVisibility(source.getVisibility());
-        double credits = Boolean.TRUE.equals(source.isPositive()) && source.getTestCase() != null ? pointsByTestCaseId.getOrDefault(source.getTestCase().getId(), 0.0) : 0.0;
-        view.setCredits(credits);
-        // setDetailText implements the legacy preview contract: short messages inline, long messages as a
-        // 300-char preview with hasLongFeedbackText = true (fetched separately via the synthetic id)
-        view.setDetailText(source.getMessageText());
-        return view;
+    private static FeedbackItemDTO toItem(TestCaseFeedback feedback, Map<Long, Double> pointsByTestCaseId) {
+        double credits = Boolean.TRUE.equals(feedback.isPositive()) && feedback.getTestCase() != null ? pointsByTestCaseId.getOrDefault(feedback.getTestCase().getId(), 0.0) : 0.0;
+        return FeedbackItemDTO.ofTestCase(syntheticTestCaseId(feedback.getId()), feedback, credits);
     }
 
-    private Feedback synthesizeScaFeedback(ScaFeedback source, long resultId) {
-        Feedback view = new Feedback();
-        view.setId(syntheticScaId(source.getId()));
-        view.setType(FeedbackType.AUTOMATIC);
-        view.setPositive(false);
-        view.setText(Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER + (source.getCategory() == null ? "" : source.getCategory()));
-        view.setReference(source.getTool() == null ? null : source.getTool().name());
-        view.setCredits(source.getCredits());
-
-        // the legacy JSON exposed the tool-reported category; migrated rows whose original JSON was
-        // unparseable have no tool category and fall back to the Artemis category
-        String issueCategory = source.getToolCategory() != null ? source.getToolCategory() : source.getCategory();
+    private static FeedbackItemDTO toItem(ScaFeedback feedback, long resultId) {
+        // the clients show the category reported by the tool; migrated rows whose original JSON was unparseable have none and fall back to the Artemis category
+        String issueCategory = feedback.getToolCategory() != null ? feedback.getToolCategory() : feedback.getCategory();
+        String issue;
         try {
-            view.setDetailTextTruncated(serializeScaIssueWithinFeedbackLimit(source, issueCategory));
+            issue = serializeScaIssueWithinFeedbackLimit(feedback, issueCategory);
         }
         catch (JacksonException e) {
-            log.warn("Could not serialize SCA issue {} of result {} for the client", source.getId(), resultId, e);
-            view.setDetailTextTruncated(source.getMessageText());
+            log.warn("Could not serialize SCA issue {} of result {} for the client", feedback.getId(), resultId, e);
+            issue = StringUtils.truncate(feedback.getMessageText(), Constants.FEEDBACK_DETAIL_TEXT_DATABASE_MAX_LENGTH);
         }
-        return view;
+        return FeedbackItemDTO.ofCodeIssue(syntheticScaId(feedback.getId()), feedback, issue);
     }
 
     /**
@@ -327,7 +300,7 @@ public class ProgrammingFeedbackSynthesizerService {
      * cut it in the middle of a string and make every client-side {@code JSON.parse} fail. Find the longest message
      * prefix whose complete serialized issue still fits instead.
      */
-    private String serializeScaIssueWithinFeedbackLimit(ScaFeedback source, String issueCategory) {
+    private static String serializeScaIssueWithinFeedbackLimit(ScaFeedback source, String issueCategory) {
         String message = source.getMessageText();
         StaticCodeAnalysisIssue issue = createScaIssue(source, issueCategory, message, true);
         String serialized = objectMapper.writeValueAsString(issue);

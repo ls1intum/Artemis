@@ -227,6 +227,11 @@ public final class SecurityPolicySchema {
         }
     }
 
+    /** @return whether Ares {@value #VERIFIED_ARES_VERSION} knows the language configuration, e.g. {@code JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ} */
+    static boolean isLanguageConfiguration(String name) {
+        return LANGUAGE_CONFIGURATION.matcher(name).matches();
+    }
+
     /**
      * @param yaml the content of a policy file
      * @return whether Ares {@value #VERIFIED_ARES_VERSION} accepts the policy

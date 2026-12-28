@@ -95,9 +95,17 @@ public record FeedbackDTO(Long id, String text, @JsonSerialize(using = KeepEmpty
         if (feedback == null) {
             return null;
         }
-        GradingInstructionDTO gradingInstruction = feedback.getGradingInstruction() != null ? GradingInstructionDTO.of(feedback.getGradingInstruction()) : null;
-        // the test case is a transient field set on synthesized automatic feedback views, never a lazy association
-        return new FeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(), feedback.getCredits(),
-                feedback.isPositive(), feedback.getType(), feedback.getVisibility(), gradingInstruction, TestCaseDTO.of(feedback.getTestCase()), feedback.getSeverity());
+        return of(FeedbackItemDTO.of(feedback));
+    }
+
+    /**
+     * Converts a feedback item into a FeedbackDTO.
+     *
+     * @param item to convert
+     * @return the converted DTO
+     */
+    public static FeedbackDTO of(FeedbackItemDTO item) {
+        return new FeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(), item.type(),
+                item.visibility(), item.gradingInstruction(), item.testCase(), item.severity());
     }
 }

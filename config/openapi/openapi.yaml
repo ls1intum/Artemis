@@ -452,6 +452,40 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Result'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies:
+    get:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_getPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicies'}
+    put:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_savePolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySaveResult'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/framework-version:
     put:
       tags: [sandbox]
@@ -3032,6 +3066,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Result'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
+    post:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_previewPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -5438,6 +5492,112 @@ paths:
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
         '409': {description: The current user already has a learning path in the course.}
+  /api/atlas/courses/{courseId}/course-competencies/relations:
+    get:
+      tags: [course-competency]
+      summary: List the relations between competencies
+      description: 'Returns the edges of the competency graph of the course: tail,
+        head and relation type, by competency id.'
+      operationId: CourseCompetency_getCompetencyRelations
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The relations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyRelation'}
+                uniqueItems: true
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+    post:
+      tags: [course-competency]
+      summary: Create a relation between two competencies
+      description: Adds an edge to the competency graph. Tail and head must be competencies
+        of this course. The request is rejected with 400 if the relation type is missing
+        or the relation would create a circular dependency.
+      operationId: CourseCompetency_createCompetencyRelation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyRelation'}
+        required: true
+      responses:
+        '200':
+          description: The created relation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyRelation'}
+        '400': {description: 'The relation type is missing, a competency does not
+            belong to the course, or the relation would create a circular dependency.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The course or one of the competencies does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/import-all:
+    post:
+      tags: [course-competency]
+      summary: Import all competencies and prerequisites of a course
+      description: Copies all competencies and prerequisites of another course into
+        this one. sourceCourseId is required and must not be this course. The caller
+        must be at least an editor in both courses. competencyIds is not used.
+      operationId: CourseCompetency_importAllCompetenciesFromCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competencies and prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+        '400': {description: sourceCourseId is missing or is this course.}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The course or the source course does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/generate-from-description:
+    post:
+      tags: [course-competency]
+      summary: Generate competency suggestions from a course description
+      description: Starts the generation with Iris. The suggestions arrive on the
+        websocket topic /user/topic/iris/competencies/{courseId}. currentCompetencies
+        lists those that exist already, so that Iris does not suggest them again.
+      operationId: CourseCompetency_generateCompetenciesFromCourseDescription
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyGenerationRequest'}
+        required: true
+      responses:
+        '202': {description: The generation was started. The response has no body.}
+        '400': {description: 'The course description is blank, or currentCompetencies
+            contains null.'}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The course does not exist.}
+        '409': {description: Iris is disabled for the course.}
   /api/atlas/courses/{courseId}/competencies/import:
     post:
       tags: [competency]
@@ -6053,6 +6213,51 @@ paths:
             learning path, or the LearningPaths feature toggle is disabled.'}
         '404': {description: The learning path does not exist.}
         '409': {description: The learning path was already started.}
+  /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}:
+    delete:
+      tags: [course-competency]
+      summary: Delete a relation
+      operationId: CourseCompetency_removeCompetencyRelation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: relationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The relation was deleted. The response has no body.}
+        '400': {description: The relation does not belong to the course.}
+        '403': {description: The caller lacks the required role in the course.}
+    patch:
+      tags: [course-competency]
+      summary: Change the type of a relation
+      description: Changes the relation type of an existing relation. To change tail
+        or head, create a new relation.
+      operationId: CourseCompetency_updateCompetencyRelation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: relationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateCourseCompetencyRelation'}
+        required: true
+      responses:
+        '204': {description: The relation was updated. The response has no body.}
+        '400': {description: 'The relation does not belong to the course, or the relation
+            type is not supported.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The relation or the course does not exist.}
   /api/videosource/courses/{courseId}/binding:
     get:
       tags: [gocast-integration]
@@ -6726,6 +6931,26 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseForSearchFilter'}
+  /api/sandbox/programming-exercises/{exerciseId}/test-structure:
+    get:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_getTestStructure
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: commit
+        in: query
+        required: false
+        schema:
+          type: [string, 'null']
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxTestStructure'}
   /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
     get:
       tags: [sandbox]
@@ -10278,6 +10503,27 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+  /api/atlas/lecture-units/{lectureUnitId}/contributions:
+    get:
+      tags: [course-competency]
+      summary: List the competencies a lecture unit contributes to
+      description: Each entry carries the weight of the lecture unit and the caller's
+        own mastery of the competency.
+      operationId: CourseCompetency_getCompetencyContributionsForLectureUnit
+      parameters:
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The contributions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyContribution'}
+        '403': {description: The caller lacks the required role in the course.}
   /api/atlas/learning-paths/{learningPathId}:
     get:
       tags: [learning-path]
@@ -10470,6 +10716,27 @@ paths:
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
         '404': {description: The learning path does not exist.}
+  /api/atlas/exercises/{exerciseId}/contributions:
+    get:
+      tags: [course-competency]
+      summary: List the competencies an exercise contributes to
+      description: Each entry carries the weight of the exercise and the caller's
+        own mastery of the competency.
+      operationId: CourseCompetency_getCompetencyContributionsForExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The contributions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyContribution'}
+        '403': {description: The caller lacks the required role in the course.}
   /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}:
     get:
       tags: [prerequisite]
@@ -10627,6 +10894,164 @@ paths:
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
         '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies:
+    get:
+      tags: [course-competency]
+      summary: List all competencies and prerequisites of a course
+      description: Returns every competency and prerequisite of the course. Each one
+        carries the caller's own learning progress. Set filter=true to leave out those
+        not linked to any exercise or lecture unit.
+      operationId: CourseCompetency_getCourseCompetenciesWithProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: filter
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The competencies and prerequisites, ordered by id
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+        '400': {description: filter is not a boolean.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+  /api/atlas/courses/{courseId}/course-competencies/{competencyId}:
+    get:
+      tags: [course-competency]
+      summary: Get one course competency
+      description: Returns a competency or prerequisite of the course with its linked
+        exercises and lecture units, as far as the caller may see them.
+      operationId: CourseCompetency_getCourseCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The competency or prerequisite
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+        '400': {description: The competency does not belong to the course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the token lacks a scope this operation needs.'}
+        '404': {description: The competency does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/{competencyId}/student-progress:
+    get:
+      tags: [course-competency]
+      summary: Get your progress in a course competency
+      description: Returns the stored progress of the caller. Set refresh=true to
+        calculate it again first.
+      operationId: CourseCompetency_getCompetencyStudentProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: refresh
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The progress. The response has no body if there is none.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/CompetencyProgress'}
+                - {type: 'null'}
+        '400': {description: 'The competency does not belong to the course, or refresh
+            is not a boolean.'}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The competency does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/{competencyId}/course-progress:
+    get:
+      tags: [course-competency]
+      summary: Get the progress of the course in a course competency
+      operationId: CourseCompetency_getCompetencyCourseProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: How many students of the course have progress in the competency,
+            how many of them mastered it, and the mean of the average scores of its
+            exercises
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyProgress'}
+        '400': {description: The competency does not belong to the course.}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The course or the competency does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/titles:
+    get:
+      tags: [course-competency]
+      summary: List the titles of the course competencies of a course
+      description: Set excludeId to leave out the title of one competency, for example
+        the one being edited.
+      operationId: CourseCompetency_getCourseCompetencyTitles
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: excludeId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The titles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+        '400': {description: excludeId is not a number.}
+        '403': {description: The caller lacks the required role in the course.}
+  /api/atlas/courses/{courseId}/course-competencies/course-progress:
+    get:
+      tags: [course-competency]
+      summary: List the progress of the course in all its course competencies
+      operationId: CourseCompetency_getAllCompetenciesCourseProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The progress of the course in each competency
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyProgress'}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The course does not exist.}
   /api/atlas/courses/{courseId}/competencies/{competencyId}:
     get:
       tags: [competency]
@@ -10663,6 +11088,81 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/course-competencies/{competencyId}/title:
+    get:
+      tags: [course-competency]
+      summary: Get the title of a course competency
+      operationId: CourseCompetency_getCompetencyTitle
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The title
+          content:
+            text/plain:
+              schema: {type: string}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The competency does not exist.}
+  /api/atlas/course-competencies/for-import:
+    get:
+      tags: [course-competency]
+      summary: Search the course competencies you can import
+      description: Returns one page of the competencies and prerequisites that match
+        every given text. It covers the courses in which the caller is an editor or
+        instructor, and all courses for an administrator with elevated access.
+      operationId: CourseCompetency_getCompetenciesForImport
+      parameters:
+      - name: page
+        in: query
+        description: The page number, starting at 1
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: pageSize
+        in: query
+        description: The number of competencies per page
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: sortedColumn
+        in: query
+        description: ID, TITLE, COURSE_TITLE or SEMESTER
+        required: true
+        schema: {type: string}
+      - name: sortingOrder
+        in: query
+        description: Sorts descending if missing
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: title
+        in: query
+        description: Part of the title. Matches every competency if missing or empty
+        schema: {type: string}
+      - name: description
+        in: query
+        description: Part of the description. Matches every competency if missing
+          or empty
+        schema: {type: string}
+      - name: courseTitle
+        in: query
+        description: Part of the course title. Matches every course if missing or
+          empty
+        schema: {type: string}
+      - name: semester
+        in: query
+        description: The exact semester of the course. Matches every semester if missing
+          or empty
+        schema: {type: string}
+      responses:
+        '200':
+          description: The requested page. resultsOnPage is omitted when the page
+            is empty.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResultPageDTOCourseCompetencyResponse'}
+        '400': {description: 'The page, the page size or the sorted column is missing,
+            or a query parameter is invalid.'}
+        '403': {description: The caller lacks the student role.}
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
@@ -10737,10 +11237,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The rating, or null if the result has none.
           content:
             application/json:
-              schema: {type: integer, format: int32}
+              schema:
+                type: [integer, 'null']
+                format: int32
   /api/assessment/participations/{participationId}/results/{resultId}/details:
     get:
       tags: [result]
@@ -12240,7 +12742,6 @@ components:
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
         type: {type: string}
-        submissionCount: {type: integer, format: int32}
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfo'}
@@ -12380,7 +12881,7 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroup'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
         id, secondCorrectionEnabled]
     TextSubmissionResponse:
       type: object
@@ -12464,17 +12965,95 @@ components:
         text: {type: string, maxLength: 30000, minLength: 0}
         language: {$ref: '#/components/schemas/Language'}
         submitted: {type: boolean}
-    SandboxFrameworkVersion:
+    SandboxCommandPermission:
       type: object
       properties:
-        frameworkVersion: {type: string, minLength: 1}
-      required: [frameworkVersion]
+        command: {type: string}
+        arguments:
+          type: array
+          items: {type: string}
+    SandboxFilePermission:
+      type: object
+      properties:
+        path: {type: string}
+        read: {type: boolean}
+        overwrite: {type: boolean}
+        create: {type: boolean}
+        execute: {type: boolean}
+        delete: {type: boolean}
+    SandboxNetworkPermission:
+      type: object
+      properties:
+        host: {type: string}
+        port: {type: integer, format: int32}
+        open: {type: boolean}
+        send: {type: boolean}
+        receive: {type: boolean}
+    SandboxPackagePermission:
+      type: object
+      properties:
+        packageName: {type: string}
+    SandboxPolicyChange:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        commitMessage: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyChangeEntry'}
+        removedPolicyPaths:
+          type: array
+          items: {type: string}
+    SandboxPolicyChangeEntry:
+      type: object
+      properties:
+        previousPolicyPath: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        assignedTests:
+          type: array
+          items: {type: string}
+    SandboxPolicyDocument:
+      type: object
+      properties:
+        policyPath: {type: string}
+        languageConfiguration: {type: string}
+        supervisedPackage: {type: string}
+        mainClass: {type: string}
+        testClasses:
+          type: array
+          items: {type: string}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxFilePermission'}
+        network:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxNetworkPermission'}
+        commands:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxCommandPermission'}
+        threads:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxThreadPermission'}
+        packages:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPackagePermission'}
+        timeouts:
+          type: array
+          items: {type: string}
+    SandboxThreadPermission:
+      type: object
+      properties:
+        threadClass: {type: string}
+        maxThreads: {type: integer, format: int32}
     CompatibilityVerdict:
       type: string
       enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
     PolicyFileProblem:
       type: string
       enum: [INVALID_PATH, MISSING, TOO_LARGE, UNPARSEABLE, TEST_CLASS_LIST_NOT_FOUND]
+    PolicyReadOnlyReason:
+      type: string
+      enum: [MISSING, TOO_LARGE, INVALID_PATH, YAML_ERROR, UNSUPPORTED_CONTENT, DUPLICATE_RESOURCE]
     SandboxAresApiUse:
       type: object
       properties:
@@ -12505,6 +13084,33 @@ components:
           additionalProperties:
             type: array
             items: {type: string}
+    SandboxPolicies:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        lastCommit: {$ref: '#/components/schemas/SandboxPolicyCommit'}
+        frameworkVersion: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicy'}
+        newPolicyTemplate: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+    SandboxPolicyCommit:
+      type: object
+      properties:
+        hash: {type: string}
+        authorName: {type: string}
+        date: {type: string, format: date-time}
+    SandboxPolicy:
+      type: object
+      properties:
+        policyPath: {type: string}
+        content: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        readOnlyReason: {$ref: '#/components/schemas/PolicyReadOnlyReason'}
+        errorLine: {type: integer, format: int32}
+        assignedTests:
+          type: array
+          items: {type: string}
     SandboxPolicyFile:
       type: object
       properties:
@@ -12516,6 +13122,11 @@ components:
         missingTestClasses:
           type: array
           items: {type: string}
+    SandboxPolicySaveResult:
+      type: object
+      properties:
+        policies: {$ref: '#/components/schemas/SandboxPolicies'}
+        configuration: {$ref: '#/components/schemas/SandboxConfiguration'}
     SandboxStatus:
       type: string
       enum: [INACTIVE, CONFIGURED, MISCONFIGURED, UNSUPPORTED]
@@ -12537,7 +13148,13 @@ components:
       enum: [UNEVALUABLE_ARGUMENTS, POLICY_NOT_ON_TOP_LEVEL_TYPE, POLICY_ON_ANNOTATION_TYPE,
         MULTIPLE_TOP_LEVEL_TYPES, TESTS_IN_NESTED_TYPE, TEST_CLASS_WITHOUT_POLICY,
         TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE,
-        SOURCE_TOO_LARGE, UNICODE_ESCAPE]
+        ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, TEST_INTERFACE, INHERITED_METHOD_POLICY,
+        SOURCE_TOO_LARGE, UNICODE_ESCAPE, NESTED_SUPERCLASS]
+    SandboxFrameworkVersion:
+      type: object
+      properties:
+        frameworkVersion: {type: string, minLength: 1}
+      required: [frameworkVersion]
     QuizExerciseDates:
       type: object
       properties:
@@ -13059,8 +13676,6 @@ components:
         course: {$ref: '#/components/schemas/CourseForQuizExercise'}
         type: {type: string}
         randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
         quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
         quizBatches:
@@ -13393,7 +14008,6 @@ components:
         id: {type: integer, format: int64}
         login: {type: string}
         name: {type: string}
-        visibleRegistrationNumber: {type: string}
       required: [id]
     PlagiarismCaseVerdictResponse:
       type: object
@@ -13403,7 +14017,7 @@ components:
         verdictPointDeduction: {type: integer, format: int32}
         verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
         verdictDate: {type: string, format: date-time}
-      required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
+      required: [verdict, verdictDate, verdictPointDeduction]
     GlobalNotificationType:
       type: string
       enum: [NEW_LOGIN, NEW_PASSKEY_ADDED, VCS_TOKEN_EXPIRED, SSH_KEY_EXPIRED, MAINTENANCE,
@@ -13832,7 +14446,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-        type: {type: string}
+        type:
+          type: string
+          enum: [text]
     OnlineUnit:
       type: object
       properties:
@@ -13845,7 +14461,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-        type: {type: string}
+        type:
+          type: string
+          enum: [online]
     Attachment:
       type: object
       properties:
@@ -13880,12 +14498,13 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Slide'}
         slideMetadataPending: {type: boolean}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReference'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
-        type: {type: string}
+        type:
+          type: string
+          enum: [attachment]
     AttachmentVideoUnitLectureReference:
       type: object
       properties:
@@ -13896,14 +14515,15 @@ components:
         id: {type: integer, format: int64}
         name: {type: string}
         releaseDate: {type: string, format: date-time}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         competencyLinks:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
         exercise: {$ref: '#/components/schemas/ExerciseUnitExerciseReference'}
-        type: {type: string}
+        type:
+          type: string
+          enum: [exercise]
     ExerciseUnitExerciseReference:
       type: object
       properties:
@@ -14253,7 +14873,6 @@ components:
         bonusPoints: {type: number, format: double}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
-        allowFeedbackRequests: {type: boolean}
         type: {$ref: '#/components/schemas/ExerciseType'}
         filePattern: {type: string}
         teamMode: {type: boolean}
@@ -14294,7 +14913,6 @@ components:
         initializationDate: {type: string, format: date-time}
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
-        submissionCount: {type: integer, format: int32}
         type: {type: string}
         testRun: {type: boolean}
         participantName: {type: string}
@@ -14433,7 +15051,6 @@ components:
         teamMode: {type: boolean}
         teamAssignmentConfig: {$ref: '#/components/schemas/FileUploadTeamAssignmentConfig'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
-        allowFeedbackRequests: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
         gradingInstructions: {type: string}
@@ -14628,7 +15245,6 @@ components:
         includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         teamMode: {type: boolean}
-        testRunParticipationsExist: {type: boolean}
         shortName: {type: string}
         projectKey: {type: string}
         allowOfflineIde: {type: boolean}
@@ -15119,6 +15735,25 @@ components:
         filterLateSubmissionsDate: {type: string, format: date-time}
         participantIdentifierList: {type: string}
       required: [exportAllParticipants, filterLateSubmissions]
+    SandboxPolicyPreview:
+      type: object
+      properties:
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyPreviewFile'}
+        frameworkVersion: {type: string}
+        verdict: {$ref: '#/components/schemas/CompatibilityVerdict'}
+        problems:
+          type: array
+          items: {type: string}
+        assignmentProblem: {type: string}
+    SandboxPolicyPreviewFile:
+      type: object
+      properties:
+        path: {type: string}
+        previousPath: {type: string}
+        before: {type: string}
+        after: {type: string}
     QuizBatchJoin:
       type: object
       properties:
@@ -16358,7 +16993,6 @@ components:
           type: array
           items: {type: string}
         improvement: {type: string}
-      required: [improvement, inconsistencies, rewrittenText, suggestions]
     ChecklistAnalysisRequest:
       type: object
       description: Request to analyze a problem statement for quality, competencies,
@@ -16641,8 +17275,7 @@ components:
       type: object
       properties:
         login: {type: string, maxLength: 50, minLength: 0}
-        name: {type: string, maxLength: 50, minLength: 0}
-        visibleRegistrationNumber: {type: string, maxLength: 10, minLength: 0}
+        name: {type: string, maxLength: 101, minLength: 0}
         id: {type: integer, format: int64}
     ExamRegistrationResult:
       type: object
@@ -17043,6 +17676,20 @@ components:
         startedByStudent: {type: boolean}
         progress: {type: integer, format: int32}
       required: [id, progress, startedByStudent]
+    CompetencyGenerationRequest:
+      type: object
+      properties:
+        courseDescription: {type: string, minLength: 1}
+        currentCompetencies:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRecommendation'}
+      required: [courseDescription]
+    CompetencyRecommendation:
+      type: object
+      properties:
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
     ExampleSubmission:
       type: object
       properties:
@@ -17212,7 +17859,6 @@ components:
         positive: {type: boolean}
         type: {$ref: '#/components/schemas/FeedbackType'}
         visibility: {$ref: '#/components/schemas/Visibility'}
-        testCaseName: {type: string}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
     ComplaintResponse:
       type: object
@@ -17263,6 +17909,11 @@ components:
       properties:
         id: {type: integer, format: int64}
         participation: {$ref: '#/components/schemas/ParticipationWithExercise'}
+    UpdateCourseCompetencyRelation:
+      type: object
+      properties:
+        newRelationType: {$ref: '#/components/schemas/RelationType'}
+      required: [newRelationType]
     ComplaintAction:
       type: string
       enum: [REFRESH_LOCK, RESOLVE_COMPLAINT]
@@ -17416,7 +18067,7 @@ components:
           items: {$ref: '#/components/schemas/TutorialGroupSession'}
         averageAttendance: {type: number, format: double}
         attendancePercentage: {type: integer, format: int32}
-      required: [id, isOnline, language, sessions, title, tutorId, tutorLogin, tutorName]
+      required: [id, isOnline, title, tutorId, tutorLogin, tutorName]
     TutorialGroupStudent:
       type: object
       properties:
@@ -17661,6 +18312,30 @@ components:
         title: {type: string}
         active: {type: boolean}
       required: [active, id]
+    SandboxTestClass:
+      type: object
+      properties:
+        qualifiedName: {type: string}
+        testCases:
+          type: array
+          items: {type: string}
+        testClass: {type: boolean}
+        switchedOff: {type: boolean}
+        fixedCases:
+          type: array
+          items: {type: string}
+        overloadedCases:
+          type: array
+          items: {type: string}
+        inheritedCases:
+          type: array
+          items: {type: string}
+    SandboxTestStructure:
+      type: object
+      properties:
+        testClasses:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxTestClass'}
     SandboxFrameworkVersions:
       type: object
       properties:
@@ -18524,7 +19199,6 @@ components:
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
         description: {type: string}
-        numberOfStudents: {type: integer, format: int64}
     SearchResultPageDTOSimpleLecture:
       type: object
       properties:
@@ -18609,7 +19283,9 @@ components:
           videoSource: {type: string}
           videoSourceType: {$ref: '#/components/schemas/VideoSourceType'}
           youtubeVideoId: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [attachment]
     LectureDetailsCompetency:
       type: object
       properties:
@@ -18663,7 +19339,9 @@ components:
             type: array
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           exercise: {$ref: '#/components/schemas/ExerciseOverview'}
-          type: {type: string}
+          type:
+            type: string
+            enum: [exercise]
     LectureDetailsLectureReference:
       type: object
       properties:
@@ -18686,7 +19364,9 @@ components:
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           description: {type: string}
           source: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [online]
     LectureDetailsTextUnit:
       allOf:
       - {$ref: '#/components/schemas/LectureUnitDetails'}
@@ -18702,7 +19382,9 @@ components:
             type: array
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           content: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [text]
     LectureUnitDetails:
       discriminator: {propertyName: type}
       properties:
@@ -19344,7 +20026,7 @@ components:
           description: Every competency that questions of the pool assess, absent
             when the pool is empty
           items: {$ref: '#/components/schemas/QuizQuestionPoolCompetency'}
-      required: [competencies, items, totalCount]
+      required: [totalCount]
     QuizQuestionPoolBuild:
       type: object
       description: One build of a course's quiz question pool
@@ -19689,7 +20371,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamQuizQuestion'}
         randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
         quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
     ExamProgrammingParticipation:
@@ -19781,14 +20462,11 @@ components:
         secondCorrectionEnabled: {type: boolean}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         allowFeedbackRequests: {type: boolean}
-        gradingInstructionFeedbackUsed: {type: boolean}
-        studentAssignedTeamIdComputed: {type: boolean}
         visibleToStudents: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupForConduction'}
         studentParticipations:
           type: array
           items: {$ref: '#/components/schemas/StudentParticipationForConduction'}
-        allowedNumberOfAttempts: {type: integer, format: int32}
         duration: {type: integer, format: int32}
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}
@@ -20003,7 +20681,6 @@ components:
         browserFingerprintHash: {type: string}
         instanceId: {type: string}
         ipAddress: {type: string}
-        initialSession: {type: boolean}
         createdDate: {type: string, format: date-time}
     StudentExamForDetail:
       type: object
@@ -20063,9 +20740,6 @@ components:
         createdDate: {type: string, format: date-time}
         user: {$ref: '#/components/schemas/UserName'}
         exam: {$ref: '#/components/schemas/ExamForSummary'}
-        examSessions:
-          type: array
-          items: {$ref: '#/components/schemas/ExamSessionForConduction'}
         exercises:
           type: array
           items: {$ref: '#/components/schemas/ExamExerciseForConduction'}
@@ -20478,7 +21152,7 @@ components:
           items: {$ref: '#/components/schemas/ExamUserWithExamRoomAndSeat'}
           minItems: 1
           uniqueItems: true
-      required: [courseTitle, endDate, examMode, examRoomsUsedInExam, examTitle, examUsersWithExamRoomAndSeat,
+      required: [courseTitle, endDate, examMode, examTitle, examUsersWithExamRoomAndSeat,
         startDate]
     ExamRoomForAttendanceChecker:
       type: object
@@ -20523,7 +21197,7 @@ components:
         signingImagePath: {type: string}
         plannedLocation: {$ref: '#/components/schemas/ExamUserLocation'}
         actualLocation: {$ref: '#/components/schemas/ExamUserLocation'}
-      required: [login, plannedLocation, registrationNumber]
+      required: [login, plannedLocation]
     SeatCondition:
       type: string
       enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
@@ -20612,6 +21286,14 @@ components:
           type: array
           items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
       required: [id]
+    CompetencyContribution:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+        title: {type: string, minLength: 1}
+        weight: {type: number, format: double}
+        mastery: {type: number, format: double}
+      required: [competencyId, mastery, title, weight]
     LearningPathInformation:
       type: object
       properties:
@@ -20719,6 +21401,22 @@ components:
           items: {$ref: '#/components/schemas/HealthStatus'}
           uniqueItems: true
         missingLearningPaths: {type: integer, format: int64}
+    CourseCompetencyProgress:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+        numberOfStudents: {type: integer, format: int64}
+        numberOfMasteredStudents: {type: integer, format: int64}
+        averageStudentScore: {type: number, format: double}
+      required: [averageStudentScore, competencyId, numberOfMasteredStudents, numberOfStudents]
+    SearchResultPageDTOCourseCompetencyResponse:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+        numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     TextFeedback:
       type: object
       properties:

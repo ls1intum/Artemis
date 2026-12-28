@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.course.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+
 /**
  * The course-level Athena configuration an instructor can edit, exchanged by
  * {@link de.tum.cit.aet.artemis.course.web.CourseAthenaConfigResource}.
@@ -22,4 +24,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 // would leave the client unable to tell a disabled feature from a field the server did not send.
 @JsonInclude
 public record CourseAthenaConfigDTO(boolean gradingFeedbackEnabled, boolean formativeFeedbackEnabled, int defaultFeedbackDetail, int defaultFeedbackFormality) {
+
+    /** Every Athena feature switched off and no course default for the feedback style, as a new course starts. */
+    public static final CourseAthenaConfigDTO DISABLED = new CourseAthenaConfigDTO(false, false, CourseAthenaConfig.FEEDBACK_STYLE_NOT_SET,
+            CourseAthenaConfig.FEEDBACK_STYLE_NOT_SET);
 }

@@ -25,11 +25,10 @@ public record LockedCourseSubmissionDTO(long id, @Nullable ZonedDateTime submiss
 
     /** Participation identity and exercise reference used to build assessment links. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CourseLockedParticipationDTO(long id, @Nullable Integer submissionCount, @Nullable CourseLockedExerciseDTO exercise) {
+    public record CourseLockedParticipationDTO(long id, @Nullable CourseLockedExerciseDTO exercise) {
 
         private static CourseLockedParticipationDTO of(Participation participation) {
-            return new CourseLockedParticipationDTO(participation.getId(), participation.getSubmissionCount(),
-                    participation.getExercise() != null ? CourseLockedExerciseDTO.of(participation.getExercise()) : null);
+            return new CourseLockedParticipationDTO(participation.getId(), participation.getExercise() != null ? CourseLockedExerciseDTO.of(participation.getExercise()) : null);
         }
     }
 

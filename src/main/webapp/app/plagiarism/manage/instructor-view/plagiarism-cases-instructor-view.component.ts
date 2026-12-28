@@ -191,14 +191,10 @@ export class PlagiarismCasesInstructorViewComponent implements OnInit {
      * export the cases in CSV format
      */
     exportPlagiarismCases(): void {
-        const headers = ['Student Login', 'Matr. Nr.', 'Exercise', 'Verdict', 'Verdict Date', 'Verdict By'];
+        const headers = ['Student Login', 'Exercise', 'Verdict', 'Verdict Date', 'Verdict By'];
         const blobParts: string[] = [headers.join(';') + '\n'];
         this.plagiarismCases().forEach((plagiarismCase) => {
-            const fields = [
-                this.sanitizeCSVField(plagiarismCase.student?.login),
-                this.sanitizeCSVField(plagiarismCase.student?.visibleRegistrationNumber),
-                this.sanitizeCSVField(plagiarismCase.exercise?.title),
-            ];
+            const fields = [this.sanitizeCSVField(plagiarismCase.student?.login), this.sanitizeCSVField(plagiarismCase.exercise?.title)];
             if (plagiarismCase.verdict) {
                 fields.push(
                     this.sanitizeCSVField(plagiarismCase.verdict),

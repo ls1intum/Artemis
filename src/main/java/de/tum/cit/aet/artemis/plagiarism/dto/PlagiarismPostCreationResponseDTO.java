@@ -26,11 +26,12 @@ public record PlagiarismPostCreationResponseDTO(@NotNull(message = "The post mus
     /**
      * Creates a {@link PlagiarismPostCreationResponseDTO} from a {@link Post} entity.
      *
-     * @param post the persisted post-entity
+     * @param post       the persisted post-entity
+     * @param authorRole the role of the author in the course
      * @return a DTO containing the relevant plagiarism-related post-data
      */
-    public static PlagiarismPostCreationResponseDTO of(@NonNull Post post) {
+    public static PlagiarismPostCreationResponseDTO of(@NonNull Post post, @NonNull UserRole authorRole) {
         return new PlagiarismPostCreationResponseDTO(post.getId(), post.getContent(), post.getTitle(), post.isVisibleForStudents(), post.getCreationDate(),
-                AuthorDTO.fromUser(post.getAuthor()), post.getAuthorRole(), post.isResolved(), post.getDisplayPriority(), PlagiarismCaseDTO.of(post.getPlagiarismCase()));
+                AuthorDTO.fromUser(post.getAuthor()), authorRole, post.isResolved(), post.getDisplayPriority(), PlagiarismCaseDTO.of(post.getPlagiarismCase()));
     }
 }

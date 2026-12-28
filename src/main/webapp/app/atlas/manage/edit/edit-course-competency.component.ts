@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
@@ -10,7 +10,7 @@ import { DocumentationType } from 'app/shared-ui/components/buttons/documentatio
 })
 export abstract class EditCourseCompetencyComponent implements OnInit {
     protected activatedRoute = inject(ActivatedRoute);
-    protected courseCompetencyService = inject(CourseCompetencyService);
+    protected courseCompetencyApi = inject(CourseCompetencyApi);
     protected lectureService = inject(LectureService);
     protected router = inject(Router);
     protected alertService = inject(AlertService);

@@ -213,7 +213,7 @@ class ExerciseEditorSyncServiceTest extends AbstractProgrammingIntegrationLocalC
         author.setFirstName("Test");
         author.setLastName("Instructor");
 
-        synchronizationService.broadcastNewExerciseVersionAlert(95L, 7L, author, Set.of("title", "maxPoints"));
+        synchronizationService.broadcastNewExerciseVersionAlert(95L, 7L, author, Set.of("title", "maxPoints"), "session-1");
 
         var captor = ArgumentCaptor.forClass(ExerciseNewVersionAlertDTO.class);
         verify(websocketMessagingService).sendMessage(topic("/topic/exercises/95/synchronization"), captor.capture());
@@ -225,5 +225,7 @@ class ExerciseEditorSyncServiceTest extends AbstractProgrammingIntegrationLocalC
         assertThat(sentMessage.changedFields()).containsExactlyInAnyOrder("title", "maxPoints");
         assertThat(sentMessage.author()).isNotNull();
         assertThat(sentMessage.author().getLogin()).isEqualTo("instructor1");
+        // versions are created without a request context, so the session has to come from the caller: without it, the editor takes its own save for one of somebody else
+        assertThat(sentMessage.sessionId()).isEqualTo("session-1");
     }
 }

@@ -81,13 +81,12 @@ public class TestEntityStore {
         return inOneTransaction(() -> {
             Course stored = courseRepository.save(course);
             insertSettings(COURSE_SETTINGS, stored.getId());
-            courseRepository.applyRequestedConfigurations(course, stored.getId());
             return stored;
         });
     }
 
     /**
-     * Stores an exercise and the settings that it does not have yet. Both the given and the returned exercise carry the settings afterwards.
+     * Stores an exercise and the settings that it does not have yet.
      *
      * @param exercise the exercise to store
      * @param <E>      the type of the exercise
@@ -100,15 +99,10 @@ public class TestEntityStore {
             if (newExercise) {
                 // the same rows that ExerciseConfigurationService.initialize gives a new exercise
                 insertSettings(EXERCISE_SETTINGS, stored.getId());
-                exerciseConfigurationService.attachTeamAssignmentConfig(stored);
-                exerciseConfigurationService.attachPlagiarismDetectionConfig(stored);
                 exerciseDefaultConfigurationsRepository.ensureDefaultConfigurations(stored);
             }
             else {
                 exerciseConfigurationService.initialize(stored);
-            }
-            if (stored != exercise) {
-                exerciseConfigurationService.carryOver(stored, exercise);
             }
             return stored;
         });

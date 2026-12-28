@@ -1234,7 +1234,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         sourceGradingScale.setCourse(course);
         gradingScaleRepository.save(sourceGradingScale);
 
-        var bonus = BonusFactory.generateBonus(bonusStrategy, -1.0, sourceGradingScale.getId(), bonusToGradingScale.getId());
+        var bonus = BonusFactory.generateBonus(-1.0, sourceGradingScale.getId(), bonusToGradingScale.getId());
         bonusRepository.save(bonus);
 
         course.setMaxPoints(100);

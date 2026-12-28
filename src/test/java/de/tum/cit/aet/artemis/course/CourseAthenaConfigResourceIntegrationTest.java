@@ -62,8 +62,7 @@ class CourseAthenaConfigResourceIntegrationTest extends AbstractSpringIntegratio
         athenaConfig.setFormativeFeedbackEnabled(formativeFeedbackEnabled);
         athenaConfig.setDefaultFeedbackDetail(defaultFeedbackDetail);
         athenaConfig.setDefaultFeedbackFormality(defaultFeedbackFormality);
-        persisted.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(persisted);
+        courseUtilService.saveWithAthenaConfig(persisted, athenaConfig);
     }
 
     private CourseAthenaConfigDTO storedConfig() {

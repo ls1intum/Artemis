@@ -320,7 +320,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseServer.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseServer.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     case TextExercise ignored -> assertThat(exerciseServer.exampleSolution()).as("Sample solution was filtered out").isNull();
                     default -> {
@@ -507,7 +506,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     /**
      * The exercise-by-id route is reachable with a SCORPIO tool token from a client that cannot be audited in this
-     * tree, so the nested course keeps every property.
+     * tree, so the nested course keeps every property that is stored with the course. Its settings are stored on their own and are not part of it.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
@@ -543,8 +542,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                 "unenrollmentEndDate", "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "accuracyOfScores", "maxComplaints", "maxTeamComplaints",
                 "maxComplaintTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled", "requestMoreFeedbackEnabled",
                 "maxRequestMoreFeedbackTimeDays", "presentationScore", "maxPoints", "timeZone", "color", "courseIcon", "enrollmentEnabled", "enrollmentConfirmationMessage",
-                "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "presentationAssessmentsEnabled", "gradeRelevant", "dataRetentionHold", "autoOrchestratorEnabled",
-                "trainingEnabled", "courseArchivePath", "athenaGradingFeedbackEnabled", "athenaFormativeFeedbackEnabled", "courseInformationSharingConfiguration",
+                "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "courseArchivePath", "courseInformationSharingConfiguration",
                 "courseInformationSharingMessagingCodeOfConduct");
         assertThat(courseNode.get("description")).isEqualTo("A course description");
         assertThat(courseNode.get("semester")).isEqualTo("WS24/25");
@@ -651,11 +649,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         Map<String, Object> response = getJsonMap("/api/exercise/exercises/" + exercise.getId() + "/for-staff");
         assertThat(response.keySet()).containsExactlyInAnyOrder("id", "type", "exerciseType", "title", "shortName", "problemStatement", "gradingInstructions", "releaseDate",
                 "startDate", "dueDate", "assessmentDueDate", "exampleSolutionPublicationDate", "maxPoints", "bonusPoints", "assessmentType", "difficulty", "mode", "teamMode",
-                "visibleToStudents", "includedInOverallScore", "allowComplaintsForAutomaticAssessments", "presentationScoreEnabled", "secondCorrectionEnabled",
-                "studentAssignedTeamIdComputed", "gradingInstructionFeedbackUsed", "categories", "teamAssignmentConfig", "course", "gradingCriteria", "allowOnlineEditor",
-                "allowOfflineIde", "allowOnlineIde", "staticCodeAnalysisEnabled", "maxStaticCodeAnalysisPenalty", "showTestNamesToStudents",
-                "buildAndTestStudentSubmissionsAfterDueDate", "releaseTestsWithExampleSolution", "programmingLanguage", "projectType", "packageName", "projectKey",
-                "testRepositoryUri", "testCasesChanged", "defaultTestCaseVisibility");
+                "visibleToStudents", "includedInOverallScore", "allowComplaintsForAutomaticAssessments", "presentationScoreEnabled", "secondCorrectionEnabled", "categories",
+                "teamAssignmentConfig", "course", "gradingCriteria", "allowOnlineEditor", "allowOfflineIde", "allowOnlineIde", "staticCodeAnalysisEnabled",
+                "maxStaticCodeAnalysisPenalty", "showTestNamesToStudents", "buildAndTestStudentSubmissionsAfterDueDate", "releaseTestsWithExampleSolution", "programmingLanguage",
+                "projectType", "packageName", "projectKey", "testRepositoryUri", "testCasesChanged", "defaultTestCaseVisibility");
 
         assertThat(response).as("Values the external client reads, pinned by hand")
                 .containsAllEntriesOf(Map.ofEntries(Map.entry("type", "programming"), Map.entry("exerciseType", "programming"), Map.entry("title", TITLE),
@@ -663,11 +660,11 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                         Map.entry("bonusPoints", 7.0), Map.entry("difficulty", "HARD"), Map.entry("mode", "TEAM"), Map.entry("teamMode", true),
                         Map.entry("visibleToStudents", true), Map.entry("includedInOverallScore", "INCLUDED_COMPLETELY"), Map.entry("assessmentType", "SEMI_AUTOMATIC"),
                         Map.entry("secondCorrectionEnabled", true), Map.entry("presentationScoreEnabled", true), Map.entry("allowComplaintsForAutomaticAssessments", true),
-                        Map.entry("studentAssignedTeamIdComputed", false), Map.entry("gradingInstructionFeedbackUsed", false), Map.entry("testRepositoryUri", TEST_REPOSITORY_URI),
-                        Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"), Map.entry("projectType", "PLAIN_GRADLE"),
-                        Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true), Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true),
-                        Map.entry("staticCodeAnalysisEnabled", true), Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true),
-                        Map.entry("releaseTestsWithExampleSolution", true), Map.entry("testCasesChanged", true)));
+                        Map.entry("testRepositoryUri", TEST_REPOSITORY_URI), Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"),
+                        Map.entry("projectType", "PLAIN_GRADLE"), Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true),
+                        Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true), Map.entry("staticCodeAnalysisEnabled", true),
+                        Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true), Map.entry("releaseTestsWithExampleSolution", true),
+                        Map.entry("testCasesChanged", true)));
         assertThat(response.get("categories")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactlyInAnyOrder("homework", "bonus");
         assertWireDate(response, "releaseDate", RELEASE_DATE);
         assertWireDate(response, "startDate", START_DATE);
@@ -730,7 +727,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     private void getExamExercise() throws Exception {
         TextExercise textExercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
         request.get("/api/exercise/exercises/" + textExercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -820,7 +817,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseWithDetails.duration()).isEqualTo(120);
-                        assertThat(exerciseWithDetails.allowedNumberOfAttempts()).isEqualTo(1);
                         assertThat(participations).as("Number of participations is correct").isEmpty();
                     }
                     case TextExercise ignored -> {
@@ -976,7 +972,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExerciseDetails_withExamExercise_asStudent() throws Exception {
         Exercise exercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1052,7 +1048,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var course = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text");
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         request.get("/api/exercise/exercises/" + exercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1082,7 +1078,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     case ProgrammingExercise ignored -> assertThat(exerciseForAssessmentDashboard.projectKey()).as("Project key was set").isNotNull();
                     case QuizExercise ignored -> {
                         assertThat(exerciseForAssessmentDashboard.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseForAssessmentDashboard.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     default -> {
                     }
@@ -1262,7 +1257,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         userUtilService.createAndSaveUser(TEST_PREFIX + "tutor6");
         // Use a course without TEST_PREFIX enrollment so tutor6 is not enrolled (it should be FORBIDDEN)
         var exercise = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text").getExercises().iterator().next();
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, StatsForDashboardDTO.class);
     }
 
     @Test

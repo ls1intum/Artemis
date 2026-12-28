@@ -111,6 +111,7 @@ import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAccessStateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
@@ -137,6 +138,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseWithOrganizationsDTO;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.LockedCourseSubmissionDTO;
 import de.tum.cit.aet.artemis.course.dto.OnlineCourseDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -304,6 +306,9 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
     @Autowired
     private TutorialGroupRegistrationTestRepository tutorialGroupRegistrationRepository;
 
+    @Autowired
+    private CourseConfigurationRepository courseConfigurationRepository;
+
     @BeforeEach
     void setup() {
         userUtilService.addUsers(TEST_PREFIX, NUMBER_OF_STUDENTS, NUMBER_OF_TUTORS, NUMBER_OF_EDITORS, NUMBER_OF_INSTRUCTORS);
@@ -337,8 +342,9 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         Course createdCourse = courseRepository.findByIdElseThrow(createdCourseId);
         assertThat(createdCourse.getTitle()).isEqualTo(course.getTitle());
         assertThat(createdCourse.getShortName()).isEqualTo(course.getShortName());
-        assertThat(createdCourse.isGradeRelevant()).isTrue();
-        assertThat(createdCourse.isDataRetentionHold()).isFalse();
+        CourseConfiguration createdConfiguration = courseConfigurationRepository.findByCourseId(createdCourseId).orElseThrow();
+        assertThat(createdConfiguration.isGradeRelevant()).isTrue();
+        assertThat(createdConfiguration.isDataRetentionHold()).isFalse();
         // Note: The old test for creating a course with an ID is no longer needed since the CourseCreateDTO
         // doesn't include an ID field - the server-side always creates a new entity with a fresh ID.
     }
@@ -1116,8 +1122,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         CourseForOverviewDTO overview = request.get("/api/course/courses/" + course.getId() + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class);
 
@@ -1145,8 +1150,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // Pin every programming action field read by the overview. The graded participation deliberately differs from
         // the practice participation so the projection cannot accidentally copy the wrong repository.
@@ -2100,9 +2104,15 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
             assertThat(courseOnly.hasTeachingMaterial()).isEqualTo(isFirstCourse);
             assertThat(courseWithExercises.course().hasTeachingMaterial()).isNull();
 
-            // Assert that course properties on courseWithExercises match those of courseOnly
+            // courseWithExercises reports neither the settings with a table of their own nor the member counts
+            assertThat(courseWithExercises.course().athenaGradingFeedbackEnabled()).isNull();
+            assertThat(courseWithExercises.course().athenaFormativeFeedbackEnabled()).isNull();
+            assertThat(courseWithExercises.course().presentationAssessmentsEnabled()).isNull();
+
+            // Assert that the other course properties on courseWithExercises match those of courseOnly
             assertThat(courseWithExercises.course()).as("courseWithExercises same as courseOnly").usingRecursiveComparison()
-                    .ignoringFields("hasTeachingMaterial", "numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration")
+                    .ignoringFields("hasTeachingMaterial", "numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration",
+                            "athenaGradingFeedbackEnabled", "athenaFormativeFeedbackEnabled", "presentationAssessmentsEnabled")
                     .isEqualTo(courseOnly);
 
             // Verify presence of exercises in mock courses
