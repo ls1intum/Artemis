@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
@@ -255,7 +255,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
     }
 
     private static @Nullable List<ExampleSubmissionDTO> exampleSubmissions(Exercise exercise) {
-        Set<ExampleSubmission> submissions = initialized(exercise.getExampleSubmissions());
+        Set<ExampleParticipation> submissions = initialized(exercise.getExampleParticipations());
         if (submissions == null) {
             return null;
         }

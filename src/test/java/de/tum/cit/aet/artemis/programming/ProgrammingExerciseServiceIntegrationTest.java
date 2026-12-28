@@ -133,7 +133,7 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         assertThat(newlyImported.getNumberOfSubmissions()).isNull();
         // Student-facing data is not copied, so these collections are empty on the imported exercise.
         assertThat(newlyImported.getTutorParticipations()).isEmpty();
-        assertThat(newlyImported.getExampleSubmissions()).isEmpty();
+        assertThat(newlyImported.getExampleParticipations()).isEmpty();
         assertThat(newlyImported.getStudentParticipations()).isEmpty();
         final var newTestCaseIDs = newlyImported.getTestCases().stream().map(ProgrammingExerciseTestCase::getId).collect(Collectors.toSet());
         assertThat(newlyImported.getTestCases()).hasSameSizeAs(programmingExercise.getTestCases());

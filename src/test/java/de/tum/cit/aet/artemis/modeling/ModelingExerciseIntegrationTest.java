@@ -37,7 +37,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -489,7 +489,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 .status(TutorParticipationStatus.REVIEWED_INSTRUCTIONS).assessedExercise(classExercise);
 
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleSubmission exampleSubmission = participationUtilService.generateExampleSubmission(validModel, classExercise, true);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, classExercise, true);
         exampleSubmission.addTutorParticipations(tutorParticipation);
         participationUtilService.addExampleSubmission(exampleSubmission);
         tutorParticipationRepository.save(tutorParticipation);
@@ -723,7 +723,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 UpdateModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         var importedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExerciseDto.id()).orElseThrow();
-        var importedExample = importedExercise.getExampleSubmissions().iterator().next();
+        var importedExample = importedExercise.getExampleParticipations().iterator().next();
         var importedResult = importedExample.getSubmission().getLatestResult();
         assertThat(importedExample.getId()).isNotEqualTo(exampleSubmission.getId());
         assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
@@ -768,7 +768,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         assertThat(importedExercise.competencyLinks()).hasSize(1);
         var savedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedExercise.id()).orElseThrow();
-        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+        assertThat(savedExercise.getExampleParticipations()).singleElement().satisfies(example -> {
             var copiedResult = example.getSubmission().getLatestResult();
             assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.id());
             assertThat(copiedResult.getScore()).isEqualTo(12.5D);
@@ -1225,7 +1225,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         GradingCriterion criterion = addCriterionWithInstructions(2);
         GradingInstruction usedInstruction = criterion.getStructuredGradingInstructions().iterator().next();
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        ExampleParticipation exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, classExercise.getId());
         Result exampleResult = participationUtilService.getResultsForExercise(classExercise).getFirst();
         exampleResult.setExampleResult(true);
@@ -1712,7 +1712,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(modelingExerciseTestRepository.findById(importedModelingExercise.id())).isPresent();
 
         var importedModelingExerciseFromDb = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExercise.id()).orElseThrow();
-        var importedExampleSubmission = importedModelingExerciseFromDb.getExampleSubmissions().stream().findFirst().orElseThrow();
+        var importedExampleSubmission = importedModelingExerciseFromDb.getExampleParticipations().stream().findFirst().orElseThrow();
         GradingInstruction importedFeedbackGradingInstruction = importedExampleSubmission.getSubmission().getLatestResult().getFeedbacks().iterator().next()
                 .getGradingInstruction();
         assertThat(importedFeedbackGradingInstruction).isNotNull();

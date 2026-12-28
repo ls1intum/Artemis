@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AthenaFeedbackRequestRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -94,7 +94,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     private AthenaFeedbackRequestRepository athenaFeedbackRequestRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private SubmissionTestRepository submissionRepository;
@@ -177,7 +177,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = TEST_PREFIX + "student1")
     void createModelingSubmission_badRequest() throws Exception {
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
-        submission = modelingSubmissionRepo.save(submission);
+        submission.setId(1L);
         // the request DTO carries the id, which is rejected on create
         request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", toRequest(submission), ModelingSubmissionResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
@@ -1898,17 +1898,16 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void byIdReadsRejectExerciseLinkedExampleWithoutParticipation(boolean staffView) throws Exception {
+    void byIdReadsRejectExample(boolean staffView) throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         var submissionId = example.getSubmission().getId();
-        assertThat(example.getSubmission().getParticipation()).isNull();
         request.get("/api/modeling/modeling-submissions/" + submissionId + (staffView ? "/for-assessment" : ""), HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(classExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         var storedSubmission = (ModelingSubmission) submissionRepository.findWithEagerResultsAndAssessorById(submissionId).orElseThrow();
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation().getId()).isEqualTo(example.getId());
         assertThat(storedSubmission.getResults()).isEmpty();
         assertThat(storedSubmission.getModel()).isEqualTo(validModel);
     }

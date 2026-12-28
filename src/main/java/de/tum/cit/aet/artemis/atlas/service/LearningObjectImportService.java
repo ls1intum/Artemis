@@ -279,7 +279,7 @@ public class LearningObjectImportService {
         programmingExercise.setGradingCriteria(new HashSet<>());
         programmingExercise.setStudentParticipations(new HashSet<>());
         programmingExercise.setTutorParticipations(new HashSet<>());
-        programmingExercise.setExampleSubmissions(new HashSet<>());
+        programmingExercise.setExampleParticipations(new HashSet<>());
         programmingExercise.setPlagiarismCases(new HashSet<>());
         programmingExercise.setCompetencyLinks(new HashSet<>());
     }

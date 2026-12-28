@@ -1042,9 +1042,8 @@ public class ProgrammingExerciseUtilService {
         }
 
         studentParticipationRepo.save(participation);
-        programmingSubmissionRepo.save(submission);
-
         submission.setParticipation(participation);
+        programmingSubmissionRepo.save(submission);
 
         result.setSubmission(submission);
         result.setExerciseId(exercise.getId());

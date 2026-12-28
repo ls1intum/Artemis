@@ -1511,7 +1511,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     private void cancelAssessment(HttpStatus expectedStatus) throws Exception {
-        ProgrammingSubmission submission = programmingExerciseUtilService.createProgrammingSubmission(null, false);
+        ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1",
                 AssessmentType.AUTOMATIC, true);
         request.put("/api/programming/programming-submissions/" + submission.getId() + "/cancel-assessment", null, expectedStatus);
@@ -1926,7 +1926,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     private void deleteAssessmentAsForbiddenUser() throws Exception {
-        ProgrammingSubmission submission = programmingExerciseUtilService.createProgrammingSubmission(null, false);
+        ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1",
                 AssessmentType.AUTOMATIC, true);
         assertThat(submission.getResults()).hasSize(1);
