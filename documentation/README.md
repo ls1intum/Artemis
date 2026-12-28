@@ -10,6 +10,15 @@ corepack enable          # one-time: activate the pnpm version pinned in package
 pnpm install
 ```
 
+The trailer videos are stored in [Git LFS](https://git-lfs.com/). Without it, your checkout contains small text files instead
+of the videos, and the pages show a player that does not play anything. Install it once and download the videos:
+
+```bash
+brew install git-lfs     # or: apt install git-lfs
+git lfs install
+git lfs pull
+```
+
 ## Local Development
 
 ```bash
