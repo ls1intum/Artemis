@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
@@ -97,31 +98,29 @@ public class QuizParticipationResource {
     @EnforceAtLeastStudentInExercise
     public ResponseEntity<StudentQuizParticipationDTO> startParticipation(@PathVariable Long exerciseId) {
         log.debug("REST request to start quiz exercise participation : {}", exerciseId);
-        QuizExercise exercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
-
-        if (exercise.isExamExercise()) {
-            throw new BadRequestAlertException("The participation in a quiz of an exam is started through the exam", "quizExercise", "examQuizNotStartable");
-        }
-
-        if (exercise.getReleaseDate() != null && exercise.getReleaseDate().isAfter(ZonedDateTime.now())) {
-            throw new AccessForbiddenException("Students cannot start an exercise before the release date");
-        }
-
         User user = userRepository.getUserWithAuthorities();
 
-        var quizBatch = quizBatchService.getQuizBatchForStudentByLogin(exercise, user.getLogin());
+        // With multiple batches, the regular lookup must honor the student's previous assignment.
+        var waitingQuiz = quizExerciseRepository.findSynchronizedCourseQuizWithBatch(exerciseId).filter(quiz -> quiz.getQuizBatches().size() <= 1)
+                .filter(QuizParticipationResource::isWaitingForStart);
+        if (waitingQuiz.isPresent()) {
+            QuizExercise quiz = waitingQuiz.get();
+            checkQuizStartAllowed(quiz);
+            var batch = quizBatchService.getOrCreateSynchronizedQuizBatch(quiz);
+            quiz.setQuizBatches(Set.of(batch));
+            var participation = participationService.tryStartWaitingQuiz(quiz, user).orElseGet(() -> startWithSubmission(quiz, user));
+            // A scheduled start can pass during initialization. Only the waiting room can use this question-free snapshot.
+            if (isWaitingForStart(quiz)) {
+                return ResponseEntity.ok(StudentQuizParticipationWithoutQuestionsDTO.of(participation));
+            }
+        }
+
+        // Decide whether to show solutions from the same quiz that supplies the questions.
+        QuizExercise exercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
+        checkQuizStartAllowed(exercise);
+        var quizBatch = quizBatchService.getQuizBatchTimingForStudent(exercise, user.getLogin());
         exercise.setQuizBatches(quizBatch.stream().collect(Collectors.toSet()));
-
-        StudentParticipation participation = participationService.startExercise(exercise, user, true);
-
-        // NOTE: starting exercise prevents that two participation will exist, but ensures that a submission is created
-        var entry = quizSubmissionRepository.findQuizEntry(participation.getId()).getFirst();
-        QuizSubmission submission = entry.submission();
-        Result result = entry.result() == null ? new Result() : entry.result();
-        submission.setResults(Set.of(result));
-        participation.setSubmissions(Set.of(submission));
-
-        participation.setExercise(exercise);
+        StudentParticipation participation = startWithSubmission(exercise, user);
 
         StudentQuizParticipationDTO responseDTO;
         if (exercise.isQuizEnded()) {
@@ -138,6 +137,32 @@ public class QuizParticipationResource {
             throw new InternalServerErrorException("Error starting quiz participation");
         }
         return new ResponseEntity<>(responseDTO, HttpStatus.OK);
+    }
+
+    private static boolean isWaitingForStart(QuizExercise quiz) {
+        return !quiz.isQuizEnded() && quiz.getQuizBatches().stream().noneMatch(QuizBatch::isStarted);
+    }
+
+    private static void checkQuizStartAllowed(QuizExercise exercise) {
+        if (exercise.isExamExercise()) {
+            throw new BadRequestAlertException("The participation in a quiz of an exam is started through the exam", "quizExercise", "examQuizNotStartable");
+        }
+
+        if (exercise.getReleaseDate() != null && exercise.getReleaseDate().isAfter(ZonedDateTime.now())) {
+            throw new AccessForbiddenException("Students cannot start an exercise before the release date");
+        }
+    }
+
+    private StudentParticipation startWithSubmission(QuizExercise exercise, User user) {
+        StudentParticipation participation = participationService.startExercise(exercise, user, true);
+
+        var entry = quizSubmissionRepository.findQuizEntry(participation.getId()).getFirst();
+        QuizSubmission submission = entry.submission();
+        Result result = entry.result() == null ? new Result() : entry.result();
+        submission.setResults(Set.of(result));
+        participation.setSubmissions(Set.of(submission));
+        participation.setExercise(exercise);
+        return participation;
     }
 
     /**

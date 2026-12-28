@@ -20,7 +20,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.CourseScoreContextDTO;
 import de.tum.cit.aet.artemis.assessment.dto.CourseScoreSettingsDTO;
@@ -30,10 +29,9 @@ import de.tum.cit.aet.artemis.assessment.dto.StudentCourseScoreInputDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculator;
 import de.tum.cit.aet.artemis.core.config.Constants;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
+import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
@@ -72,17 +70,14 @@ public class CourseOverviewExerciseService {
 
     private final GradingScaleRepository gradingScaleRepository;
 
-    private final AuthorizationCheckService authorizationCheckService;
-
     private final Optional<PlagiarismCaseApi> plagiarismCaseApi;
 
     public CourseOverviewExerciseService(ExerciseRepository exerciseRepository, StudentParticipationRepository studentParticipationRepository, TeamRepository teamRepository,
-            GradingScaleRepository gradingScaleRepository, AuthorizationCheckService authorizationCheckService, Optional<PlagiarismCaseApi> plagiarismCaseApi) {
+            GradingScaleRepository gradingScaleRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi) {
         this.exerciseRepository = exerciseRepository;
         this.studentParticipationRepository = studentParticipationRepository;
         this.teamRepository = teamRepository;
         this.gradingScaleRepository = gradingScaleRepository;
-        this.authorizationCheckService = authorizationCheckService;
         this.plagiarismCaseApi = plagiarismCaseApi;
     }
 
@@ -91,19 +86,18 @@ public class CourseOverviewExerciseService {
      * database access stays in this orchestration layer; the calculator receives only already-loaded DTO input and never
      * fetches while evaluating it.
      *
-     * @param course the already-authorized course
-     * @param user   the requesting user
+     * @param courseId          the authorized course
+     * @param viewer            the requesting user's context
+     * @param includeUnreleased whether staff access was granted
      * @return the projection-backed overview response
      */
-    public CourseExercisesForOverviewDTO getCourseExercisesForOverview(Course course, User user) {
-        long courseId = course.getId();
-        long studentId = user.getId();
+    public CourseExercisesForOverviewDTO getCourseExercisesForOverview(long courseId, ExerciseOverviewContextDTO viewer, boolean includeUnreleased) {
+        long studentId = viewer.studentId();
         ZonedDateTime calculationTime = ZonedDateTime.now();
-        boolean includeUnreleased = authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user);
-        boolean requireLtiLaunch = !includeUnreleased && course.isOnlineCourse();
+        boolean requireLtiLaunch = !includeUnreleased && Boolean.TRUE.equals(viewer.onlineCourse());
 
         List<ExerciseForCourseOverviewDTO> exerciseDetails = exerciseRepository.findForCourseOverview(courseId, calculationTime, includeUnreleased, requireLtiLaunch,
-                user.getLogin());
+                viewer.login());
         Set<Long> exerciseIds = exerciseDetails.stream().map(ExerciseForCourseOverviewDTO::id).collect(Collectors.toSet());
         Set<Long> startedQuizExerciseIds = loadStartedQuizExerciseIds(exerciseDetails, studentId, calculationTime);
 
@@ -115,7 +109,7 @@ public class CourseOverviewExerciseService {
                 : plagiarismCaseApi.map(api -> api.findScoreInformationByStudentIdAndExerciseIds(studentId, exerciseIds)).orElse(List.of());
 
         Set<ExerciseCourseScoreDTO> scoreExercises = exerciseDetails.stream().map(exercise -> exercise.toCourseScoreDTO(courseId)).collect(Collectors.toSet());
-        CourseScoreSettingsDTO settings = CourseScoreSettingsDTO.from(course);
+        CourseScoreSettingsDTO settings = new CourseScoreSettingsDTO(viewer.accuracyOfScores(), viewer.presentationScore());
         GradedPresentationConfigDTO presentationConfig = exerciseIds.isEmpty() ? null : gradingScaleRepository.findPresentationConfigByCourseId(courseId).orElse(null);
         CourseScoreContextDTO totalContext = CourseScoreCalculator.createContext(settings, presentationConfig, scoreExercises, calculationTime);
         double gradedPresentationScoreSum = totalContext.usesGradedPresentations() ? studentParticipationRepository.sumPresentationScoreByStudentIdAndCourseId(courseId, studentId)

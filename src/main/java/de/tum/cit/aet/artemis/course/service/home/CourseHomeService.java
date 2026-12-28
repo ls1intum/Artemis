@@ -158,7 +158,7 @@ public class CourseHomeService {
         var work = learning.load(courseId, user, snapshot, since);
         var lectures = optionalSections.lectures(courseId, user, snapshot, since, includePageData);
         var exams = optionalSections.exams(courseId, user, snapshot, since, includePageData);
-        var discussions = optionalSections.discussions(courseId, user, snapshot, since);
+        var discussions = optionalSections.discussions(courseId, user, snapshot, since, header.getSharing());
         var iris = optionalSections.chats(courseId, user, snapshot, since, includePageData);
         var chats = iris.sessions();
         List<CourseHomeContext.Candidate> candidates = new ArrayList<>();

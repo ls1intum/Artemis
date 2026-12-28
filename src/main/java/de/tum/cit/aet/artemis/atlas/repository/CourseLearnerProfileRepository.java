@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.LearnerProfileExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserLearnerProfileExportDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -70,12 +71,18 @@ public interface CourseLearnerProfileRepository extends ArtemisJpaRepository<Cou
     Set<CourseLearnerProfile> findAllByLoginAndCourseActive(@Param("login") String login, @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT clp
-            FROM CourseLearnerProfile clp
-                LEFT JOIN FETCH clp.course
-            WHERE clp.learnerProfile.user.login = :login AND clp.course = :course
+            SELECT cp.aimForGradeOrBonus, cp.timeInvestment, cp.repetitionIntensity
+            FROM CourseLearnerProfile cp
+            WHERE cp.learnerProfile.user.id = :userId AND cp.course.id = :courseId
             """)
-    Optional<CourseLearnerProfile> findByLoginAndCourse(@Param("login") String login, @Param("course") Course course);
+    Optional<LearningPreferencesDTO> findPreferences(long userId, long courseId);
+
+    @Query("""
+            SELECT cp.learnerProfile.user.id
+            FROM CourseLearnerProfile cp
+            WHERE cp.course.id = :courseId
+            """)
+    Set<Long> findProfileUserIds(long courseId);
 
     @Query("""
             SELECT clp

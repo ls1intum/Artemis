@@ -1,0 +1,15 @@
+{
+    "video": "documentation/docs/instructor/exercises/assets/modeling/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/exercises/assets/modeling/assessment-instruction.png": "7506246d5735ceae08ba93ec59997edd3ca0758151c6ec35ebdf3c1082a0de00",
+        "documentation/docs/instructor/exercises/assets/modeling/assessment-modal.png": "cbcbc2e37f40d02ab6ffe6cb4818de4ce60420a4f8ced15b18c75e17bddc4950",
+        "documentation/docs/instructor/exercises/assets/modeling/assessment-suggestions-notice.png": "92ce3f820591b84ec12943accd6406d0c1ed9100afbed4509200f3d87b1ab5e3",
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-view-detailed.png": "d3a3d79eb07461765e6120b9dfb2cdc9e63bdde8afa236b4977caaf86dfc219e",
+        "documentation/docs/instructor/exercises/assets/modeling/create-form-content.png": "207598345c60f22c60816d65fd532db101f0ac7030129200886a62a7188ecd4b",
+        "documentation/docs/instructor/exercises/assets/modeling/create-form-general.png": "657bffc914a1c5ccd0dec8757b94eb384c176166cb867e0d677e84eaa3898d9b",
+        "documentation/docs/instructor/exercises/assets/modeling/create-form-grading.png": "75efba3d6a87950243d01fc304ff263270d2d6202a5caacca82b8adaf4f9d7ea",
+        "documentation/docs/instructor/exercises/assets/modeling/example-submission-for-assessment-training.png": "9ba2f31e5ff91ed62d0c524aa127c0f2094c35bd94906d7dede38d7709a30106",
+        "documentation/docs/instructor/exercises/assets/modeling/referenced-assessment-suggestion.png": "6f484f7e19586483ba80062811b20aeb8cbe697b3a7558ead66fd2987f95d248",
+        "documentation/docs/instructor/exercises/assets/modeling/submissions-dashboard.png": "137131ad8fa142ec016ede0469319456a1865639aff7622ea49609ccea61ad8d"
+    }
+}

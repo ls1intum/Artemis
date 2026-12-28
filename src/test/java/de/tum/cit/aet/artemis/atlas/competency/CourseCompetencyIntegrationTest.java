@@ -984,9 +984,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             competencyProgressUtilService.createCompetencyProgress(courseCompetency, other, 60, 1);
 
             var missing = new CompetencyContributionDTO(courseCompetency.getId(), courseCompetency.getTitle(), 1, 0);
-            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getId())).hasBeenCalledTimes(1);
+            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getLogin())).hasBeenCalledTimes(1);
             assertThat(exercise).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.25, 40));
-            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getId())).hasBeenCalledTimes(1);
+            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getLogin())).hasBeenCalledTimes(1);
             assertThat(unit).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.75, 40));
         }
 
@@ -996,7 +996,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             User student1 = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
             Result textResult = createTextExerciseParticipationSubmissionAndResult(textExercise, student1, textExercise.getMaxPoints(), 0.0, 90, true);
 
-            var contributions = request.getList("/api/atlas/exercises/" + textExercise.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class);
+            var contributions = assertThatDb(
+                    () -> request.getList("/api/atlas/exercises/" + textExercise.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class))
+                    .hasBeenCalledAtMostTimes(2);
 
             assertThat(contributions).hasSize(1);
             assertThat(contributions.getFirst().competencyId()).isEqualTo(courseCompetency.getId());
@@ -1015,7 +1017,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             lectureUtilService.completeLectureUnitForUser(lectureUnit, student1);
             competencyUtilService.linkLectureUnitToCompetency(courseCompetency, lectureUnit);
 
-            var contributions = request.getList("/api/atlas/lecture-units/" + lectureUnit.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class);
+            var contributions = assertThatDb(
+                    () -> request.getList("/api/atlas/lecture-units/" + lectureUnit.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class))
+                    .hasBeenCalledAtMostTimes(2);
 
             assertThat(contributions).hasSize(1);
             assertThat(contributions.getFirst().competencyId()).isEqualTo(courseCompetency.getId());

@@ -1,0 +1,12 @@
+{
+    "video": "documentation/docs/student/learning-content/assets/trailer-student.mp4",
+    "screenshots": {
+        "documentation/docs/student/assets/lectures/lecture-combined-view.png": "6b994919affa07e2ecc3948f9bd48f76063a69b0c53e8f47f01a9c851dd3c39b",
+        "documentation/docs/student/assets/lectures/lecture-details.png": "468e3faa3cda00e36f90824e89870fc5b4d2e8bab6184f1c2b1b6184025849fe",
+        "documentation/docs/student/assets/lectures/lecture-overview-collapse.png": "8662c7762d20929afc7f562aa70572b153715011ccc5100c53b5d924900beb21",
+        "documentation/docs/student/assets/lectures/lecture-overview-current.png": "fbf56715df83bbd3e5a635b8887c2e0af489478482345a6a8f09449fb34b96d0",
+        "documentation/docs/student/assets/lectures/lecture-overview-past.png": "82031c558a17a495a841bb6e56c5327ad1e52f359f1359bbf2592ebb23be5e94",
+        "documentation/docs/student/learning-content/assets/iris/iris-citation.png": "74c33acd6359f46922660c8cf48a7a23662cd99c08d38d8a7ed2ae3386e75209",
+        "documentation/docs/student/learning-content/assets/iris/iris-point-out.png": "64bb43057e9766273ed763ed462eec579adbff1a9635d4c3d3d1cbe271340966"
+    }
+}

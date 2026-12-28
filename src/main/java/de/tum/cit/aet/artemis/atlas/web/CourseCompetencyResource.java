@@ -426,8 +426,7 @@ public class CourseCompetencyResource {
     @EnforceAtLeastStudentInExercise
     public ResponseEntity<List<CompetencyContributionDTO>> getCompetencyContributionsForExercise(@PathVariable long exerciseId) {
         log.debug("REST request to get competency contributions for exercise: {}", exerciseId);
-        final var user = userRepository.getUserWithAuthorities();
-        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForExercise(exerciseId, user.getId());
+        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForExercise(exerciseId, userRepository.getCurrentUserLogin());
 
         return ResponseEntity.ok(competencyContributions);
     }
@@ -443,8 +442,7 @@ public class CourseCompetencyResource {
     @EnforceAtLeastStudentInLectureUnit
     public ResponseEntity<List<CompetencyContributionDTO>> getCompetencyContributionsForLectureUnit(@PathVariable long lectureUnitId) {
         log.debug("REST request to get competency contributions for lecture unit: {}", lectureUnitId);
-        final var user = userRepository.getUserWithAuthorities();
-        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForLectureUnit(lectureUnitId, user.getId());
+        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForLectureUnit(lectureUnitId, userRepository.getCurrentUserLogin());
 
         return ResponseEntity.ok(competencyContributions);
     }
