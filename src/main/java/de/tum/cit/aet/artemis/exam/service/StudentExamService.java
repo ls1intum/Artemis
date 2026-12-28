@@ -26,7 +26,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.hibernate.Hibernate;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -693,7 +692,7 @@ public class StudentExamService {
             if (practiceExam ? !linked.contains(exercise.getId()) : !startedExerciseIds.contains(exercise.getId())) {
                 try {
                     // Load lazy property
-                    if (exercise instanceof ProgrammingExercise programmingExercise && !Hibernate.isInitialized(programmingExercise.getTemplateParticipation())) {
+                    if (exercise instanceof ProgrammingExercise programmingExercise && programmingExercise.getLoadedTemplateParticipation() == null) {
                         final var programmingExerciseReloaded = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
                         programmingExercise.setTemplateParticipation(programmingExerciseReloaded.getTemplateParticipation());
                     }

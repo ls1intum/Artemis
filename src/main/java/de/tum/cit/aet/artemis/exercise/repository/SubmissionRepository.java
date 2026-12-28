@@ -77,7 +77,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT COUNT(s)
             FROM Submission s
             WHERE s.participation.exercise.id IN :exerciseIds
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
@@ -91,7 +91,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT COUNT(s)
             FROM Submission s
             WHERE s.participation.exercise.id = :exerciseId
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countByExerciseId(@Param("exerciseId") long exerciseId);
 
@@ -172,7 +172,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.course.id = :courseId
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
@@ -191,7 +191,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.id IN :exerciseIds
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByUserIdAndExerciseIds(@Param("userId") Long userId, @Param("exerciseIds") Collection<Long> exerciseIds);
 
@@ -229,7 +229,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id IS NOT NULL
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.id = :exerciseId
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByExerciseId(@Param("exerciseId") Long exerciseId);
 
@@ -248,7 +248,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND submission.participation.exercise.course.id = :courseId
-                AND TYPE(submission.participation) <> ExampleParticipation
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     List<Submission> getLockedSubmissionsAndResultsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
@@ -292,7 +292,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 JOIN p.exercise e
             WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
                 AND e.id IN :exerciseIds
-                AND TYPE(p) <> ExampleParticipation
+                AND TYPE(p) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND s.submitted = TRUE
                 AND p.testRun = FALSE
             """)
@@ -310,7 +310,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             FROM Submission submission
             WHERE TYPE(submission) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
                 AND submission.participation.exercise.id IN :exerciseIds
-                AND TYPE(submission.participation) <> ExampleParticipation
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND submission.submitted = TRUE
                 AND submission.participation.testRun = FALSE
             """)
@@ -400,7 +400,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 LEFT JOIN FETCH submission.results r
                 LEFT JOIN FETCH r.assessor a
             WHERE submission.participation.exercise.id = :exerciseId
-                AND TYPE(submission.participation) <> ExampleParticipation
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND :assessor = a
                 AND submission.participation.testRun = FALSE
             """)
@@ -513,7 +513,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT s
             FROM Submission s
             WHERE s.participation.exercise.id = :exerciseId
-                AND TYPE(s.participation) <> ExampleParticipation
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND s.submitted = TRUE
                 AND s.submissionDate = (
                     SELECT MAX(s2.submissionDate)

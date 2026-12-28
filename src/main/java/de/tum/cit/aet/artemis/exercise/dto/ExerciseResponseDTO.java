@@ -188,8 +188,8 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 testRepositoryUri = programmingExercise.getTestRepositoryUri();
                 testCasesChanged = programmingExercise.getTestCasesChanged();
                 defaultTestCaseVisibility = programmingExercise.getDefaultTestCaseVisibility();
-                templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getTemplateParticipation());
-                solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getSolutionParticipation());
+                templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getLoadedTemplateParticipation());
+                solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getLoadedSolutionParticipation());
             }
             case QuizExercise quizExercise -> {
                 randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();

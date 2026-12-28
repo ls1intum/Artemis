@@ -1549,8 +1549,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
 
         assertThatDb(() -> request.putWithResponseBody("/api/programming/programming-exercises", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK))
-                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version
-                .hasBeenCalledAtMostTimes(51);
+                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version, and the two that load the template
+                // and the solution when the exercise is saved
+                .hasBeenCalledAtMostTimes(53);
     }
 
     /**

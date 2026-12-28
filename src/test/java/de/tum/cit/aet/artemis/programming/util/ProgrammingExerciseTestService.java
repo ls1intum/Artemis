@@ -499,10 +499,10 @@ public class ProgrammingExerciseTestService {
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(programmingExercise);
 
-        if (programmingExercise.getTemplateParticipation() == null) {
+        if (programmingExercise.getLoadedTemplateParticipation() == null) {
             programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
         }
-        if (programmingExercise.getSolutionParticipation() == null) {
+        if (programmingExercise.getLoadedSolutionParticipation() == null) {
             programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
         }
 

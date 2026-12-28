@@ -25,9 +25,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Transient;
@@ -142,15 +140,20 @@ public class ProgrammingExercise extends Exercise {
     @Column(name = "project_key", table = "programming_exercise_details", nullable = false)
     private String projectKey;
 
-    @OneToOne(cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JoinColumn(unique = true, name = "template_participation_id")
-    @JsonIgnoreProperties("programmingExercise")
-    private TemplateProgrammingExerciseParticipation templateParticipation;
+    /**
+     * The template participation, which names this exercise like every other participation. There is at most one. It is mapped as a collection, because Hibernate cannot load the
+     * inverse side of a one-to-one association lazily.
+     */
+    @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, fetch = FetchType.LAZY)
+    @JsonIgnore
+    private Set<TemplateProgrammingExerciseParticipation> templateParticipations = new HashSet<>();
 
-    @OneToOne(cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JoinColumn(unique = true, name = "solution_participation_id")
-    @JsonIgnoreProperties("programmingExercise")
-    private SolutionProgrammingExerciseParticipation solutionParticipation;
+    /**
+     * The solution participation. There is at most one, see {@link #templateParticipations}.
+     */
+    @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, fetch = FetchType.LAZY)
+    @JsonIgnore
+    private Set<SolutionProgrammingExerciseParticipation> solutionParticipations = new HashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnoreProperties("exercise")
@@ -196,15 +199,14 @@ public class ProgrammingExercise extends Exercise {
      */
     @JsonIgnore
     public String getTemplateRepositoryUri() {
-        if (templateParticipation != null && Hibernate.isInitialized(templateParticipation)) {
-            return templateParticipation.getRepositoryUri();
-        }
-        return null;
+        var templateParticipation = getLoadedTemplateParticipation();
+        return templateParticipation != null ? templateParticipation.getRepositoryUri() : null;
     }
 
     public void setTemplateRepositoryUri(String templateRepositoryUri) {
-        if (templateParticipation != null && Hibernate.isInitialized(templateParticipation)) {
-            this.templateParticipation.setRepositoryUri(templateRepositoryUri);
+        var templateParticipation = getLoadedTemplateParticipation();
+        if (templateParticipation != null) {
+            templateParticipation.setRepositoryUri(templateRepositoryUri);
         }
     }
 
@@ -215,15 +217,14 @@ public class ProgrammingExercise extends Exercise {
      */
     @JsonIgnore
     public String getSolutionRepositoryUri() {
-        if (solutionParticipation != null && Hibernate.isInitialized(solutionParticipation)) {
-            return solutionParticipation.getRepositoryUri();
-        }
-        return null;
+        var solutionParticipation = getLoadedSolutionParticipation();
+        return solutionParticipation != null ? solutionParticipation.getRepositoryUri() : null;
     }
 
     public void setSolutionRepositoryUri(String solutionRepositoryUri) {
-        if (solutionParticipation != null && Hibernate.isInitialized(solutionParticipation)) {
-            this.solutionParticipation.setRepositoryUri(solutionRepositoryUri);
+        var solutionParticipation = getLoadedSolutionParticipation();
+        if (solutionParticipation != null) {
+            solutionParticipation.setRepositoryUri(solutionRepositoryUri);
         }
     }
 
@@ -260,29 +261,27 @@ public class ProgrammingExercise extends Exercise {
 
     @JsonIgnore // we now store it in templateParticipation --> this is just a convenience getter
     public String getTemplateBuildPlanId() {
-        if (templateParticipation != null && Hibernate.isInitialized(templateParticipation)) {
-            return templateParticipation.getBuildPlanId();
-        }
-        return null;
+        var templateParticipation = getLoadedTemplateParticipation();
+        return templateParticipation != null ? templateParticipation.getBuildPlanId() : null;
     }
 
     private void setTemplateBuildPlanId(String templateBuildPlanId) {
-        if (templateParticipation != null && Hibernate.isInitialized(templateParticipation)) {
-            this.templateParticipation.setBuildPlanId(templateBuildPlanId);
+        var templateParticipation = getLoadedTemplateParticipation();
+        if (templateParticipation != null) {
+            templateParticipation.setBuildPlanId(templateBuildPlanId);
         }
     }
 
     @JsonIgnore // we now store it in solutionParticipation --> this is just a convenience getter
     public String getSolutionBuildPlanId() {
-        if (solutionParticipation != null && Hibernate.isInitialized(solutionParticipation)) {
-            return solutionParticipation.getBuildPlanId();
-        }
-        return null;
+        var solutionParticipation = getLoadedSolutionParticipation();
+        return solutionParticipation != null ? solutionParticipation.getBuildPlanId() : null;
     }
 
     private void setSolutionBuildPlanId(String solutionBuildPlanId) {
-        if (solutionParticipation != null && Hibernate.isInitialized(solutionParticipation)) {
-            this.solutionParticipation.setBuildPlanId(solutionBuildPlanId);
+        var solutionParticipation = getLoadedSolutionParticipation();
+        if (solutionParticipation != null) {
+            solutionParticipation.setBuildPlanId(solutionBuildPlanId);
         }
     }
 
@@ -466,25 +465,69 @@ public class ProgrammingExercise extends Exercise {
         this.packageName = packageName;
     }
 
+    /**
+     * @return the template participation, or null if the exercise has none; it must have been loaded with the exercise
+     */
+    @JsonIgnore
+    @Nullable
     public TemplateProgrammingExerciseParticipation getTemplateParticipation() {
-        return templateParticipation;
+        return templateParticipations.stream().findFirst().orElse(null);
     }
 
-    public void setTemplateParticipation(TemplateProgrammingExerciseParticipation templateParticipation) {
-        this.templateParticipation = templateParticipation;
-        if (this.templateParticipation != null) {
-            this.templateParticipation.setProgrammingExercise(this);
+    /**
+     * @return the template participation, or null if the exercise has none or it was not loaded, for responses that leave out what was not loaded
+     */
+    @JsonProperty("templateParticipation")
+    @JsonIgnoreProperties("programmingExercise")
+    @Nullable
+    public TemplateProgrammingExerciseParticipation getLoadedTemplateParticipation() {
+        return Hibernate.isInitialized(templateParticipations) ? getTemplateParticipation() : null;
+    }
+
+    /**
+     * Sets the template participation of this exercise and this exercise as its parent.
+     *
+     * @param templateParticipation the only template participation of this exercise, or null if it has none
+     */
+    @JsonProperty("templateParticipation")
+    public void setTemplateParticipation(@Nullable TemplateProgrammingExerciseParticipation templateParticipation) {
+        this.templateParticipations = new HashSet<>();
+        if (templateParticipation != null) {
+            templateParticipation.setProgrammingExercise(this);
+            this.templateParticipations.add(templateParticipation);
         }
     }
 
+    /**
+     * @return the solution participation, or null if the exercise has none; it must have been loaded with the exercise
+     */
+    @JsonIgnore
+    @Nullable
     public SolutionProgrammingExerciseParticipation getSolutionParticipation() {
-        return solutionParticipation;
+        return solutionParticipations.stream().findFirst().orElse(null);
     }
 
-    public void setSolutionParticipation(SolutionProgrammingExerciseParticipation solutionParticipation) {
-        this.solutionParticipation = solutionParticipation;
-        if (this.solutionParticipation != null) {
-            this.solutionParticipation.setProgrammingExercise(this);
+    /**
+     * @return the solution participation, or null if the exercise has none or it was not loaded, for responses that leave out what was not loaded
+     */
+    @JsonProperty("solutionParticipation")
+    @JsonIgnoreProperties("programmingExercise")
+    @Nullable
+    public SolutionProgrammingExerciseParticipation getLoadedSolutionParticipation() {
+        return Hibernate.isInitialized(solutionParticipations) ? getSolutionParticipation() : null;
+    }
+
+    /**
+     * Sets the solution participation of this exercise and this exercise as its parent.
+     *
+     * @param solutionParticipation the only solution participation of this exercise, or null if it has none
+     */
+    @JsonProperty("solutionParticipation")
+    public void setSolutionParticipation(@Nullable SolutionProgrammingExerciseParticipation solutionParticipation) {
+        this.solutionParticipations = new HashSet<>();
+        if (solutionParticipation != null) {
+            solutionParticipation.setProgrammingExercise(this);
+            this.solutionParticipations.add(solutionParticipation);
         }
     }
 

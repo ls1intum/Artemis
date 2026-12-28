@@ -288,7 +288,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
             }
         }
         else {
-            // Template and solution participations reference their exercise through a different association.
+            // The query above only finds the participations of students, so this is a template or a solution, or it does not exist.
             if (!(participationRepository.findByIdElseThrow(participationId) instanceof ProgrammingExerciseParticipation participation)) {
                 throw new EntityNotFoundException("participation", participationId);
             }

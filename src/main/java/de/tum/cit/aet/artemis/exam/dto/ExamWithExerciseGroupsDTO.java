@@ -247,8 +247,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                     allowOnlineEditor = programmingExercise.isAllowOnlineEditor();
                     allowOnlineIde = programmingExercise.isAllowOnlineIde();
                     if (withDetails) {
-                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getTemplateParticipation());
-                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getSolutionParticipation());
+                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedTemplateParticipation());
+                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedSolutionParticipation());
                     }
                 }
                 case ModelingExercise modelingExercise -> diagramType = modelingExercise.getDiagramType();
