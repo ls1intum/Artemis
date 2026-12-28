@@ -49,7 +49,9 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.FaqSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -66,7 +68,19 @@ public class FaqResource {
 
     private static final String ENTITY_NAME = "faq";
 
-    private static final String STATE_DESCRIPTION = "Only ACCEPTED is available to this audience; any other state is rejected with 403, regardless of the caller's course role";
+    private static final String FORBIDDEN = "The caller lacks the required role in the course, or the course does not exist.";
+
+    private static final String NOT_READABLE = "The caller lacks the required role in the course, the course does not exist, or the FAQ is not accepted.";
+
+    private static final String STATE_NOT_READABLE = "The caller lacks the required role in the course, the course does not exist, or the state is not ACCEPTED.";
+
+    private static final String FAQ_NOT_FOUND = "The FAQ does not exist.";
+
+    private static final String OTHER_COURSE = "The FAQ belongs to another course.";
+
+    private static final String UNKNOWN_STATE = "The state is unknown.";
+
+    private static final String STATE_DESCRIPTION = "Only ACCEPTED is available here; any other state gives 403, whatever role the caller has in the course";
 
     private static final String MANAGEMENT_STATE_DESCRIPTION = "Optional state filter; all states are returned when omitted";
 
@@ -101,7 +115,11 @@ public class FaqResource {
      *         if the faq has already an ID or if the faq course id does not match with the path variable
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
+    @Operation(summary = "Create an FAQ", description = "Requires at least the tutor role in the course. Only an instructor may create an accepted FAQ.")
     @ApiResponse(responseCode = "201", description = "The created FAQ")
+    @ApiResponse(responseCode = "400", description = "The request is invalid, or courseId differs from the course in the path.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist. Only an administrator gets this answer.", content = @Content)
     @PostMapping("courses/{courseId}/faqs")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<FaqDTO> createFaq(@PathVariable Long courseId, @Valid @RequestBody CreateFaqDTO createFaqDTO) throws URISyntaxException {
@@ -131,6 +149,11 @@ public class FaqResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated faq, or with status 400 (Bad Request)
      *         if the faq is not valid or if the faq course id does not match with the path variable
      */
+    @Operation(summary = "Update an FAQ", description = "Requires at least the tutor role in the course. Only an instructor may change an accepted FAQ or accept one.")
+    @ApiResponse(responseCode = "200", description = "The updated FAQ")
+    @ApiResponse(responseCode = "400", description = "The request is invalid, its id differs from the FAQ in the path, or the FAQ belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = FAQ_NOT_FOUND, content = @Content)
     @PutMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<FaqDTO> updateFaq(@PathVariable Long courseId, @PathVariable Long faqId, @Valid @RequestBody UpdateFaqDTO updateFaqDTO) {
@@ -162,6 +185,11 @@ public class FaqResource {
      * @param courseId the id of the course the faq belongs to
      * @return the ResponseEntity with status 200 (OK) and with body the faq, or with status 404 (Not Found)
      */
+    @Operation(summary = "Get an accepted FAQ")
+    @ApiResponse(responseCode = "200", description = "The FAQ")
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_READABLE, content = @Content)
+    @ApiResponse(responseCode = "404", description = FAQ_NOT_FOUND, content = @Content)
     @GetMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<FaqDTO> getFaq(@PathVariable Long courseId, @PathVariable Long faqId) {
@@ -177,6 +205,11 @@ public class FaqResource {
      * @param courseId the course owning the FAQ
      * @return the FAQ, or 404 if it does not exist
      */
+    @Operation(summary = "Get an FAQ in any state", description = "Requires at least the tutor role in the course.")
+    @ApiResponse(responseCode = "200", description = "The FAQ")
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = FAQ_NOT_FOUND, content = @Content)
     @GetMapping("courses/{courseId}/faqs/{faqId}/for-management")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<FaqDTO> getFaqForManagement(@PathVariable Long courseId, @PathVariable Long faqId) {
@@ -198,7 +231,11 @@ public class FaqResource {
      * @param courseId the id of the course the faq belongs to
      * @return the ResponseEntity with status 200 (OK)
      */
-    @ApiResponse(responseCode = "200", description = "The FAQ was deleted. The response has no body.")
+    @Operation(summary = "Delete an FAQ", description = "Requires the instructor role in the course.")
+    @ApiResponse(responseCode = "200", description = "The FAQ was deleted. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = FAQ_NOT_FOUND, content = @Content)
     @DeleteMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Void> deleteFaq(@PathVariable Long courseId, @PathVariable Long faqId) {
@@ -221,6 +258,9 @@ public class FaqResource {
      * @param courseId the courseId of the course for which all faqs should be returned
      * @return the ResponseEntity with status 200 (OK) and the list of faqs in body
      */
+    @Operation(summary = "List the accepted FAQs of a course")
+    @ApiResponse(responseCode = "200", description = "The accepted FAQs, newest first")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @GetMapping("courses/{courseId}/faqs")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<FaqDTO>> getFaqsForCourse(@PathVariable Long courseId) {
@@ -234,6 +274,10 @@ public class FaqResource {
      * @param faqState optional data filter
      * @return the FAQs ordered by creation date, newest first
      */
+    @Operation(summary = "List the FAQs of a course in any state", description = "Requires at least the tutor role in the course.")
+    @ApiResponse(responseCode = "200", description = "The FAQs, newest first")
+    @ApiResponse(responseCode = "400", description = UNKNOWN_STATE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @GetMapping("courses/{courseId}/faqs/for-management")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<FaqDTO>> getFaqsForManagement(@PathVariable Long courseId,
@@ -254,6 +298,10 @@ public class FaqResource {
      * @param faqState the state of all returned FAQs
      * @return the ResponseEntity with status 200 (OK) and the list of faqs in body
      */
+    @Operation(summary = "List the FAQs of a course in the given state")
+    @ApiResponse(responseCode = "200", description = "The FAQs, newest first")
+    @ApiResponse(responseCode = "400", description = UNKNOWN_STATE, content = @Content)
+    @ApiResponse(responseCode = "403", description = STATE_NOT_READABLE, content = @Content)
     @GetMapping("courses/{courseId}/faq-state/{faqState}")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<FaqDTO>> getAllFaqsForCourseByStatus(@PathVariable Long courseId, @Parameter(description = STATE_DESCRIPTION) @PathVariable FaqState faqState) {
@@ -269,6 +317,9 @@ public class FaqResource {
      * @param courseId the courseId of the course for which the faq categories should be returned
      * @return the ResponseEntity with status 200 (OK) and the categories of the accepted faqs in body
      */
+    @Operation(summary = "List the categories of the accepted FAQs")
+    @ApiResponse(responseCode = "200", description = "The categories, each a JSON string")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @GetMapping("courses/{courseId}/faq-categories")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<String>> getFaqCategoriesForCourse(@PathVariable Long courseId) {
@@ -284,6 +335,10 @@ public class FaqResource {
      * @param faqState the state of the FAQs; any state other than accepted is forbidden
      * @return the ResponseEntity with status 200 (OK) and the categories, each a JSON string
      */
+    @Operation(summary = "List the categories of the FAQs in the given state")
+    @ApiResponse(responseCode = "200", description = "The categories, each a JSON string")
+    @ApiResponse(responseCode = "400", description = UNKNOWN_STATE, content = @Content)
+    @ApiResponse(responseCode = "403", description = STATE_NOT_READABLE, content = @Content)
     @GetMapping("courses/{courseId}/faq-categories/{faqState}")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<String>> getFaqCategoriesForCourseByState(@PathVariable Long courseId, @Parameter(description = STATE_DESCRIPTION) @PathVariable FaqState faqState) {
@@ -300,6 +355,10 @@ public class FaqResource {
      * @param faqState optional data filter
      * @return the matching category names
      */
+    @Operation(summary = "List the categories of the FAQs in any state", description = "Requires at least the tutor role in the course.")
+    @ApiResponse(responseCode = "200", description = "The categories, each a JSON string")
+    @ApiResponse(responseCode = "400", description = UNKNOWN_STATE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @GetMapping("courses/{courseId}/faq-categories/for-management")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<Set<String>> getFaqCategoriesForManagement(@PathVariable Long courseId,

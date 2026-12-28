@@ -2267,6 +2267,81 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/courses/{courseId}/faqs/{faqId}:
+    get:
+      tags: [faq]
+      summary: Get an accepted FAQ
+      operationId: Faq_getFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist, or the FAQ is not accepted.'}
+        '404': {description: The FAQ does not exist.}
+    put:
+      tags: [faq]
+      summary: Update an FAQ
+      description: Requires at least the tutor role in the course. Only an instructor
+        may change an accepted FAQ or accept one.
+      operationId: Faq_updateFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateFaq'}
+        required: true
+      responses:
+        '200':
+          description: The updated FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The request is invalid, its id differs from the FAQ
+            in the path, or the FAQ belongs to another course.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+        '404': {description: The FAQ does not exist.}
+    delete:
+      tags: [faq]
+      summary: Delete an FAQ
+      description: Requires the instructor role in the course.
+      operationId: Faq_deleteFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The FAQ was deleted. The response has no body.}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+        '404': {description: The FAQ does not exist.}
   /api/atlas/science:
     put:
       tags: [science]
@@ -5591,6 +5666,85 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/communication/courses/{courseId}/faqs:
+    get:
+      tags: [faq]
+      summary: List the accepted FAQs of a course
+      operationId: Faq_getFaqsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The accepted FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+    post:
+      tags: [faq]
+      summary: Create an FAQ
+      description: Requires at least the tutor role in the course. Only an instructor
+        may create an accepted FAQ.
+      operationId: Faq_createFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateFaq'}
+        required: true
+      responses:
+        '201':
+          description: The created FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The request is invalid, or courseId differs from the
+            course in the path.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+        '404': {description: The course does not exist. Only an administrator gets
+            this answer.}
+  /api/communication/courses/{courseId}/faqs/import:
+    post:
+      tags: [faq-import]
+      summary: Copy FAQs of other courses into a course
+      description: Requires the instructor role in the course. Copies all selected
+        FAQs or none.
+      operationId: FaqImport_importSelected
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportFaqs'}
+        required: true
+      responses:
+        '201':
+          description: The created copies
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The selection is empty, has more than 500 FAQs, or names
+            an FAQ that does not exist or belongs to this course.'}
+        '403': {description: 'The caller is not an instructor in the course, the course
+            does not exist, or the caller cannot see a selected FAQ.'}
+        '404': {description: The course does not exist. Only an administrator gets
+            this answer.}
   /api/calendar/subscription-token/rotate:
     post:
       tags: [calendar]
@@ -10888,6 +11042,197 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/communication/courses/{courseId}/faqs/{faqId}/for-management:
+    get:
+      tags: [faq]
+      summary: Get an FAQ in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+        '404': {description: The FAQ does not exist.}
+  /api/communication/courses/{courseId}/faqs/for-management:
+    get:
+      tags: [faq]
+      summary: List the FAQs of a course in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqsForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: query
+        description: Optional state filter; all states are returned when omitted
+        required: false
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+  /api/communication/courses/{courseId}/faqs/for-import:
+    get:
+      tags: [faq-import]
+      summary: Search the FAQs of other courses for an import
+      description: Requires the instructor role in the course. Finds the accepted
+        FAQs of the courses the caller takes part in, and all FAQs of the courses
+        where the caller is at least a tutor. An administrator with admin access finds
+        the FAQs of all courses.
+      operationId: FaqImport_searchForImport
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: searchTerm
+        in: query
+        description: Literal, case-insensitive substring of the question, answer or
+          source course title; an empty term matches every visible FAQ
+        required: false
+        schema: {type: string, default: '', maxLength: 200, minLength: 0}
+      - name: page
+        in: query
+        description: Zero-based page of ten results, ordered by question and ID
+        required: false
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
+      responses:
+        '200':
+          description: A page of ten FAQs
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FaqImportSearchResult'}
+        '400': {description: 'The search text has more than 200 characters, or the
+            page is negative.'}
+        '403': {description: 'The caller is not an instructor in the course, or the
+            course does not exist.'}
+  /api/communication/courses/{courseId}/faq-state/{faqState}:
+    get:
+      tags: [faq]
+      summary: List the FAQs of a course in the given state
+      operationId: Faq_getAllFaqsForCourseByStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: path
+        description: Only ACCEPTED is available here; any other state gives 403, whatever
+          role the caller has in the course
+        required: true
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist, or the state is not ACCEPTED.'}
+  /api/communication/courses/{courseId}/faq-categories:
+    get:
+      tags: [faq]
+      summary: List the categories of the accepted FAQs
+      operationId: Faq_getFaqCategoriesForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
+  /api/communication/courses/{courseId}/faq-categories/{faqState}:
+    get:
+      tags: [faq]
+      summary: List the categories of the FAQs in the given state
+      operationId: Faq_getFaqCategoriesForCourseByState
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: path
+        description: Only ACCEPTED is available here; any other state gives 403, whatever
+          role the caller has in the course
+        required: true
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist, or the state is not ACCEPTED.'}
+  /api/communication/courses/{courseId}/faq-categories/for-management:
+    get:
+      tags: [faq]
+      summary: List the categories of the FAQs in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqCategoriesForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: query
+        description: Optional state filter; all states are returned when omitted
+        required: false
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist.'}
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
@@ -16028,6 +16373,36 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    FaqState:
+      type: string
+      enum: [ACCEPTED, REJECTED, PROPOSED]
+    UpdateFaq:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: The FAQ to update; must equal
+            the faqId path parameter, exclusiveMinimum: 0}
+        questionTitle: {type: string, maxLength: 2000, minLength: 0}
+        questionAnswer: {type: string, maxLength: 2000, minLength: 0}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [faqState, id, questionAnswer, questionTitle]
+    Faq:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        questionTitle: {type: string}
+        questionAnswer: {type: string}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [faqState, id, questionTitle]
     ScienceEvent:
       type: object
       properties:
@@ -18508,6 +18883,32 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    CreateFaq:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64, description: The course of the FAQ;
+            must equal the courseId path parameter}
+        questionTitle: {type: string, maxLength: 2000, minLength: 0}
+        questionAnswer: {type: string, maxLength: 2000, minLength: 0}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [courseId, faqState, questionAnswer, questionTitle]
+    ImportFaqs:
+      type: object
+      properties:
+        faqIds:
+          type: array
+          description: Between one and 500 FAQs to copy. An FAQ named twice is copied
+            once.
+          items: {type: integer, format: int64, exclusiveMinimum: 0}
+          maxItems: 500
+          minItems: 0
+          uniqueItems: true
+      required: [faqIds]
     AppliedAction:
       type: object
       properties:
@@ -22311,6 +22712,26 @@ components:
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    FaqImportCandidate:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        questionTitle: {type: string}
+        questionAnswer: {type: string}
+        faqState: {$ref: '#/components/schemas/FaqState'}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        courseSemester: {type: string}
+      required: [courseId, faqState, id, questionTitle]
+    FaqImportSearchResult:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/FaqImportCandidate'}
+        numberOfPages: {type: integer, format: int32}
+        totalElements: {type: integer, format: int64}
+      required: [numberOfPages, totalElements]
     CalendarEvent:
       type: object
       properties:
