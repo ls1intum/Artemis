@@ -348,8 +348,8 @@ class ProgrammingExerciseLocalVCJenkinsIntegrationTest extends AbstractProgrammi
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExportProgrammingExerciseInstructorMaterial_withTeamConfig() throws Exception {
-        programmingExerciseTestService.exportProgrammingExerciseInstructorMaterial_withTeamConfig();
+    void testExportProgrammingExerciseInstructorMaterial_withTeamConfigAndSubmissionPolicy() throws Exception {
+        programmingExerciseTestService.exportProgrammingExerciseInstructorMaterial_withTeamConfigAndSubmissionPolicy();
     }
 
     @Test

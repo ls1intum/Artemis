@@ -8,7 +8,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
  * DTO returned by the paged quiz exercise search backing the exercise import table.
  * <p>
  * Structure-preserving on the wire: exposes {@code id}, {@code title}, the polymorphic {@code type} discriminator
- * ("quiz", matching {@code Exercise}'s {@code @JsonTypeInfo}), and a nested course-title holder reachable via either
+ * ("quiz", as in every other response with exercises), and a nested course-title holder reachable via either
  * {@code course.title} (course exercises) or {@code exerciseGroup.exam.course.title} (exam exercises), matching what
  * the shared exercise import renderer consumes. It deliberately avoids any {@code @Entity} references and only carries
  * {@link Long}/{@link String} plus minimal nested DTO record holders.
@@ -17,7 +17,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 public record QuizExerciseForSearchDTO(String type, Long id, String title, QuizSearchCourseDTO course, QuizSearchExerciseGroupDTO exerciseGroup) {
 
     /**
-     * Polymorphic type discriminator matching {@code @JsonSubTypes} name for {@link QuizExercise} on {@code Exercise}.
+     * Polymorphic type discriminator of a {@link QuizExercise}, as in every other response with exercises.
      */
     private static final String TYPE = "quiz";
 

@@ -335,8 +335,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getProgrammingExercisesForCourse_keepsAnExerciseWithoutATemplate() throws Exception {
-        exercise.setTemplateParticipation(null);
-        programmingExerciseRepository.save(exercise);
+        templateProgrammingExerciseParticipationRepository.deleteById(exercise.getTemplateParticipation().getId());
         var items = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
         assertThat(items).singleElement().satisfies(item -> {
             assertThat(item.id()).isEqualTo(exercise.getId());

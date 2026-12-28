@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExerciseUnitDTO(Long id, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents, Set<CompetencyLinkDTO> competencyLinks,
-        ExerciseReferenceDTO exercise, @JsonProperty("type") String type) implements LectureUnitDTO {
+        ExerciseReferenceDTO exercise, @JsonProperty("type") @Schema(allowableValues = "exercise") String type) implements LectureUnitDTO {
 
     public ExerciseUnitDTO {
         type = "exercise";

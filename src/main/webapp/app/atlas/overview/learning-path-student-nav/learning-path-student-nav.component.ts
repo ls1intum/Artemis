@@ -1,7 +1,7 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { LearningPathNavigationObjectDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathNavigationObject } from 'app/openapi/model/learning-path-navigation-object';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
@@ -62,7 +62,7 @@ export class LearningPathNavComponent {
         });
     }
 
-    async selectLearningObject(selectedLearningObject: LearningPathNavigationObjectDTO, isSuccessor: boolean): Promise<void> {
+    async selectLearningObject(selectedLearningObject: LearningPathNavigationObject, isSuccessor: boolean): Promise<void> {
         this.scienceService.logEvent(isSuccessor ? ScienceEventType.LEARNING_PATH__NAV_NEXT : ScienceEventType.LEARNING_PATH__NAV_PREV, this.learningPathId());
 
         const loadingSpinner = isSuccessor ? this.isLoadingSuccessor : this.isLoadingPredecessor;

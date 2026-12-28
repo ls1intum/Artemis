@@ -11,9 +11,6 @@ import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -25,7 +22,6 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 
 @Entity
 @Table(name = "exam_user", uniqueConstraints = @UniqueConstraint(columnNames = { "exam_id", "student_id" }))
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExamUser extends AbstractAuditingEntity {
 
     @Column(name = "actual_room")
@@ -40,11 +36,9 @@ public class ExamUser extends AbstractAuditingEntity {
     @Column(name = "planned_seat")
     private String plannedSeat;
 
-    @JsonIgnore
     @Transient
     private ExamRoom plannedRoomTransient;
 
-    @JsonIgnore
     @Transient
     private ExamSeatDTO plannedSeatTransient;
 

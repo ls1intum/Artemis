@@ -12,27 +12,18 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "standardized_competency")
 public class StandardizedCompetency extends BaseCompetency {
 
-    @JsonIgnore
     public static final int MAX_TITLE_LENGTH = 255;
 
-    @JsonIgnore
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
 
-    @JsonIgnore
     public static final int MAX_VERSION_LENGTH = 30;
 
-    @JsonIgnore
     public static final String FIRST_VERSION = "1.0.0";
 
     @Column(name = "version", nullable = false)
@@ -40,26 +31,21 @@ public class StandardizedCompetency extends BaseCompetency {
 
     @ManyToOne
     @JoinColumn(name = "knowledge_area_id", nullable = false)
-    @JsonIgnoreProperties("competencies")
     @Parent
     private KnowledgeArea knowledgeArea;
 
     @ManyToOne
     @JoinColumn(name = "source_id")
-    @JsonIgnoreProperties("competencies")
     private Source source;
 
     @ManyToOne
     @JoinColumn(name = "first_version_id")
-    @JsonBackReference
     private StandardizedCompetency firstVersion;
 
     @OneToMany(mappedBy = "firstVersion", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonManagedReference
     private Set<StandardizedCompetency> childVersions = new HashSet<>();
 
     @OneToMany(mappedBy = "linkedStandardizedCompetency", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("linkedStandardizedCompetency")
     private Set<CourseCompetency> linkedCompetencies = new HashSet<>();
 
     public StandardizedCompetency(String title, String description, CompetencyTaxonomy taxonomy, String version) {

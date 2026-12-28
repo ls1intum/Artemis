@@ -47,18 +47,22 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseImportTestService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 
 /**
  * Integration tests for exercise versioning on ProgrammingExercise operations.
@@ -111,12 +115,13 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         var newBuildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
         newBuildConfig.setBuildPlanConfiguration(validPhases.toBuildPlanConfiguration());
         // Act: Create the exercise via setup endpoint
-        this.programmingExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, newBuildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
+        var createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, newBuildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
-        assertThat(programmingExercise).isNotNull();
-        assertThat(programmingExercise.getId()).isNotNull();
+        assertThat(createdExercise).isNotNull();
+        assertThat(createdExercise.id()).isNotNull();
+        programmingExercise = programmingExerciseRepository.findForCreationByIdElseThrow(createdExercise.id());
         // wait for solution/template/test to build and generate git commits
         await().untilAsserted(() -> {
             ExerciseVersion exerciseVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -142,7 +147,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
                 ExerciseType.PROGRAMMING);
         ProgrammingExerciseSnapshotDTO originalSnapshot = originalVersion.getExerciseSnapshot().programmingData();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests";
-        request.putWithResponseBody(path, programmingExercise, String.class, HttpStatus.OK);
+        request.putWithResponseBody(path, null, String.class, HttpStatus.OK);
 
         await().untilAsserted(() -> {
             ExerciseVersion newExerciseVerion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -200,10 +205,10 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         params.add("recreateBuildPlans", String.valueOf(true));
 
         // Import the exercise and load all referenced entities
-        var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, params, HttpStatus.OK);
+        var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
 
-        exerciseVersionUtilService.verifyExerciseVersionCreated(importedExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
+        exerciseVersionUtilService.verifyExerciseVersionCreated(importedExercise.id(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
 
     }
 
@@ -238,7 +243,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, programmingExercise, ProgrammingExercise.class, HttpStatus.OK, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.OK, params);
 
         await().untilAsserted(() -> {
             ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -260,7 +265,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         final String newStatement = "This is a new problem statement";
 
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(endpoint, newStatement, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(endpoint, newStatement, ProgrammingExerciseResponseDTO.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
@@ -285,8 +290,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         exercise.setMaxPoints(1.123456);
         request.post(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), HttpStatus.BAD_REQUEST);
         exercise.setMaxPoints(1.12345);
-        var created = request.postWithResponseBody(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class, HttpStatus.CREATED);
-        assertThat(created.getMaxPoints()).isEqualTo(1.12345);
+        var created = request.postWithResponseBody(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        assertThat(created.maxPoints()).isEqualTo(1.12345);
     }
 
     @ParameterizedTest
@@ -331,8 +336,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         ExerciseVersionUtilService.updateExercise(programmingExercise);
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
@@ -355,14 +360,14 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         // Arrange: persist a known, non-empty problem statement via the dedicated endpoint, as the collaborative editor would.
         final String existingStatement = "This problem statement must survive a metadata-only update";
         final var problemStatementEndpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(problemStatementEndpoint, existingStatement, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(problemStatementEndpoint, existingStatement, ProgrammingExerciseResponseDTO.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
         // Act: perform a metadata update (title, points, ...) whose problem statement arrives blank or absent because the editor has not populated it yet (the #13046 race).
         // The body is built as a JSON tree so the problem statement can be sent exactly as the client sends it: present-but-empty (""), whitespace-only, or a missing attribute.
         // Serializing the DTO directly could not express the empty string because @JsonInclude(NON_EMPTY) would drop it.
         ExerciseVersionUtilService.updateExercise(programmingExercise);
-        ObjectNode body = (ObjectNode) request.getObjectMapper().valueToTree(
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)));
+        ObjectNode body = (ObjectNode) request.getObjectMapper()
+                .valueToTree(UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)));
         if (problemStatementValue == null) {
             body.remove("problemStatement");
         }
@@ -385,9 +390,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
         ExerciseVersionUtilService.updateExercise(programmingExercise);
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false";
-        request.putWithResponseBody(endpoint,
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+        request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
@@ -408,7 +412,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         instructions.remove(instructions.iterator().next());
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=true",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertThat(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId()).iterator().next().getStructuredGradingInstructions())
                 .extracting(GradingInstruction::getId).containsExactlyElementsOf(instructions.stream().map(GradingInstruction::getId).toList());
@@ -427,7 +432,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         policy.setActive(true);
         policy.setSubmissionLimit(5);
 
-        request.post(endpoint, policy, HttpStatus.CREATED);
+        request.post(endpoint, SubmissionPolicyDTO.of(policy), HttpStatus.CREATED);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
@@ -441,13 +446,12 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
         ExerciseVersion originalVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
                 ExerciseType.PROGRAMMING);
-        // set up test cases; the helper saves them itself, and this exercise came back from the creation response, so
-        // saving it here would merge a graph whose auxiliary repositories no longer name the exercise they belong to
+        // set up test cases; the helper saves them itself
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
         exerciseVersionService.createExerciseVersion(programmingExercise);
 
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/test-cases/reset";
-        request.patchWithResponseBody(endpoint, "{}", new TypeReference<List<ProgrammingExerciseTestCase>>() {
+        request.patchWithResponseBody(endpoint, "{}", new TypeReference<List<ProgrammingExerciseTestCaseResponseDTO>>() {
         }, HttpStatus.OK);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
@@ -462,8 +466,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
         ExerciseVersion originalVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
                 ExerciseType.PROGRAMMING);
-        // set up test cases; the helper saves them itself, and this exercise came back from the creation response, so
-        // saving it here would merge a graph whose auxiliary repositories no longer name the exercise they belong to
+        // set up test cases; the helper saves them itself
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise);
         exerciseVersionService.createExerciseVersion(programmingExercise);
 
@@ -471,7 +474,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         final var updates = testCases.stream().map(testCase -> new ProgrammingExerciseTestCaseDTO(testCase.getId(), testCase.getId() + 42.0, testCase.getId() + 1.0,
                 testCase.getId() + 2.0, Visibility.AFTER_DUE_DATE)).toList();
         final var endpoint = "/programming/programming-exercises/" + programmingExercise.getId() + "/update-test-cases";
-        request.patchWithResponseBody("/api" + endpoint, updates, new TypeReference<List<ProgrammingExerciseTestCase>>() {
+        request.patchWithResponseBody("/api" + endpoint, updates, new TypeReference<List<ProgrammingExerciseTestCaseResponseDTO>>() {
         }, HttpStatus.OK);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
@@ -559,8 +562,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
         ExerciseVersionUtilService.updateExercise(programmingExercise);
         request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         ExerciseVersion version2 = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(version2.getId()).isNotEqualTo(version1.getId());
@@ -613,8 +616,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
     void testGetExerciseVersions_includesPaginationHeaders() throws Exception {
         ExerciseVersionUtilService.updateExercise(programmingExercise);
         request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
         exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
 
         MvcResult mvcResult = request
@@ -726,11 +729,11 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         Long versionId = version.getId();
 
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
-        newExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+        var otherExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // attempt to get snapshot with wrong exercise id
-        request.get("/api/exercise/exercises/" + newExercise.getId() + "/versions/" + versionId, HttpStatus.BAD_REQUEST, ExerciseSnapshotDTO.class);
+        request.get("/api/exercise/exercises/" + otherExercise.id() + "/versions/" + versionId, HttpStatus.BAD_REQUEST, ExerciseSnapshotDTO.class);
     }
 
     @Autowired

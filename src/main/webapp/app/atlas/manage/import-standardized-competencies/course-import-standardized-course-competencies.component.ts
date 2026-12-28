@@ -18,7 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Component, DestroyRef, HostListener, Injector, OnInit, computed, inject, runInInjectionContext, signal, viewChild } from '@angular/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { KnowledgeAreaTreeComponent } from 'app/atlas/shared/standardized-competencies/knowledge-area-tree.component';
-import { filter, finalize, forkJoin, map, take } from 'rxjs';
+import { filter, finalize, forkJoin, take } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { getSourcesResource } from 'app/openapi/api/standardized-competency-resources';
 import { knowledgeAreaForView, sourceForView } from 'app/atlas/shared/standardized-competencies/standardized-competency-api.mapper';
@@ -170,14 +170,11 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         this.isLoading.set(true);
         service
             .importStandardizedCompetencies(idsToImport, this.courseId)
-            .pipe(
-                map((response) => response.body!.length),
-                finalize(() => this.isLoading.set(false)),
-            )
+            .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
-                next: (countImportedCompetencies) => {
+                next: (imported) => {
                     this.isSubmitted = true;
-                    this.alertService.success('artemisApp.standardizedCompetency.courseImport.success', { count: countImportedCompetencies });
+                    this.alertService.success('artemisApp.standardizedCompetency.courseImport.success', { count: imported.length });
                     void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
                 },
                 error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),

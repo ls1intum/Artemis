@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.assessment.dto;
 
 import java.util.List;
 
+import jakarta.validation.constraints.Size;
+
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -16,14 +18,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * Bare {@code @JsonInclude()}: request bodies must keep {@code false} and empty values on the wire.
  *
  * @param id                    the id of the example submission, null when creating a new one
+ * @param title                 the title tutors see, null for none
  * @param usedForTutorial       whether tutors have to assess the example correctly (null keeps the entity default)
  * @param assessmentExplanation the instructor's explanation of the example assessment
  * @param exercise              the exercise reference the client echoes; when present, its id must match the path
  * @param submission            the submitted content (text or model), null is rejected by the server
  */
 @JsonInclude()
-public record ExampleSubmissionRequestDTO(@Nullable Long id, @Nullable Boolean usedForTutorial, @Nullable String assessmentExplanation, @Nullable ExerciseReferenceDTO exercise,
-        @Nullable SubmissionRequestDTO submission) {
+public record ExampleSubmissionRequestDTO(@Nullable Long id, @Nullable @Size(max = 255) String title, @Nullable Boolean usedForTutorial, @Nullable String assessmentExplanation,
+        @Nullable ExerciseReferenceDTO exercise, @Nullable SubmissionRequestDTO submission) {
 
     /**
      * The exercise the client attached to the example submission. Only the id is read.

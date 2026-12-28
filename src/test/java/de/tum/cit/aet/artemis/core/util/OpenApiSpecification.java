@@ -1,0 +1,119 @@
+package de.tum.cit.aet.artemis.core.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.servlet.HandlerMapping;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaLocation;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
+/**
+ * The committed OpenAPI specification, from which the client is generated, as JSON Schema.
+ * <p>
+ * {@link RequestUtilService} passes every response of an integration test to {@link #assertValidResponse}, so a test fails when the server sends something else than the
+ * specification promises.
+ * <p>
+ * Under {@code oneOf} a payload must match exactly one branch, so branches that overlap make valid data fail. The validator ignores the OpenAPI {@code discriminator} keyword,
+ * so it cannot hide an overlap by picking a branch by name.
+ */
+public final class OpenApiSpecification {
+
+    private static final String SPECIFICATION_IRI = "https://artemis.invalid/openapi.json";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    public static final JsonNode SPECIFICATION = new YAMLMapper().readTree(Path.of("config", "openapi", "openapi.yaml").toFile());
+
+    private static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
+            builder -> builder.schemas(Map.of(SPECIFICATION_IRI, JSON.writeValueAsString(SPECIFICATION))));
+
+    private static final Map<String, Schema> SCHEMAS = new ConcurrentHashMap<>();
+
+    private OpenApiSpecification() {
+    }
+
+    /**
+     * Validates a payload against the schema at the given JSON pointer of the specification.
+     *
+     * @param schemaPointer the JSON pointer of the schema
+     * @param payload       the payload to validate
+     * @return the validation errors, empty if the payload is valid
+     */
+    public static List<Error> validate(String schemaPointer, JsonNode payload) {
+        return SCHEMAS.computeIfAbsent(schemaPointer, OpenApiSpecification::readSchema).validate(payload);
+    }
+
+    private static Schema readSchema(String schemaPointer) {
+        JsonNode schemaNode = SPECIFICATION.at(schemaPointer);
+        assertThat(schemaNode.isMissingNode()).as("the specification contains %s", schemaPointer).isFalse();
+        // The schema is read out of the document, so its references to the components are made absolute to point back into it.
+        String schemaJson = schemaNode.toString().replace("\"#/components/", "\"" + SPECIFICATION_IRI + "#/components/");
+        SchemaLocation location = SchemaLocation.of("https://artemis.invalid/schema-" + SCHEMAS.size() + "-" + Integer.toHexString(schemaPointer.hashCode()) + ".json");
+        return REGISTRY.getSchema(location, JSON.readTree(schemaJson));
+    }
+
+    /**
+     * Asserts that a payload is valid against the schema at the given JSON pointer of the specification.
+     *
+     * @param schemaPointer the JSON pointer of the schema
+     * @param payload       the payload to validate
+     */
+    public static void assertValid(String schemaPointer, JsonNode payload) {
+        assertThat(validate(schemaPointer, payload)).as("%s is valid against %s", payload, schemaPointer).isEmpty();
+    }
+
+    /**
+     * Asserts that a successful JSON response is valid against the specification of its endpoint. Endpoints that are not part of the specification are skipped.
+     *
+     * @param result the answered request
+     */
+    static void assertValidResponse(MvcResult result) throws Exception {
+        MockHttpServletResponse response = result.getResponse();
+        Object pattern = result.getRequest().getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (pattern == null || !HttpStatus.valueOf(response.getStatus()).is2xxSuccessful() || response.getContentType() == null
+                || !MediaType.parseMediaType(response.getContentType()).isCompatibleWith(MediaType.APPLICATION_JSON)) {
+            return;
+        }
+        String endpoint = "/paths/" + pattern.toString().replace("~", "~0").replace("/", "~1") + "/" + result.getRequest().getMethod().toLowerCase(Locale.ROOT);
+        String body = response.getContentAsString(StandardCharsets.UTF_8);
+        String schemaPointer = responseSchema(endpoint, response.getStatus());
+        if (schemaPointer == null || body.isBlank()) {
+            return;
+        }
+        assertThat(validate(schemaPointer, JSON.readTree(body))).as("""
+                The response of %s %s does not match config/openapi/openapi.yaml, so the generated client would misread it.
+                Correct the annotations of the DTO (for example @Nullable for a value that can be missing) and generate the specification and the client again.""",
+                result.getRequest().getMethod(), pattern).isEmpty();
+    }
+
+    /**
+     * springdoc declares 200 for a handler without an {@code @ApiResponse}, also when it answers with another success code. The body is the same, so its schema is used then.
+     */
+    private static String responseSchema(String endpoint, int status) {
+        for (int declaredStatus : new int[] { status, HttpStatus.OK.value() }) {
+            String pointer = endpoint + "/responses/" + declaredStatus + "/content/application~1json/schema";
+            if (!SPECIFICATION.at(pointer).isMissingNode()) {
+                return pointer;
+            }
+        }
+        return null;
+    }
+}

@@ -79,6 +79,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationSubmissionResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
@@ -103,7 +104,11 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.dto.CommitHistoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.dto.PendingProgrammingSubmissionDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticipationDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO.FeedbackRefDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
@@ -237,12 +242,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = addStudentParticipationWithResult(assessmentType, completionDate);
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        var results = resultsOf(requestedParticipation);
         if (expectLastCreatedResult) {
             assertThat(results).singleElement().satisfies(requestedResult -> {
-                assertThat(requestedResult.getId()).isEqualTo(result.getId());
-                assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+                assertThat(requestedResult.id()).isEqualTo(result.getId());
+                assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
             });
         }
         else {
@@ -314,23 +319,21 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         secondResult.successful(true).rated(true).score(100D).assessmentType(assessmentType).completionDate(completionDate);
         secondResult = participationUtilService.addVariousVisibilityFeedbackToResult(secondResult);
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
 
-        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
+        var results = resultsOf(requestedParticipation);
         assertThat(results).hasSize(1);
-        var requestedResult = results.iterator().next();
+        var requestedResult = results.getFirst();
 
-        assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
-        assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isAfterDueDate);
+        assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
+        assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.AFTER_DUE_DATE);
 
         // Depending on the parameters we expect to get the first or the second created result from the server
         if (expectLastCreatedResult) {
-            assertThat(requestedResult).isEqualTo(secondResult);
+            assertThat(requestedResult.id()).isEqualTo(secondResult.getId());
         }
         else {
-            firstResult.filterSensitiveInformation();
-            firstResult.filterSensitiveFeedbacks(true);
-            assertThat(requestedResult).isEqualTo(firstResult);
+            assertThat(requestedResult.id()).isEqualTo(firstResult.getId());
         }
     }
 
@@ -341,7 +344,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
         request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.FORBIDDEN,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -353,7 +356,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
         request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.FORBIDDEN,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -365,7 +368,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
         request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -374,8 +377,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = setupExamExerciseWithParticipationAndResult(1, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).hasSize(1);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).hasSize(1);
     }
 
     @Test
@@ -384,8 +387,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = setupExamExerciseWithParticipationAndResult(4, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).isEmpty();
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).isEmpty();
     }
 
     @Test
@@ -394,8 +397,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = setupExamExerciseWithParticipationAndResult(10, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).hasSize(1);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).hasSize(1);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -458,12 +461,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var url = participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks";
 
         // The state in the reported reproduction: the test run is opened before any build result exists
-        var participationWithoutResult = request.get(url, HttpStatus.OK, ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(participationWithoutResult)).isEmpty();
+        var participationWithoutResult = request.get(url, HttpStatus.OK, ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(participationWithoutResult)).isEmpty();
 
         addResultToTestRunParticipation(TEST_PREFIX + "instructor1");
-        var participationWithResult = request.get(url, HttpStatus.OK, ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(participationWithResult)).hasSize(1);
+        var participationWithResult = request.get(url, HttpStatus.OK, ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(participationWithResult)).hasSize(1);
     }
 
     @Test
@@ -473,12 +476,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var url = participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks";
 
         // The state in the reported reproduction: the test run is opened before any build result exists
-        assertThat(request.get(url, HttpStatus.OK, Result.class)).isNull();
+        assertThat(request.get(url, HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class)).isNull();
 
         var result = addResultToTestRunParticipation(TEST_PREFIX + "instructor1");
-        var requestedResult = request.get(url, HttpStatus.OK, Result.class);
+        var requestedResult = request.get(url, HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class);
         assertThat(requestedResult).isNotNull();
-        assertThat(requestedResult.getId()).isEqualTo(result.getId());
+        assertThat(requestedResult.id()).isEqualTo(result.getId());
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -502,8 +505,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         // Expect the request to always be ok because it should at least return the first automatic result
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        var results = resultsOf(requestedParticipation);
         if (expectLastCreatedResult) {
             assertThat(results).hasSize(3);
         }
@@ -511,19 +514,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             assertThat(results).hasSize(2);
         }
         for (var result : results) {
-            assertThat(result.getFeedbacks()).noneMatch(Feedback::isInvisible);
-            assertThat(result.getFeedbacks()).noneMatch(Feedback::isAfterDueDate);
+            assertThat(result.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
+            assertThat(result.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.AFTER_DUE_DATE);
         }
-        firstResult.filterSensitiveInformation();
-        firstResult.filterSensitiveFeedbacks(true);
-        assertThat(results).contains(firstResult);
-        secondResult.filterSensitiveInformation();
-        secondResult.filterSensitiveFeedbacks(true);
-        assertThat(results).contains(secondResult);
+        assertThat(results).extracting(ResultResponseDTO::id).contains(firstResult.getId(), secondResult.getId());
 
         // Depending on the parameters we expect to get the third result too
         if (expectLastCreatedResult) {
-            assertThat(results).contains(thirdResult);
+            assertThat(results).extracting(ResultResponseDTO::id).contains(thirdResult.getId());
         }
     }
 
@@ -532,7 +530,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetParticipationWithAllResultsAsAnInstructor_noCompletionDate_notFound() throws Exception {
         var result = addStudentParticipationWithResult(AssessmentType.SEMI_AUTOMATIC, null);
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.NOT_FOUND, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.NOT_FOUND,
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -541,7 +540,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // student4 should have no connection to student1's participation and should thus receive a Forbidden HTTP status.
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN,
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -550,7 +550,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // student4 should have no connection to student1's participation and should thus receive a Forbidden HTTP status.
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN,
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -559,7 +560,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // tutor should have access
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, Result.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -570,7 +571,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExerciseRepository.save(programmingExercise);
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN,
+                ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -581,7 +583,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExerciseRepository.save(programmingExercise);
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -592,7 +594,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExerciseRepository.save(programmingExercise);
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
                 TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, ProgrammingExerciseStudentParticipation.class);
+        request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, ProgrammingExerciseStudentParticipationDTO.class);
     }
 
     @Test
@@ -603,8 +605,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusMinutes(1), submission);
         submissionRepository.save(submission);
         var requestedParticipation = request.get(participationsBaseUrl + submission.getParticipation().getId() + "/student-participation-with-all-results", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).hasSize(2);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).hasSize(2);
     }
 
     @Test
@@ -615,8 +617,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var submission = submissionRepository.findByIdWithResultsElseThrow(result.getSubmission().getId());
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusMinutes(1), submission);
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).isEmpty();
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).isEmpty();
     }
 
     @Test
@@ -627,8 +629,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusMinutes(1), submission);
         submissionRepository.save(submission);
         var requestedParticipation = request.get(participationsBaseUrl + submission.getParticipation().getId() + "/student-participation-with-all-results", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
-        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation)).hasSize(2);
+                ProgrammingExerciseStudentParticipationDTO.class);
+        assertThat(resultsOf(requestedParticipation)).hasSize(2);
     }
 
     @Test
@@ -637,11 +639,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // An automatic result is always visible to the student; the endpoint only filters the invisible feedback.
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
+        var requestedResult = assertThatDb(
+                () -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class))
                 .hasBeenCalledAtMostTimes(7);
 
-        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
-        assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("'TPEP'"));
+        assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
     }
 
     @Test
@@ -649,7 +652,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestResultWithFeedbacksAsStudent_showsResultDuringExam() throws Exception {
         var result = setupExamExerciseWithParticipationAndResult(1, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
+        var requestedResult = assertThatDb(
+                () -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class))
                 .hasBeenCalledAtMostTimes(7);
 
         assertThat(requestedResult).isNotNull();
@@ -660,7 +664,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestResultWithFeedbacksAsStudent_afterExam_hidesResultBeforeExamResultsPublished() throws Exception {
         var result = setupExamExerciseWithParticipationAndResult(4, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
         assertThat(requestedResult).isNull();
     }
@@ -670,7 +675,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestResultWithFeedbacksAsStudent_showsResultAfterExamResultsPublished() throws Exception {
         var result = setupExamExerciseWithParticipationAndResult(10, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
         assertThat(requestedResult).isNotNull();
     }
@@ -692,13 +698,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         StudentParticipation participation = studentParticipationRepository
                 .findByExerciseIdAndStudentId(programmingExercise.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId()).getFirst();
 
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
         if (AssessmentType.AUTOMATIC == assessmentType || AssessmentType.AUTOMATIC_ATHENA == assessmentType) {
             // Automatic results, including Athena automatic feedback, stay visible to the student; only AUTOMATIC has after-due-date feedback to filter.
             assertThat(requestedResult).isNotNull();
             if (AssessmentType.AUTOMATIC == assessmentType) {
-                assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
-                assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isAfterDueDate);
+                assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
+                assertThat(requestedResult.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.AFTER_DUE_DATE);
             }
         }
         else {
@@ -719,11 +726,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = addStudentParticipationWithResult(assessmentType, completionDate);
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
 
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
         if (expectLastCreatedResult) {
             assertThat(requestedResult).isNotNull();
-            assertThat(requestedResult.getId()).isEqualTo(result.getId());
+            assertThat(requestedResult.id()).isEqualTo(result.getId());
         }
         else {
             assertThat(requestedResult).as("The score of a not-yet-released or unfinished result must not leak via latest-result-with-feedbacks").isNull();
@@ -744,10 +752,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         manualResult.successful(true).rated(true).score(88D).assessmentType(AssessmentType.SEMI_AUTOMATIC).completionDate(ZonedDateTime.now().minusHours(1));
         participationUtilService.addVariousVisibilityFeedbackToResult(manualResult);
 
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
         assertThat(requestedResult).as("The endpoint falls back to the visible automatic result instead of leaking the manual one").isNotNull();
-        assertThat(requestedResult.getId()).isEqualTo(automaticResult.getId());
+        assertThat(requestedResult.id()).isEqualTo(automaticResult.getId());
     }
 
     @Test
@@ -759,10 +768,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var athenaResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now().minusHours(1));
         StudentParticipation participation = (StudentParticipation) athenaResult.getSubmission().getParticipation();
 
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
         assertThat(requestedResult).as("Athena automatic feedback stays visible before the assessment due date").isNotNull();
-        assertThat(requestedResult.getId()).isEqualTo(athenaResult.getId());
+        assertThat(requestedResult.id()).isEqualTo(athenaResult.getId());
     }
 
     @Test
@@ -777,10 +787,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         StudentParticipation participation = (StudentParticipation) athenaResult.getSubmission().getParticipation();
 
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
 
-        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
-        assertThat(results).extracting(Result::getId).contains(athenaResult.getId());
+        var results = resultsOf(requestedParticipation);
+        assertThat(results).extracting(ResultResponseDTO::id).contains(athenaResult.getId());
     }
 
     @ParameterizedTest
@@ -839,60 +849,64 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         StudentParticipation participation = (StudentParticipation) athenaResult.getSubmission().getParticipation();
 
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK,
-                ProgrammingExerciseStudentParticipation.class);
+                ProgrammingExerciseStudentParticipationDTO.class);
 
-        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
-        assertThat(results).extracting(Result::getId).contains(athenaResult.getId());
+        var results = resultsOf(requestedParticipation);
+        assertThat(results).extracting(ResultResponseDTO::id).contains(athenaResult.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLatestResultWithFeedbacksForTemplateParticipationAsTutorShouldReturnForbidden() throws Exception {
         TemplateProgrammingExerciseParticipation participation = addTemplateParticipationWithResult();
-        request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.FORBIDDEN, Result.class);
+        request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.FORBIDDEN, ProgrammingParticipationLatestResultDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetLatestResultWithFeedbacksForTemplateParticipationAsTutor() throws Exception {
         TemplateProgrammingExerciseParticipation participation = addTemplateParticipationWithResult();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
-        assertThat(requestedResult.getFeedbacks().stream().filter(Feedback::isInvisible)).hasSize(1);
+        assertThat(requestedResult.feedbacks()).filteredOn(feedback -> feedback.visibility() == Visibility.NEVER).hasSize(1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetLatestResultWithFeedbacksForTemplateParticipationAsInstructor() throws Exception {
         TemplateProgrammingExerciseParticipation participation = addTemplateParticipationWithResult();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
-        assertThat(requestedResult.getFeedbacks().stream().filter(Feedback::isInvisible)).hasSize(1);
+        assertThat(requestedResult.feedbacks()).filteredOn(feedback -> feedback.visibility() == Visibility.NEVER).hasSize(1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLatestResultWithFeedbacksForSolutionParticipationAsTutorShouldReturnForbidden() throws Exception {
         SolutionProgrammingExerciseParticipation participation = addSolutionParticipationWithResult();
-        request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.FORBIDDEN, Result.class);
+        request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.FORBIDDEN, ProgrammingParticipationLatestResultDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetLatestResultWithFeedbacksForSolutionParticipationAsTutor() throws Exception {
         SolutionProgrammingExerciseParticipation participation = addSolutionParticipationWithResult();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
-        assertThat(requestedResult.getFeedbacks().stream().filter(Feedback::isInvisible)).hasSize(1);
+        assertThat(requestedResult.feedbacks()).filteredOn(feedback -> feedback.visibility() == Visibility.NEVER).hasSize(1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetLatestResultWithFeedbacksForSolutionParticipationAsInstructor() throws Exception {
         SolutionProgrammingExerciseParticipation participation = addSolutionParticipationWithResult();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class);
 
-        assertThat(requestedResult.getFeedbacks().stream().filter(Feedback::isInvisible)).hasSize(1);
+        assertThat(requestedResult.feedbacks()).filteredOn(feedback -> feedback.visibility() == Visibility.NEVER).hasSize(1);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -907,21 +921,22 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
                 (ProgrammingExerciseStudentParticipation) programmingExerciseParticipation, "ABC");
         MultiValueMap<String, String> parameters = new LinkedMultiValueMap<>();
         parameters.add("withSubmission", String.valueOf(withSubmission));
-        var resultResponse = request.get(participationsBaseUrl + programmingExerciseParticipation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class,
-                parameters);
+        var resultResponse = request.get(participationsBaseUrl + programmingExerciseParticipation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK,
+                ProgrammingParticipationLatestResultDTO.class, parameters);
 
         result.filterSensitiveInformation();
         result.filterSensitiveFeedbacks(true);
-        assertThat(resultResponse.getFeedbacks()).noneMatch(Feedback::isInvisible);
-        assertThat(resultResponse.getFeedbacks()).noneMatch(Feedback::isAfterDueDate);
-        assertThat(resultResponse.getFeedbacks()).containsExactlyInAnyOrderElementsOf(result.getFeedbacks());
+        assertThat(resultResponse.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
+        assertThat(resultResponse.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.AFTER_DUE_DATE);
+        assertThat(resultResponse.feedbacks()).extracting(FeedbackRefDTO::id).containsExactlyInAnyOrderElementsOf(result.getFeedbacks().stream().map(Feedback::getId).toList());
 
-        assertThat(result).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "participation", "lastModifiedDate", "exerciseId", "completionDate")
-                .isEqualTo(resultResponse);
+        assertThat(resultResponse).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "completionDate", "hasComplaint", "assessmentNote").isEqualTo(result);
+        assertThat(resultResponse.hasComplaint()).isNull();
+        assertThat(resultResponse.assessmentNote()).isNull();
         // the time zone of the date read back can be noted differently, so only the instant is compared
-        assertThat(resultResponse.getCompletionDate().toInstant()).isEqualTo(result.getCompletionDate().toInstant());
+        assertThat(resultResponse.completionDate().toInstant()).isEqualTo(result.getCompletionDate().toInstant());
         if (withSubmission) {
-            assertThat(submission).isEqualTo(resultResponse.getSubmission());
+            assertThat(resultResponse.submission().id()).isEqualTo(submission.getId());
         }
     }
 
@@ -1372,8 +1387,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
                 "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "courseInformationSharingConfiguration", "maxComplaints", "maxTeamComplaints",
                 "maxComplaintTimeDays", "maxRequestMoreFeedbackTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled",
                 "requestMoreFeedbackEnabled", "accuracyOfScores", "presentationScore", "enrollmentEnabled", "unenrollmentEnabled", "onboardingDone", "athenaGradingFeedbackEnabled",
-                "athenaFormativeFeedbackEnabled", "learningPathsEnabled", "gradeRelevant", "dataRetentionHold", "trainingEnabled", "color", "courseIcon",
-                "enrollmentConfirmationMessage", "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
+                "athenaFormativeFeedbackEnabled", "learningPathsEnabled", "gradeRelevant", "dataRetentionHold", "color", "courseIcon", "enrollmentConfirmationMessage",
+                "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
         assertThat(course.get("color")).isEqualTo(COURSE_COLOR);
         assertThat(course.get("courseIcon")).isEqualTo(COURSE_ICON_PATH);
         assertThat(course.get("enrollmentConfirmationMessage")).isEqualTo(COURSE_ENROLLMENT_CONFIRMATION_MESSAGE);
@@ -1658,8 +1673,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
         String url = participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission";
-        var pending = assertThatDb(() -> request.get(url, HttpStatus.OK, ProgrammingSubmission.class)).hasBeenCalledAtMostTimes(2);
-        assertThat(pending.getId()).isEqualTo(submission.getId());
+        var pending = assertThatDb(() -> request.get(url, HttpStatus.OK, SubmissionDTO.class)).hasBeenCalledAtMostTimes(2);
+        assertThat(pending.id()).isEqualTo(submission.getId());
     }
 
     @Test
@@ -1667,7 +1682,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestPendingSubmissionIfExists_ta() throws Exception {
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK, ProgrammingSubmission.class);
+        request.get(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK, SubmissionDTO.class);
     }
 
     @Test
@@ -1675,15 +1690,16 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestPendingSubmissionIfExists_instructor() throws Exception {
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK, ProgrammingSubmission.class);
+        request.get(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK, SubmissionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetLatestPendingSubmission_notProgrammingParticipation() throws Exception {
         StudentParticipation studentParticipation = new StudentParticipation();
+        studentParticipation.setExercise(programmingExercise);
         studentParticipation = participationRepository.save(studentParticipation);
-        request.get(participationsBaseUrl + studentParticipation.getId() + "/latest-pending-submission", HttpStatus.NOT_FOUND, ProgrammingSubmission.class);
+        request.get(participationsBaseUrl + studentParticipation.getId() + "/latest-pending-submission", HttpStatus.NOT_FOUND, SubmissionDTO.class);
     }
 
     @Test
@@ -1692,9 +1708,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // The submission has no result yet and its submission date is old enough, so it counts as pending.
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        Submission returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
-                ProgrammingSubmission.class);
-        assertThat(returnedSubmission).isEqualTo(submission);
+        SubmissionDTO returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
+                SubmissionDTO.class);
+        assertThat(returnedSubmission.id()).isEqualTo(submission.getId());
     }
 
     @Test
@@ -1703,9 +1719,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // The submission has no result yet and its submission date is old enough, so it counts as pending.
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        Submission returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
-                ProgrammingSubmission.class);
-        assertThat(returnedSubmission).isEqualTo(submission);
+        SubmissionDTO returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
+                SubmissionDTO.class);
+        assertThat(returnedSubmission.id()).isEqualTo(submission.getId());
     }
 
     @Test
@@ -1714,9 +1730,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // The submission has no result yet and its submission date is old enough, so it counts as pending.
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        Submission returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
-                ProgrammingSubmission.class);
-        assertThat(returnedSubmission).isEqualTo(submission);
+        SubmissionDTO returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK,
+                SubmissionDTO.class);
+        assertThat(returnedSubmission.id()).isEqualTo(submission.getId());
     }
 
     @Test
@@ -1725,8 +1741,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // student4 should have no connection to student1's participation and should thus receive a Forbidden HTTP status.
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now());
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        Submission returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.FORBIDDEN,
-                ProgrammingSubmission.class);
+        SubmissionDTO returnedSubmission = request.getNullable(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.FORBIDDEN,
+                SubmissionDTO.class);
         assertThat(returnedSubmission).isNull();
     }
 
@@ -1812,13 +1828,13 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLatestSubmissionsForExercise_studentForbidden() throws Exception {
-        request.getMap(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.FORBIDDEN, Long.class, ProgrammingSubmission.class);
+        request.getList(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.FORBIDDEN, PendingProgrammingSubmissionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "stidemt1", roles = "USER")
     void testGetParticipationWithResultsForStudentParticipation_forbidden() throws Exception {
-        request.getMap(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.FORBIDDEN, Long.class, ProgrammingSubmission.class);
+        request.getList(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.FORBIDDEN, PendingProgrammingSubmissionDTO.class);
     }
 
     @Test
@@ -2776,6 +2792,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var commits = request.getList("/api/programming/programming-exercise-participations/" + participation.getId() + "/commit-history", HttpStatus.OK, CommitInfoDTO.class);
         assertThat(commits).isNotEmpty();
         assertThat(commits).anySatisfy(commit -> assertThat(commit.message()).isEqualTo(commitMessage));
+    }
+
+    private static List<ResultResponseDTO> resultsOf(ProgrammingExerciseStudentParticipationDTO participation) {
+        return Stream.ofNullable(participation.submissions()).flatMap(List::stream).flatMap(submission -> Stream.ofNullable(submission.results()).flatMap(List::stream)).toList();
     }
 
     private static List<Long> extractResultIds(StudentParticipationDTO participation) {

@@ -155,7 +155,7 @@ public class ConversationMessageResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getMessages(Pageable pageable, PostContextFilterDTO postContextFilter, Principal principal) {
         long timeNanoStart = System.nanoTime();
-        Page<Post> posts;
+        Page<PostResponseDTO> posts;
 
         long courseId = postContextFilter.courseId();
         if (!courseRepository.existsById(courseId)) {
@@ -170,18 +170,16 @@ public class ConversationMessageResource {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        conversationMessagingService.setSavedFlags(posts.getContent(), viewer.userId());
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
-        List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();
-        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+        return new ResponseEntity<>(posts.getContent(), headers, HttpStatus.OK);
     }
 
-    private void logDuration(List<Post> posts, Principal principal, long timeNanoStart) {
+    private void logDuration(List<PostResponseDTO> posts, Principal principal, long timeNanoStart) {
         if (log.isDebugEnabled()) {
-            long answerPosts = posts.stream().mapToLong(post -> post.getAnswers().size()).sum();
-            long reactions = posts.stream().mapToLong(post -> post.getReactions().size()).sum();
-            long answerReactions = posts.stream().flatMap(post -> post.getAnswers().stream()).mapToLong(answerPost -> answerPost.getReactions().size()).sum();
+            long answerPosts = posts.stream().mapToLong(post -> post.answers().size()).sum();
+            long reactions = posts.stream().mapToLong(post -> post.reactions().size()).sum();
+            long answerReactions = posts.stream().flatMap(post -> post.answers().stream()).mapToLong(answerPost -> answerPost.reactions().size()).sum();
             log.debug("/courses/{courseId}/messages finished in {} for {} posts with {} answer posts, {} reactions, and {} answer post reactions for user {}",
                     TimeLogUtil.formatDurationFrom(timeNanoStart), posts.size(), answerPosts, reactions, answerReactions, principal.getName());
         }

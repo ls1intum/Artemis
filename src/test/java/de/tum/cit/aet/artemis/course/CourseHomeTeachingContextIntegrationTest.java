@@ -5,19 +5,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.ZonedDateTime;
 
+import jakarta.validation.Validator;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -29,7 +35,7 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
     private CourseConfigurationRepository configurations;
 
     @Autowired
-    private jakarta.validation.Validator validator;
+    private Validator validator;
 
     private Course course;
 
@@ -59,68 +65,58 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
     @Test
     @WithMockUser(username = PREFIX + "instructor1", roles = "USER")
     void contextUpdatePreservesConfigurationAndOmissionPreservesContext() throws Exception {
-        var payload = payload();
-        payload.put("studentWelcomeContext", "Work together and explain your reasoning.");
-        update(payload, 200);
+        JsonMapper mapper = request.getObjectMapper();
+        JsonMapper mapperWithEmptyValues = CourseRequestUtilService.withEmptyValues(mapper);
+
+        update(mapper, "Work together and explain your reasoning.", 200);
         assertPreserved("Work together and explain your reasoning.");
-        payload.remove("studentWelcomeContext");
-        update(payload, 200);
+        assertThat(mapper.writeValueAsString(CourseRequestUtilService.toCourseUpdateDTO(course, null))).doesNotContain("studentWelcomeContext");
+        update(mapper, null, 200);
         assertPreserved("Work together and explain your reasoning.");
-        payload.putNull("studentWelcomeContext");
-        update(payload, 200);
+        assertThat(mapperWithEmptyValues.writeValueAsString(CourseRequestUtilService.toCourseUpdateDTO(course, null))).contains("\"studentWelcomeContext\":null");
+        update(mapperWithEmptyValues, null, 200);
         assertPreserved("Work together and explain your reasoning.");
-        payload.put("studentWelcomeContext", "");
-        update(payload, 200);
+        update(mapperWithEmptyValues, "", 200);
         assertPreserved(null);
     }
 
     @Test
     @WithMockUser(username = PREFIX + "instructor1", roles = "USER")
     void rejectsOverlongContextAndAcceptsBoundary() throws Exception {
-        var payload = payload();
-        payload.put("studentWelcomeContext", "x".repeat(2001));
-        update(payload, 400);
+        update(request.getObjectMapper(), "x".repeat(2001), 400);
         assertPreserved("Learn by exploring, reflecting, and trying again.");
-        payload.put("studentWelcomeContext", "x".repeat(2000));
-        update(payload, 200);
+        update(request.getObjectMapper(), "x".repeat(2000), 200);
         assertPreserved("x".repeat(2000));
     }
 
     @Test
     void createDtoCarriesTeachingContext() {
-        var json = payload();
-        json.put("shortName", PREFIX + "new");
-        json.put("studentWelcomeContext", "Learn through practice.");
-        var dto = request.getObjectMapper().treeToValue(json, CourseCreateDTO.class);
-        var created = courseRepository.saveWithDefaultConfigurations(dto.toCourse());
+        course.setShortName(PREFIX + "new");
+        var created = courseRepository.saveWithDefaultConfigurations(createRequest("Learn through practice.").toCourse());
         assertThat(configurations.findByCourseId(created.getId()).orElseThrow().getStudentWelcomeContext()).isEqualTo("Learn through practice.");
     }
 
     @Test
     void createValidationAccepts2000AndRejects2001Characters() {
-        var json = payload();
-        json.put("studentWelcomeContext", "x".repeat(2000));
-        var accepted = request.getObjectMapper().treeToValue(json, CourseCreateDTO.class);
-        json.put("studentWelcomeContext", "x".repeat(2001));
-        var rejected = request.getObjectMapper().treeToValue(json, CourseCreateDTO.class);
-        assertThat(validator.validate(accepted)).isEmpty();
-        assertThat(validator.validate(rejected)).anyMatch(v -> v.getPropertyPath().toString().equals("studentWelcomeContext"));
+        assertThat(validator.validate(createRequest("x".repeat(2000)))).isEmpty();
+        assertThat(validator.validate(createRequest("x".repeat(2001)))).anyMatch(v -> v.getPropertyPath().toString().equals("studentWelcomeContext"));
     }
 
-    private ObjectNode payload() {
-        return (ObjectNode) request.getObjectMapper().valueToTree(course);
+    private CourseCreateDTO createRequest(String studentWelcomeContext) {
+        course.getCourseConfiguration().setStudentWelcomeContext(studentWelcomeContext);
+        return CourseRequestUtilService.toCourseCreateDTO(course);
     }
 
-    private void update(ObjectNode payload, int expected) throws Exception {
-        var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(payload));
+    private void update(JsonMapper mapper, String studentWelcomeContext, int expected) throws Exception {
+        CourseUpdateDTO update = CourseRequestUtilService.toCourseUpdateDTO(course, studentWelcomeContext);
+        var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsBytes(update));
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + course.getId()).file(part);
         request.performMvcRequest(builder).andExpect(status().is(expected));
     }
 
     private void assertPreserved(String context) throws Exception {
         var configuration = configurations.findByCourseId(course.getId()).orElseThrow();
-        var loaded = request.get("/api/course/courses/" + course.getId() + "/for-instructor", org.springframework.http.HttpStatus.OK,
-                de.tum.cit.aet.artemis.course.dto.CourseManagementDTO.class);
+        var loaded = request.get("/api/course/courses/" + course.getId() + "/for-instructor", HttpStatus.OK, CourseManagementDTO.class);
         assertThat(loaded.courseConfiguration().studentWelcomeContext()).isEqualTo(context);
         assertThat(configuration.getId()).isEqualTo(configurationId);
         assertThat(configuration.getStudentWelcomeContext()).isEqualTo(context);

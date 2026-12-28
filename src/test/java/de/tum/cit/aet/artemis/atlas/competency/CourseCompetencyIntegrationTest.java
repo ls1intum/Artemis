@@ -41,9 +41,11 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
@@ -281,8 +283,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
         var other = competencyUtilService.createCompetency(course);
         competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(other, textUnitOfLectureOne, 1));
-        var refreshed = request.postWithResponseBody(url + "true&competencyId=" + competency.getId(), null, CompetencyProgress.class, HttpStatus.OK, null);
-        assertThat(refreshed.getProgress()).isEqualTo(100);
+        var refreshed = request.postWithResponseBody(url + "true&competencyId=" + competency.getId(), null, CompetencyProgressDTO.class, HttpStatus.OK, null);
+        assertThat(refreshed.progress()).isEqualTo(100);
         await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(other.getId(), student.getId()))
                 .hasValueSatisfying(progress -> assertThat(progress.getProgress()).isEqualTo(100)));
         await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), student.getId()))
@@ -493,8 +495,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     }
 
     @Override
-    CourseCompetency getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
-        return request.get("/api/atlas/courses/" + courseId + "/course-competencies/" + competencyId, expectedStatus, CourseCompetency.class);
+    CourseCompetencyResponseDTO getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/course-competencies/" + competencyId, expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -524,8 +526,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     }
 
     @Override
-    List<? extends CourseCompetency> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
-        return request.getList("/api/atlas/courses/" + courseId + "/course-competencies", expectedStatus, CourseCompetency.class);
+    List<CourseCompetencyResponseDTO> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
+        return request.getList("/api/atlas/courses/" + courseId + "/course-competencies", expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -535,8 +537,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     }
 
     @Override
-    List<? extends CourseCompetency> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception {
-        return request.getList("/api/atlas/courses/" + courseId + "/course-competencies?filter=true", expectedStatus, CourseCompetency.class);
+    List<CourseCompetencyResponseDTO> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception {
+        return request.getList("/api/atlas/courses/" + courseId + "/course-competencies?filter=true", expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -557,22 +559,22 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     }
 
     @Override
-    CourseCompetency updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) {
+    CourseCompetencyResponseDTO updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) {
         throw new UnsupportedOperationException("Not provided");
     }
 
     @Override
-    CourseCompetency createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) {
+    CourseCompetencyResponseDTO createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) {
         throw new UnsupportedOperationException("Not provided");
     }
 
     @Override
-    CourseCompetency importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) {
+    CourseCompetencyResponseDTO importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) {
         throw new UnsupportedOperationException("Not provided");
     }
 
     @Override
-    List<? extends CourseCompetency> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) {
+    List<CourseCompetencyResponseDTO> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) {
         throw new UnsupportedOperationException("Not provided");
     }
 
@@ -719,23 +721,23 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 90, true);
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 85, false);
 
-            CompetencyProgress studentCompetencyProgress1 = request.get(
+            CompetencyProgressDTO studentCompetencyProgress1 = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=true", HttpStatus.OK,
-                    CompetencyProgress.class);
+                    CompetencyProgressDTO.class);
 
-            assertThat(studentCompetencyProgress1.getProgress()).isEqualTo(22);
-            assertThat(studentCompetencyProgress1.getConfidence()).isEqualTo(0.75);
+            assertThat(studentCompetencyProgress1.progress()).isEqualTo(22);
+            assertThat(studentCompetencyProgress1.confidence()).isEqualTo(0.75);
 
             lectureUnitService.setLectureUnitCompletion(attachmentVideoUnitOfLectureOne.getId(), student1.getId(), true);
 
             queryInterceptor.startQueryCount();
-            CompetencyProgress studentCompetencyProgress2 = request.get(
+            CompetencyProgressDTO studentCompetencyProgress2 = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=false", HttpStatus.OK,
-                    CompetencyProgress.class);
+                    CompetencyProgressDTO.class);
 
-            assertThat(studentCompetencyProgress2.getProgress()).isEqualTo(22);
+            assertThat(studentCompetencyProgress2.progress()).isEqualTo(22);
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).singleElement().asString().doesNotContain(" join ");
-            assertThat(studentCompetencyProgress2.getConfidence()).isEqualTo(0.75);
+            assertThat(studentCompetencyProgress2.confidence()).isEqualTo(0.75);
         }
 
         @Test
@@ -752,14 +754,14 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             assertThat(resultDates.setModificationTime(List.of(textResult.getId(), programming1Result.getId(), programming2Result.getId(), programming3Result.getId()),
                     java.time.Instant.parse("2026-01-01T00:00:00Z"))).isEqualTo(4);
 
-            CompetencyProgress studentCompetencyProgress = request.get(
+            CompetencyProgressDTO studentCompetencyProgress = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=true", HttpStatus.OK,
-                    CompetencyProgress.class);
+                    CompetencyProgressDTO.class);
 
             // No lecture units are completed and no participation in team exercise
-            assertThat(studentCompetencyProgress.getProgress()).isEqualTo(54);
+            assertThat(studentCompetencyProgress.progress()).isEqualTo(54);
             // Slightly more points in an easy exercise but solved one programming exercise quickly
-            assertThat(studentCompetencyProgress.getConfidence()).isCloseTo(1.327, within(0.001));
+            assertThat(studentCompetencyProgress.confidence()).isCloseTo(1.327, within(0.001));
         }
     }
 
@@ -771,7 +773,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         void shouldNotGetCompetenciesForInstructorOfOtherCourse() throws Exception {
             // configure search so all competencies would get returned
             final var search = pageableSearchUtilService.configureCompetencySearch("", "", "", "");
-            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetency.class,
+            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetencyResponseDTO.class,
                     pageableSearchUtilService.searchMapping(search));
             assertThat(result.getResultsOnPage()).isEmpty();
         }
@@ -780,7 +782,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
         void shouldGetCompetenciesFromOwnCourses() throws Exception {
             final var search = pageableSearchUtilService.configureCompetencySearch(courseCompetency.getTitle(), "", course.getTitle(), "");
-            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetency.class,
+            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetencyResponseDTO.class,
                     pageableSearchUtilService.searchMapping(search));
             assertThat(result.getResultsOnPage()).hasSize(1);
         }
@@ -789,7 +791,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         @WithMockUser(username = "admin", roles = "ADMIN")
         void shouldGetCompetenciesAsAdmin() throws Exception {
             final var search = pageableSearchUtilService.configureCompetencySearch(courseCompetency.getTitle(), "", course.getTitle(), "");
-            final var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetency.class,
+            final var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetencyResponseDTO.class,
                     pageableSearchUtilService.searchMapping(search));
             assertThat(result.getResultsOnPage()).hasSize(1);
         }
@@ -850,7 +852,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             relationToCreate.setType(RelationType.EXTENDS);
 
             request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", CompetencyRelationDTO.of(relationToCreate),
-                    CompetencyRelation.class, HttpStatus.OK);
+                    CompetencyRelationDTO.class, HttpStatus.OK);
 
             var relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(course.getId());
             assertThat(relations).hasSize(1);
@@ -860,20 +862,14 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
         void shouldReturnBadRequestWhenCompetencyNotExists() throws Exception {
-            var notPersCompetency = new Competency();
-            notPersCompetency.setId(1337L);
             var persistedCompetency = competencyUtilService.createCompetency(course);
-            var relationHeadNotPers = new CompetencyRelation();
-            relationHeadNotPers.setHeadCompetency(notPersCompetency);
-            relationHeadNotPers.setTailCompetency(persistedCompetency);
+            var relationHeadNotPers = new CompetencyRelationDTO(null, persistedCompetency.getId(), Long.MAX_VALUE, RelationType.EXTENDS);
 
-            request.post("/api/atlas/courses/" + course.getId() + "/course-competencies/relations/", relationHeadNotPers, HttpStatus.NOT_FOUND);
+            request.post("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", relationHeadNotPers, HttpStatus.NOT_FOUND);
 
-            var relationTailNotPers = new CompetencyRelation();
-            relationTailNotPers.setHeadCompetency(persistedCompetency);
-            relationTailNotPers.setTailCompetency(notPersCompetency);
+            var relationTailNotPers = new CompetencyRelationDTO(null, Long.MAX_VALUE, persistedCompetency.getId(), RelationType.EXTENDS);
 
-            request.post("/api/atlas/courses/" + course.getId() + "/course-competencies/relations/", relationTailNotPers, HttpStatus.NOT_FOUND);
+            request.post("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", relationTailNotPers, HttpStatus.NOT_FOUND);
         }
 
         @Test
@@ -916,7 +912,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             relationToCreate.setType(RelationType.EXTENDS);
 
             request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", CompetencyRelationDTO.of(relationToCreate),
-                    CompetencyRelation.class, HttpStatus.OK);
+                    CompetencyRelationDTO.class, HttpStatus.OK);
 
             var relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(course.getId());
             assertThat(relations).hasSize(1);
@@ -984,9 +980,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             competencyProgressUtilService.createCompetencyProgress(courseCompetency, other, 60, 1);
 
             var missing = new CompetencyContributionDTO(courseCompetency.getId(), courseCompetency.getTitle(), 1, 0);
-            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getId())).hasBeenCalledTimes(1);
+            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getLogin())).hasBeenCalledTimes(1);
             assertThat(exercise).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.25, 40));
-            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getId())).hasBeenCalledTimes(1);
+            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getLogin())).hasBeenCalledTimes(1);
             assertThat(unit).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.75, 40));
         }
 
@@ -996,7 +992,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             User student1 = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
             Result textResult = createTextExerciseParticipationSubmissionAndResult(textExercise, student1, textExercise.getMaxPoints(), 0.0, 90, true);
 
-            var contributions = request.getList("/api/atlas/exercises/" + textExercise.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class);
+            var contributions = assertThatDb(
+                    () -> request.getList("/api/atlas/exercises/" + textExercise.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class))
+                    .hasBeenCalledAtMostTimes(2);
 
             assertThat(contributions).hasSize(1);
             assertThat(contributions.getFirst().competencyId()).isEqualTo(courseCompetency.getId());
@@ -1015,7 +1013,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             lectureUtilService.completeLectureUnitForUser(lectureUnit, student1);
             competencyUtilService.linkLectureUnitToCompetency(courseCompetency, lectureUnit);
 
-            var contributions = request.getList("/api/atlas/lecture-units/" + lectureUnit.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class);
+            var contributions = assertThatDb(
+                    () -> request.getList("/api/atlas/lecture-units/" + lectureUnit.getId() + "/contributions", HttpStatus.OK, CompetencyContributionDTO.class))
+                    .hasBeenCalledAtMostTimes(2);
 
             assertThat(contributions).hasSize(1);
             assertThat(contributions.getFirst().competencyId()).isEqualTo(courseCompetency.getId());
@@ -1104,7 +1104,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
         private void testAllPreAuthorizeEditor() throws Exception {
             final var search = pageableSearchUtilService.configureCompetencySearch("", "", "", "");
-            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetency.class,
+            var result = request.getSearchResult("/api/atlas/course-competencies/for-import", HttpStatus.OK, CourseCompetencyResponseDTO.class,
                     pageableSearchUtilService.searchMapping(search));
             assertThat(result.getResultsOnPage()).isEmpty();
             assertThat(result.getNumberOfPages()).isZero();

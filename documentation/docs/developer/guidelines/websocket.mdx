@@ -81,6 +81,9 @@ this.websocketService.subscribe<ExamLiveEvent>(`/topic/exam-participation/exam/$
 Give every constant a Javadoc comment that says what the topic carries. That comment is where a reviewer checks
 whether the access rule fits the payload.
 
+Send a DTO, never an entity: every subscriber receives all fields that happen to be loaded. `EntityJsonArchitectureTest`
+checks the type that each call sends, including everything that the DTO contains, and fails if it finds an entity.
+
 ## Choosing the access rule
 
 `WebsocketTopicAccess` offers the same vocabulary as the REST authorization annotations. The course, exercise and

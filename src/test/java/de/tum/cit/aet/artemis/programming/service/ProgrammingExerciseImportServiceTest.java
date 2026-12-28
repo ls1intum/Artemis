@@ -69,18 +69,18 @@ class ProgrammingExerciseImportServiceTest {
 
     @Test
     void preparationCreatesOnlyMetadataAndChecksIdentityBeforeSaving() {
-        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull())).thenAnswer(invocation -> {
+        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull())).thenAnswer(invocation -> {
             destination.setId(2L);
             return destination;
         });
 
-        ProgrammingExercise prepared = service.prepareImport(source, new ProgrammingExerciseBuildConfig(), destination, null);
+        ProgrammingExercise prepared = service.prepareImport(source, new ProgrammingExerciseBuildConfig(), destination, null, null);
 
         assertThat(prepared).isSameAs(destination);
         assertThat(destination.getShortName()).isEqualTo("VariantOne");
         var order = inOrder(validation, basic);
         order.verify(validation).checkIfProjectExists(destination);
-        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull());
+        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull());
         order.verifyNoMoreInteractions();
         verifyNoInteractions(plans, scheduling, tasks);
     }
@@ -107,27 +107,27 @@ class ProgrammingExerciseImportServiceTest {
         destination.setBonusPoints(0.5);
         when(buildConfigs.getProgrammingExerciseBuildConfigElseThrow(source.getId())).thenReturn(new ProgrammingExerciseBuildConfig());
 
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, null, false, false)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("course score precision");
 
         destination.setMaxPoints(10.25);
         destination.setBonusPoints(0.125);
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, null, false, false)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("course score precision");
         verifyNoInteractions(basic, plans, scheduling);
     }
 
     @Test
     void ordinaryImportStillRunsBothPhasesInOrder() {
-        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull())).thenAnswer(invocation -> {
+        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull())).thenAnswer(invocation -> {
             destination.setId(2L);
             return destination;
         });
 
-        assertThat(service.importProgrammingExercise(source, new ProgrammingExerciseBuildConfig(), destination, null, true, false)).isSameAs(destination);
+        assertThat(service.importProgrammingExercise(source, new ProgrammingExerciseBuildConfig(), destination, null, null, true, false)).isSameAs(destination);
 
         var order = inOrder(basic, plans, scheduling, tasks);
-        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull());
+        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull());
         order.verify(basic).importRepositories(source, destination);
         order.verify(plans).setupBuildPlansForNewExercise(destination);
         order.verify(scheduling).scheduleOperations(2L);

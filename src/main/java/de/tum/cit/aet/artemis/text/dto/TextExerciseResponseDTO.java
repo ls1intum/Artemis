@@ -107,8 +107,8 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
         }
 
         // Only populated on the single-exercise detail endpoint, which explicitly loads example submissions; null/omitted elsewhere.
-        Set<ExampleSubmissionDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exercise.getExampleSubmissions())
-                ? exercise.getExampleSubmissions().stream().map(ExampleSubmissionDTO::of).collect(Collectors.toSet())
+        Set<ExampleSubmissionDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exercise.getExampleParticipations())
+                ? exercise.getExampleParticipations().stream().map(ExampleSubmissionDTO::of).collect(Collectors.toSet())
                 : null;
 
         // The exercise edit form renders its timeline as read-only "locked to group" pickers when the exercise belongs to a

@@ -15,16 +15,12 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "learner_profile")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class LearnerProfile extends DomainObject {
 
     public static final String ENTITY_NAME = "learnerProfile";
@@ -49,14 +45,12 @@ public class LearnerProfile extends DomainObject {
      * outlive it: a profile nothing points at holds per-course preferences for a named person and is reachable from
      * nowhere, which puts it outside account deletion and the data privacy cleanup alike.
      */
-    @JsonIgnoreProperties("learnerProfile")
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     @Parent
     private User user;
 
     @OneToMany(mappedBy = "learnerProfile", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("learnerProfile")
     private Set<CourseLearnerProfile> courseLearnerProfiles = new HashSet<>();
 
     @Column(name = "feedback_detail")

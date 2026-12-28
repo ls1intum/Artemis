@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -210,14 +211,15 @@ public class ProgrammingExerciseCreationUpdateService {
      *
      * @param programmingExercise The programmingExercise that should be setup
      * @param buildConfig         Its build configuration, which is stored as a row of its own
+     * @param submissionPolicy    Its submission policy, which is stored as a row of its own, or null if it has none
      * @param emptyRepositories   if true, clear sources in template, solution, and test repositories after setup
      * @return The new setup exercise
      * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
-    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories)
-            throws GitAPIException, IOException {
-        return createProgrammingExercise(programmingExercise, buildConfig, emptyRepositories, false);
+    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, boolean emptyRepositories) throws GitAPIException, IOException {
+        return createProgrammingExercise(programmingExercise, buildConfig, submissionPolicy, emptyRepositories, false);
     }
 
     /**
@@ -225,14 +227,15 @@ public class ProgrammingExerciseCreationUpdateService {
      *
      * @param programmingExercise           The programmingExercise that should be setup
      * @param buildConfig                   Its build configuration, which is stored as a row of its own
+     * @param submissionPolicy              Its submission policy, which is stored as a row of its own, or null if it has none
      * @param emptyRepositories             if true, clear sources in template, solution, and test repositories after setup
      * @param skipRepositoryAndBuildTrigger if true, skip repository setups, initial submissions, and build plan setup
      * @return The new setup exercise
      * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
-    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories,
-            boolean skipRepositoryAndBuildTrigger) throws GitAPIException, IOException {
+    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, boolean emptyRepositories, boolean skipRepositoryAndBuildTrigger) throws GitAPIException, IOException {
         if (programmingExercise == null) {
             throw new BadRequestAlertException("ProgrammingExercise must not be null", "ProgrammingExercise", "programmingExerciseNull");
         }
@@ -272,12 +275,14 @@ public class ProgrammingExerciseCreationUpdateService {
         // exercise, so it is written afterwards rather than before.
         var savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
         // Like the build configuration, the team assignment and plagiarism detection configuration and the submission policy
-        // name the exercise, so they are written afterwards. The re-fetches below do not carry them, so the stored ones are
-        // put back on the exercise that is returned.
+        // name the exercise, so they are written afterwards. The re-fetches below do not carry the configurations, so the
+        // stored ones are put back on the exercise that is returned.
         exerciseConfigurationService.initialize(savedProgrammingExercise, programmingExercise.getTeamAssignmentConfig(), programmingExercise.getPlagiarismDetectionConfig());
         final var storedTeamAssignmentConfig = savedProgrammingExercise.getStoredTeamAssignmentConfig();
         final var storedPlagiarismDetectionConfig = savedProgrammingExercise.getPlagiarismDetectionConfig();
-        final var storedSubmissionPolicy = submissionPolicyRepository.createFor(savedProgrammingExercise, programmingExercise.getSubmissionPolicy());
+        if (submissionPolicy != null) {
+            submissionPolicyRepository.createFor(savedProgrammingExercise, submissionPolicy);
+        }
 
         buildConfig.setBranch(defaultBranch);
         var savedBuildConfig = programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, savedProgrammingExercise);
@@ -324,7 +329,6 @@ public class ProgrammingExerciseCreationUpdateService {
         }
         createdProgrammingExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
         createdProgrammingExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
-        createdProgrammingExercise.setSubmissionPolicy(storedSubmissionPolicy);
 
         // Pre-provision repository-scoped VCS access tokens for all current course staff for the exercise's base repositories. Done asynchronously (after the exercise is saved) so
         // exercise creation does not block on token generation for potentially many staff members; the clone-dialog lazy fallback covers the brief window before the tokens exist.
@@ -342,10 +346,9 @@ public class ProgrammingExerciseCreationUpdateService {
     public ProgrammingExercise setupBuildPlansAndTriggerInitialBuilds(ProgrammingExercise programmingExercise) {
         programmingSubmissionService.createInitialSubmissions(programmingExercise);
         programmingExerciseBuildPlanService.setupBuildPlansForNewExercise(programmingExercise);
-        // The re-fetch does not carry the team assignment and plagiarism detection settings and the submission policy, so the stored ones are put back.
+        // The re-fetch does not carry the team assignment and plagiarism detection settings, so the stored ones are put back.
         var refetched = programmingExerciseRepository.findForCreationByIdElseThrow(programmingExercise.getId());
         exerciseConfigurationService.carryOver(programmingExercise, refetched);
-        refetched.setSubmissionPolicy(programmingExercise.getSubmissionPolicy());
         return refetched;
     }
 

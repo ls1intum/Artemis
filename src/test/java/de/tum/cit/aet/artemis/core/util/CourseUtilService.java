@@ -28,7 +28,7 @@ import de.tum.cit.aet.artemis.admin.organization.util.OrganizationUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
@@ -131,7 +131,7 @@ public class CourseUtilService {
     private TutorParticipationTestRepository tutorParticipationRepo;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepo;
+    private ExampleParticipationTestRepository exampleSubmissionRepo;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepo;
@@ -508,7 +508,7 @@ public class CourseUtilService {
             var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise, true));
             exampleSubmission.assessmentExplanation("exp");
             exampleSubmissionRepo.save(exampleSubmission);
-            tutorParticipations.forEach(tutorParticipation -> tutorParticipation.addTrainedExampleSubmissions(exampleSubmission));
+            tutorParticipations.forEach(tutorParticipation -> tutorParticipation.addTrainedExampleParticipation(exampleSubmission));
         }
         tutorParticipationRepo.saveAll(tutorParticipations);
     }
@@ -646,25 +646,25 @@ public class CourseUtilService {
         ProgrammingSubmission programmingSubmission = ParticipationFactory.generateProgrammingSubmission(true);
 
         // Save submissions
+        modelingSubmission.setParticipation(participationModeling);
+        textSubmission.setParticipation(participationText);
+        fileUploadSubmission.setParticipation(participationFileUpload);
+        quizSubmission.setParticipation(participationQuiz);
+        programmingSubmission.setParticipation(participationProgramming);
         modelingSubmission = submissionRepository.save(modelingSubmission);
         textSubmission = submissionRepository.save(textSubmission);
         fileUploadSubmission = submissionRepository.save(fileUploadSubmission);
         quizSubmission = submissionRepository.save(quizSubmission);
         programmingSubmission = submissionRepository.save(programmingSubmission);
 
-        modelingSubmission.setParticipation(participationModeling);
         modelingSubmission.addResult(resultModeling);
         resultModeling.setSubmission(modelingSubmission);
-        textSubmission.setParticipation(participationText);
         textSubmission.addResult(resultText);
         resultText.setSubmission(textSubmission);
-        fileUploadSubmission.setParticipation(participationFileUpload);
         fileUploadSubmission.addResult(resultFileUpload);
         resultFileUpload.setSubmission(fileUploadSubmission);
-        quizSubmission.setParticipation(participationQuiz);
         quizSubmission.addResult(resultQuiz);
         resultQuiz.setSubmission(quizSubmission);
-        programmingSubmission.setParticipation(participationProgramming);
         programmingSubmission.addResult(resultProgramming);
         resultProgramming.setSubmission(programmingSubmission);
 
@@ -829,6 +829,13 @@ public class CourseUtilService {
         ProgrammingSubmission programmingSubmission = ParticipationFactory.generateProgrammingSubmission(true);
 
         // Save submissions
+        modelingSubmission.setParticipation(participationModeling);
+        textSubmission.setParticipation(participationText);
+        textSubmission2.setParticipation(participationText2);
+        lateTextSubmission.setParticipation(participationText);
+        fileUploadSubmission.setParticipation(participationFileUpload);
+        quizSubmission.setParticipation(participationQuiz);
+        programmingSubmission.setParticipation(participationProgramming);
         modelingSubmission = submissionRepository.save(modelingSubmission);
         textSubmission = submissionRepository.save(textSubmission);
         textSubmission2 = submissionRepository.save(textSubmission2);
@@ -837,21 +844,14 @@ public class CourseUtilService {
         quizSubmission = submissionRepository.save(quizSubmission);
         programmingSubmission = submissionRepository.save(programmingSubmission);
 
-        textSubmission2.setParticipation(participationText2);
-        lateTextSubmission.setParticipation(participationText);
-        modelingSubmission.setParticipation(participationModeling);
         modelingSubmission.addResult(resultModeling);
         resultModeling.setSubmission(modelingSubmission);
-        textSubmission.setParticipation(participationText);
         textSubmission.addResult(resultText);
         resultText.setSubmission(textSubmission);
-        fileUploadSubmission.setParticipation(participationFileUpload);
         fileUploadSubmission.addResult(resultFileUpload);
         resultFileUpload.setSubmission(fileUploadSubmission);
-        quizSubmission.setParticipation(participationQuiz);
         quizSubmission.addResult(resultQuiz);
         resultQuiz.setSubmission(quizSubmission);
-        programmingSubmission.setParticipation(participationProgramming);
         programmingSubmission.addResult(resultProgramming);
         resultProgramming.setSubmission(programmingSubmission);
 

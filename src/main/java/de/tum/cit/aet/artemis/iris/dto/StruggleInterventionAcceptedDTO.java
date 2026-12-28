@@ -4,6 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * {@code 202 Accepted} body of the struggle-intervention trigger. {@code accepted} is false in exactly two cases,
  * both with a null {@code jobId}, and {@code courseDisabled} tells them apart: true means proactive help is
@@ -18,5 +20,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * No {@code sessionId}: none exists yet, it is materialized only on an {@code active} outcome.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StruggleInterventionAcceptedDTO(boolean accepted, boolean courseDisabled, long exerciseId, @Nullable String jobId) {
+public record StruggleInterventionAcceptedDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean accepted,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean courseDisabled, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long exerciseId, @Nullable String jobId) {
 }

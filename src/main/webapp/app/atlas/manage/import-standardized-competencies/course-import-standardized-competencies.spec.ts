@@ -10,12 +10,11 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
-import { Competency } from 'app/atlas/shared/entities/competency.model';
 import { of } from 'rxjs';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ErrorHandlerInterceptor } from 'app/core/interceptor/errorhandler.interceptor';
 import { AccountService } from 'app/core/auth/account.service';
-import { HTTP_INTERCEPTORS, HttpResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { KnowledgeAreaTreeStubComponent } from 'test/helpers/stubs/atlas/knowledge-area-tree-stub.component';
 import { SortService } from 'app/foundation/service/sort.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -298,10 +297,12 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
         const navigateSpy = vi.spyOn(router, 'navigate');
         const competencyService = TestBed.inject(CompetencyService);
         const importSpy = vi.spyOn(competencyService, 'importStandardizedCompetencies').mockReturnValue(
-            of({
-                body: [{ id: 1 }, { id: 2 }],
-            } as HttpResponse<Competency[]>),
+            of([
+                { id: 1, optional: false, generatedByAi: false },
+                { id: 2, optional: false, generatedByAi: false },
+            ]),
         );
+        const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
         component['selectedCompetencies'] = [
             { id: 11, isVisible: true },
             { id: 12, isVisible: true },
@@ -310,6 +311,7 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
         component['importCompetencies']();
 
         expect(importSpy).toHaveBeenCalled();
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.standardizedCompetency.courseImport.success', { count: 2 });
         expect(navigateSpy).toHaveBeenCalled();
     });
 

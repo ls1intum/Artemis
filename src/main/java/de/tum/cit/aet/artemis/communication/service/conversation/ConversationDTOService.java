@@ -145,11 +145,24 @@ public class ConversationDTOService {
      * @return the remaining channels in input order
      */
     public List<ChannelDTO> convertChannelsToDTOs(User requestingUser, long courseId, List<ChannelDTO> channels) {
+        return convertChannelsToDTOs(requestingUser.getId(), channelAuthorizationService.isCourseInstructor(courseId, requestingUser), courseId, channels);
+    }
+
+    /**
+     * Assemble linked channels using the same viewer permissions as the visibility check.
+     *
+     * @param viewerId   authorized viewer
+     * @param instructor whether the viewer has instructor access
+     * @param courseId   course containing the channels
+     * @param channels   visible channels
+     * @return channels with viewer settings in input order
+     */
+    public List<ChannelDTO> convertChannelsToDTOs(long viewerId, boolean instructor, long courseId, List<ChannelDTO> channels) {
         if (channels.isEmpty()) {
             return List.of();
         }
         var ids = channels.stream().map(ChannelDTO::getId).collect(Collectors.toSet());
-        var settings = channelRepository.findOverview(ids, requestingUser.getId()).stream().collect(Collectors.toMap(ChannelRepository.Overview::channelId, Function.identity()));
+        var settings = channelRepository.findOverview(ids, viewerId).stream().collect(Collectors.toMap(ChannelRepository.Overview::channelId, Function.identity()));
         // The left join returns a row even for non-members. Only a deleted channel has no row at all.
         if (settings.isEmpty()) {
             return List.of();
@@ -157,22 +170,21 @@ public class ConversationDTOService {
         var groups = tutorialGroups(settings.keySet());
         int courseMembers = channels.stream().anyMatch(ChannelDTO::getIsCourseWide) ? courseRepository.countCourseMembers(courseId) : 0;
         return channels.stream().filter(channel -> settings.containsKey(channel.getId()))
-                .map(channel -> channelOverview(requestingUser, courseId, channel, settings.get(channel.getId()), groups, courseMembers)).toList();
+                .map(channel -> channelOverview(viewerId, instructor, channel, settings.get(channel.getId()), groups, courseMembers)).toList();
     }
 
-    private ChannelDTO channelOverview(User requestingUser, long courseId, ChannelDTO dto, ChannelRepository.Overview row, Map<Long, Pair<Long, String>> groups,
-            int courseMembers) {
+    private ChannelDTO channelOverview(long viewerId, boolean instructor, ChannelDTO dto, ChannelRepository.Overview row, Map<Long, Pair<Long, String>> groups, int courseMembers) {
         var participant = Optional.ofNullable(row.participantId())
                 .map(id -> new ConversationParticipantSettingsView(id, row.moderator(), row.favorite(), row.hidden(), row.muted(), row.lastRead()));
         dto.setIsChannelModerator(Boolean.TRUE.equals(row.moderator()));
-        dto.setHasChannelModerationRights(channelAuthorizationService.hasChannelModerationRights(courseId, requestingUser, participant));
+        dto.setHasChannelModerationRights(instructor || dto.getIsChannelModerator());
         dto.setIsMember(channelAuthorizationService.isMember(dto.getIsCourseWide(), participant));
         dto.setIsFavorite(Boolean.TRUE.equals(row.favorite()));
         dto.setIsHidden(Boolean.TRUE.equals(row.hidden()));
         dto.setIsMuted(Boolean.TRUE.equals(row.muted()));
         dto.setLastReadDate(row.lastRead());
         dto.setUnreadMessagesCount(row.unread());
-        dto.setIsCreator(dto.getCreator() != null && dto.getCreator().getId().equals(requestingUser.getId()));
+        dto.setIsCreator(dto.getCreator() != null && dto.getCreator().getId().equals(viewerId));
         dto.setNumberOfMembers(dto.getIsCourseWide() ? courseMembers : Math.toIntExact(row.members()));
         setTutorialGroup(dto, groups);
         return dto;
@@ -192,7 +204,8 @@ public class ConversationDTOService {
             int courseMembers = channel.getIsCourseWide() ? courseRepository.countCourseMembers(channel.getCourse().getId()) : 0;
             var dates = channelRepository.findSubTypeReferenceDates(ids).stream().findFirst();
             return user -> Optional.ofNullable(settings.get(user.getId())).map(row -> {
-                var dto = channelOverview(user, channel.getCourse().getId(), new ChannelDTO(channel), row, groups, courseMembers);
+                var dto = channelOverview(user.getId(), channelAuthorizationService.isCourseInstructor(channel.getCourse().getId(), user), new ChannelDTO(channel), row, groups,
+                        courseMembers);
                 dates.ifPresent(dto::setSubTypeReferenceDates);
                 return dto;
             });

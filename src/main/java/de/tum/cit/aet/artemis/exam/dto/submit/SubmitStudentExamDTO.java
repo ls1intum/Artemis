@@ -16,9 +16,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * from the client. Dropping the client-supplied {@code user} in particular removes the previous anti-manipulation
  * gate's reliance on a client claim: ownership is now checked against the persisted student exam's owner.
  * <p>
- * Every record in this package is {@code @JsonIgnoreProperties(ignoreUnknown = true)} and mirrors the discriminator
- * property names of the underlying entities, so a stale client tab that still posts the full-entity body deserializes
- * losslessly across the DTO rollout.
+ * Every record in this package is {@code @JsonIgnoreProperties(ignoreUnknown = true)} and uses the discriminator
+ * property names that the client has always sent, so a stale client tab that still posts the complete student exam
+ * deserializes losslessly across the DTO rollout.
  *
  * @param id        the id of the student exam being submitted
  * @param exercises the exercises with their participations and submissions carrying the last-second changes

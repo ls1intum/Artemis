@@ -33,6 +33,7 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
         return false;
     },
     packageNamePattern: '',
+    onPackageNameEdited(): void {},
     packageNameRequired: false,
     projectTypes: [],
     recreateBuildPlanChange(): void {},

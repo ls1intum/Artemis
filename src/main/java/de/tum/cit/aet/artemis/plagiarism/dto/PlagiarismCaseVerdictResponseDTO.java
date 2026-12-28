@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PlagiarismCaseVerdictResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) PlagiarismVerdict verdict, @Nullable String verdictMessage,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int verdictPointDeduction, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PlagiarismCaseUserDTO verdictBy,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int verdictPointDeduction, @Nullable PlagiarismCaseUserDTO verdictBy,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ZonedDateTime verdictDate) {
 
     /**

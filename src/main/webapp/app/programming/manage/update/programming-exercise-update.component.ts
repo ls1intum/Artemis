@@ -41,6 +41,7 @@ import {
     PACKAGE_NAME_PATTERN_FOR_GO,
     PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX,
     PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN,
+    PACKAGE_NAME_PATTERN_FOR_KOTLIN,
     PROGRAMMING_EXERCISE_NAME_MAX_LENGTH,
     PROGRAMMING_EXERCISE_SHORT_NAME_PATTERN,
 } from 'app/foundation/constants/input.constants';
@@ -71,7 +72,7 @@ import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/upda
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { exceedsScorePrecision } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
-import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField, deriveDefaultPackageName } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
@@ -174,6 +175,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     private readonly destroyRef = inject(DestroyRef);
 
     private readonly packageNameRegexForJavaKotlin = RegExp(PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN);
+    private readonly packageNameRegexForKotlin = new RegExp(PACKAGE_NAME_PATTERN_FOR_KOTLIN);
     private readonly packageNameRegexForJavaBlackbox = RegExp(PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX);
     private readonly appNameRegexForSwift = RegExp(APP_NAME_PATTERN_FOR_SWIFT);
     private readonly packageNameRegexForGo = RegExp(PACKAGE_NAME_PATTERN_FOR_GO);
@@ -240,6 +242,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     repositoryNameUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateRepositoryName(editedAuxiliaryRepository);
     checkoutDirectoryUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateCheckoutDirectory(editedAuxiliaryRepository);
     auxiliaryRepositoryChecksRefresher = () => this.refreshAuxiliaryRepositoryChecks();
+    packageNameEdited = () => (this.packageNameEditedByUser = true);
+    /** Whether the instructor typed a package name, which then is no longer replaced with a generated one. */
+    private packageNameEditedByUser = false;
 
     auxiliaryRepositoryDuplicateNames = false;
     auxiliaryRepositoryDuplicateDirectories = false;
@@ -690,6 +695,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                                 this.exerciseState.patch('exerciseGroup', exerciseGroup);
                                 this.selectDefaultLanguage(exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                                 this.showCourseInSections();
+                                // The generated package name contains the course short name, which is known only now
+                                this.updateDefaultPackageName();
                             });
                             // we need the course id  to make the request to the server if it's an import from file
                             if (this.isImportFromFile || this.isExternalImport) {
@@ -703,6 +710,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                                 this.exerciseState.patch('course', res.body!);
                                 this.selectDefaultLanguage(res.body!.defaultProgrammingLanguage);
                                 this.showCourseInSections();
+                                // The generated package name contains the course short name, which is known only now
+                                this.updateDefaultPackageName();
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
                                 this.loadCourseExerciseCategories(res.body!.id);
@@ -1225,7 +1234,22 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         // Select the correct pattern
         this.setPackageNamePattern(language);
         this.selectedProgrammingLanguage = language;
+        this.updateDefaultPackageName();
         return language;
+    }
+
+    /** A new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
+    private updateDefaultPackageName() {
+        if (this.isCreate && !this.packageNameEditedByUser) {
+            const packageName = deriveDefaultPackageName(this.programmingExercise, this.profileService.getProfileInfo().packageNamePrefix);
+            this.exerciseState.patch('packageName', packageName ?? this.programmingExercise.packageName);
+        }
+    }
+
+    /** The information section also reports a new short name here, which the generated package name follows. */
+    protected onInformationChange(exercise: ProgrammingExercise) {
+        this.programmingExercise = exercise;
+        this.updateDefaultPackageName();
     }
 
     /**
@@ -1282,8 +1306,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 this.packageNamePattern = APP_NAME_PATTERN_FOR_SWIFT;
                 break;
             case ProgrammingLanguage.JAVA:
-            case ProgrammingLanguage.KOTLIN:
                 this.packageNamePattern = useBlackboxPattern ? PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX : PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN;
+                break;
+            case ProgrammingLanguage.KOTLIN:
+                this.packageNamePattern = PACKAGE_NAME_PATTERN_FOR_KOTLIN;
                 break;
             case ProgrammingLanguage.GO:
                 this.packageNamePattern = PACKAGE_NAME_PATTERN_FOR_GO;
@@ -1309,6 +1335,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         this.selectedProjectType = projectType;
         const useBlackboxPattern = projectType === ProjectType.MAVEN_BLACKBOX;
         this.setPackageNamePattern(this.programmingExercise.programmingLanguage!, useBlackboxPattern);
+        this.updateDefaultPackageName();
         return projectType;
     }
 
@@ -1665,7 +1692,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 regex = projectType === ProjectType.MAVEN_BLACKBOX ? this.packageNameRegexForJavaBlackbox : this.packageNameRegexForJavaKotlin;
                 break;
             case ProgrammingLanguage.KOTLIN:
-                regex = this.packageNameRegexForJavaKotlin;
+                regex = this.packageNameRegexForKotlin;
                 break;
             case ProgrammingLanguage.SWIFT:
                 regex = this.appNameRegexForSwift;
@@ -1818,6 +1845,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
             onWithDependenciesChanged: this.withDependenciesChanged,
             packageNameRequired: this.packageNameRequired,
             packageNamePattern: this.packageNamePattern,
+            onPackageNameEdited: this.packageNameEdited,
             supportedLanguages: this.supportedLanguages,
             selectedProgrammingLanguage: this.selectedProgrammingLanguage,
             onProgrammingLanguageChange: this.programmingLanguageChanged,
