@@ -899,7 +899,10 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             relation.setHeadCompetency(courseCompetency);
             relation.setType(RelationType.ASSUMES);
 
-            request.post("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", CompetencyRelationDTO.of(relation), HttpStatus.BAD_REQUEST);
+            var response = request.postWithoutResponseBody("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", CompetencyRelationDTO.of(relation),
+                    HttpStatus.BAD_REQUEST, null);
+
+            assertThat(response.getContentAsString()).contains("error.competencyRelationCircular");
         }
 
         @Test
