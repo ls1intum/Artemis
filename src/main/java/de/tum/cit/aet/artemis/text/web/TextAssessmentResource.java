@@ -58,7 +58,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -499,19 +499,19 @@ public class TextAssessmentResource extends AssessmentResource {
     }
 
     /**
-     * Returns the complete bundled text example assessment for instructor management.
+     * Returns the complete text example assessment to those who manage it. Tutors who still have to assess the example get a reduced one, see above.
      *
      * @param exerciseId   the exercise the example belongs to
      * @param submissionId the text example submission to load
      * @return the complete example result with its text, language and blocks, or an empty body without a result
      */
-    @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result/for-instructor")
-    @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<TextExampleResultDTO> getExampleResultForInstructor(@PathVariable long exerciseId, @PathVariable long submissionId) {
+    @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor")
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<TextExampleResultDTO> getExampleResultForEditor(@PathVariable long exerciseId, @PathVariable long submissionId) {
         return getExampleResult(exerciseId, submissionId, true);
     }
 
-    private ResponseEntity<TextExampleResultDTO> getExampleResult(long exerciseId, long submissionId, boolean instructor) {
+    private ResponseEntity<TextExampleResultDTO> getExampleResult(long exerciseId, long submissionId, boolean complete) {
         log.debug("REST request to get example assessment for tutors text assessment: {}", submissionId);
         final ExampleParticipation exampleParticipation = exampleParticipationRepository.findBySubmissionIdWithResultsElseThrow(submissionId);
         final var textExercise = exampleParticipation.getExercise();
@@ -545,7 +545,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final List<Feedback> assessments = feedbackRepository.findByResult(result);
         result.setFeedbacks(assessments);
 
-        if (Boolean.TRUE.equals(exampleParticipation.isUsedForTutorial()) && !instructor) {
+        if (Boolean.TRUE.equals(exampleParticipation.isUsedForTutorial()) && !complete) {
             // Restricted result: the id is null so the client knows it is restricted, and only id/reference/type of the
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
             final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()

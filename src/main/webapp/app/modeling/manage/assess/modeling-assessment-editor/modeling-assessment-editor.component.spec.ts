@@ -1135,10 +1135,10 @@ describe('ModelingAssessmentEditorComponent', () => {
 
         const importSpy = vi.spyOn(exampleSubmissionService, 'importExampleSubmission').mockReturnValue(of({}));
 
-        component.useStudentSubmissionAsExampleSubmission();
+        component.useStudentSubmissionAsExampleSubmission({ title: 'Missing association', usedForTutorial: true });
 
         expect(importSpy).toHaveBeenCalledOnce();
-        expect(importSpy).toHaveBeenCalledWith(component.modelingExercise()!.id, component.submission()!.id);
+        expect(importSpy).toHaveBeenCalledWith(component.modelingExercise()!.id, component.submission()!.id, { title: 'Missing association', usedForTutorial: true });
     });
 
     it('should display error when complaint resolved but assessment invalid', () => {

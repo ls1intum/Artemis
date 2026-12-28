@@ -11,7 +11,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExampleSubmissionDTO(long id, boolean usedForTutorial, long submissionId, @Nullable String assessmentExplanation) {
+public record ExampleSubmissionDTO(long id, @Nullable String title, boolean usedForTutorial, long submissionId, @Nullable String assessmentExplanation) {
 
     /**
      * Convert an ExampleParticipation entity to a ExampleSubmissionDTO.
@@ -33,6 +33,7 @@ public record ExampleSubmissionDTO(long id, boolean usedForTutorial, long submis
         if (submissionId == null) {
             throw new BadRequestAlertException("The submission must be saved before it can be converted.", "exampleSubmission", "exampleSubmission.submissionIdMissing");
         }
-        return new ExampleSubmissionDTO(exampleSubmissionId, exampleParticipation.isUsedForTutorial(), submissionId, exampleParticipation.getAssessmentExplanation());
+        return new ExampleSubmissionDTO(exampleSubmissionId, exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(), submissionId,
+                exampleParticipation.getAssessmentExplanation());
     }
 }

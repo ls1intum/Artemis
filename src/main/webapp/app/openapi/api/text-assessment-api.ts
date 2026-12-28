@@ -76,8 +76,8 @@ export class TextAssessmentApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExampleResultForInstructor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
-        const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result/for-instructor`;
+    getExampleResultForEditor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
+        const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result/for-editor`;
         return this.http.get<TextExampleResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

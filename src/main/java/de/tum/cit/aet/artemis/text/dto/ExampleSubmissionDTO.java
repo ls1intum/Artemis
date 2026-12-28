@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.text.dto;
 
 import java.io.Serializable;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
@@ -13,13 +15,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * Carries the example submission with its (example) results so the management UI can render and manage example submissions.
  *
  * @param id              the example submission id
+ * @param title           the title, null if it has none
  * @param usedForTutorial whether this example submission is used for the tutorial
  * @param submission      the example text submission (with its results)
  */
 @Schema(name = "TextExampleSubmissionDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean usedForTutorial,
-        TextSubmissionResponseDTO submission) implements Serializable {
+public record ExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable String title,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean usedForTutorial, TextSubmissionResponseDTO submission) implements Serializable {
 
     /**
      * Converts an {@link ExampleParticipation} into an {@link ExampleSubmissionDTO}.
@@ -32,6 +35,6 @@ public record ExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.RE
             return null;
         }
         TextSubmissionResponseDTO submission = exampleParticipation.getSubmission() instanceof TextSubmission textSubmission ? TextSubmissionResponseDTO.of(textSubmission) : null;
-        return new ExampleSubmissionDTO(exampleParticipation.getId(), exampleParticipation.isUsedForTutorial(), submission);
+        return new ExampleSubmissionDTO(exampleParticipation.getId(), exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(), submission);
     }
 }

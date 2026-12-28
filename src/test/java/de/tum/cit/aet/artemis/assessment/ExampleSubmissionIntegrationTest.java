@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionImportRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
@@ -111,7 +112,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
     @BeforeEach
     void initTestCase() throws Exception {
         log.debug("Test setup start");
-        userUtilService.addUsers(TEST_PREFIX, 1, 1, 0, 1);
+        userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
         course = courseUtilService.addEnrolledCourseWithModelingAndTextExercise(TEST_PREFIX);
         modelingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ModelingExercise.class);
         textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
@@ -437,7 +438,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission("Text. Submission.", textExercise, true));
         participationUtilService.addResultToSubmission(storedExampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         final TextExampleResultDTO exampleResult = request.get(
-                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-instructor", HttpStatus.OK,
+                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-editor", HttpStatus.OK,
                 TextExampleResultDTO.class);
         final List<TextBlockDTO> blocks = exampleResult.submission().blocks();
         assertThat(blocks).hasSize(2);
@@ -475,7 +476,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         String exerciseDetailJson = request.get("/api/text/text-exercises/" + textExercise.getId(), HttpStatus.OK, String.class);
         String exampleSubmissionJson = request.get("/api/assessment/example-submissions/" + created.id(), HttpStatus.OK, String.class);
         // The result exactly as the page loads it: the migrated example-result endpoint's wire shape.
-        String exampleResultJson = request.get("/api/text/exercises/" + textExercise.getId() + "/submissions/" + created.submission().id() + "/example-result/for-instructor",
+        String exampleResultJson = request.get("/api/text/exercises/" + textExercise.getId() + "/submissions/" + created.submission().id() + "/example-result/for-editor",
                 HttpStatus.OK, String.class);
 
         JsonMapper mapper = request.getObjectMapper();
@@ -511,7 +512,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), ExampleSubmissionDetailDTO.class, HttpStatus.OK);
         participationUtilService.addResultToSubmission(submissionOf(created), AssessmentType.MANUAL, textExercise.getId());
         final TextExampleResultDTO exampleResult = request.get(
-                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + created.submission().id() + "/example-result/for-instructor", HttpStatus.OK,
+                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + created.submission().id() + "/example-result/for-editor", HttpStatus.OK,
                 TextExampleResultDTO.class);
         List<Feedback> feedbacks = List
                 .of(new Feedback().credits(80.00).type(FeedbackType.MANUAL).detailText("nice submission 1").reference(exampleResult.submission().blocks().iterator().next().id()));
@@ -545,7 +546,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission("Text. Submission.", textExercise, true));
         participationUtilService.addResultToSubmission(storedExampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         final TextExampleResultDTO exampleResult = request.get(
-                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-instructor", HttpStatus.OK,
+                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-editor", HttpStatus.OK,
                 TextExampleResultDTO.class);
         final List<TextBlockDTO> blocks = exampleResult.submission().blocks();
         assertThat(blocks).hasSize(2);
@@ -564,7 +565,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission("Text. Submission.", textExercise, true));
         participationUtilService.addResultToSubmission(storedExampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         final TextExampleResultDTO exampleResult = request.get(
-                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-instructor", HttpStatus.OK,
+                "/api/text/exercises/" + textExercise.getId() + "/submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-result/for-editor", HttpStatus.OK,
                 TextExampleResultDTO.class);
         final List<TextBlockDTO> blocks = exampleResult.submission().blocks();
         assertThat(blocks).hasSize(2);
@@ -586,6 +587,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         String exerciseDetailJson = request.get("/api/text/text-exercises/" + textExercise.getId(), HttpStatus.OK, String.class);
         JsonMapper mapper = request.getObjectMapper();
         ObjectNode body = mapper.createObjectNode();
+        body.put("title", "Missing argument");
         body.put("usedForTutorial", true);
         body.set("exercise", mapper.readTree(exerciseDetailJson));
         body.set("submission", mapper.createObjectNode().put("text", "Example text"));
@@ -594,12 +596,14 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 ExampleSubmissionDetailDTO.class, HttpStatus.OK);
 
         assertThat(created.id()).isNotNull();
+        assertThat(created.title()).isEqualTo("Missing argument");
         assertThat(created.usedForTutorial()).isTrue();
         assertThat(created.submission().id()).isNotNull();
         assertThat(created.submission().submissionExerciseType()).isEqualTo("text");
         assertThat(created.submission().text()).isEqualTo("Example text");
         ExampleParticipation stored = exampleParticipationRepository.findBySubmissionId(created.submission().id()).orElseThrow();
         assertThat(stored.getId()).isEqualTo(created.id());
+        assertThat(stored.getTitle()).isEqualTo("Missing argument");
         assertThat(stored.getExercise().getId()).isEqualTo(textExercise.getId());
         assertThat(stored.isUsedForTutorial()).isTrue();
         assertThat(stored.getSubmission().isExampleSubmission()).isTrue();
@@ -717,8 +721,85 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
     }
 
     private ExampleSubmissionDetailDTO importExampleSubmission(Long exerciseId, Long submissionId, HttpStatus expectedStatus) throws Exception {
-        return request.postWithResponseBody("/api/assessment/exercises/" + exerciseId + "/example-submissions/import?sourceSubmissionId=" + submissionId, null,
+        return importExampleSubmission(exerciseId, submissionId, new ExampleSubmissionImportRequestDTO(null, false), expectedStatus);
+    }
+
+    private ExampleSubmissionDetailDTO importExampleSubmission(Long exerciseId, Long submissionId, ExampleSubmissionImportRequestDTO importRequest, HttpStatus expectedStatus)
+            throws Exception {
+        return request.postWithResponseBody("/api/assessment/exercises/" + exerciseId + "/example-submissions/import?sourceSubmissionId=" + submissionId, importRequest,
                 ExampleSubmissionDetailDTO.class, expectedStatus);
+    }
+
+    private ModelingSubmission assessedModelingSubmission() {
+        ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
+        submission = modelingExerciseUtilService.addModelingSubmission(modelingExercise, submission, TEST_PREFIX + "student1");
+        participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, modelingExercise.getId());
+        return submission;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void anEditorTurnsAnAssessmentIntoATrainingExample() throws Exception {
+        ModelingSubmission submission = assessedModelingSubmission();
+
+        ExampleSubmissionDetailDTO example = importExampleSubmission(modelingExercise.getId(), submission.getId(),
+                new ExampleSubmissionImportRequestDTO("Missing association", true), HttpStatus.OK);
+
+        assertThat(example.title()).isEqualTo("Missing association");
+        assertThat(example.usedForTutorial()).isTrue();
+        ExampleParticipation stored = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.id());
+        assertThat(stored.getTitle()).isEqualTo("Missing association");
+        assertThat(stored.isUsedForTutorial()).isTrue();
+        assertThat(stored.getSubmission().getLatestResult().isExampleResult()).isTrue();
+    }
+
+    private String exampleToAssessUrl() {
+        ExampleParticipation example = participationUtilService
+                .addExampleSubmission(participationUtilService.generateExampleSubmission("Text. Submission.", textExercise, true, true));
+        Feedback feedback = new Feedback().credits(1.0).type(FeedbackType.MANUAL).reference("block").detailText("Well explained");
+        participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now(), example.getSubmission(), TEST_PREFIX + "instructor1",
+                new ArrayList<>(List.of(feedback)));
+        return "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void anEditorReadsTheAssessmentThatTutorsHaveToFind() throws Exception {
+        TextExampleResultDTO complete = request.get(exampleToAssessUrl() + "/for-editor", HttpStatus.OK, TextExampleResultDTO.class);
+        assertThat(complete.id()).isNotNull();
+        assertThat(complete.feedbacks()).singleElement().satisfies(feedback -> {
+            assertThat(feedback.credits()).isEqualTo(1.0);
+            assertThat(feedback.detailText()).isEqualTo("Well explained");
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void aTutorDoesNotSeeTheAssessmentToFind() throws Exception {
+        String url = exampleToAssessUrl();
+        request.get(url + "/for-editor", HttpStatus.FORBIDDEN, TextExampleResultDTO.class);
+
+        TextExampleResultDTO reduced = request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
+        assertThat(reduced.id()).isNull();
+        assertThat(reduced.feedbacks()).singleElement().satisfies(feedback -> {
+            assertThat(feedback.credits()).isNull();
+            assertThat(feedback.detailText()).isNull();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void aTutorCannotTurnAnAssessmentIntoATrainingExample() throws Exception {
+        ModelingSubmission submission = assessedModelingSubmission();
+        importExampleSubmission(modelingExercise.getId(), submission.getId(), HttpStatus.FORBIDDEN);
+        assertThat(exampleParticipationRepository.countAllByExerciseId(modelingExercise.getId())).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void aTitleThatIsTooLongIsRefused() throws Exception {
+        ModelingSubmission submission = assessedModelingSubmission();
+        importExampleSubmission(modelingExercise.getId(), submission.getId(), new ExampleSubmissionImportRequestDTO("a".repeat(256), false), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -809,7 +890,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void importExampleSubmissionWithStudentSubmission_isNotAtLeastInstructorInExercise_forbidden() throws Exception {
+    void importExampleSubmissionWithStudentSubmission_isNotAtLeastEditorInExercise_forbidden() throws Exception {
         Submission submission = new TextSubmission();
         submission.setId(12345L);
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");

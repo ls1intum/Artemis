@@ -19,12 +19,14 @@ import de.tum.cit.aet.artemis.text.dto.TextBlockDTO;
  * The example assessment is not part of it; the pages load it through the exercise type's example assessment endpoint.
  *
  * @param id                    the id of the example submission
+ * @param title                 the title, null if it has none
  * @param usedForTutorial       whether tutors have to assess the example correctly before assessing students
  * @param assessmentExplanation the instructor's explanation of the example assessment
  * @param submission            the submitted content
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExampleSubmissionDetailDTO(Long id, boolean usedForTutorial, @Nullable String assessmentExplanation, @Nullable SubmissionContentDTO submission) {
+public record ExampleSubmissionDetailDTO(Long id, @Nullable String title, boolean usedForTutorial, @Nullable String assessmentExplanation,
+        @Nullable SubmissionContentDTO submission) {
 
     /**
      * The content of the example submission, flattened over the two supported submission types. {@code text},
@@ -74,7 +76,7 @@ public record ExampleSubmissionDetailDTO(Long id, boolean usedForTutorial, @Null
      * @return the response
      */
     public static ExampleSubmissionDetailDTO of(ExampleParticipation exampleParticipation) {
-        return new ExampleSubmissionDetailDTO(exampleParticipation.getId(), exampleParticipation.isUsedForTutorial(), exampleParticipation.getAssessmentExplanation(),
-                SubmissionContentDTO.of(exampleParticipation.getSubmission()));
+        return new ExampleSubmissionDetailDTO(exampleParticipation.getId(), exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(),
+                exampleParticipation.getAssessmentExplanation(), SubmissionContentDTO.of(exampleParticipation.getSubmission()));
     }
 }

@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.List;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -23,11 +24,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * size) and {@code submission.results[*].exampleResult} (to flag whether an example assessment exists).
  *
  * @param id              the example submission id
+ * @param title           the title, null if it has none
  * @param usedForTutorial whether this example submission is used for the tutorial
  * @param submission      the minimal example modeling-submission projection
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
+public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable String title,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean usedForTutorial, ExampleModelingSubmissionDTO submission) implements Serializable {
 
     /**
@@ -75,6 +77,6 @@ public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.Require
             submission = new ExampleModelingSubmissionDTO(modelingSubmission.getId(), modelingSubmission.getModel(), modelingSubmission.getExplanationText(),
                     modelingSubmission.isSubmitted(), results);
         }
-        return new ModelingExampleSubmissionDTO(exampleParticipation.getId(), exampleParticipation.isUsedForTutorial(), submission);
+        return new ModelingExampleSubmissionDTO(exampleParticipation.getId(), exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(), submission);
     }
 }

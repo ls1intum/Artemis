@@ -34,6 +34,10 @@ public class ExampleParticipation extends Participation {
     /** The discriminator the client reads to tell participation kinds apart. */
     public static final String TYPE = "example";
 
+    /** Optional. Tutors see it in the list of examples they train with. */
+    @Column(name = "title", table = "example_participation_details")
+    private String title;
+
     @Column(name = "used_for_tutorial", table = "example_participation_details")
     private Boolean usedForTutorial;
 
@@ -43,6 +47,15 @@ public class ExampleParticipation extends Participation {
     @ManyToMany(mappedBy = "trainedExampleParticipations")
     @JsonIgnoreProperties({ "trainedExampleParticipations", "assessedExercise" })
     private Set<TutorParticipation> tutorParticipations = new HashSet<>();
+
+    @Nullable
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(@Nullable String title) {
+        this.title = title;
+    }
 
     public boolean isUsedForTutorial() {
         return Boolean.TRUE.equals(usedForTutorial);
