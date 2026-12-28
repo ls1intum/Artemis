@@ -204,7 +204,7 @@ describe('QuizExercise Management Buttons Component', () => {
         comp.ngOnInit();
 
         expect(comp.courseId).toBe(123);
-        expect(comp.isExamMode()).toBe(false);
+        expect(comp.isExamMode).toBeFalsy();
         expect(comp.baseUrl()).toBe('/course-management/123');
     });
 });
@@ -259,7 +259,7 @@ describe('QuizExercise Management Buttons Component - Exam Mode', () => {
 
         expect(comp.courseId).toBe(123);
         expect(comp.examId).toBe(789);
-        expect(comp.isExamMode()).toBe(true);
+        expect(comp.isExamMode).toBe(true);
         expect(comp.baseUrl()).toBe('/course-management/123/exams/789/exercise-groups/111');
     });
 
@@ -632,14 +632,15 @@ describe('QuizExercise Management Buttons Component evaluate button', () => {
         expect(fixture.nativeElement.querySelector('a[href$="/quiz-exercises/456/edit"]')).not.toBeNull();
     });
 
-    it.each([false, true])('names compact edit and reevaluation links when the quiz has ended: %s', (quizEnded) => {
+    it.each([false, true])('offers instructors one edit link to the right page when the quiz has ended: %s', (quizEnded) => {
         const quiz = Object.assign(new QuizExercise({ id: 123 }, undefined), { id: 456, isAtLeastEditor: true, isAtLeastInstructor: true, isEditable: true, quizEnded });
         fixture.componentRef.setInput('quizExercise', quiz);
         fixture.componentRef.setInput('isDetailPage', true);
         fixture.detectChanges();
-        const links = Array.from(fixture.nativeElement.querySelectorAll('[data-testid="exercise-editing-actions"] a') as NodeListOf<HTMLAnchorElement>);
-        const labels = links.map((link) => link.getAttribute('aria-label'));
-        expect(labels).toEqual(quizEnded ? ['entity.action.edit', 'entity.action.re-evaluate'] : ['entity.action.edit']);
+        const links = fixture.nativeElement.querySelectorAll('[data-testid="exercise-editing-actions"] a') as NodeListOf<HTMLAnchorElement>;
+        expect(links).toHaveLength(1);
+        expect(links[0].getAttribute('aria-label')).toBe('entity.action.edit');
+        expect(links[0].getAttribute('href')).toMatch(quizEnded ? /\/quiz-exercises\/456\/re-evaluate$/ : /\/quiz-exercises\/456\/edit$/);
     });
 
     it('names the compact evaluation button independently of its visible label', () => {

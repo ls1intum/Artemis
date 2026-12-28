@@ -180,7 +180,7 @@ public class QuizExerciseResource {
      * @return the response entity with status 200 (OK), or 400 (Bad Request) for an exam quiz or a quiz that has not ended yet
      */
     @PutMapping("quiz-exercises/{quizExerciseId}/categories")
-    @EnforceAtLeastEditorInExercise(resourceIdFieldName = "quizExerciseId")
+    @EnforceAtLeastInstructorInExercise(resourceIdFieldName = "quizExerciseId")
     public ResponseEntity<Void> updateQuizExerciseCategories(@PathVariable long quizExerciseId, @RequestBody @Valid QuizExerciseCategoriesDTO categoriesDTO) {
         log.debug("REST request to update the categories of quiz exercise {}", quizExerciseId);
         quizExerciseService.updateCategoriesAfterEnd(quizExerciseId, categoriesDTO.categories());

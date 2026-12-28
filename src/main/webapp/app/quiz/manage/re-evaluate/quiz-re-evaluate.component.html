@@ -13,50 +13,66 @@
             </h5>
         }
         <hr />
+        <tumaet-ui-message severity="info" class="mb-6 block">
+            <span jhiTranslate="artemisApp.quizExercise.re-evaluate.limitedChanges"></span>
+            @if (isCourseQuiz()) {
+                <span jhiTranslate="artemisApp.quizExercise.re-evaluate.categoriesWithoutReEvaluation"></span>
+            }
+        </tumaet-ui-message>
         <div class="edit-quiz-re-evaluate">
             <div class="quiz-options">
-                <div class="mb-6 flex w-full flex-col">
-                    <!--
-                        The marker the shared title field carries on every other exercise form, which this page
-                        hand-rolls its own title input instead of using. Hidden from assistive technology because
-                        `required` on the input already conveys it.
-                    -->
-                    <div>
-                        <label class="text-sm font-bold" for="quiz-title" jhiTranslate="artemisApp.exercise.title"></label
-                        ><span class="text-state-danger" aria-hidden="true">*</span>
+                <div class="grid w-full grid-cols-12 gap-x-6">
+                    <div class="col-span-12 mb-6 flex flex-col" [class.lg:col-span-7]="isCourseQuiz()">
+                        <!--
+                            The marker the shared title field carries on every other exercise form, which this page
+                            hand-rolls its own title input instead of using. Hidden from assistive technology because
+                            `required` on the input already conveys it.
+                        -->
+                        <div>
+                            <label class="text-sm font-bold" for="quiz-title" jhiTranslate="artemisApp.exercise.title"></label
+                            ><span class="text-state-danger" aria-hidden="true">*</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input
+                                required
+                                id="quiz-title"
+                                type="text"
+                                tumAetUiInput
+                                class="min-w-0 grow"
+                                [ngModel]="quizExercise().title"
+                                (ngModelChange)="quizState.patch('title', $event)"
+                                placeholder="{{ 'artemisApp.quizExercise.placeholder.title' | artemisTranslate }}"
+                            />
+                            <button
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                type="button"
+                                (click)="resetQuizTitle()"
+                                [attr.aria-label]="'artemisApp.quizExercise.re-evaluate.resetQuizTitle' | artemisTranslate"
+                                [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.resetQuizTitle' | artemisTranslate"
+                            >
+                                <fa-icon [icon]="faUndo" />
+                            </button>
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <input
-                            required
-                            id="quiz-title"
-                            type="text"
-                            tumAetUiInput
-                            class="min-w-0 grow"
-                            [ngModel]="quizExercise().title"
-                            (ngModelChange)="quizState.patch('title', $event)"
-                            placeholder="{{ 'artemisApp.quizExercise.placeholder.title' | artemisTranslate }}"
-                        />
-                        <button
-                            tumAetUiButton
-                            severity="secondary"
-                            variant="outlined"
-                            size="small"
-                            type="button"
-                            (click)="resetQuizTitle()"
-                            [attr.aria-label]="'artemisApp.quizExercise.re-evaluate.resetQuizTitle' | artemisTranslate"
-                            [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.resetQuizTitle' | artemisTranslate"
-                        >
-                            <fa-icon [icon]="faUndo" />
-                        </button>
-                    </div>
+                    @if (isCourseQuiz()) {
+                        <div class="relative col-span-12 mb-6 lg:col-span-5">
+                            <label class="text-sm font-bold" for="field_categories" jhiTranslate="artemisApp.exercise.categories"></label>
+                            <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+                            <!-- The class puts the chips inside the field, as on the edit page of every other exercise. -->
+                            <div class="form-page">
+                                <jhi-category-selector
+                                    class="min-w-0 grow"
+                                    [categories]="exerciseCategories()"
+                                    [existingCategories]="existingCategories()"
+                                    (selectedCategories)="updateCategories($event)"
+                                />
+                            </div>
+                        </div>
+                    }
                 </div>
-                @if (isCourseQuiz()) {
-                    <div class="relative mb-6">
-                        <label class="text-sm font-bold" for="field_categories">{{ 'artemisApp.exercise.categories' | artemisTranslate }}</label>
-                        <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                        <jhi-category-selector [categories]="exerciseCategories()" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
-                    </div>
-                }
                 <div class="grid w-full grid-cols-12 gap-x-6">
                     <div class="col-span-12 flex flex-col lg:col-span-7">
                         <div class="mb-6">

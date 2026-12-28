@@ -15,10 +15,9 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { QuizExerciseService } from '../service/quiz-exercise.service';
 import { EXERCISE_FOR_IMPORT_FROM_FILE } from 'app/exercise/import/import-from-file-navigation';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { onError } from 'app/foundation/util/global.utils';
 import { Subscription, switchMap } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -57,7 +56,6 @@ import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
-import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { isQuizEditable } from 'app/quiz/shared/service/quiz-manage-util.service';
@@ -144,7 +142,6 @@ function getDateField(elementId: string): ValidationField {
         TumAetUiTooltipDirective,
         FaIconComponent,
         ArtemisTranslatePipe,
-        RouterLink,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         TumAetUiInputNumberComponent,
@@ -306,13 +303,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
     /** Status constants **/
     readonly isSaving = signal(false);
-    /** Set while the categories of an ended quiz differ from the saved ones. */
-    readonly categoriesChangedAfterEnd = signal(false);
-    /** Whether the page offers only the categories for editing: a saved course quiz has ended, so the rest of it is locked. */
-    readonly canEditCategoriesAfterEnd = computed<boolean>(() => {
-        const quizExercise = this.quizExercise();
-        return !this.isExamMode() && !this.isImport() && !!quizExercise?.id && !!quizExercise.course && !!quizExercise.quizEnded;
-    });
     scheduleQuizStart = false;
 
     readonly exerciseCategories = signal<ExerciseCategory[]>([]);
@@ -321,9 +311,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     examId?: number;
     readonly courseId = signal<number | undefined>(undefined);
 
-    private readonly categoryCourseId = computed(() =>
-        !this.isExamMode() && (this.editorMode.advancedOpened() || this.canEditCategoriesAfterEnd()) ? this.courseId() : undefined,
-    );
+    private readonly categoryCourseId = computed(() => (!this.isExamMode() && this.editorMode.advancedOpened() ? this.courseId() : undefined));
     readonly existingCategories = toSignal(
         toObservable(this.categoryCourseId).pipe(switchMap((courseId) => loadCourseExerciseCategories(courseId, this.courseService, this.exerciseService, this.alertService))),
         { initialValue: [] },
@@ -334,7 +322,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     faXmark = faXmark;
     faArrowLeft = faArrowLeft;
     protected readonly faBan = faBan;
-    faWrench = faWrench;
     faWandMagicSparkles = faWandMagicSparkles;
     faPaperPlane = faPaperPlane;
     protected readonly faQuestionCircle = faQuestionCircle;
@@ -433,6 +420,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         if (quizId) {
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(quizId) : this.quizExerciseService.find(quizId)).subscribe((quiz) => {
                 quiz.quizQuestions ??= [];
+                // Instructors edit a quiz that has ended on the page that re-evaluates its results.
+                if (quiz.quizEnded && quiz.isAtLeastInstructor && !this.isImport()) {
+                    void this.router.navigate(['../re-evaluate'], { relativeTo: this.route, replaceUrl: true });
+                    return;
+                }
                 this.quizState.set(quiz);
                 this.init();
                 if (this.testRunExistsAndShouldNotBeIgnored()) {
@@ -672,34 +664,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     updateCategories(categories: ExerciseCategory[]) {
         this.exerciseCategories.set(categories);
         this.quizState.patch('categories', categories);
-        if (this.canEditCategoriesAfterEnd()) {
-            this.categoriesChangedAfterEnd.set(true);
-        }
-    }
-
-    /**
-     * Saves only the categories of a course quiz that has ended, without touching its questions or results.
-     */
-    saveCategoriesAfterEnd(): void {
-        if (!this.canEditCategoriesAfterEnd() || !this.categoriesChangedAfterEnd() || this.isSaving()) {
-            return;
-        }
-        this.isSaving.set(true);
-        const sentCategories = this.exerciseCategories();
-        this.quizExerciseService.updateCategoriesAfterEnd(this.quizExercise().id!, sentCategories).subscribe({
-            next: () => {
-                this.isSaving.set(false);
-                // Categories changed while the request was in flight are still unsaved.
-                if (this.exerciseCategories() === sentCategories) {
-                    this.categoriesChangedAfterEnd.set(false);
-                }
-                this.alertService.success('artemisApp.quizExercise.edit.saved');
-            },
-            error: (error: HttpErrorResponse) => {
-                this.isSaving.set(false);
-                onError(this.alertService, error);
-            },
-        });
     }
 
     /**
@@ -721,7 +685,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     canDeactivate(): boolean {
         if (!this.quizExercise()?.isEditable) {
-            return !this.categoriesChangedAfterEnd();
+            return true;
         }
         return !this.pendingChanges();
     }
@@ -1006,24 +970,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     navigateBack(): void {
         this.previousState();
     }
-
-    readonly reEvaluateUrl = computed(() => {
-        const groupId = Number(this.route.snapshot.paramMap.get('exerciseGroupId'));
-        if (this.isExamMode()) {
-            return [
-                '/course-management',
-                String(this.courseId()),
-                'exams',
-                String(this.examId),
-                'exercise-groups',
-                String(groupId),
-                'quiz-exercises',
-                String(this.quizExercise()?.id),
-                're-evaluate',
-            ];
-        }
-        return ['/course-management', String(this.courseId()), 'quiz-exercises', String(this.quizExercise()?.id), 're-evaluate'];
-    });
 
     /**
      * Check if the saved quiz has started

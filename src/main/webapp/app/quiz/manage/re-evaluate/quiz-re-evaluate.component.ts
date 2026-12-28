@@ -31,6 +31,7 @@ import { ReEvaluateShortAnswerQuestionComponent } from './short-answer-question/
 import { JsonPipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -66,6 +67,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
         ReEvaluateMultipleChoiceQuestionComponent,
         CategorySelectorComponent,
         HelpIconComponent,
+        TumAetUiMessageComponent,
     ],
 })
 export class QuizReEvaluateComponent extends QuizExerciseValidationDirective implements OnInit, OnDestroy {

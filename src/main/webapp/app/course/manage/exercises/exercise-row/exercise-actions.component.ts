@@ -10,7 +10,6 @@ import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
 import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
 import { faPlayCircle } from '@fortawesome/free-solid-svg-icons/faPlayCircle';
-import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faStopCircle } from '@fortawesome/free-solid-svg-icons/faStopCircle';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
@@ -191,7 +190,6 @@ export class ExerciseActionsComponent {
             link: ['/course-management', cid, seg, ex.id!, 'participations'],
         });
         if (ex.type === ExerciseType.QUIZ) {
-            const q = ex as QuizExercise;
             items.push({
                 id: 'statistics',
                 labelKey: 'artemisApp.quizExercise.statistics',
@@ -216,16 +214,6 @@ export class ExerciseActionsComponent {
                 kind: 'link',
                 link: ['/course-management', cid, seg, ex.id!, 'solution'],
             });
-            if (q.quizEnded && ex.isAtLeastInstructor) {
-                items.push({
-                    id: 're-evaluate',
-                    labelKey: 'entity.action.re-evaluate',
-                    icon: faRedo,
-                    severity: 'secondary',
-                    kind: 'link',
-                    link: ['/course-management', cid, seg, ex.id!, 're-evaluate'],
-                });
-            }
         }
         // Both example-submission routes are IS_AT_LEAST_EDITOR, so tutors would only hit an access denial.
         if (ex.isAtLeastEditor && (ex.type === ExerciseType.MODELING || ex.type === ExerciseType.TEXT)) {
@@ -279,21 +267,24 @@ export class ExerciseActionsComponent {
                 const q2 = ex as QuizExercise;
                 // Prefer the server-supplied isEditable (set by loadQuizBatches); until it arrives, check client-side.
                 const editable = q2.isEditable !== false && (q2.isEditable === true || isQuizEditable(q2));
-                // After the end the edit page still lets editors change the categories, so the link stays enabled then.
-                const editDisabled = !editable && !q2.quizEnded;
+                // Instructors edit a quiz that has ended on the page that re-evaluates its results.
+                const editAfterEnd = !!q2.quizEnded && !!q2.isAtLeastInstructor;
+                const editDisabled = !editAfterEnd && (!editable || !!q2.quizEnded);
                 items.push({
                     id: 'edit',
                     labelKey: 'entity.action.edit',
                     icon: faPencilAlt,
                     severity: 'warn',
                     kind: 'link',
-                    link: ['/course-management', cid, seg, ex.id!, 'edit'],
+                    link: ['/course-management', cid, seg, ex.id!, editAfterEnd ? 're-evaluate' : 'edit'],
                     disabled: editDisabled || undefined,
                     disabledTooltip: !editDisabled
                         ? undefined
-                        : q2.status === QuizStatus.ACTIVE
-                          ? 'artemisApp.quizExercise.editNotPossibleDuringQuiz'
-                          : 'artemisApp.quizExercise.editNotPossibleStudentsStarted',
+                        : q2.quizEnded
+                          ? 'artemisApp.quizExercise.edit.editNotPossibleAfterEnd'
+                          : q2.status === QuizStatus.ACTIVE
+                            ? 'artemisApp.quizExercise.editNotPossibleDuringQuiz'
+                            : 'artemisApp.quizExercise.editNotPossibleStudentsStarted',
                 });
             }
         }

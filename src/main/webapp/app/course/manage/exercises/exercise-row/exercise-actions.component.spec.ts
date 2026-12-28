@@ -251,17 +251,24 @@ describe('ExerciseActionsComponent', () => {
             expect(ids).not.toContain('scores');
         });
 
-        it('adds quiz-specific actions, including re-evaluate only when ended and instructor', () => {
+        it('adds quiz-specific actions', () => {
             const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastInstructor: true, quizEnded: true } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
             const ids = component.mainActions().map((a) => a.id);
-            expect(ids).toEqual(expect.arrayContaining(['statistics', 'preview', 'solution', 're-evaluate']));
+            expect(ids).toEqual(expect.arrayContaining(['statistics', 'preview', 'solution']));
         });
 
-        it('omits re-evaluate when the quiz has not ended', () => {
-            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastInstructor: true, quizEnded: false } as QuizExercise;
+        it.each([
+            [true, 're-evaluate'],
+            [false, 'edit'],
+        ])('opens the right page when an instructor edits a quiz (ended: %s)', (quizEnded, page) => {
+            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, isAtLeastInstructor: true, quizEnded, isEditable: !quizEnded } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
-            expect(component.mainActions().map((a) => a.id)).not.toContain('re-evaluate');
+            const edits = component.mainActions().filter((a) => a.labelKey === 'entity.action.edit');
+            expect(edits).toHaveLength(1);
+            expect(edits[0].disabled).toBeUndefined();
+            expect(edits[0].disabledTooltip).toBeUndefined();
+            expect(edits[0].link?.at(-1)).toBe(page);
         });
 
         it('adds example submissions for modeling and text exercises with editor rights', () => {
@@ -302,12 +309,12 @@ describe('ExerciseActionsComponent', () => {
             expect(component.mainActions().map((a) => a.id)).not.toContain('edit');
         });
 
-        it('keeps edit enabled for a quiz that has ended, so its categories can still be changed', () => {
-            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, quizEnded: true, isEditable: false } as QuizExercise;
+        it('disables edit for editors when the quiz has ended', () => {
+            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, quizEnded: true, isEditable: true } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
             const edit = component.mainActions().find((a) => a.id === 'edit');
-            expect(edit?.disabled).toBeUndefined();
-            expect(edit?.disabledTooltip).toBeUndefined();
+            expect(edit?.disabled).toBe(true);
+            expect(edit?.disabledTooltip).toBe('artemisApp.quizExercise.edit.editNotPossibleAfterEnd');
         });
 
         it('disables edit for an active quiz that is not editable', () => {

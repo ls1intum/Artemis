@@ -115,6 +115,8 @@ describe('ExamExerciseRowButtonsComponent', () => {
 
     afterEach(() => vi.restoreAllMocks());
 
+    const editPage = () => component.mainActions().find((action) => action.id === 'edit')?.link?.at(-1);
+
     describe('isExamOver', () => {
         it('should return true if over', () => {
             fixture.componentRef.setInput('latestIndividualEndDate', dayjs().subtract(1, 'hours'));
@@ -164,6 +166,12 @@ describe('ExamExerciseRowButtonsComponent', () => {
             return component.mainActions().map((action) => action.id);
         };
 
+        const editPage = () =>
+            component
+                .mainActions()
+                .find((action) => action.id === 'edit')
+                ?.link?.at(-1);
+
         it('offers participations and delete only to instructors', () => {
             const asInstructor = idsFor(textExercise, { instructor: true, editor: true });
             expect(asInstructor).toEqual(expect.arrayContaining(['participations', 'delete']));
@@ -211,16 +219,15 @@ describe('ExamExerciseRowButtonsComponent', () => {
             expect(idsFor(textExercise, { instructor: true })).not.toContain('teams');
         });
 
-        it('swaps the quiz edit action for re-evaluate once the exam is over', () => {
+        it('lets instructors edit the quiz on the re-evaluate page once the exam is over', () => {
             fixture.componentRef.setInput('latestIndividualEndDate', dayjs().add(1, 'hours'));
-            const during = idsFor(quizExercise, { editor: true, instructor: true });
-            expect(during).toContain('edit');
-            expect(during).not.toContain('re-evaluate');
+            expect(idsFor(quizExercise, { editor: true, instructor: true })).toContain('edit');
+            expect(editPage()).toBe('edit');
 
             fixture.componentRef.setInput('latestIndividualEndDate', dayjs().subtract(1, 'hours'));
-            const after = idsFor(quizExercise, { editor: true, instructor: true });
-            expect(after).toContain('re-evaluate');
-            expect(after).not.toContain('edit');
+            expect(idsFor(quizExercise, { editor: true, instructor: true })).toContain('edit');
+            expect(editPage()).toBe('re-evaluate');
+            expect(idsFor(quizExercise, { editor: true })).not.toContain('edit');
         });
 
         it('disables the quiz edit action with an explanation once the exam has started', () => {
@@ -291,21 +298,19 @@ describe('ExamExerciseRowButtonsComponent', () => {
             expect(editAction()!.disabled).toBe(true);
         });
 
-        it('swaps edit for re-evaluate when the end date passes while the page stays open', () => {
+        it('lets edit open the re-evaluate page when the end date passes while the page stays open', () => {
             fixture.componentRef.setInput('course', { id: 3, isAtLeastEditor: true, isAtLeastInstructor: true } as Course);
             fixture.componentRef.setInput('exam', { id: 4, startDate: dayjs().subtract(2, 'hours') } as Exam);
             fixture.componentRef.setInput('latestIndividualEndDate', dayjs().add(5, 'minutes'));
             setExerciseInput(fixture, quizExercise);
             fixture.detectChanges();
 
-            expect(component.mainActions().map((action) => action.id)).toContain('edit');
+            expect(editPage()).toBe('edit');
 
             vi.advanceTimersByTime(6 * 60 * 1000);
             fixture.detectChanges();
 
-            const ids = component.mainActions().map((action) => action.id);
-            expect(ids).toContain('re-evaluate');
-            expect(ids).not.toContain('edit');
+            expect(editPage()).toBe('re-evaluate');
         });
     });
 

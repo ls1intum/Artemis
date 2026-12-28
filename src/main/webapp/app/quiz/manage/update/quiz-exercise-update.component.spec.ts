@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -33,7 +33,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { Subject, of, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -256,6 +256,26 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(courseManagementServiceStub).toHaveBeenCalledOnce();
                 expect(exerciseGroupServiceStub).not.toHaveBeenCalled();
                 expect(initStub).toHaveBeenCalledOnce();
+            });
+
+            it.each([
+                ['redirects an instructor to the re-evaluate page', true, true, true],
+                ['does not redirect an editor', true, false, false],
+                ['does not redirect while the quiz has not ended', false, true, false],
+            ])('%s', (_name, quizEnded, isAtLeastInstructor, redirects) => {
+                configureStubs();
+                quizExerciseServiceStub.mockReturnValue(of(Object.assign(new QuizExercise(course, undefined), { id: 456, quizEnded, isAtLeastInstructor })));
+                const navigate = vi.spyOn(comp['router'], 'navigate').mockResolvedValue(true);
+
+                comp.ngOnInit();
+
+                if (redirects) {
+                    expect(navigate).toHaveBeenCalledExactlyOnceWith(['../re-evaluate'], { relativeTo: comp['route'], replaceUrl: true });
+                    expect(initStub).not.toHaveBeenCalled();
+                } else {
+                    expect(navigate).not.toHaveBeenCalled();
+                    expect(initStub).toHaveBeenCalledOnce();
+                }
             });
 
             it('should default quizQuestions to an empty array when the server omits them', () => {
@@ -885,75 +905,6 @@ describe('QuizExerciseUpdateComponent', () => {
                 const expected = [exerciseCategory1, exerciseCategory2];
                 comp.updateCategories([exerciseCategory1, exerciseCategory2]);
                 expect(comp.quizExercise().categories).toEqual(expected);
-            });
-        });
-
-        describe('categories after the quiz has ended', () => {
-            const categories = [new ExerciseCategory('Week 2', '#6ae8ac')];
-
-            const setEndedCourseQuiz = () => {
-                const endedQuiz = new QuizExercise(course, undefined);
-                endedQuiz.id = 789;
-                endedQuiz.quizEnded = true;
-                endedQuiz.isEditable = false;
-                comp.quizState.set(endedQuiz);
-            };
-
-            it('offers only the categories for an ended course quiz', () => {
-                setEndedCourseQuiz();
-                expect(comp.canEditCategoriesAfterEnd()).toBe(true);
-
-                comp.isExamMode.set(true);
-                expect(comp.canEditCategoriesAfterEnd()).toBe(false);
-            });
-
-            it('tracks unsaved category changes and blocks leaving the page', () => {
-                setEndedCourseQuiz();
-                comp.updateCategories(categories);
-                expect(comp.categoriesChangedAfterEnd()).toBe(true);
-                expect(comp.canDeactivate()).toBe(false);
-            });
-
-            it('saves only the categories', () => {
-                setEndedCourseQuiz();
-                const updateCategoriesStub = vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
-                const fullUpdateStub = vi.spyOn(quizExerciseService, 'update');
-                const successStub = vi.spyOn(alertService, 'success');
-                comp.updateCategories(categories);
-
-                comp.saveCategoriesAfterEnd();
-
-                expect(updateCategoriesStub).toHaveBeenCalledExactlyOnceWith(789, categories);
-                expect(fullUpdateStub).not.toHaveBeenCalled();
-                expect(successStub).toHaveBeenCalledOnce();
-                expect(comp.categoriesChangedAfterEnd()).toBe(false);
-                expect(comp.isSaving()).toBe(false);
-                expect(comp.canDeactivate()).toBe(true);
-            });
-
-            it('keeps the changes when saving fails', () => {
-                setEndedCourseQuiz();
-                vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
-                comp.updateCategories(categories);
-
-                comp.saveCategoriesAfterEnd();
-
-                expect(comp.categoriesChangedAfterEnd()).toBe(true);
-                expect(comp.isSaving()).toBe(false);
-            });
-
-            it('keeps a change made while the save is in flight', () => {
-                setEndedCourseQuiz();
-                const response = new Subject<void>();
-                vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(response);
-                comp.updateCategories(categories);
-
-                comp.saveCategoriesAfterEnd();
-                comp.updateCategories([]);
-                response.next();
-
-                expect(comp.categoriesChangedAfterEnd()).toBe(true);
-                expect(comp.canDeactivate()).toBe(false);
             });
         });
 
@@ -1607,29 +1558,6 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().exerciseGroup = { id: 4, exam: { id: 5, course } };
                 comp.previousState();
                 expect(routerSpy).toHaveBeenCalledWith(['/course-management', course.id, 'exams', 5, 'exercise-groups']);
-            });
-
-            it('should return correct re-evaluate URL for course quiz', () => {
-                comp.quizExercise().id = 456;
-                comp.courseId.set(123);
-                comp.isExamMode.set(false);
-                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'quiz-exercises', '456', 're-evaluate']);
-            });
-
-            it('should return correct re-evaluate URL for exam quiz', () => {
-                comp.quizExercise().id = 456;
-                comp.courseId.set(123);
-                comp.examId = 789;
-                comp.isExamMode.set(true);
-                const testRoute = {
-                    snapshot: {
-                        paramMap: convertToParamMap({ courseId: 123, examId: 789, exerciseGroupId: 111, exerciseId: 456 }),
-                        pathFromRoot: [{ params: { courseId: 123, examId: 789, exerciseGroupId: 111, exerciseId: 456 } }],
-                    },
-                    queryParams: of({}),
-                } as any as ActivatedRoute;
-                (comp as any).route = testRoute;
-                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'exams', '789', 'exercise-groups', '111', 'quiz-exercises', '456', 're-evaluate']);
             });
         });
 
