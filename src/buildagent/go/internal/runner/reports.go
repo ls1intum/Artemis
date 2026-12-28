@@ -21,7 +21,6 @@ const (
 	maxTests   = 50000
 	maxReports = 100
 	maxIssues  = 100000
-	maxPrefix  = 1000
 )
 
 // Read the untrusted archive as a stream. No entry, link or path is ever
@@ -74,7 +73,7 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			data = bytes.ReplaceAll(data, []byte("\n\t"), nil)
 			switch ext {
 			case ".xml":
-				err = parseJUnit(data, tests, maxFeedback)
+				err = parseJUnit(data, tests, maxFeedback, &text)
 			case ".json":
 				parseCustom(data, tests, maxFeedback)
 			}
@@ -148,7 +147,7 @@ func xmlText(data []byte) []byte {
 	return xmlDeclaration.ReplaceAll(data, nil)
 }
 
-func parseJUnit(data []byte, tests *model.Tests, limit int) error {
+func parseJUnit(data []byte, tests *model.Tests, limit int, left *int) error {
 	data = bytes.Map(func(r rune) rune {
 		if r < 32 && r != '\t' && r != '\n' && r != '\r' || r == 0xfffe || r == 0xffff {
 			return -1
@@ -165,13 +164,15 @@ func parseJUnit(data []byte, tests *model.Tests, limit int) error {
 			root = root.Suites[0]
 		}
 	}
-	root.collect("", tests, limit)
+	root.collect("", tests, limit, left)
 	return nil
 }
 
 // As in JUnitXmlParser, omit the outer suite name for a single suite and
 // qualify nested test names. A skipped case is neither a success nor a failure.
-func (s *suite) collect(prefix string, tests *model.Tests, limit int) {
+// Every nested name repeats the names of its suites, so all of them count
+// towards the text limit. The server hashes long names, so none is shortened.
+func (s *suite) collect(prefix string, tests *model.Tests, limit int, left *int) {
 	for _, c := range s.Cases {
 		if c.Skip != nil {
 			continue
@@ -179,6 +180,9 @@ func (s *suite) collect(prefix string, tests *model.Tests, limit int) {
 		name := "null"
 		if c.Name != nil {
 			name = *c.Name
+		}
+		if *left -= len(prefix) + len(name); *left < 0 {
+			return
 		}
 		test := model.Test{Name: prefix + name, TestClass: c.Class, TestMessages: []string{}}
 		failure := c.Failure
@@ -198,9 +202,11 @@ func (s *suite) collect(prefix string, tests *model.Tests, limit int) {
 		child := &s.Suites[i]
 		next := prefix
 		if child.Name != nil {
-			// Every test below repeats the prefix.
-			next = truncate(next+*child.Name+".", maxPrefix)
+			if *left -= len(prefix) + len(*child.Name) + 1; *left < 0 {
+				return
+			}
+			next += *child.Name + "."
 		}
-		child.collect(next, tests, limit)
+		child.collect(next, tests, limit, left)
 	}
 }

@@ -16,7 +16,7 @@ func TestNestedJUnit(t *testing.T) {
 	 <testsuite name="first"><testsuite name="nested"><testcase name="passes" classname="Outer$Inner"/>
 	 <testcase name="fails"><failure message="🔧abc">detail</failure></testcase></testsuite></testsuite>
 	 <testsuite name="second"><testcase name="skipped"><skipped/></testcase><testcase name="errors"><error>oops</error></testcase></testsuite>
-	 </testsuites>`), &tests, 4)
+	 </testsuites>`), &tests, 4, new(maxTotal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestNestedJUnit(t *testing.T) {
 func TestEncodings(t *testing.T) {
 	for _, prefix := range []string{"\uFEFF", `<?xml version="1.0" encoding="ISO-8859-1"?>`, "\n<?xml version='1.1' encoding='UTF-16'?>\n"} {
 		var tests model.Tests
-		if err := parseJUnit([]byte(prefix+"<testsuite><testcase name='x'><failure message='caf\xe9'/></testcase></testsuite>"), &tests, 100); err != nil {
+		if err := parseJUnit([]byte(prefix+"<testsuite><testcase name='x'><failure message='caf\xe9'/></testcase></testsuite>"), &tests, 100, new(maxTotal)); err != nil {
 			t.Fatal(err)
 		}
 		if len(tests.FailedTests) != 1 || tests.FailedTests[0].TestMessages[0] != "caf\uFFFD" {
@@ -43,7 +43,7 @@ func TestEncodings(t *testing.T) {
 
 func TestInvalidXMLDoesNotResolveEntities(t *testing.T) {
 	var tests model.Tests
-	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100) == nil || len(tests.FailedTests) > 0 {
+	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100, new(maxTotal)) == nil || len(tests.FailedTests) > 0 {
 		t.Fatal("external XML entity accepted")
 	}
 }
@@ -107,7 +107,7 @@ func TestLimits(t *testing.T) {
 
 func TestWhitespaceAndLineBreaks(t *testing.T) {
 	var tests model.Tests
-	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100); err != nil {
+	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100, new(maxTotal)); err != nil {
 		t.Fatal(err)
 	}
 	if len(tests.SuccessfulTests) != 0 || len(tests.FailedTests) != 2 || tests.FailedTests[0].TestMessages[0] != "    " || tests.FailedTests[1].TestMessages[0] != "   " {
@@ -132,27 +132,29 @@ func TestRepeatedText(t *testing.T) {
 	findings := strings.Repeat(`{"ruleId":"r","message":{"id":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]},`, 1000)
 	sarif := `{"runs":[{"tool":{"driver":{"name":"Ruff","rules":[{"id":"r","messageStrings":{"m":{"text":"` + long + `"}}}]}},"results":[` + strings.TrimSuffix(findings, ",") + `]}]}`
 	junit := "<testsuite><testsuite name=\"" + long + "\">" + strings.Repeat("<testcase name=\"a\"/>", 1000) + "</testsuite></testsuite>"
-	var b bytes.Buffer
-	w := tar.NewWriter(&b)
-	for name, data := range map[string]string{"ruff.sarif": sarif, "result.xml": junit} {
+	read := func(name, data string) model.BuildResult {
+		var b bytes.Buffer
+		w := tar.NewWriter(&b)
 		if err := w.WriteHeader(&tar.Header{Name: name, Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := w.Write([]byte(data)); err != nil {
 			t.Fatal(err)
 		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		result := model.BuildResult{Jobs: []model.Tests{{}}}
+		if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
+			t.Fatal(err)
+		}
+		return result
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
+	if reports := read("ruff.sarif", sarif).StaticCodeAnalysisReports; len(reports) != 1 || len(reports[0].Issues) != 63 {
+		t.Fatalf("unexpected reports: %d", len(reports))
 	}
-	result := model.BuildResult{Jobs: []model.Tests{{}}}
-	if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
-		t.Fatal(err)
-	}
-	if len(result.StaticCodeAnalysisReports) != 1 || len(result.StaticCodeAnalysisReports[0].Issues) != 63 {
-		t.Fatalf("unexpected reports: %d", len(result.StaticCodeAnalysisReports))
-	}
-	if passed := result.Jobs[0].SuccessfulTests; len(passed) != 1000 || len(passed[0].Name) > maxPrefix+1 {
+	// The suite name counts once for the suite and once for each test.
+	if passed := read("result.xml", junit).Jobs[0].SuccessfulTests; len(passed) != 62 || passed[0].Name != long+".a" {
 		t.Fatalf("unexpected tests: %d", len(passed))
 	}
 }

@@ -80,7 +80,7 @@ func TestJavaReports(t *testing.T) {
 				if err = json.Unmarshal([]byte(rows[i]), &reference); err != nil {
 					t.Fatal(err)
 				}
-				if err = parseJUnit(bytes.ReplaceAll(data, []byte("\n\t"), nil), &actual, 20000); err != nil {
+				if err = parseJUnit(bytes.ReplaceAll(data, []byte("\n\t"), nil), &actual, 20000, new(maxTotal)); err != nil {
 					t.Fatal(err)
 				}
 				if len(reference.FailedTests) == 0 {
