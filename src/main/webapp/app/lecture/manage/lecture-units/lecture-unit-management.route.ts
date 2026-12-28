@@ -24,14 +24,6 @@ export const lectureUnitRoute: Routes = [
         },
         children: [
             {
-                path: 'exercise-units/create',
-                loadComponent: () => import('app/lecture/manage/lecture-units/create-exercise-unit/create-exercise-unit.component').then((m) => m.CreateExerciseUnitComponent),
-                data: {
-                    authorities: IS_AT_LEAST_EDITOR,
-                    pageTitle: 'artemisApp.exerciseUnit.createExerciseUnit.title',
-                },
-            },
-            {
                 path: 'attachment-video-units/process',
                 loadComponent: () =>
                     import('app/lecture/manage/lecture-units/attachment-video-units/attachment-video-units.component').then((m) => m.AttachmentVideoUnitsComponent),
@@ -53,22 +45,6 @@ export const lectureUnitRoute: Routes = [
                 },
             },
             {
-                path: 'online-units/create',
-                loadComponent: () => import('app/lecture/manage/lecture-units/create-online-unit/create-online-unit.component').then((m) => m.CreateOnlineUnitComponent),
-                data: {
-                    authorities: IS_AT_LEAST_EDITOR,
-                    pageTitle: 'artemisApp.onlineUnit.createOnlineUnit.title',
-                },
-            },
-            {
-                path: 'text-units/create',
-                loadComponent: () => import('app/lecture/manage/lecture-units/create-text-unit/create-text-unit.component').then((m) => m.CreateTextUnitComponent),
-                data: {
-                    authorities: IS_AT_LEAST_EDITOR,
-                    pageTitle: 'artemisApp.textUnit.createTextUnit.title',
-                },
-            },
-            {
                 path: 'attachment-video-units/:attachmentVideoUnitId/edit',
                 canDeactivate: [canLeaveRecordingEditor],
                 loadComponent: () =>
@@ -83,22 +59,6 @@ export const lectureUnitRoute: Routes = [
                 loadComponent: () => import('app/lecture/manage/pdf-preview/pdf-preview.component').then((m) => m.PdfPreviewComponent),
                 resolve: {
                     attachmentVideoUnit: AttachmentVideoUnitResolve,
-                },
-            },
-            {
-                path: 'online-units/:onlineUnitId/edit',
-                loadComponent: () => import('app/lecture/manage/lecture-units/edit-online-unit/edit-online-unit.component').then((m) => m.EditOnlineUnitComponent),
-                data: {
-                    authorities: IS_AT_LEAST_EDITOR,
-                    pageTitle: 'artemisApp.onlineUnit.editOnlineUnit.title',
-                },
-            },
-            {
-                path: 'text-units/:textUnitId/edit',
-                loadComponent: () => import('app/lecture/manage/lecture-units/edit-text-unit/edit-text-unit.component').then((m) => m.EditTextUnitComponent),
-                data: {
-                    authorities: IS_AT_LEAST_EDITOR,
-                    pageTitle: 'artemisApp.textUnit.editTextUnit.title',
                 },
             },
         ],

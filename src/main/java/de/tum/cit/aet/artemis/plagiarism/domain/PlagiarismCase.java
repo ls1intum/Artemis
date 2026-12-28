@@ -15,10 +15,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
@@ -28,7 +24,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 
 @Entity
 @Table(name = "plagiarism_case")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismCase extends AbstractAuditingEntity {
 
     @ManyToOne
@@ -45,7 +40,6 @@ public class PlagiarismCase extends AbstractAuditingEntity {
     @OneToOne(mappedBy = "plagiarismCase", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Post post;
 
-    @JsonIgnoreProperties("plagiarismCase")
     @OneToMany(mappedBy = "plagiarismCase", fetch = FetchType.LAZY)
     private Set<PlagiarismSubmission> plagiarismSubmissions;
 
@@ -101,7 +95,6 @@ public class PlagiarismCase extends AbstractAuditingEntity {
      *
      * @return a set of users
      */
-    @JsonIgnore
     public Set<User> getStudents() {
         if (student != null) {
             return Set.of(student);

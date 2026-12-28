@@ -38,3 +38,8 @@
     z-index: 2;
     background-color: var(--body-bg);
 }
+
+/* The lock-files control covers the start of the right header, so its text starts next to the control. */
+.behind-lock-button {
+    --split-pane-header-start: 1.75rem;
+}

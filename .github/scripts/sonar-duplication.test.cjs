@@ -45,6 +45,11 @@ function fixture() {
             state.onAnalysisRead?.();
             return { ok: true, json: async () => ({ pullRequests: structuredClone(state.analyses) }) };
         }
+        if (parsed.pathname === '/api/components/tree') {
+            assert.deepEqual(Object.fromEntries(parsed.searchParams), { component: 'ls1intum_Artemis', pullRequest: '123', strategy: 'leaves', ps: '1' });
+            if (state.treeError) return { ok: false, status: 503 };
+            return { ok: true, json: async () => state.tree };
+        }
         assert.equal(parsed.pathname, '/api/measures/component');
         assert.equal(parsed.searchParams.get('component'), 'ls1intum_Artemis');
         assert.equal(parsed.searchParams.get('pullRequest'), '123');
@@ -82,6 +87,78 @@ test('accepts empty Sonar measures when the complete PR diff is outside the anal
     const f = fixture();
     f.state.measures = [];
     assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
+    assert.ok(!f.state.calls.some((url) => url.pathname === '/api/components/tree'));
+});
+
+function resourceChange() {
+    const f = fixture();
+    f.state.measures = [];
+    f.state.files = [{ filename: 'src/main/resources/sandbox/ares-compatibility.yml' }, { filename: 'src/test/java/ManifestTest.java' }];
+    f.state.tree = {
+        baseComponent: { key: 'ls1intum_Artemis', pullRequest: '123', qualifier: 'TRK' },
+        paging: { pageIndex: 1, pageSize: 1, total: 0 },
+        components: [],
+    };
+    return f;
+}
+
+test('accepts empty metrics for YAML resources and tests only when Sonar lists no analyzed files', async () => {
+    const f = resourceChange();
+    assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
+    assert.equal(f.state.calls.filter((url) => url.pathname === '/api/components/tree').length, 1);
+});
+
+for (const [reason, change] of [
+    ['an analyzed file', (s) => s.tree.components.push({ path: s.files[0].filename })],
+    ['a nonzero file count', (s) => (s.tree.paging.total = 1)],
+    ['a missing file list', (s) => delete s.tree.components],
+    ['missing pagination', (s) => delete s.tree.paging],
+    ['a different project', (s) => (s.tree.baseComponent.key = 'other')],
+    ['a different PR', (s) => (s.tree.baseComponent.pullRequest = '124')],
+    ['a rename from Java', (s) => (s.files[0].previous_filename = 'src/main/java/Example.java')],
+    ['a rename without an original path', (s) => (s.files[0].status = 'renamed')],
+    ['a Java source change', (s) => (s.files[1].filename = 'src/main/java/Example.java')],
+    ['a core change', (s) => (s.files[1].filename = 'src/core/java/CoreApp.java')],
+    ['a build agent change', (s) => (s.files[1].filename = 'src/buildagent/java/BuildAgentApplication.java')],
+    ['an AI worker change', (s) => (s.files[1].filename = 'src/aiworker/java/AiWorkerApplication.java')],
+    ['a shared worker change', (s) => (s.files[1].filename = 'src/worker/resources/logback-spring.xml')],
+    ['a change to another resource', (s) => (s.files[1].filename = 'src/main/resources/logback.xml')],
+    ['a partial set of metrics', (s) => s.measures.push({ metric: 'new_lines', value: '0' })],
+]) {
+    test('rejects empty or incomplete YAML metrics with ' + reason, async () => {
+        const f = resourceChange();
+        change(f.state);
+        await assert.rejects(f.run(), /unavailable Sonar metric/);
+    });
+}
+
+test('fails when the Sonar file list cannot be read', async () => {
+    const f = resourceChange();
+    f.state.treeError = true;
+    await assert.rejects(f.run(), /HTTP 503/);
+});
+
+test('accepts empty Sonar measures when only specs changed below the source roots', async () => {
+    const f = fixture();
+    f.state.measures = [];
+    f.state.files[0].filename = 'src/main/webapp/app/shared-ui/button.spec.ts';
+    assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
+});
+
+for (const root of ['src/main/java', 'src/main/resources', 'src/core', 'src/buildagent', 'src/aiworker', 'src/worker']) {
+    test(`rejects empty Sonar measures when a file in ${root} changed`, async () => {
+        const f = fixture();
+        f.state.measures = [];
+        f.state.files[0].filename = `${root}/Example.java`;
+        await assert.rejects(f.run(), /unavailable Sonar metric/);
+    });
+}
+
+test('rejects empty Sonar measures when a source file became a spec', async () => {
+    const f = fixture();
+    f.state.measures = [];
+    f.state.files[0] = { filename: 'src/main/webapp/app/shared-ui/button.spec.ts', previous_filename: 'src/main/webapp/app/shared-ui/button.ts' };
+    await assert.rejects(f.run(), /unavailable Sonar metric/);
 });
 
 test('rejects empty Sonar measures when an analyzed source file changed', async () => {

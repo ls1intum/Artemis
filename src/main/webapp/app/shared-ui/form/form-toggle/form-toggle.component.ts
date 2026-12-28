@@ -18,7 +18,13 @@ import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-tog
                 </div>
                 <div class="text-muted-color" [jhiTranslate]="descriptionKey()"></div>
             </div>
-            <jhi-enabled-toggle [enabled]="enabled()" [ariaLabel]="labelKey() | artemisTranslate" [testId]="toggleId()" (enabledChange)="onChange($event)" />
+            <jhi-enabled-toggle
+                [enabled]="enabled()"
+                [disabled]="disabled()"
+                [ariaLabel]="labelKey() | artemisTranslate"
+                [testId]="toggleId()"
+                (enabledChange)="onChange($event)"
+            />
         </div>
     `,
     host: { class: 'block text-sm' },
@@ -29,6 +35,8 @@ export class FormToggleComponent {
     readonly descriptionKey = input.required<string>();
     readonly helpKey = input<string>();
     readonly enabled = input.required<boolean>();
+    /** Blocks the switch, for example while something else decides about the feature. */
+    readonly disabled = input(false);
     /** The id of the row. The two buttons have it as their test id, followed by `-enable` and `-disable`. */
     readonly toggleId = input.required<string>();
 

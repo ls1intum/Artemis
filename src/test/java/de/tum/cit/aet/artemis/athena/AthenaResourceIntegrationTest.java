@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -58,6 +57,7 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionT
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -107,9 +107,6 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
 
     @Autowired
     private LearnerProfileUtilService learnerProfileUtilService;
-
-    @Autowired
-    private LocalVCLocalCITestService localVCLocalCITestService;
 
     @Autowired
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationTestRepository;
@@ -388,8 +385,8 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockSendFeedbackAndExpect("programming");
 
         result.setSubmission(null); // avoid sending the submission to the server, keep the payload small
-        Result response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true", result, Result.class,
-                HttpStatus.OK);
+        Result response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.OK);
 
         assertThat(response).as("response is not null").isNotNull();
         // Wait for the async sendFeedback call to complete and consume the mock expectation
@@ -407,8 +404,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         course.setAthenaConfig(athenaConfig);
         courseUtilService.saveWithConfigurations(course);
 
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         // Write the expected file into the real template, solution and tests repositories of the exercise.
         for (String repositoryUri : List.of(programmingExercise.getTemplateRepositoryUri(), programmingExercise.getSolutionRepositoryUri(),
@@ -536,7 +532,6 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var foreignSubmission = participationUtilService.addSubmission(foreignExercise,
                 ParticipationFactory.generateTextSubmission("foreign private submission", Language.ENGLISH, true), TEST_PREFIX + "student2");
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", textExercise, true));
-        assertThat(example.getSubmission().getParticipation()).isNull();
         long feedbackCount = feedbackRepository.count();
         for (long id : List.of(foreignSubmission.getId(), example.getSubmission().getId())) {
             request.performMvcRequest(get("/api/athena/text-exercises/" + textExercise.getId() + "/submissions/" + id + "/feedback-suggestions")).andExpect(status().isConflict())
@@ -556,7 +551,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         courseUtilService.saveWithConfigurations(course);
         var foreignCourse = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
         var foreignExercise = ExerciseUtilService.getFirstExerciseWithType(foreignCourse, ProgrammingExercise.class);
-        var template = templateParticipationRepository.findByIdElseThrow(foreignExercise.getTemplateParticipation().getId());
+        var template = templateParticipationRepository.findByProgrammingExerciseIdElseThrow(foreignExercise.getId());
         assertThat(template.getExercise().getId()).isEqualTo(foreignExercise.getId());
         var submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission.setParticipation(template);

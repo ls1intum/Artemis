@@ -36,6 +36,7 @@ import automaticFeedbackRequestAlert from './assets/modeling/automatic-feedback-
 import automaticFeedbackRequestScore from './assets/modeling/automatic-feedback-request-score.png';
 import automaticFeedbackViewDetailed from './assets/modeling/automatic-feedback-view-detailed.png';
 import automaticFeedbackHistory from './assets/modeling/automatic-feedback-history.png';
+import trailerInstructor from './assets/modeling/trailer-instructor.mp4';
 
 A modeling exercise asks students to draw: a UML class diagram, an activity diagram, a BPMN process. They work in
 Artemis's built-in editor, and assessment happens element by element — a mark and a comment attached to the class,
@@ -43,6 +44,10 @@ the association or the activity it concerns, rather than to the diagram as a who
 
 That element-level structure is what lets Artemis reuse assessments. Grade one submission and it can apply the same
 comments to matching elements in others, so a large cohort costs far less than the number of submissions suggests.
+
+This one-minute trailer gives an overview of the workflow, from creating an exercise to assessing submissions:
+
+<video controls preload="metadata" src={trailerInstructor} title="Modeling exercises for instructors" style={{width: '100%', borderRadius: '8px'}} />
 
 <Callout variant={CalloutVariant.info}>
 
@@ -113,14 +118,14 @@ Athena proposes assessments for this exercise from ones already given in it — 
 
 ### Train the Assessment
 
-Saving the exercise opens **Example Submissions for Assessment Training**. This is where the reuse of assessments
+Open **Assessment Training** on the exercise to prepare examples. This is where the reuse of assessments
 comes from: the submissions you grade here become the reference Artemis matches other submissions against.
 
 <Image src={exampleSubmissionForAssessmentTraining} alt="Example submissions for assessment training" size={ImageSize.large} caption="Example submissions for assessment training" />
 
-**Create Example Submission** draws one from scratch. Once the exercise has run, **Use as Example Submission**
-promotes a real student submission instead, which is usually the better reference because it contains the mistakes
-students actually make.
+**Create Example Submission** draws one from scratch. Once students have submitted, a real submission is usually the
+better reference because it contains the mistakes students actually make. Complete its assessment and select
+**Use for Assessment Training**. Instructors can also search for a submission with **Use as Example Submission**.
 
 Every example submission carries an **Assessment Training** mode, set in the example submission editor.
 **Read and Confirm** shows the tutor the worked assessment and the explanation behind it, and asks them to confirm
@@ -150,7 +155,7 @@ confirm immediate publication. Choose **Cancel** to set a future release date or
 ## Manage the Exercise
 
 The exercise appears on the course's exercise list, where each row offers the same set of actions:
-**Participations** lists who took part and what they achieved, **Example Submissions** manages the submissions
+**Participations** lists who took part and what they achieved, **Assessment Training** manages the submissions
 assessors train on, **Edit** reopens the form and **Delete** removes it. Whatever does not fit on a
 narrow window moves behind the row's overflow menu. The title opens the exercise itself.
 
@@ -160,7 +165,7 @@ Select the title to open the exercise details. The saved title and exercise type
 **Exercise ID** is in **General**. Section links scroll to the configuration, problem statement, solution diagram
 and grading information on the same page; all sections remain available to browser search.
 
-The action bar groups **Participations**, **Statistics**, **Assessment Dashboard** and **Example submissions**
+The action bar groups **Participations**, **Statistics**, **Assessment Dashboard** and **Assessment Training**
 separately from **Edit**, with **Teams** for team exercises. Available controls depend on your role and whether
 the exercise belongs to a course or an exam. Instructors find **Delete** in **Exercise administration** at the
 bottom of the page, where deletion still requires confirmation.
@@ -290,7 +295,7 @@ Evaluate the following 10 criteria:
 
 **Overview:**
 
-When the course has **Formative feedback requests** switched on in its Athena settings (see [AI-Assisted Feedback](/instructor/assessment-grading/ai-feedback)), students can request preliminary AI feedback for their modeling submissions. The feedback is generated through the Athena Service, which analyzes both the **structure** and **layout** of the diagrams and produces feedback based on the provided **Grading Instructions**, **Problem Statement**, and **Sample Solution**.
+When the course has **Preliminary feedback requests** switched on in its Athena settings (see [AI-Assisted Feedback](/instructor/assessment-grading/ai-feedback)), students can request preliminary AI feedback for their modeling submissions. The feedback is generated through the Athena Service, which analyzes both the **structure** and **layout** of the diagrams and produces feedback based on the provided **Grading Instructions**, **Problem Statement**, and **Sample Solution**.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -301,7 +306,7 @@ When the course has **Formative feedback requests** switched on in its Athena se
 **How to Request Automatic Feedback:**
 
 1. **Requesting Feedback**
-   - 1.1. Navigate to a **Modeling Exercise** in a course with **Formative feedback requests** enabled
+   - 1.1. Navigate to a **Modeling Exercise** in a course with **Preliminary feedback requests** enabled
    - 1.2. Create a diagram in the modeling editor and choose **Submit**
    - 1.3. Choose **Request AI feedback** in the **AI Feedback** box that opens below the button
 

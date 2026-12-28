@@ -12,19 +12,17 @@ describe('ScoreDisplayComponent', () => {
 
     const course = { accuracyOfScores: 2 } as Course;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ScoreDisplayComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ScoreDisplayComponent);
-                component = fixture.componentInstance;
+        }).compileComponents();
 
-                fixture.componentRef.setInput('course', course);
-                fixture.detectChanges();
-            });
+        fixture = TestBed.createComponent(ScoreDisplayComponent);
+        component = fixture.componentInstance;
+
+        fixture.componentRef.setInput('course', course);
+        fixture.detectChanges();
     });
 
     it('should set bonus points correctly if score > maxScore', () => {

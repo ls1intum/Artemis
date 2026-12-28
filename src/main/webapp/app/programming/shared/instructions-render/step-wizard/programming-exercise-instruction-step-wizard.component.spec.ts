@@ -21,8 +21,8 @@ describe('ProgrammingExerciseInstructionStepWizardComponent', () => {
 
     const stepWizardStep = '.stepwizard-step';
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseInstructionStepWizardComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [
                 ProgrammingExerciseInstructionService,

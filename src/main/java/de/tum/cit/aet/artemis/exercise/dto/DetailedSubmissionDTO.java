@@ -61,6 +61,13 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
      * @return the submission as the payloads carry it
      */
     public static DetailedSubmissionDTO of(Submission submission, @Nullable DetailedParticipationDTO participation) {
+        List<DetailedResultDTO> results = Hibernate.isInitialized(submission.getResults())
+                ? submission.getResults().stream().filter(Objects::nonNull).map(DetailedResultDTO::of).toList()
+                : null;
+        return of(submission, participation, results);
+    }
+
+    static DetailedSubmissionDTO of(Submission submission, @Nullable DetailedParticipationDTO participation, @Nullable List<DetailedResultDTO> results) {
         String text = null;
         Language language = null;
         String model = null;
@@ -88,14 +95,11 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
                 scoreInPoints = quizSubmission.getScoreInPoints();
                 quizBatch = quizSubmission.getQuizBatch();
             }
-            // the cases above have to stay in sync with the @JsonSubTypes list on Submission
+            // a new type of submission needs a case above
             default -> throw new IllegalArgumentException("Unsupported submission type: " + submission.getClass().getName());
         }
-        // QuizSubmission#isEmpty is @JsonIgnore, every other subtype serialized it
+        // the response of a quiz submission has no value for "empty"
         Boolean empty = submission instanceof QuizSubmission ? null : submission.isEmpty();
-        List<DetailedResultDTO> results = Hibernate.isInitialized(submission.getResults())
-                ? submission.getResults().stream().filter(Objects::nonNull).map(DetailedResultDTO::of).toList()
-                : null;
         return new DetailedSubmissionDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(),
                 submission.isExampleSubmission(), submission.getSubmissionDate(), submission.getDurationInMinutes(), empty, results, participation, text, language, model,
                 explanationText, filePath, commitHash, buildFailed, scoreInPoints, quizBatch);

@@ -500,7 +500,7 @@
             "editInEditor": "Edit in editor",
             "editBuildPlan": "Edit build plan",
             "editEntity": "Edit {{entity}}",
-            "exampleSubmissions": "Example submissions",
+            "exampleSubmissions": "Assessment Training",
             "generate": "Generate",
             "open": "Open",
             "save": "Save",
@@ -610,7 +610,7 @@
             "number": "This field must be a number.",
             "datetimelocal": "This field must be a date and time.",
             "patternLogin": "This field may only contain letters, digits and e-mail addresses.",
-            "invalidPattern": "This field contains an invalid e-mail pattern."
+            "invalidPattern": "This is not a valid pattern. Enter a regular expression, for example .*@example\\.org"
         },
         "timeZoneWarning": "You are currently in the {{ timeZone }} time zone.",
         "dateMissingOrNotValid": "'{{labelName}}' is missing/invalid",

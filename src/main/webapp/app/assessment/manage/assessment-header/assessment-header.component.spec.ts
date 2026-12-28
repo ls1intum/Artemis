@@ -4,16 +4,17 @@ import dayjs from 'dayjs/esm';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AssessmentHeaderComponent } from 'app/assessment/manage/assessment-header/assessment-header.component';
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { AssessmentTrainingDialogComponent } from 'app/assessment/manage/assessment-training-dialog/assessment-training-dialog.component';
 import { AssessmentWarningComponent } from 'app/assessment/manage/assessment-warning/assessment-warning.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Result } from '../../../exercise/shared/entities/result/result.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -33,7 +34,6 @@ describe('AssessmentHeaderComponent', () => {
                 FaIconComponent,
             ],
             providers: [
-                MockProvider(TextAssessmentAnalytics),
                 MockProvider(ArtemisTranslatePipe),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -328,9 +328,8 @@ describe('AssessmentHeaderComponent', () => {
             expect(submitSpy).toHaveBeenCalled();
         });
 
-        it('should emit onSubmit and send analytics when submit is not disabled', () => {
+        it('should emit onSubmit when submit is not disabled', () => {
             const submitSpy = vi.spyOn(component.onSubmit, 'emit');
-            const analyticsSpy = vi.spyOn(component, 'sendSubmitAssessmentEventToAnalytics');
             fixture.componentRef.setInput('assessmentsAreValid', true);
             fixture.componentRef.setInput('isAssessor', true);
             fixture.detectChanges();
@@ -340,14 +339,12 @@ describe('AssessmentHeaderComponent', () => {
             component.submitOnControlAndEnter(event);
 
             expect(submitSpy).toHaveBeenCalled();
-            expect(analyticsSpy).toHaveBeenCalled();
         });
     });
 
     describe('assessNextOnControlShiftAndArrowRight', () => {
         it('should emit nextSubmission when assessNextDisabled is false', () => {
             const nextSpy = vi.spyOn(component.nextSubmission, 'emit');
-            const analyticsSpy = vi.spyOn(component, 'sendAssessNextEventToAnalytics');
             const mockResult = new Result();
             mockResult.completionDate = dayjs();
             fixture.componentRef.setInput('result', mockResult);
@@ -364,7 +361,6 @@ describe('AssessmentHeaderComponent', () => {
             component.assessNextOnControlShiftAndArrowRight(event);
 
             expect(nextSpy).toHaveBeenCalled();
-            expect(analyticsSpy).toHaveBeenCalled();
         });
 
         it('should not emit when assessNextDisabled is true', () => {
@@ -380,23 +376,57 @@ describe('AssessmentHeaderComponent', () => {
         });
     });
 
-    describe('onUseAsExampleSolutionClicked', () => {
-        it('should emit useAsExampleSubmission when user confirms', () => {
-            const useAsExampleSpy = vi.spyOn(component.useAsExampleSubmission, 'emit');
-            vi.spyOn(window, 'confirm').mockReturnValue(true);
+    describe('use for assessment training', () => {
+        const button = () => fixture.debugElement.query(By.css('[data-testid="use-for-assessment-training"]'));
 
-            component.onUseAsExampleSolutionClicked();
+        function showAssessment(exercise: Partial<Exercise>, completed = true) {
+            const result = new Result();
+            result.completionDate = completed ? dayjs() : undefined;
+            fixture.componentRef.setInput('result', result);
+            fixture.componentRef.setInput('exercise', exercise as Exercise);
+            fixture.detectChanges();
+        }
 
-            expect(useAsExampleSpy).toHaveBeenCalled();
+        it.each([ExerciseType.TEXT, ExerciseType.MODELING])('should offer a completed %s assessment to editors', (type) => {
+            showAssessment({ type, isAtLeastEditor: true });
+            expect(button()).not.toBeNull();
         });
 
-        it('should not emit when user cancels', () => {
-            const useAsExampleSpy = vi.spyOn(component.useAsExampleSubmission, 'emit');
-            vi.spyOn(window, 'confirm').mockReturnValue(false);
+        it('should not offer it to tutors, before completion or for exercises without examples', () => {
+            showAssessment({ type: ExerciseType.TEXT, isAtLeastEditor: false });
+            expect(button()).toBeNull();
+            showAssessment({ type: ExerciseType.TEXT, isAtLeastEditor: true }, false);
+            expect(button()).toBeNull();
+            showAssessment({ type: ExerciseType.FILE_UPLOAD, isAtLeastEditor: true });
+            expect(button()).toBeNull();
+        });
 
-            component.onUseAsExampleSolutionClicked();
+        it('should ask for the training mode before it emits', () => {
+            const emitSpy = vi.spyOn(component.useAsExampleSubmission, 'emit');
+            showAssessment({ type: ExerciseType.TEXT, isAtLeastEditor: true });
 
-            expect(useAsExampleSpy).not.toHaveBeenCalled();
+            button().nativeElement.click();
+            fixture.detectChanges();
+            const dialog: AssessmentTrainingDialogComponent = fixture.debugElement.query(By.directive(AssessmentTrainingDialogComponent)).componentInstance;
+            expect(dialog.visible()).toBe(true);
+            expect(emitSpy).not.toHaveBeenCalled();
+
+            dialog.confirmed.emit({ title: 'Missing association', usedForTutorial: true });
+            expect(emitSpy).toHaveBeenCalledWith({ title: 'Missing association', usedForTutorial: true });
+        });
+
+        it('should ignore the shortcuts of the assessment while the dialog is open', () => {
+            const nextSpy = vi.spyOn(component.nextSubmission, 'emit');
+            const submitSpy = vi.spyOn(component.onSubmit, 'emit');
+            fixture.componentRef.setInput('isAssessor', true);
+            showAssessment({ type: ExerciseType.TEXT, isAtLeastEditor: true });
+
+            button().nativeElement.click();
+            document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: true, key: 'ArrowRight' }));
+            document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, key: 'Enter' }));
+
+            expect(nextSpy).not.toHaveBeenCalled();
+            expect(submitSpy).not.toHaveBeenCalled();
         });
     });
 });

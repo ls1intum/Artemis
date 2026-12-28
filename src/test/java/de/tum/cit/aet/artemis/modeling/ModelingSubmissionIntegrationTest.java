@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -34,7 +35,9 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AthenaFeedbackRequestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
+import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
@@ -92,7 +95,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     private AthenaFeedbackRequestRepository athenaFeedbackRequestRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private SubmissionTestRepository submissionRepository;
@@ -120,6 +123,9 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private GradingCriterionRepository gradingCriterionRepository;
 
     private ModelingExercise classExercise;
 
@@ -172,7 +178,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = TEST_PREFIX + "student1")
     void createModelingSubmission_badRequest() throws Exception {
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
-        submission = modelingSubmissionRepo.save(submission);
+        submission.setId(1L);
         // the request DTO carries the id, which is rejected on create
         request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", toRequest(submission), ModelingSubmissionResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
@@ -192,17 +198,15 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         StudentParticipation ownParticipation = participationUtilService.createAndSaveParticipationForExercise(classExercise, TEST_PREFIX + "student1");
         StudentParticipation someoneElsesParticipation = participationUtilService.createAndSaveParticipationForExercise(classExercise, TEST_PREFIX + "student2");
 
-        ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
-        // This endpoint deserializes the request body into the entity, so a client can name any participation here. The
-        // server has to resolve the participation from the authenticated user, or from what the exam submission gate
-        // handed it, and never off the submission, or a student could write their submission into somebody else's
-        // participation.
-        submission.setParticipation(someoneElsesParticipation);
+        // A client can name any participation. The server has to resolve the participation from the authenticated user, or from what
+        // the exam submission gate handed it, or a student could write their submission into somebody else's participation.
+        Map<String, Object> submission = Map.of("submissionExerciseType", "modeling", "submitted", true, "model", validModel, "participation",
+                Map.of("id", someoneElsesParticipation.getId()));
 
-        ModelingSubmission returned = request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", submission,
-                ModelingSubmission.class, HttpStatus.OK);
+        ModelingSubmissionResponseDTO returned = request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", submission,
+                ModelingSubmissionResponseDTO.class, HttpStatus.OK);
 
-        ModelingSubmission stored = modelingSubmissionRepo.findById(returned.getId()).orElseThrow();
+        ModelingSubmission stored = modelingSubmissionRepo.findById(returned.id()).orElseThrow();
         assertThat(stored.getParticipation().getId()).isEqualTo(ownParticipation.getId());
         assertThat(stored.getParticipation().getId()).isNotEqualTo(someoneElsesParticipation.getId());
     }
@@ -968,8 +972,19 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
         final long participationId = submission.getParticipation().getId();
-        assertThatDb(() -> request.get("/api/modeling/participations/" + participationId + "/latest-modeling-submission", HttpStatus.OK, ModelingSubmissionResponseDTO.class))
-                .hasBeenCalledAtMostTimes(40);
+        String url = "/api/modeling/participations/" + participationId + "/latest-modeling-submission";
+        var expected = request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        for (int i = 1; i <= 10; i++) {
+            var older = ParticipationFactory.generateModelingSubmission(validModel, true);
+            older.setParticipation(submission.getParticipation());
+            older.setSubmissionDate(submission.getSubmissionDate().minusDays(i));
+            submissionRepository.save(older);
+        }
+        queryInterceptor.startQueryCount();
+        assertThat(request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class)).isEqualTo(expected);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(".model")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThanOrEqualTo(5);
     }
 
     @Test
@@ -1005,12 +1020,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         StudentParticipation participation = new StudentParticipation();
         participation.setParticipant(user);
-        participation.setExercise(null);
-        StudentParticipation studentParticipation = studentParticipationRepository.save(participation);
-        request.get("/api/modeling/participations/" + studentParticipation.getId() + "/latest-modeling-submission", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
-
         participation.setExercise(textExercise);
-        studentParticipation = studentParticipationRepository.save(participation);
+        StudentParticipation studentParticipation = studentParticipationRepository.save(participation);
         request.get("/api/modeling/participations/" + studentParticipation.getId() + "/latest-modeling-submission", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
     }
 
@@ -1619,6 +1630,33 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void latestSubmissionIncludesTheGradingInstructionOfAFeedback() throws Exception {
+        var criteria = exerciseUtilService.addGradingInstructionsToExercise(classExercise);
+        gradingCriterionRepository.saveAll(criteria);
+        var instruction = GradingCriterionUtil.findAnyInstructionWhere(criteria, candidate -> candidate.getInstructionDescription() != null).orElseThrow();
+        var submission = modelingExerciseUtilService.addModelingSubmissionWithFinishedResultAndAssessor(classExercise, generateSubmittedSubmission(), TEST_PREFIX + "student1",
+                TEST_PREFIX + "tutor1");
+        Feedback feedback = new Feedback();
+        feedback.setGradingInstruction(instruction);
+        participationUtilService.addFeedbackToResult(feedback, submission.getLatestResult());
+        exerciseUtilService.updateAssessmentDueDate(classExercise.getId(), ZonedDateTime.now().minusDays(1));
+
+        var url = "/api/modeling/participations/" + submission.getParticipation().getId() + "/latest-modeling-submission";
+        var student = request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        assertThat(student.results().getFirst().feedbacks()).singleElement().satisfies(shown -> {
+            assertThat(shown.gradingInstruction().id()).isEqualTo(instruction.getId());
+            assertThat(shown.gradingInstruction().credits()).isEqualTo(instruction.getCredits());
+            assertThat(shown.gradingInstruction().instructionDescription()).isNull();
+        });
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        var staff = request.get(url + "/for-staff", HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        assertThat(staff.results().getFirst().feedbacks()).singleElement()
+                .satisfies(shown -> assertThat(shown.gradingInstruction().instructionDescription()).isEqualTo(instruction.getInstructionDescription()));
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void staffEditorDoesNotNameTheStudentForTutors() throws Exception {
         var submission = modelingExerciseUtilService.addModelingSubmissionWithFinishedResultAndAssessor(classExercise, generateSubmittedSubmission(), TEST_PREFIX + "student1",
@@ -1855,17 +1893,16 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void byIdReadsRejectExerciseLinkedExampleWithoutParticipation(boolean staffView) throws Exception {
+    void byIdReadsRejectExample(boolean staffView) throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         var submissionId = example.getSubmission().getId();
-        assertThat(example.getSubmission().getParticipation()).isNull();
         request.get("/api/modeling/modeling-submissions/" + submissionId + (staffView ? "/for-assessment" : ""), HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(classExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         var storedSubmission = (ModelingSubmission) submissionRepository.findWithEagerResultsAndAssessorById(submissionId).orElseThrow();
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation().getId()).isEqualTo(example.getId());
         assertThat(storedSubmission.getResults()).isEmpty();
         assertThat(storedSubmission.getModel()).isEqualTo(validModel);
     }

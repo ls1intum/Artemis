@@ -102,8 +102,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, exercise);
         exercise = programmingExerciseRepository.save(exercise);
         exercise = programmingExerciseRepository.findWithEagerStudentParticipationsStudentAndSubmissionsById(exercise.getId()).orElseThrow();
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         participationUtilService.addProgrammingParticipationWithResultForExercise(exercise, TEST_PREFIX + "student1");
 
         Result result = participationUtilService.addProgrammingParticipationWithResultForExercise(exercise, TEST_PREFIX + "student1");
@@ -891,7 +890,9 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         ProgrammingSubmission newerSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/programming-submissions/" + newerSubmission.getId() + "/lock";
+        queryInterceptor.startQueryCount();
         var response = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(" join feedback ")).hasSize(1);
 
         assertThat(response.getId()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
         assertThat(response.getLatestResult().getAssessmentNote()).as("the internal note of the draft is returned with the reopened result").isNotNull()

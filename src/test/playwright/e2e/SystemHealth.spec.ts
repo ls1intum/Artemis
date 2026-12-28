@@ -18,8 +18,6 @@ test.describe('Check artemis system health', { tag: '@fast' }, () => {
     test.beforeAll('Login as admin and visit system health page', async ({ browser }) => {
         page = await browser.newPage();
         await Commands.login(page, admin, '/admin/health');
-        // Wait for the page to fully load
-        await page.waitForLoadState('domcontentloaded');
     });
 
     for (const healthCheck of healthChecks) {
@@ -30,7 +28,7 @@ test.describe('Check artemis system health', { tag: '@fast' }, () => {
     }
 
     test('Shows the overall status of the system', async () => {
-        const overallStatus = page.locator('[data-testid="overall-status"]');
+        const overallStatus = page.getByTestId('overall-status');
         await expect(overallStatus).toBeVisible({ timeout: 10000 });
         // The optional external systems are not part of the test environment, so the system is operational or degraded, but its core is not down
         await expect(overallStatus).not.toHaveAttribute('data-status', 'DOWN');
@@ -42,28 +40,7 @@ test.describe('Check artemis system health', { tag: '@fast' }, () => {
         await expect(page.locator('[data-testid="healthCheck"] #continuousIntegrationServer [data-testid="product-info"]')).toHaveText(/\S/, { timeout: 5000 });
     });
 
-    // WebSocket connection test handled separately with reload mechanism since
-    // the client-side WebSocket connection may take longer to establish on CI
     test('Checks websocket connection health', async () => {
-        const statusLocator = page.locator('[data-testid="healthCheck"] [data-testid="websocketConnection"] [data-testid="status-cell"]');
-        const timeout = 60000;
-        const reloadInterval = 5000;
-        const startTime = Date.now();
-
-        while (Date.now() - startTime < timeout) {
-            try {
-                await expect(statusLocator).toHaveText('Connected', { timeout: reloadInterval });
-                return; // Success
-            } catch {
-                // WebSocket not connected yet, reload and try again
-                if (Date.now() - startTime + reloadInterval < timeout) {
-                    await page.reload();
-                    await page.waitForLoadState('domcontentloaded');
-                }
-            }
-        }
-
-        // Final check with remaining time
-        await expect(statusLocator).toHaveText('Connected', { timeout: 5000 });
+        await expect(page.getByTestId('healthCheck').getByTestId('websocketConnection').getByTestId('status-cell')).toHaveText('Connected', { timeout: 30_000 });
     });
 });

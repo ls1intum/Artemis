@@ -55,12 +55,3 @@ span.text-with-feedback.neutral-feedback.active {
     text-decoration-style: dashed;
     text-decoration-color: var(--body-color);
 }
-
-jhi-text-block-feedback-editor {
-    margin-top: 1rem;
-    border-width: 0;
-}
-
-jhi-text-block-feedback-editor.active {
-    border: 2px var(--text-body-secondary) solid;
-}

@@ -47,8 +47,9 @@ export function getAllFileUploadSubmissionsResource(exerciseId: Signal<number | 
         appendQueryParam(searchParams, 'submittedOnly', queryParams.submittedOnly);
         appendQueryParam(searchParams, 'assessedByMe', queryParams.assessedByMe);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submissions${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submissions${query}`;
     });
 }
 
@@ -109,8 +110,9 @@ export function getFileUploadSubmissionResource(submissionId: Signal<number | un
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/fileupload/file-upload-submissions/${submissionIdValue}${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/fileupload/file-upload-submissions/${submissionIdValue}${query}`;
     });
 }
 
@@ -139,8 +141,9 @@ export function getFileUploadSubmissionWithoutAssessmentResource(exerciseId: Sig
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submission-without-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submission-without-assessment${query}`;
     });
 }
 
@@ -167,7 +170,8 @@ export function getMyAssessedFileUploadSubmissionsResource(exerciseId: Signal<nu
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submissions/assessed-by-me${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/fileupload/exercises/${exerciseIdValue}/file-upload-submissions/assessed-by-me${query}`;
     });
 }

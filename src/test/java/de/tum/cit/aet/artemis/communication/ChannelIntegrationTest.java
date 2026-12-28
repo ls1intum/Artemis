@@ -989,7 +989,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         // then
         userUtilService.changeUser(testPrefix + "instructor2");
         var channels = assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+                .hasBeenCalledAtMostTimes(7);
         assertThat(channels).allMatch(ChannelDTO::getHasChannelModerationRights).noneMatch(ChannelDTO::getIsChannelModerator);
         assertThat(channels).filteredOn(channel -> channel.getId().equals(privateChannelWhereMember.getId())).singleElement()
                 .satisfies(channel -> assertThat(channel.getNumberOfMembers()).isEqualTo(2));
@@ -1069,7 +1069,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Tutorial A", "Overview", 10, false, "Garching", Language.ENGLISH.name(), tutor, Set.of());
         var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()),
                 true);
-        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(7);
         assertThat(channels).singleElement().satisfies(dto -> {
             assertThat(dto.getId()).isEqualTo(channel.getId());
             assertThat(dto.getTutorialGroupId()).isEqualTo(group.getId());
@@ -1093,8 +1093,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         String base = "/api/communication/courses/" + exampleCourseId + "/channels/overview";
         assertThat(request.getList(base, HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
         assertThat(request.getList(base + "/for-staff", HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
-        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(8);
         assertThat(instructorChannels).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId(), exerciseChannel.getId());
         assertThat(instructorChannels).filteredOn(channel -> channel.getSubType() == ChannelSubType.EXERCISE).singleElement().satisfies(channel -> {
             assertThat(channel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
@@ -1117,6 +1116,17 @@ class ChannelIntegrationTest extends AbstractConversationTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void linkedChannelsDistinguishMissingCourseFromDisabledCommunication() throws Exception {
+        setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
+        for (String resource : List.of("exercises", "lectures")) {
+            String suffix = "/" + resource + "/1/channel";
+            request.get("/api/communication/courses/" + Long.MAX_VALUE + suffix, HttpStatus.NOT_FOUND, ChannelDTO.class);
+            request.get("/api/communication/courses/" + exampleCourseId + suffix, HttpStatus.FORBIDDEN, ChannelDTO.class);
+        }
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getExerciseChannel_asCourseStudent_shouldGetExerciseChannel() throws Exception {
         Course course = courseRepository.findById(exampleCourseId).orElseThrow();
@@ -1133,7 +1143,9 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         // switch to student1
         userUtilService.changeUser(testPrefix + "student1");
 
-        ChannelDTO exerciseChannel = request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class);
+        ChannelDTO exerciseChannel = assertThatDb(
+                () -> request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimes(8);
         assertThat(exerciseChannel.getId()).isEqualTo(publicExerciseChannel.getId());
         assertThat(exerciseChannel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
         assertThat(exerciseChannel.getSubType()).isEqualTo(ChannelSubType.EXERCISE);
@@ -1160,7 +1172,9 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         params.add("conversationIds", channel.getId().toString());
         assertThat(request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params)).isEmpty();
         request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
-        var openedChannel = request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class);
+        var openedChannel = assertThatDb(
+                () -> request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimes(8);
         assertThat(openedChannel.getId()).isEqualTo(channel.getId());
         assertThat(openedChannel.getIsMember()).isTrue();
     }
@@ -1173,8 +1187,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         Lecture lecture = lectureUtilService.createLecture(course);
         Channel lectureChannel = lectureUtilService.addLectureChannel(lecture);
 
-        Channel returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK, Channel.class);
+        queryInterceptor.startQueryCount();
+        ChannelDTO returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertThat(returnedLectureChannel).isNotNull();
         assertThat(returnedLectureChannel.getId()).isEqualTo(lectureChannel.getId());
     }
@@ -1188,8 +1206,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
                 ZonedDateTime.now().plusDays(1));
         Channel exerciseChannel = conversationUtilService.addChannelToExercise(exercise);
 
-        Channel returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, Channel.class);
+        queryInterceptor.startQueryCount();
+        ChannelDTO returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertThat(returnedExerciseChannel).isNotNull();
         assertThat(returnedExerciseChannel.getId()).isEqualTo(exerciseChannel.getId());
     }

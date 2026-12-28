@@ -117,7 +117,7 @@
             },
             "link": {
                 "title": "Verbundene Kompetenzen",
-                "lectureUnit": "Studierende finden verknüpfte Einheiten auf den Kompetenzseiten. Der Abschluss zählt für den Fortschritt und die Kompetenzbeherrschung.",
+                "lectureUnit": "Studierende finden diesen Inhalt auf den Seiten der verbundenen Kompetenzen. Der Abschluss zählt für den Fortschritt und die Kompetenzbeherrschung.",
                 "exercise": "Die erreichten Punkte zählen zum Fortschritt in den verknüpften Kompetenzen. Die Kompetenzbeherrschung hilft dir zu entscheiden, was du wiederholen möchtest.",
                 "search": "Kompetenzen suchen",
                 "searchHint": "Titel oder Beschreibung",
@@ -372,26 +372,6 @@
             },
             "manageLearningPaths": {
                 "title": "Lernpfadmanagement",
-                "health": {
-                    "missing": {
-                        "title": "Fehlende Lernpfade",
-                        "body": "Für einige Studierende wurde noch kein Lernpfad erstellt. Dies ist nicht kritisch. Ihre Lernpfade werden generiert, wenn sie ihren Lernpfad das erste Mal anfragen.",
-                        "action": "Erstellen",
-                        "hint": "Erstellen der fehlenden Lernpfade"
-                    },
-                    "noCompetencies": {
-                        "title": "Keine Kompetenzen",
-                        "body": "Es wurden noch keine Kompetenzen erstellt. Lernpfade setzen sich aus den Kompetenzen zusammen, die Studierende erreichen müssen. Gehe zum Kompetenzmanagement, um neue Kompetenzen zu erstellen oder bestehende zu importieren.",
-                        "action": "Kompetenzmanagement",
-                        "hint": "Gehe zum Kompetenzmanagement"
-                    },
-                    "noRelations": {
-                        "title": "Keine Beziehungen",
-                        "body": "Es wurden noch keine Beziehungen zwischen Kompetenzen konfiguriert. Lernpfade nutzen die Informationen über die Struktur der Lerninhalte, um zuverlässig qualitativ hochwertige Empfehlungen für Studierende zu generieren. Gehe zum Kompetenzmanagement, um die Beziehungen zwischen Kompetenzen zu konfigurieren.",
-                        "action": "Kompetenzmanagement",
-                        "hint": "Gehe zum Kompetenzmanagement"
-                    }
-                },
                 "isDisabled": "Lernpfade sind für diesen Kurs nicht aktiviert.",
                 "enable": "Lernpfade aktivieren",
                 "enableHint": "Die Erstellung von Lernpfaden für alle Studierende kann einen Moment dauern.",

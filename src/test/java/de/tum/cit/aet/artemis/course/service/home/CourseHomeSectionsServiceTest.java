@@ -41,11 +41,11 @@ class CourseHomeSectionsServiceTest {
         var failure = new DataAccessResourceFailureException("database unavailable");
         when(lectures.load(42, user, NOW, NOW)).thenThrow(failure);
         when(exams.load(42, user, NOW, NOW)).thenThrow(failure);
-        when(discussions.load(42, user, NOW, NOW)).thenThrow(failure);
+        when(discussions.load(42, user, NOW, NOW, null)).thenThrow(failure);
         when(iris.load(42, user, NOW, NOW)).thenThrow(failure);
         var lectureResult = service.lectures(42, user, NOW, NOW, true);
         var examResult = service.exams(42, user, NOW, NOW, true);
-        var discussionResult = service.discussions(42, user, NOW, NOW);
+        var discussionResult = service.discussions(42, user, NOW, NOW, null);
         var irisResult = service.chats(42, user, NOW, NOW, true).sessions();
         assertThat(lectureResult.status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
         assertThat(lectureResult.items()).isEmpty();

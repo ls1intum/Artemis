@@ -77,6 +77,7 @@ describe('TextUnitFormComponent', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -123,7 +124,6 @@ describe('TextUnitFormComponent', () => {
         markdownEditor.markdownChange.emit(exampleMarkdown);
 
         textUnitFormComponentFixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 500));
         expect(textUnitFormComponent.form.valid).toBe(true);
 
         const submitFormSpy = vi.spyOn(textUnitFormComponent, 'submitForm');
@@ -185,11 +185,13 @@ describe('TextUnitFormComponent', () => {
         await textUnitFormComponentFixture.whenStable();
 
         const exampleMarkdown = 'Lorem Ipsum';
+        vi.useFakeTimers();
         // Call the component's onMarkdownChange directly to test the debounced storage update
         textUnitFormComponent.onMarkdownChange(''); // first change, sets firstMarkdownChangeHappened = true
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        vi.advanceTimersByTime(500);
+        expect(mockLocalStorageService.retrieve(fakeUrl)).toBeUndefined();
         textUnitFormComponent.onMarkdownChange(exampleMarkdown); // second change, should save
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        vi.advanceTimersByTime(500);
 
         const savedCache = mockLocalStorageService.retrieve<MarkdownCache>(fakeUrl);
         expect(savedCache).not.toBeNull();
@@ -283,6 +285,24 @@ describe('TextUnitFormComponent', () => {
         it('should offer no Submit button, since Enter in an item that saves itself saves through the page', () => {
             expect(textUnitFormComponentFixture.nativeElement.querySelector('#submitButton')).toBeNull();
         });
+    });
+
+    it('should know whether a new item holds input, and add text the markdown editor has not reported yet', () => {
+        textUnitFormComponentFixture.detectChanges();
+        expect(textUnitFormComponent.hasInput()).toBe(false);
+
+        textUnitFormComponent.nameControl!.setValue('Reading');
+        expect(textUnitFormComponent.hasInput()).toBe(true);
+        textUnitFormComponent.nameControl!.setValue('');
+        expect(textUnitFormComponent.hasInput()).toBe(false);
+
+        (textUnitFormComponent as unknown as { markdownEditor: () => unknown }).markdownEditor = () => ({ monacoEditor: () => ({ getText: () => 'Typed just now' }) });
+        const submitted = vi.fn();
+        textUnitFormComponent.formSubmitted.subscribe(submitted);
+        textUnitFormComponent.submitForm();
+
+        expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ content: 'Typed just now' }));
+        expect(textUnitFormComponent.hasInput()).toBe(true);
     });
 
     it('should not offer a draft from the browser for an item that saves itself', async () => {

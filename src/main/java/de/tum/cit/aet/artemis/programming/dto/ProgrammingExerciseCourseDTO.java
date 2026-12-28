@@ -40,9 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * {@code courseConfiguration}. None of them is initialized by an exercise fetch graph, so the entity dropped them
  * here as well; re-emitting one would either add a query per response or re-enter the exercise cycle.</li>
  * <li>the {@code @Transient} counters an instructor dashboard fills in ({@code numberOfStudents},
- * {@code numberOfTeachingAssistants}, {@code numberOfEditors}, {@code numberOfInstructors},
- * {@code numberOfTutorialGroups}, {@code numberOfCompetencies}, {@code numberOfPrerequisites} and
- * {@code numberOfAcceptedFaqs}). No path that reaches an exercise sets them, so they were {@code null} — and thus
+ * {@code numberOfTeachingAssistants}, {@code numberOfEditors} and {@code numberOfInstructors}). No path that reaches an exercise sets them, so they were {@code null} — and thus
  * absent — on the entity wire too.</li>
  * </ul>
  *

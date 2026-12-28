@@ -21,12 +21,6 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.ConcreteProxy;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
@@ -40,16 +34,8 @@ import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type", visible = true)
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = Competency.class, name = "competency"),
-    @JsonSubTypes.Type(value = Prerequisite.class, name = "prerequisite")
-})
-// @formatter:on
 public abstract class CourseCompetency extends BaseCompetency {
 
-    @JsonIgnore
     public static final int DEFAULT_MASTERY_THRESHOLD = 100;
 
     @Column(name = "soft_due_date")
@@ -66,30 +52,24 @@ public abstract class CourseCompetency extends BaseCompetency {
 
     @ManyToOne
     @JoinColumn(name = "linked_standardized_competency_id")
-    @JsonIgnoreProperties({ "competencies" })
     private StandardizedCompetency linkedStandardizedCompetency;
 
     @OneToMany(mappedBy = "competency", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties("competency")
     private Set<CompetencyExerciseLink> exerciseLinks = new HashSet<>();
 
     @OneToMany(mappedBy = "competency", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties("competency")
     private Set<CompetencyLectureUnitLink> lectureUnitLinks = new HashSet<>();
 
     @OneToMany(mappedBy = "competency", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties({ "user", "competency" })
     private Set<CompetencyProgress> userProgress = new HashSet<>();
 
     @ManyToOne
     @JoinColumn(name = "course_id", nullable = false)
-    @JsonIgnoreProperties({ "competencies", "prerequisites" })
     @Parent
     private Course course;
 
     @ManyToOne
     @JoinColumn(name = "linked_course_competency_id")
-    @JsonIgnoreProperties({ "competencies" })
     private CourseCompetency linkedCourseCompetency;
 
     public abstract String getType();
@@ -128,7 +108,6 @@ public abstract class CourseCompetency extends BaseCompetency {
         this.optional = optional;
     }
 
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isGeneratedByAi() {
         return generatedByAi;
     }

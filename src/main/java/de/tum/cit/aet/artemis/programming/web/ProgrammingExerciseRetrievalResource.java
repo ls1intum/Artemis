@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTheiaConfigDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseRepositoryLocationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseService;
@@ -96,6 +97,8 @@ public class ProgrammingExerciseRetrievalResource {
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     private final StudentParticipationRepository studentParticipationRepository;
@@ -119,7 +122,9 @@ public class ProgrammingExerciseRetrievalResource {
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, RepositoryCheckoutService repositoryCheckoutService,
             RepositoryParticipationService repositoryParticipationService, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService,
+            SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseRepositoryLocationService = programmingExerciseRepositoryLocationService;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
@@ -233,10 +238,9 @@ public class ProgrammingExerciseRetrievalResource {
 
         programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
 
-        // gradingInstructionFeedbackUsed is a transient flag computed above; the grading-instruction editor branches on
-        // it, so it is passed into the mapper explicitly.
         var buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId);
-        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.of(programmingExercise, buildConfig, programmingExercise.isGradingInstructionFeedbackUsed()));
+        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
+        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.of(programmingExercise, buildConfig, submissionPolicy));
     }
 
     /**

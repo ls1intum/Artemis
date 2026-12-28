@@ -120,11 +120,14 @@ class SearchableEntityPrefetchServiceTest {
         Map<String, Object> channel = new HashMap<>(
                 Map.of(SearchableEntitySchema.Properties.TYPE, "channel", SearchableEntitySchema.Properties.ENTITY_ID, 61L, SearchableEntitySchema.Properties.COURSE_ID, 9L));
         Map<String, Object> course = new HashMap<>(Map.of(SearchableEntitySchema.Properties.TYPE, "course", SearchableEntitySchema.Properties.ENTITY_ID, 9L));
-        givenAccessibleRows(List.of(unit, channel, course));
+        Map<String, Object> faq = new HashMap<>(
+                Map.of(SearchableEntitySchema.Properties.TYPE, "faq", SearchableEntitySchema.Properties.ENTITY_ID, 71L, SearchableEntitySchema.Properties.COURSE_ID, 9L));
+        givenAccessibleRows(List.of(unit, channel, course, faq));
 
         List<SearchableEntityCandidateDTO> candidates = prefetchService.prefetchCandidates(new User(), "q", 10, null, List.of());
 
-        assertThat(candidates).extracting(SearchableEntityCandidateDTO::link).containsExactly("/courses/9/lectures/44", "/courses/9/communication?conversationId=61", "/courses/9");
+        assertThat(candidates).extracting(SearchableEntityCandidateDTO::link).containsExactly("/courses/9/lectures/44", "/courses/9/communication?conversationId=61", "/courses/9",
+                "/courses/9/faq");
     }
 
     @Test

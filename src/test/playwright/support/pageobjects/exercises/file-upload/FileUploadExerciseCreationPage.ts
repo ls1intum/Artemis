@@ -31,11 +31,11 @@ export class FileUploadExerciseCreationPage extends AbstractExerciseCreationPage
     }
 
     async typeProblemStatement(statement: string) {
-        await setMonacoEditorContent(this.page, '#field_problemStatement', statement);
+        await setMonacoEditorContent(this.page.locator('#field_problemStatement'), statement);
     }
 
     async typeExampleSolution(statement: string) {
-        await setMonacoEditorContent(this.page, '#field_exampleSolution', statement);
+        await setMonacoEditorContent(this.page.locator('#field_exampleSolution'), statement);
     }
 
     async create() {

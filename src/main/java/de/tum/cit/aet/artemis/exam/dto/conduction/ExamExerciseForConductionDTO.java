@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.exam.dto.conduction;
 
+import java.util.Map;
+
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
 /**
@@ -28,16 +31,17 @@ public record ExamExerciseForConductionDTO(@JsonUnwrapped ExamExerciseBaseForCon
      * @param exercise             the exercise to convert (never null; callers filter null elements before mapping)
      * @param includeQuizSolutions whether a quiz exercise's questions should carry their full solutions ({@code true}
      *                                 only once the student exam's results are published, decided by the summary caller)
+     * @param submissionPolicies   the submission policies of programming exercises by exercise id, empty when the response does not report them
      * @return the converted DTO
      */
-    public static ExamExerciseForConductionDTO of(Exercise exercise, boolean includeQuizSolutions) {
+    public static ExamExerciseForConductionDTO of(Exercise exercise, boolean includeQuizSolutions, Map<Long, SubmissionPolicy> submissionPolicies) {
         QuizExerciseForConductionDTO quizExercise = null;
         ProgrammingExerciseForConductionDTO programmingExercise = null;
         ModelingExerciseForConductionDTO modelingExercise = null;
         FileUploadExerciseForConductionDTO fileUploadExercise = null;
         switch (exercise) {
             case QuizExercise quiz -> quizExercise = QuizExerciseForConductionDTO.of(quiz, includeQuizSolutions);
-            case ProgrammingExercise programming -> programmingExercise = ProgrammingExerciseForConductionDTO.of(programming);
+            case ProgrammingExercise programming -> programmingExercise = ProgrammingExerciseForConductionDTO.of(programming, submissionPolicies.get(programming.getId()));
             case ModelingExercise modeling -> modelingExercise = ModelingExerciseForConductionDTO.of(modeling);
             case FileUploadExercise fileUpload -> fileUploadExercise = FileUploadExerciseForConductionDTO.of(fileUpload);
             default -> {

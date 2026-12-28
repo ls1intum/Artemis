@@ -12,6 +12,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -33,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostReactionDTO;
+import de.tum.cit.aet.artemis.communication.dto.ReactionResponseDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
@@ -105,15 +108,15 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
      * @param includeUnverifiedIrisAnswers whether the requester may read pending Iris replies
      * @return returns a Page of Messages
      */
-    @Transactional(readOnly = true) // Both collection fetches must share the same persistence context.
-    default Page<Post> findMessages(PostContextFilterDTO postContextFilter, Pageable pageable, long userId, boolean includeUnverifiedIrisAnswers) {
+    @Transactional(readOnly = true)
+    default Page<MessageRow> findMessages(PostContextFilterDTO postContextFilter, Pageable pageable, long userId, boolean includeUnverifiedIrisAnswers) {
         var specification = getConversationsSpecification(postContextFilter.conversationIds());
         specification = configureSearchSpecification(specification, postContextFilter, userId, includeUnverifiedIrisAnswers);
         // Fetch all necessary attributes to avoid lazy loading (even though relations are defined as EAGER in the domain class, specification queries do not respect this)
         return findPostsWithSpecification(pageable, specification);
     }
 
-    private PageImpl<Post> findPostsWithSpecification(Pageable pageable, Specification<Post> specification) {
+    private PageImpl<MessageRow> findPostsWithSpecification(Pageable pageable, Specification<Post> specification) {
         // Only fetch the postIds without any left joins to avoid that Hibernate loads all objects and creates the page in Java
         long start = System.nanoTime();
         Page<Long> postIds = findPostIdsWithSpecification(specification, pageable);
@@ -125,21 +128,38 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
         }
         // Fetch sibling collections separately so each post reaction is not repeated for every answer and answer reaction.
         List<Post> posts = findWithAnswersByIdIn(postIds.getContent());
-        findWithReactionsByIdIn(postIds.getContent());
+        var reactions = findPostReactions(postIds.getContent()).stream()
+                .collect(Collectors.groupingBy(PostReactionDTO::postId, Collectors.mapping(PostReactionDTO::toResponse, Collectors.toUnmodifiableSet())));
         // Make sure to sort the posts in the same order as the postIds
         Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, post -> post));
-        posts = postIds.stream().map(postMap::get).toList();
+        var rows = postIds.stream().map(id -> new MessageRow(postMap.get(id), reactions.getOrDefault(id, Set.of()))).toList();
         log.debug("findWithAnswersByIdIn took {}", TimeLogUtil.formatDurationFrom(start2));
         // Recreate the page with the fetched posts
-        return new PageImpl<>(posts, postIds.getPageable(), postIds.getTotalElements());
+        return new PageImpl<>(rows, postIds.getPageable(), postIds.getTotalElements());
     }
 
     // FETCH graphs override Post's eager mappings. A fetch join alone would still load the other collection.
     @EntityGraph(attributePaths = { "author", "conversation", "answers.author", "answers.reactions.user" })
     List<Post> findWithAnswersByIdIn(List<Long> postIds);
 
-    @EntityGraph(attributePaths = { "reactions.user" })
-    List<Post> findWithReactionsByIdIn(List<Long> postIds);
+    record MessageRow(Post post, Set<ReactionResponseDTO> reactions) {
+    }
+
+    @Query("""
+            SELECT r.post.id, r.id, u.id, u.firstName, u.lastName, u.login, r.emojiId, r.creationDate
+            FROM Reaction r
+                LEFT JOIN r.user u
+            WHERE r.post.id IN :postIds
+            """)
+    List<PostReactionDTO> findPostReactions(List<Long> postIds);
+
+    // The broadcast needs both sets of reactions. Loading the parent separately avoids a cross product with its replies.
+    @EntityGraph(attributePaths = { "author", "conversation.course", "conversation.creator", "reactions.user" })
+    Optional<Post> findReplyParentByIdAndConversationIsNotNull(Long id);
+
+    default Post findReplyParentElseThrow(Long id) {
+        return getValueElseThrow(findReplyParentByIdAndConversationIsNotNull(id), id);
+    }
 
     default Post findMessagePostByIdElseThrow(Long postId) throws EntityNotFoundException {
         return getValueElseThrow(findById(postId).filter(post -> post.getConversation() != null), postId);

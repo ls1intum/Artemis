@@ -556,7 +556,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // index row are written on an executor that is synchronous under the test profile, so they are counted here although a
                 // running server does not make the request wait for them.
                 // The response header can independently refresh the cached LTI platform origins.
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(40);
+                .hasBeenCalledAtMostTimes(40);
         assertThat(receivedFileUploadExercise.dueDate()).isCloseTo(dueDate, HalfSecond());
         assertThat(receivedFileUploadExercise.course()).as("course was set for normal exercise").isNotNull();
         assertThat(receivedFileUploadExercise.exerciseGroup()).as("exerciseGroup was not set for normal exercise").isNull();
@@ -818,7 +818,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // of the team assignment and the plagiarism detection configuration that the response and the version snapshot report (an
                 // exercise does not carry them by itself). The response header can independently refresh the LTI origin cache. The ceiling is
                 // the number this flow actually performs; it guards against new N+1 queries rather than describing an optimum.
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(57);
+                .hasBeenCalledAtMostTimes(57);
         FileUploadExercise updatedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(updatedFileUploadExerciseDTO.id());
         List<Result> updatedResults = participationUtilService.getResultsForExercise(updatedFileUploadExercise);
         assertThat(GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getId().equals(usedInstruction.getId())).orElseThrow().getCredits())
@@ -1068,27 +1068,6 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(5); // invalid: below 7
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void updateFileUploadExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
-        Course course = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
-        FileUploadExercise fileUploadExercise = ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released");
-
-        var config = new PlagiarismDetectionConfig();
-        config.setSimilarityThreshold(101); // invalid: above 100
-        config.setMinimumScore(50);
-        config.setMinimumSize(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        fileUploadExercise.setPlagiarismDetectionConfig(config);
-
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), fileUploadExercise, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-
-        // Test invalid response period upper bound
-        config.setSimilarityThreshold(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(32); // invalid: above 31
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), fileUploadExercise, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest

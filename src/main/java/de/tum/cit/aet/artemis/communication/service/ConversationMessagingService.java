@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
@@ -277,7 +278,7 @@ public class ConversationMessagingService extends PostingService {
      * @param viewer            authenticated user and verified staff status for this course
      * @return page of posts that match the given context
      */
-    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
+    public Page<PostResponseDTO> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
         long courseId = postContextFilter.courseId();
         List<Long> conversationIds = Arrays.stream(postContextFilter.conversationIds()).boxed().collect(Collectors.toCollection(ArrayList::new));
         boolean requesterIsAtLeastTutor = viewer.staff();
@@ -286,11 +287,12 @@ public class ConversationMessagingService extends PostingService {
             throw new AccessForbiddenException("Only tutors and above may filter for unverified Iris replies");
         }
 
-        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
-        setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
+        var rows = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
+        var conversationPosts = rows.stream().map(ConversationMessageRepository.MessageRow::post).toList();
+        setAuthorRoleOfPostings(conversationPosts, courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
-        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), requesterIsAtLeastTutor);
+        hidePendingIrisRepliesFromStudents(conversationPosts, requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
@@ -304,7 +306,8 @@ public class ConversationMessagingService extends PostingService {
             conversationService.sendConversationsRead(courseId, viewer.userId(), userRepository.getCurrentUserLogin(), List.of(conversationId));
         }
 
-        return conversationPosts;
+        setSavedFlags(conversationPosts, viewer.userId());
+        return rows.map(row -> PostResponseDTO.from(row.post(), row.reactions()));
     }
 
     /**

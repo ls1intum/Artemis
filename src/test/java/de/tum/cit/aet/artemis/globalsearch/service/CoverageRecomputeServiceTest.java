@@ -7,7 +7,7 @@ import static de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeavi
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithAttachment;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithVideoSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -48,7 +48,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
@@ -61,7 +61,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * database, and that the cluster lock makes a recompute a no-op while another holder is running.
  */
 @EnabledIf("isWeaviateEnabled")
-class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private CoverageRecomputeService coverageRecomputeService;
@@ -130,7 +130,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         // keys so one test's successful full projection cannot certify the next test's empty projection.
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-successful-full-recompute", Duration.ofMinutes(15)).clear();
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-failed-recompute", Duration.ofSeconds(30)).clear();
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
 
         ZonedDateTime past = ZonedDateTime.now().minusDays(1);
         ZonedDateTime future = ZonedDateTime.now().plusDays(1);
@@ -159,8 +159,8 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         insertContent(weaviateService, LECTURE_UNITS_COLLECTION, courseId, pdfUnit.getId(), null);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @AfterAll
+    static void dropCollections(@Autowired(required = false) WeaviateClient weaviateClient) throws Exception {
         if (weaviateClient != null) {
             dropIrisContentCollections(weaviateClient);
         }
@@ -234,10 +234,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void aCourseOutsideTheIngestionWindowExpectsNoLectureContent() {
         // The ingestion path catches up on content only for courses that ended within the ingestion window. Expecting the
         // content of an older course would report a gap that nothing is going to close.
-        Course oldCourse = courseUtilService.createCourse();
-        oldCourse.setStartDate(ZonedDateTime.now().minusYears(4));
-        oldCourse.setEndDate(ZonedDateTime.now().minusYears(3));
-        courseRepository.save(oldCourse);
+        Course oldCourse = createCourse(ZonedDateTime.now().minusYears(4), ZonedDateTime.now().minusYears(3));
         Lecture lecture = lectureUtilService.createLecture(oldCourse);
         seedUnitWithAttachment(attachmentVideoUnitRepository, attachmentRepository, lecture, null, "attachments/attachment-unit/slides.pdf", AttachmentType.FILE);
         seedUnitWithVideoSource(attachmentVideoUnitRepository, lecture, null, "https://www.youtube.com/watch?v=oldCourse01");
@@ -249,6 +246,27 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_SLIDES)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_SLIDES, 0, 0, 0, 0));
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_TRANSCRIPT)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_TRANSCRIPT, 0, 0, 0, 0));
         });
+    }
+
+    @Test
+    void onlyARunningCourseIsActive() {
+        ZonedDateTime now = ZonedDateTime.now();
+        Course finished = createCourse(now.minusDays(2), now.minusDays(1));
+        Course running = createCourse(now.minusDays(1), now.plusDays(1));
+        Course upcoming = createCourse(now.plusDays(1), now.plusDays(2));
+
+        coverageRecomputeService.recomputeAllCourses();
+
+        assertThat(coverageRepository.findByCourseId(finished.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(coverageRepository.findByCourseId(running.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(coverageRepository.findByCourseId(upcoming.getId()).orElseThrow().isActive()).isFalse();
+    }
+
+    private Course createCourse(ZonedDateTime startDate, ZonedDateTime endDate) {
+        Course newCourse = courseUtilService.createCourse();
+        newCourse.setStartDate(startDate);
+        newCourse.setEndDate(endDate);
+        return courseRepository.save(newCourse);
     }
 
     @Test
@@ -318,7 +336,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
 
         // Another thread (node) holds the lock, so a triggered recompute must skip rather than run.
-        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofSeconds(1))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
+        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofMillis(100))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
 
         release.countDown();
         holder.join(5000);
@@ -331,7 +349,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void forcedRecomputeWaitsForARunningOneInsteadOfSkipping() throws Exception {
         // A refresh clicked while another recompute holds the lock must still run: that recompute may have read the
         // data before the change the admin is refreshing for.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         holder.join(5000);
@@ -341,7 +359,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void aStaleReadWaitsForTheRunningRecomputeInsteadOfServingOldRows() throws Exception {
         // The table is empty, so the projection is stale. Giving up on the held lock left the caller reading the old
         // table; waiting and re-checking under the lock is what hands it the new rows.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         coverageRecomputeService.triggerRecomputeIfStale();
 
@@ -352,13 +370,15 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     @Test
     void aFreshReadDoesNotWaitForTheLock() throws Exception {
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
-        Thread holder = holdRecomputeLockElsewhere(2000);
-
-        long start = System.nanoTime();
-        coverageRecomputeService.triggerRecomputeIfStale();
-
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
-        holder.join(5000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofSeconds(30));
+        try {
+            assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
+            assertThat(holder.isAlive()).as("the lock is still held elsewhere").isTrue();
+        }
+        finally {
+            holder.interrupt();
+            holder.join(5000);
+        }
     }
 
     @Test
@@ -370,15 +390,15 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
     }
 
-    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. */
-    private Thread holdRecomputeLockElsewhere(long millis) throws InterruptedException {
+    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. An interrupt releases it early. */
+    private Thread holdRecomputeLockElsewhere(Duration duration) throws InterruptedException {
         DistributedLock lock = distributedDataProvider.getLock("ingestion-coverage-recompute");
         CountDownLatch locked = new CountDownLatch(1);
         Thread holder = new Thread(() -> {
             lock.lock();
             locked.countDown();
             try {
-                Thread.sleep(millis);
+                Thread.sleep(duration);
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

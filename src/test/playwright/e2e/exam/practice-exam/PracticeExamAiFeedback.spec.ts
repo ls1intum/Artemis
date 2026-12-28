@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { ExamMode, ExerciseType } from '../../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 /**
  * A student who has handed in an attempt of a test exam may ask for AI feedback on it, a limited number of times. The E2E environment has no Athena
@@ -16,10 +16,7 @@ const course = { id: SEED_COURSES.practiceExam.id } as any;
 test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Requests that can not be fulfilled are refused without using up a request, and only the owner may ask', async ({
         page,
@@ -62,7 +59,7 @@ test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
 
         // Handed in, the request is still refused, because the environment has no Athena to generate the feedback, and it does not use up a request.
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary(true);
         const refused = await requestFeedback();
         expect(refused.status).toBe(400);
         expect(['athenaNotAvailable', 'noCourseLevelAthenaFormativeEnabled']).toContain(refused.errorKey);

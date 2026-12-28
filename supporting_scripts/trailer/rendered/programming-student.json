@@ -1,0 +1,12 @@
+{
+    "video": "documentation/docs/student/exercises/assets/programming/trailer-student.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/exercises/assets/programming/online-editor-feedback.png": "d52aef29fde29ebf15e86e192e3be8e993cdcf6af1b9edae2a4f9921b383092e",
+        "documentation/docs/student/assets/exams/exam_programming_exercises.png": "38a9bb9653672af79c9b015b66553d01e608cad668dba3d376a7369a7d3a08c5",
+        "documentation/docs/student/exercises/assets/practice-mode/practice-mode-popover.png": "38cfa877fb180ba9610cee8273262b22baa0cd13379b8dafb21a02bdf7e6760f",
+        "documentation/docs/student/exercises/assets/programming/OnlineEditor.png": "2dca493c0bd0a720c894a652e43b235d00a1309a8947751217ce30f7b78e0978",
+        "documentation/docs/student/exercises/assets/programming/ai-feedback-comments.png": "4fa7b023c0b6152fa68e0bd68ef39c4df25fc1dc5384581c231ea6ee3f2a0d6d",
+        "documentation/docs/student/exercises/assets/programming/ai-feedback-request.png": "bddbb3a3884575880587d5e5468525d497932e05798301098f3f3feb80b7bc0d",
+        "documentation/docs/student/learning-content/assets/iris/iris-conversation.png": "07c4f5e6eb6536f2e8d0fa3fbccacea90e31c0c211d8fad40a579b3517c961a7"
+    }
+}

@@ -3,12 +3,13 @@ import { LectureSearchResult } from 'app/core/navbar/global-search/models/lectur
 import { convertCitationMarkers } from 'app/core/navbar/global-search/util/iris-citation-markers.util';
 import { CitedSources, citedEntitySource, citedLectureSource } from 'app/core/navbar/global-search/util/iris-cited-sources.util';
 import { ChatServiceMode, EXERCISE_TYPE_TO_CHAT_MODE } from 'app/iris/shared/entities/iris-session-context.model';
+import { IrisPendingContext } from 'app/openapi/model/iris-pending-context';
 
 /** The place a global search answer is continued in: a course's Iris chat, optionally on one of its lectures or exercises. */
 export interface IrisHandoffTarget {
     courseId: number;
     /** The lecture or exercise the chat starts on; undefined for the course itself. */
-    context?: { mode: ChatServiceMode; entityId: number };
+    context?: IrisPendingContext;
     /** The lecture or exercise, or the course when there is none. */
     name: string;
 }

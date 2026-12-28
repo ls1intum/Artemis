@@ -9,8 +9,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
@@ -29,7 +27,6 @@ public class Source extends DomainObject {
     private String uri;
 
     @OneToMany(mappedBy = "source", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("source")
     private Set<StandardizedCompetency> competencies = new HashSet<>();
 
     public Source() {

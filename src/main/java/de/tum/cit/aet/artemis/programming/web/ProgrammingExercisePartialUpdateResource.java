@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationUpdateService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -78,6 +79,8 @@ public class ProgrammingExercisePartialUpdateResource {
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final UserRepository userRepository;
 
     private final ExerciseVersionService exerciseVersionService;
@@ -93,7 +96,8 @@ public class ProgrammingExercisePartialUpdateResource {
             ProgrammingExerciseTaskService programmingExerciseTaskService, ExerciseVersionService exerciseVersionService,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard, ExerciseVariantGroupService exerciseVariantGroupService,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard) {
+            ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard, SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseDraftGuard = programmingExerciseDraftGuard;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.programmingExerciseCreationUpdateService = programmingExerciseCreationUpdateService;
@@ -203,7 +207,8 @@ public class ProgrammingExercisePartialUpdateResource {
             teamAssignmentConfigRepository.attachTo(updatedProgrammingExercise);
             return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, updatedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(updatedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId()),
+                            submissionPolicyRepository.findByProgrammingExerciseId(updatedProgrammingExercise.getId())));
         }
     }
 

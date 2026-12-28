@@ -113,9 +113,9 @@ const course2: Course = {
     exams: [exam2],
     description: 'Short description of course 2',
     shortName: 'shortName2',
-    competencies: [{}],
+    competencies: [{ masteryThreshold: 100 }],
     tutorialGroups: [new TutorialGroup()],
-    prerequisites: [{}],
+    prerequisites: [{ masteryThreshold: 100 }],
     numberOfCompetencies: 1,
     numberOfPrerequisites: 1,
     numberOfTutorialGroups: 1,
@@ -193,7 +193,7 @@ describe('CourseOverviewComponent', () => {
         router = new MockRouter();
         scienceSettingsServiceMock = {
             getConsentForCourse: vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>().mockReturnValue(of(undefined)),
-            saveConsentForCourse: vi.fn().mockReturnValue(of({ courseId: course1.id!, scienceEnabled: true, active: true })),
+            saveConsentForCourse: vi.fn().mockReturnValue(of(undefined)),
         };
 
         TestBed.configureTestingModule({
@@ -996,7 +996,7 @@ describe('CourseOverviewComponent', () => {
             ['accept', true],
             ['decline', false],
         ])('should store the decision and close the dialog when the student chooses to %s', (_choice, expected) => {
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(of({ ...undecidedConsent, active: expected }));
+            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(of(undefined));
             enterCourse(undecidedConsent);
 
             if (expected) {
@@ -1013,7 +1013,7 @@ describe('CourseOverviewComponent', () => {
         it('should lock both decisions while one is being stored', () => {
             // Two overlapping saves can reach the server in either order, so "Contribute data" followed by "Do not
             // contribute" could leave the student contributing although their last choice was to decline.
-            const pendingSave = new Subject<ScienceCourseConsent>();
+            const pendingSave = new Subject<void>();
             scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(pendingSave);
             enterCourse(undecidedConsent);
 
@@ -1026,7 +1026,7 @@ describe('CourseOverviewComponent', () => {
             component.declineScienceConsent();
             expect(scienceSettingsServiceMock.saveConsentForCourse).toHaveBeenCalledExactlyOnceWith(course1.id, true);
 
-            pendingSave.next({ ...undecidedConsent, active: true });
+            pendingSave.next();
             pendingSave.complete();
             expect(component.scienceConsentSaving()).toBeFalsy();
             expect(scienceService().courseConsent()).toEqual({ ...undecidedConsent, active: true });

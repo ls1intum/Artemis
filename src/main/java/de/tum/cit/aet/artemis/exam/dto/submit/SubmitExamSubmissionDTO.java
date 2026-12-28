@@ -10,11 +10,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * Polymorphic request DTO for a single submission sent as part of the exam hand-in
  * ({@code POST courses/{courseId}/exams/{examId}/student-exams/submit}).
  * <p>
- * The discriminator property and subtype names deliberately match the {@code submissionExerciseType}
- * {@link com.fasterxml.jackson.annotation.JsonTypeInfo}/{@link com.fasterxml.jackson.annotation.JsonSubTypes}
- * on the {@link de.tum.cit.aet.artemis.exercise.domain.Submission} entity, so that a full-entity
- * {@code StudentExam} body posted by a stale client tab opened before the DTO rollout still binds
- * losslessly (every record additionally sets {@code @JsonIgnoreProperties(ignoreUnknown = true)}).
+ * The discriminator property {@code submissionExerciseType} and the names of the types are the ones that the client
+ * has always sent, so that a complete {@code StudentExam} posted by a stale client tab opened before the DTO rollout
+ * still binds losslessly (every record additionally sets {@code @JsonIgnoreProperties(ignoreUnknown = true)}).
  * <p>
  * Only the fields the server actually persists are bound: the database id (matched against the existing
  * submission) plus the per-type content. Programming and file-upload submissions carry no content and are

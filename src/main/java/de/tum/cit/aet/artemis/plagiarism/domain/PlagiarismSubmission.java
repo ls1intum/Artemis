@@ -13,16 +13,11 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "plagiarism_submission")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismSubmission extends DomainObject {
 
     /**
@@ -42,9 +37,8 @@ public class PlagiarismSubmission extends DomainObject {
 
     /**
      * Hash of the commit that was compared, only set for programming submissions. It lets the comparison view show exactly the compared state.
-     * It is only used on the server and not part of the serialized form.
+     * It is only used on the server.
      */
-    @JsonIgnore
     @Column(name = "commit_hash", length = 64)
     private String commitHash;
 
@@ -57,7 +51,6 @@ public class PlagiarismSubmission extends DomainObject {
     /**
      * List of elements the related submission consists of.
      */
-    @JsonIgnoreProperties(value = "plagiarismSubmission", allowSetters = true)
     @OneToMany(mappedBy = "plagiarismSubmission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<PlagiarismSubmissionElement> elements;
 
@@ -68,7 +61,6 @@ public class PlagiarismSubmission extends DomainObject {
      * The comparison this submission is one half of. The submission holds the key, so it cannot be left behind when
      * the comparison stops pointing at it.
      */
-    @JsonIgnoreProperties("submissions")
     @ManyToOne(optional = false)
     @JoinColumn(name = "plagiarism_comparison_id", nullable = false)
     @Parent

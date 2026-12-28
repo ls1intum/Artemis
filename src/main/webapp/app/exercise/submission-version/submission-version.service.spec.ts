@@ -11,8 +11,8 @@ describe('SubmissionVersion Service', () => {
     let httpMock: HttpTestingController;
     const submission = new TextSubmission();
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting()],
         }).compileComponents();
 

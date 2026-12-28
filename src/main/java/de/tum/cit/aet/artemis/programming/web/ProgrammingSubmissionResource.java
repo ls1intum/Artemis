@@ -425,24 +425,24 @@ public class ProgrammingSubmissionResource {
     public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> lockAndGetProgrammingSubmission(@PathVariable Long submissionId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get ProgrammingSubmission with id: {}", submissionId);
-        var submission = submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
-        final var participation = submission.getParticipation();
-        if (participation == null) {
+        var context = submissionRepository.findAssessmentContext(submissionId).orElseThrow(() -> new EntityNotFoundException("Submission", submissionId));
+        if (context.participationId() == null) {
             throw new AccessForbiddenException();
         }
         final User user = userRepository.getUserWithAuthorities();
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);
-        if (!(submission instanceof ProgrammingSubmission programmingSubmission)) {
+        if (!context.programming()) {
+            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exerciseRepository.findByIdElseThrow(context.exerciseId()), user);
             throw new BadRequestAlertException("The submission is not a programming submission", "programmingSubmission", "invalidSubmissionType");
         }
-        final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(participation.getExercise().getId());
+        final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(context.exerciseId());
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, programmingExercise, user);
         // the code editor gates feedback suggestions on the course's Athena setting, which the reload above does not carry
         courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
         final var numberOfEnabledCorrectionRounds = programmingExercise.getNumberOfCorrectionRounds();
         var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
 
-        programmingSubmissionService.checkThatAssessmentIsPossibleElseThrow(programmingExercise, participation);
+        programmingSubmissionService.checkAssessmentWindowElseThrow(programmingExercise, context.testRun());
         programmingSubmissionService.checkCorrectionRoundIsValidElseThrow(programmingExercise, submissionId, correctionRound);
         if (!programmingExercise.areManualResultsAllowed()) {
             throw new AccessForbiddenException("Creating manual results is disabled for this exercise!");
@@ -452,8 +452,9 @@ public class ProgrammingSubmissionResource {
         // (a retriggered build or a later commit creates a newer one), so looking only at its own results would create another result with every request.
         // At max 1 for course exercises and at max 2 results in exams with 2 correction rounds enabled.
         // The second (or third) result for complaint responses is not created here.
-        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService.findSubmissionWithManualResultOfCorrectionRound(participation.getId(),
-                correctionRound);
+        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService
+                .findSubmissionWithManualResultOfCorrectionRound(context.participationId(), correctionRound);
+        ProgrammingSubmission programmingSubmission;
         if (submissionWithResultOfCorrectionRound.isPresent()) {
             programmingSubmission = submissionWithResultOfCorrectionRound.get();
             // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
@@ -464,14 +465,17 @@ public class ProgrammingSubmissionResource {
             programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
 
             // As no manual result is present we need to lock the submission for assessment
-            Result latestAutomaticResult = programmingSubmission.getLatestResult();
+            long targetId = submissionId;
             // Team queue links name the submission to assess; the lock assesses the latest commit of the participation anyway, so no pending submission is needed.
-            if (latestAutomaticResult == null && !programmingExercise.isTeamMode()) {
+            if (!context.hasResult() && !programmingExercise.isTeamMode()) {
                 // if the participation does not have a result we want to create a new result for the submission of the participation.
                 // If there isn't a submission either, we should not create any result.
-                programmingSubmission = programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false).orElseThrow();
+                targetId = programmingSubmissionService.getLatestPendingSubmission(context.participationId(), false).orElseThrow().getId();
             }
-            programmingSubmission = programmingSubmissionService.lockAndGetProgrammingSubmission(programmingSubmission.getId(), correctionRound);
+            programmingSubmission = programmingSubmissionService.lockAndGetProgrammingSubmission(targetId, correctionRound);
+        }
+        else {
+            programmingSubmission = (ProgrammingSubmission) submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
         }
 
         // prepare programming submission for response (double-blind assessment: removes the participant for tutors)

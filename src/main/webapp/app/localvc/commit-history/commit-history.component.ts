@@ -91,58 +91,20 @@ export class CommitHistoryComponent implements OnInit, OnDestroy {
             });
     }
 
-    /**
-     * Load the participation with all results. Calls the handleCommits method after the participation is loaded.
-     * @private
-     */
     private loadStudentParticipation() {
-        // TODO: re-implement this with a DTO: the server should combine all information needed for the commit history in one request and should NOT
-        //  send all submissions and results for the participation, as this is not needed for the commit history.
-        //  This is a performance issue, as the participation can have many submissions and results
-        this.participationSub = this.programmingExerciseParticipationService
-            .getStudentParticipationWithAllResults(this.repositoryId!)
-            .pipe(
-                tap((participation) => {
-                    participation.submissions?.forEach((submission) => {
-                        submission.results?.forEach((result) => {
-                            result.submission = submission;
-                        });
-                    });
-                    this.participation.set(participation);
-                }),
-            )
-            .subscribe({
-                next: () => {
-                    this.handleCommits();
-                },
-            });
+        this.participationSub = this.programmingExerciseParticipationService.getCommitHistoryWithResults(this.repositoryId!).subscribe(({ participation, commits }) => {
+            this.participation.set(participation);
+            this.commits.set(this.sortCommitsByTimestampDesc(commits));
+            this.setCommitResults();
+        });
     }
 
-    /**
-     * Retrieves the commit history and handles it depending on repository type
-     * The last commit is always the template commit and is added to the list of commits.
-     * @private
-     */
     private handleCommits() {
-        if (this.repositoryType === RepositoryType.USER) {
-            this.handleParticipationCommits();
-        } else if (this.repositoryType === RepositoryType.AUXILIARY) {
+        if (this.repositoryType === RepositoryType.AUXILIARY) {
             this.handleAuxiliaryRepositoryCommits();
         } else {
             this.handleTemplateSolutionTestRepositoryCommits();
         }
-    }
-
-    /**
-     * Retrieves the commit history and filters out the commits that have no submission.
-     * The last commit is always the template commit and is added to the list of commits.
-     * @private
-     */
-    private handleParticipationCommits() {
-        this.commitsInfoSubscription = this.programmingExerciseParticipationService.retrieveCommitHistoryForParticipation(this.participation().id!).subscribe((commits) => {
-            this.commits.set(this.sortCommitsByTimestampDesc(commits));
-            this.setCommitResults();
-        });
     }
 
     /**
@@ -179,16 +141,19 @@ export class CommitHistoryComponent implements OnInit, OnDestroy {
      * @private
      */
     private setCommitResults() {
-        const results = this.participation().submissions?.flatMap((submission) => submission.results ?? []) || [];
-        this.commits().forEach((commit) => {
-            commit.result = results.find((result) => {
-                const submission = result.submission as ProgrammingSubmission;
-                return submission && submission.commitHash === commit.hash;
-            });
-            if (commit.result?.submission) {
-                commit.result.submission.participation = this.participation();
+        const byHash = new Map<string, NonNullable<CommitInfo['result']>>();
+        for (const submission of this.participation().submissions ?? []) {
+            const hash = (submission as ProgrammingSubmission).commitHash;
+            const result = submission.results?.[0];
+            if (hash && result && !byHash.has(hash)) {
+                result.submission = submission;
+                submission.participation = this.participation();
+                byHash.set(hash, result);
             }
-        });
+        }
+        for (const commit of this.commits()) {
+            commit.result = commit.hash ? byHash.get(commit.hash) : undefined;
+        }
     }
 
     /**

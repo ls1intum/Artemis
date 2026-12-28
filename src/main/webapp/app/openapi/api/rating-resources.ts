@@ -47,8 +47,9 @@ export function getRatingForInstructorDashboardResource(courseId: Signal<number 
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/rating${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/rating${query}`;
     });
 }
 

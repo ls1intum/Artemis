@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.core.domain.DomainObject_.ID;
 import static de.tum.cit.aet.artemis.core.domain.UserCourseAssociation_.USER;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -32,7 +34,6 @@ import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseQuizRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -65,6 +67,17 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
+
+    @Query("""
+            SELECT u.id, u.login, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            FROM Course c
+                JOIN User u ON u.login = :login
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course = c
+            WHERE c.id = :courseId
+            GROUP BY u.id, u.login, c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            """)
+    Optional<ExerciseOverviewContextDTO> findExerciseOverviewContext(long courseId, String login, Collection<CourseRole> staffRoles);
 
     /**
      * Records a completed archive without merging the course snapshot loaded before the export.
@@ -190,12 +203,22 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT COUNT(c) > 0
+            SELECT c.courseInformationSharingConfiguration
             FROM Course c
             WHERE c.id = :courseId
-                AND c.courseInformationSharingConfiguration IN :values
             """)
-    boolean informationSharingConfigurationIsOneOf(@Param("courseId") long courseId, @Param("values") Set<CourseInformationSharingConfiguration> values);
+    Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
+
+    /** The team limit can be missing in the database. */
+    record ComplaintLimits(long userId, boolean enabled, int individualLimit, @Nullable Integer teamLimit) {
+    }
+
+    @Query("""
+            SELECT u.id, c.maxComplaintTimeDays > 0, c.maxComplaints, c.maxTeamComplaints
+            FROM Course c, User u
+            WHERE c.id = :courseId AND u.login = :login
+            """)
+    Optional<ComplaintLimits> findComplaintLimits(long courseId, String login);
 
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
@@ -491,34 +514,26 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Set<CourseMemberDTO> findMembersByCourseIdAndRole(@Param("courseId") long courseId, @Param("role") CourseRole role);
 
-    /**
-     * Get active students in the timeframe from startDate to endDate for the exerciseIds
-     * <p>
-     * Keyed on the participating student's id rather than their login: the consumer only needs a stable key to count
-     * each student once per week, and the login would require joining {@code jhi_user} for every submission in the
-     * window, which measurably costs more than counting on the id alone.
-     * That join was also what excluded team participations, which have no student, so they are excluded explicitly
-     * now.
-     *
-     * @param exerciseIds exerciseIds from all exercises to get the statistics for
-     * @param startDate   the starting date of the query
-     * @param endDate     the end date for the query
-     * @return one entry per day and active student, holding the day and the student's id as the deduplication key
-     */
+    interface WeeklyActivity {
+
+        int getWeekIndex();
+
+        long getStudents();
+    }
+
+    // Only the first bucket can start on the preceding UTC Sunday. Clamp before counting distinct
+    // students so a student active on both sides of that boundary is still counted just once.
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.admin.dto.StatisticsEntry(
-                SUBSTRING(CAST(s.submissionDate AS string), 1, 10),
-                CAST(p.student.id AS string)
-            )
+            SELECT GREATEST(0, CAST(FLOOR(TIMESTAMPDIFF(DAY, :firstMonday, CAST(s.submissionDate AS LocalDate)) / 7.0) AS Integer)) AS weekIndex,
+                   COUNT(DISTINCT p.student.id) AS students
             FROM StudentParticipation p
                 JOIN p.submissions s
             WHERE p.exercise.id IN :exerciseIds
-                AND s.submissionDate >= :startDate
-                AND s.submissionDate <= :endDate
+                AND s.submissionDate BETWEEN :startDate AND :endDate
                 AND p.student.id IS NOT NULL
-            GROUP BY SUBSTRING(CAST(s.submissionDate AS string), 1, 10), p.student.id
+            GROUP BY weekIndex
             """)
-    List<StatisticsEntry> getActiveStudents(@Param("exerciseIds") Set<Long> exerciseIds, @Param("startDate") ZonedDateTime startDate, @Param("endDate") ZonedDateTime endDate);
+    List<WeeklyActivity> getActiveStudents(Set<Long> exerciseIds, ZonedDateTime startDate, ZonedDateTime endDate, LocalDate firstMonday);
 
     /**
      * Get all courses that are not ended yet.
@@ -706,7 +721,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the messaging feature is enabled for the course, false otherwise
      */
     default boolean isMessagingEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId, Set.of(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isMessagingEnabled).orElse(false);
     }
 
     /**
@@ -716,8 +731,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the communication feature is enabled for the course, false otherwise
      */
     default boolean isCommunicationEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId,
-                Set.of(CourseInformationSharingConfiguration.COMMUNICATION_ONLY, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isAnyCommunicationEnabled).orElse(false);
     }
 
     /**
