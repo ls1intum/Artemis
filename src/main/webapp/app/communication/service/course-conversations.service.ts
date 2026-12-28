@@ -9,6 +9,7 @@ import { CommunicationCrudAction, CommunicationWebsocketChannelPrefix, RouteComp
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 import { onError } from 'app/foundation/util/global.utils';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -39,6 +40,7 @@ export interface ConversationReadRequest {
 export class CourseConversationsService implements OnDestroy {
     private groupChatService = inject(GroupChatService);
     private oneToOneChatService = inject(OneToOneChatService);
+    private channelApi = inject(ChannelApi);
     private channelService = inject(ChannelService);
     private conversationService = inject(ConversationService);
     private websocketService = inject(WebsocketService);
@@ -393,17 +395,17 @@ export class CourseConversationsService implements OnDestroy {
     }
 
     public createOneToOneChat = (loginOfChatPartner: string): Observable<HttpResponse<OneToOneChatDTO>> =>
-        this.onConversationCreation(this.oneToOneChatService.create(this._courseId, loginOfChatPartner));
+        this.onConversationCreation(this.oneToOneChatService.create(this._courseId, loginOfChatPartner).pipe(map((response) => response.body)));
     public createOneToOneChatWithId = (userId: number): Observable<HttpResponse<OneToOneChatDTO>> =>
-        this.onConversationCreation(this.oneToOneChatService.createWithId(this._courseId, userId));
+        this.onConversationCreation(this.oneToOneChatService.createWithId(this._courseId, userId).pipe(map((response) => response.body)));
     public createChannel = (channel: ChannelDTO) => this.onConversationCreation(this.channelService.create(this._courseId, channel));
     public createGroupChat = (loginsOfChatPartners: string[]) => this.onConversationCreation(this.groupChatService.create(this._courseId, loginsOfChatPartners));
     /** Defer selection until metadata is accepted so the displayed conversation and automatic-read ownership change together. */
-    private onConversationCreation = (creation$: Observable<HttpResponse<ConversationDTO>>): Observable<never> => {
+    private onConversationCreation = (creation$: Observable<ConversationDTO | null>): Observable<never> => {
         return creation$.pipe(
-            tap((conversation: HttpResponse<ConversationDTO>) => {
+            tap((conversation) => {
                 this.unreadStateVersion++;
-                this.requestedConversationId = conversation.body?.id;
+                this.requestedConversationId = conversation?.id;
             }),
             catchError((res: HttpErrorResponse) => {
                 if (!res.error?.skipAlert) {
@@ -425,7 +427,7 @@ export class CourseConversationsService implements OnDestroy {
         );
     };
 
-    public createGroupConversation(loginsOfChatPartners: string[]): Observable<HttpResponse<ConversationDTO>> {
+    public createGroupConversation(loginsOfChatPartners: string[]): Observable<ConversationDTO> {
         return this.groupChatService.create(this._courseId, loginsOfChatPartners);
     }
 
@@ -779,7 +781,7 @@ export class CourseConversationsService implements OnDestroy {
         }
 
         this.unreadStateVersion++;
-        return this.conversationService.markAllChannelsAsRead(course.id).pipe(
+        return this.channelApi.markAllChannelsOfCourseAsRead(course.id).pipe(
             tap(() => {
                 this.unreadStateVersion++;
                 this.refreshUnreadState();

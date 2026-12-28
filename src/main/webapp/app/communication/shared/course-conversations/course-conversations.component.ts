@@ -46,7 +46,8 @@ import { CourseConversationsService } from 'app/communication/service/course-con
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { ConversationGlobalSearchComponent, ConversationGlobalSearchConfig } from 'app/communication/shared/conversation-global-search/conversation-global-search.component';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { FaqState } from 'app/openapi/model/faq-state';
@@ -857,7 +858,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
                 ariaLabel: this.translateService.instant('artemisApp.dialogs.channelOverview.title', { courseTitle: this.course()?.title }),
                 data: {
                     course: this.course(),
-                    createChannelFn: subType === ChannelSubType.GENERAL ? this.courseConversationsService.createChannel : undefined,
+                    createChannelFn: subType === ChannelSubType.General ? this.courseConversationsService.createChannel : undefined,
                     channelSubType: subType,
                 },
             }),

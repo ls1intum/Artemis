@@ -12,7 +12,7 @@ import { ChannelDTO } from 'app/communication/shared/entities/conversation/chann
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 /**
  * Typed view onto the private members the spec drives directly, so the tests can read/invoke
@@ -33,7 +33,6 @@ describe('FeedbackAnalysisComponent', () => {
     let searchSpy: ReturnType<typeof vi.spyOn>;
     let localStorageService: LocalStorageService;
     let alertService: AlertService;
-    let createChannelSpy: ReturnType<typeof vi.spyOn>;
 
     const feedbackMock: FeedbackDetail[] = [
         {
@@ -87,7 +86,6 @@ describe('FeedbackAnalysisComponent', () => {
 
         vi.spyOn(localStorageService, 'retrieve').mockReturnValue([]);
         searchSpy = vi.spyOn(feedbackAnalysisService, 'search').mockResolvedValue(feedbackResponseMock);
-        createChannelSpy = vi.spyOn(feedbackAnalysisService, 'createChannel').mockResolvedValue({ id: 123 } as ChannelDTO);
 
         vi.spyOn(fixture.debugElement.injector.get(AlertService), 'success');
         vi.spyOn(fixture.debugElement.injector.get(AlertService), 'error');
@@ -376,24 +374,30 @@ describe('FeedbackAnalysisComponent', () => {
     });
 
     it('should create the channel the dialog submits', async () => {
+        fixture.componentRef.setInput('courseId', 7);
         component.openFeedbackDetailChannelModal(feedbackMock[0]);
         fixture.detectChanges();
         const channelModal = fixture.debugElement.query(By.directive(FeedbackDetailChannelModalComponent)).componentInstance as FeedbackDetailChannelModalComponent;
 
         channelModal.formSubmitted.emit({ channelDto: { name: 'Test Channel' } as ChannelDTO, navigate: false });
-        await fixture.whenStable();
-
-        expect(createChannelSpy).toHaveBeenCalledExactlyOnceWith(1, 1, {
-            channel: { name: 'Test Channel' },
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/7/exercises/1/feedback-channel' });
+        expect(request.request.body).toEqual({
+            channel: { type: 'channel', name: 'Test Channel' },
             feedbackDetailTexts: feedbackMock[0].detailTexts,
             testCaseName: feedbackMock[0].testCaseName,
         });
-        expect(alertService.success).toHaveBeenCalledOnce();
+        request.flush({ type: 'channel', id: 123, name: 'Test Channel' }, { status: 201, statusText: 'Created' });
+        await fixture.whenStable();
+
+        expect(alertService.success).toHaveBeenCalledExactlyOnceWith(expect.any(String), { channelName: 'Test Channel' });
     });
 
     it('should handle errors during channel creation gracefully', async () => {
-        createChannelSpy.mockRejectedValue(new Error('Error creating channel'));
-        await component.createFeedbackChannel(feedbackMock[0], { channelDto: { name: 'Test Channel' } as ChannelDTO, navigate: true });
+        const created = component.createFeedbackChannel(feedbackMock[0], { channelDto: { name: 'Test Channel' } as ChannelDTO, navigate: true });
+        TestBed.inject(HttpTestingController)
+            .expectOne({ method: 'POST', url: '/api/communication/courses/1/exercises/1/feedback-channel' })
+            .flush(null, { status: 403, statusText: 'Forbidden' });
+        await created;
         expect(alertService.error).toHaveBeenCalledOnce();
     });
 

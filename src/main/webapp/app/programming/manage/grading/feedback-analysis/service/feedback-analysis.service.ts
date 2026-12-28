@@ -3,7 +3,6 @@ import { SearchResult, SearchTermPageableSearch } from 'app/foundation/paginatio
 import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
 import { HttpParams } from '@angular/common/http';
 import { FilterData } from 'app/programming/manage/grading/feedback-analysis/modal/feedback-filter/feedback-filter-modal.component';
-import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 
 export interface FeedbackAnalysisResponse {
     feedbackDetails: SearchResult<FeedbackDetail>;
@@ -29,11 +28,6 @@ export interface FeedbackAffectedStudentDTO {
     lastName: string;
     login: string;
     repositoryURI: string;
-}
-export interface FeedbackChannelRequestDTO {
-    channel: ChannelDTO;
-    feedbackDetailTexts: string[];
-    testCaseName: string;
 }
 @Injectable()
 export class FeedbackAnalysisService extends BaseApiHttpService {
@@ -66,9 +60,5 @@ export class FeedbackAnalysisService extends BaseApiHttpService {
         });
 
         return this.get<FeedbackAffectedStudentDTO[]>(`assessment/exercises/${exerciseId}/feedback-details-participation`, { params });
-    }
-
-    createChannel(courseId: number, exerciseId: number, feedbackChannelRequest: FeedbackChannelRequestDTO): Promise<ChannelDTO> {
-        return this.post<ChannelDTO>(`communication/courses/${courseId}/exercises/${exerciseId}/feedback-channel`, feedbackChannelRequest);
     }
 }

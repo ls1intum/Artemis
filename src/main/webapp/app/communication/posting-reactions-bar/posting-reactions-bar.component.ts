@@ -672,11 +672,8 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
                                 } else {
                                     // Group message
                                     try {
-                                        const response = await firstValueFrom(this.courseConversationsService.createGroupConversation(userLogins));
-                                        if (response && response.body) {
-                                            newConversation = response.body as Conversation;
-                                            allSelections.push(newConversation);
-                                        }
+                                        newConversation = (await firstValueFrom(this.courseConversationsService.createGroupConversation(userLogins))) as Conversation;
+                                        allSelections.push(newConversation);
                                     } catch (error) {
                                         return;
                                     }

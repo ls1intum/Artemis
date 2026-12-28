@@ -3,12 +3,11 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { DisplayPriority, PageType, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
 import { ActivatedRoute, Params, Router } from '@angular/router';
-import { Subject, combineLatest, map, takeUntil } from 'rxjs';
+import { Subject, combineLatest, takeUntil } from 'rxjs';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { User } from 'app/account/user/user.model';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
-import { HttpResponse } from '@angular/common/http';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
@@ -226,15 +225,9 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
         // Currently, an additional REST call is made to retrieve the channel associated with the lecture/exercise
         // TODO: Add the channel to the response for loading the lecture/exercise
         if (this.lecture()) {
-            this.channelService
-                .getChannelOfLecture(courseId, this.lecture()!.id!)
-                .pipe(map((res: HttpResponse<ChannelDTO>) => res.body))
-                .subscribe(getChannel());
+            this.channelService.getChannelOfLecture(courseId, this.lecture()!.id!).subscribe(getChannel());
         } else if (this.exercise()) {
-            this.channelService
-                .getChannelOfExercise(courseId, this.exercise()!.id!)
-                .pipe(map((res: HttpResponse<ChannelDTO>) => res.body))
-                .subscribe(getChannel());
+            this.channelService.getChannelOfExercise(courseId, this.exercise()!.id!).subscribe(getChannel());
         }
     }
 
