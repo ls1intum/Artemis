@@ -152,7 +152,6 @@
                     "nothing": "Everything is saved.",
                     "editorsOnly": "Only editors and instructors of the course can change the security policies.",
                     "discard": "Discard",
-                    "save": "Save Policies",
                     "review": "Review and Save"
                 },
                 "policy": {
