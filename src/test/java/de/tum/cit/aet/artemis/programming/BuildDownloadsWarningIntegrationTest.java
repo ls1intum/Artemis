@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 
 /**
@@ -43,7 +44,8 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
     void init() {
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
         course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
-        exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+        long exerciseId = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class).getId();
+        exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
     }
 
     @Test
@@ -54,14 +56,14 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
 
         var stored = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
         assertThat(stored.getBuildDownloads()).isEqualTo(WARNING);
-        assertThat(jsonMapper.writeValueAsString(stored)).contains("\"buildDownloads\"").contains("\"dockerImage\":\"ls1tum/artemis-maven-template:java25-3\"")
+        assertThat(jsonMapper.writeValueAsString(TemplateSolutionParticipationDTO.ofTemplate(stored))).contains("\"buildDownloads\"").contains("\"dockerImage\":\"ls1tum/artemis-maven-template:java25-3\"")
                 .contains("\"megabytes\":178").contains("\"kinds\":[\"GRADLE_DISTRIBUTION\",\"GRADLE_DEPENDENCY\"]");
 
         templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null, BUILT, false);
 
         var removed = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
         assertThat(removed.getBuildDownloads()).isNull();
-        assertThat(jsonMapper.writeValueAsString(removed)).doesNotContain("buildDownloads");
+        assertThat(jsonMapper.writeValueAsString(TemplateSolutionParticipationDTO.ofTemplate(removed))).doesNotContain("buildDownloads");
     }
 
     @Test
