@@ -6022,10 +6022,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The running suggestion or the last one that finished.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxPolicySuggestion'}
+        '204': {description: The exercise has no suggestion.}
     post:
       tags: [sandbox-policy-suggestion]
       operationId: SandboxPolicySuggestion_startPolicySuggestion
