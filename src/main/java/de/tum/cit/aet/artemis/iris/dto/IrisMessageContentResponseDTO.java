@@ -29,7 +29,7 @@ public record IrisMessageContentResponseDTO(@Nullable Long id, @Schema(requiredM
             return new IrisMessageContentResponseDTO(content.getId(), "text", text.getTextContent(), null);
         }
         else if (content instanceof IrisJsonMessageContent json) {
-            return new IrisMessageContentResponseDTO(content.getId(), "json", null, json.getAttributes());
+            return new IrisMessageContentResponseDTO(content.getId(), "json", null, json.getContentAsString());
         }
         throw new IllegalArgumentException("Unknown content type: " + content.getClass());
     }

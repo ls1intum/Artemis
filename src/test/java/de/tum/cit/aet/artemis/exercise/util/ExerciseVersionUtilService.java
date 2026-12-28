@@ -146,9 +146,6 @@ public class ExerciseVersionUtilService {
             // The snapshot records the configurations, which an exercise does not carry by itself.
             teamAssignmentConfigRepository.attachTo(fetchedExercise);
             plagiarismDetectionConfigRepository.attachTo(fetchedExercise);
-            if (fetchedExercise instanceof ProgrammingExercise programmingExercise) {
-                submissionPolicyRepository.attachTo(programmingExercise);
-            }
             var channel = channelRepository.findChannelByExerciseId(fetchedExercise.getId());
             if (channel != null) {
                 fetchedExercise.setChannelName(channel.getName());
@@ -189,7 +186,9 @@ public class ExerciseVersionUtilService {
         // The build configuration is a row of its own that names the exercise, so the expected snapshot reads it here.
         var buildConfig = savedExercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(savedExercise.getId())
                 : null;
-        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
+        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId());
+        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, submissionPolicy,
+                ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
         ExerciseSnapshotDTO actualSnapshot = version.getExerciseSnapshot();
         assertThat(actualSnapshot).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class).isEqualTo(expectedSnapshot);
 

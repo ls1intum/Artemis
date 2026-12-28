@@ -51,7 +51,6 @@ the migrated schema. An optional reference such as `Result.assessor` has a diffe
 ```java
 @ManyToOne(optional = false)
 @JoinColumn(name = "result_id", nullable = false)
-@JsonIgnoreProperties("feedbacks")
 @Parent
 private Result result;
 ```
@@ -63,12 +62,11 @@ operations to the children even though the foreign key is on the other side.
 
 ```java
 @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-@JsonIgnoreProperties(value = "result", allowSetters = true)
 private Set<Feedback> feedbacks = new HashSet<>();
 ```
 
-Keep the safeguards against cycles on bidirectional associations. Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos)
-for REST inputs and outputs. A serialization annotation does not control which rows Hibernate fetches.
+Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos) for everything that becomes JSON. An entity has no
+Jackson annotations.
 
 ### One dependent row per parent {/* #onetoone */}
 
@@ -168,7 +166,6 @@ For an ordered one-to-many relationship, keep the foreign key on the child and u
 @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true,
         fetch = FetchType.LAZY)
 @OrderBy("sortOrder ASC, id ASC")
-@JsonIgnoreProperties(value = "exam", allowSetters = true)
 private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 ```
 
@@ -231,7 +228,6 @@ field. Such a field can cost a query per exercise just to determine whether the 
 ```java
 @OneToOne(fetch = FetchType.LAZY, optional = false)
 @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-@JsonIgnore
 @Parent
 private ProgrammingExercise programmingExercise;
 ```
@@ -241,9 +237,11 @@ Pass them to the DTO mapper only for responses that need them. When querying fro
 to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
 course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-Some existing parents have `@Transient` fields for callers that expect attached settings. Hibernate leaves
-them empty. Use `attachTo` on the relevant repository and prefer the collection overload for a list,
-as in `CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
+Do not add a `@Transient` field for the settings to the parent. Read them from their repository and pass them
+to the methods that need them, as the grading, creation and import of a programming exercise do with its
+`SubmissionPolicy`. Some existing parents still have such fields. Hibernate leaves them empty. Use `attachTo`
+on the relevant repository and prefer the collection overload for a list, as in
+`CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
 A second save can return a merged instance without those fields. Reattach the settings or use
 `ExerciseConfigurationService.carryOver` when passing them to that instance.
 

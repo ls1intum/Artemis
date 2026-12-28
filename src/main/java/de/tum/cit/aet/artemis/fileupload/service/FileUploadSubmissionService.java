@@ -186,6 +186,7 @@ public class FileUploadSubmissionService extends SubmissionService {
         if (submissionId == null) {
             previousSubmission = participation.findLatestSubmission();
             // The submission id is part of both the directory on disk and the public path.
+            fileUploadSubmission.setParticipation(participation);
             fileUploadSubmission = fileUploadSubmissionRepository.save(fileUploadSubmission);
             newFilePath = storeFileForNewSubmission(file, exercise.getId(), fileUploadSubmission.getId());
         }
@@ -225,7 +226,7 @@ public class FileUploadSubmissionService extends SubmissionService {
             return fileUploadService.saveSubmissionFile(file, exerciseId, submissionId, false);
         }
         catch (IOException | RuntimeException failure) {
-            // The reserved row has no participation until the first file is saved. The client cannot retry it.
+            // The student got no answer with the id of the reserved row, so nobody could store a file for it later.
             try {
                 fileUploadSubmissionRepository.deleteById(submissionId);
             }

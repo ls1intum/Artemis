@@ -70,7 +70,6 @@ import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
@@ -98,17 +97,14 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
 
     private final ParticipationRepository participationRepository;
 
-    private final SubmissionPolicyRepository submissionPolicyRepository;
-
     private final RepositoryParticipationService repositoryParticipationService;
 
     public RepositoryProgrammingExerciseParticipationResource(UserRepository userRepository, AuthorizationCheckService authCheckService,
             ParticipationAuthorizationCheckService participationAuthCheckService, GitService gitService, RepositoryService repositoryService,
             ProgrammingExerciseParticipationService participationService, ProgrammingExerciseRepository programmingExerciseRepository,
             ParticipationRepository participationRepository, BuildLogEntryService buildLogService, ProgrammingSubmissionRepository programmingSubmissionRepository,
-            SubmissionPolicyRepository submissionPolicyRepository, RepositoryAccessService repositoryAccessService,
-            Optional<LocalVCPushProcessingService> localVCPushProcessingService, RepositoryParticipationService repositoryParticipationService,
-            ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard) {
+            RepositoryAccessService repositoryAccessService, Optional<LocalVCPushProcessingService> localVCPushProcessingService,
+            RepositoryParticipationService repositoryParticipationService, ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard) {
         super(userRepository, authCheckService, gitService, repositoryService, programmingExerciseRepository, repositoryAccessService, localVCPushProcessingService,
                 programmingExerciseMutationGuard);
         this.participationAuthCheckService = participationAuthCheckService;
@@ -116,7 +112,6 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         this.buildLogService = buildLogService;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.participationRepository = participationRepository;
-        this.submissionPolicyRepository = submissionPolicyRepository;
         this.repositoryParticipationService = repositoryParticipationService;
     }
 
@@ -143,9 +138,6 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         if (programmingExercise == null) {
             throw new IllegalArgumentException();
         }
-
-        // Add submission policy to the programming exercise.
-        programmingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId()));
 
         repositoryAccessService.checkAccessRepositoryElseThrow(programmingParticipation, userRepository.getUserWithAuthorities(), programmingExercise, repositoryActionType);
         if (repositoryActionType == RepositoryActionType.WRITE) {

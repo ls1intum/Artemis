@@ -12,6 +12,7 @@ import type { ExampleModelingSubmission } from './example-modeling-submission';
 
 export interface ModelingExampleSubmission {
     id: number;
+    title?: string;
     usedForTutorial: boolean;
     submission?: ExampleModelingSubmission;
 }

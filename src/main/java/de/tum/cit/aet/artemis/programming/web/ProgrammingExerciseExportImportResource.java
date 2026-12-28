@@ -76,6 +76,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
@@ -229,6 +230,7 @@ public class ProgrammingExerciseExportImportResource {
         // The build configuration is a row of its own that names the exercise, so it is bound next to it. The import
         // falls back to the source exercise's configuration when the request carries none.
         ProgrammingExerciseBuildConfig newBuildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(newExerciseRequest);
+        SubmissionPolicy newSubmissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(newExerciseRequest);
 
         // Valid exercises have set either a course or an exerciseGroup
         newExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
@@ -283,11 +285,7 @@ public class ProgrammingExerciseExportImportResource {
                     "staticCodeAnalysisCannotChange");
         }
 
-        // If the new exercise has a submission policy, it must be validated.
-        if (newExercise.getSubmissionPolicy() != null) {
-            newExercise.getSubmissionPolicy().setActive(true);
-            submissionPolicyService.validateSubmissionPolicy(newExercise.getSubmissionPolicy());
-        }
+        submissionPolicyService.validateSubmissionPolicyCreation(newSubmissionPolicy);
 
         // Check if the user has the rights to access the original programming exercise
         Course originalCourse = courseService.retrieveCourseOverExerciseGroupOrCourseId(originalProgrammingExercise);
@@ -295,7 +293,7 @@ public class ProgrammingExerciseExportImportResource {
 
         try {
             ProgrammingExercise importedProgrammingExercise = programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, sourceBuildConfig,
-                    newExercise, newBuildConfig, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+                    newExercise, newBuildConfig, newSubmissionPolicy, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
 
             // The response record carries neither test cases nor static code analysis categories nor tasks, so the
             // response stays small without nulling those slots on the managed entity.
@@ -304,7 +302,7 @@ public class ProgrammingExerciseExportImportResource {
             exerciseVersionService.createExerciseVersion(importedProgrammingExercise, user);
             return ResponseEntity.ok().headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, importedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(importedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId()), newSubmissionPolicy));
 
         }
         catch (Exception exception) {
@@ -347,8 +345,9 @@ public class ProgrammingExerciseExportImportResource {
         // Legacy archives carry fields the current model no longer has; the request record ignores them while keeping
         // the template and solution repository URIs the import needs.
         ProgrammingExercise programmingExercise = programmingExerciseRequest.toEntity();
-        // The build configuration is a row of its own that names the exercise, so it is bound next to it.
+        // The build configuration and the submission policy are rows of their own that name the exercise, so they are bound next to it.
         ProgrammingExerciseBuildConfig buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(programmingExerciseRequest);
+        SubmissionPolicy submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(programmingExerciseRequest);
         // Valid exercises have set either a course or an exerciseGroup
         programmingExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
         final var course = courseRepository.findByIdElseThrow(courseId);
@@ -366,11 +365,11 @@ public class ProgrammingExerciseExportImportResource {
         // exactly as the entity request part used to leave them there.
         competencyExerciseLinkService.updateCompetencyLinks(programmingExerciseRequest, programmingExercise, hyperionCompetencyIds == null ? Set.of() : hyperionCompetencyIds);
         try {
-            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig, zipFile, course,
-                    user);
+            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig, submissionPolicy,
+                    zipFile, course, user);
             exerciseVersionService.createExerciseVersion(importedExercise, user);
             return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(importedExercise,
-                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId())));
+                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId()), submissionPolicy));
         }
         catch (IOException | GitAPIException e) {
             log.error(e.getMessage(), e);

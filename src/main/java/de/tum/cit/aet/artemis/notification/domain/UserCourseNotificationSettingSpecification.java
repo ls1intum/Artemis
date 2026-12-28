@@ -14,9 +14,6 @@ import jakarta.persistence.Transient;
 
 import org.springframework.data.domain.Persistable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.UserCourseAssociation;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingS
  */
 @Entity
 @Table(name = "user_course_notification_setting_specification")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @IdClass(UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId.class)
 public class UserCourseNotificationSettingSpecification extends UserCourseAssociation implements Persistable<UserCourseNotificationSettingSpecificationId> {
 
@@ -37,13 +33,11 @@ public class UserCourseNotificationSettingSpecification extends UserCourseAssoci
     private boolean isNew = true;
 
     @Override
-    @JsonIgnore
     public boolean isNew() {
         return isNew;
     }
 
     @Override
-    @JsonIgnore
     public UserCourseNotificationSettingSpecificationId getId() {
         return new UserCourseNotificationSettingSpecificationId(user.getId(), course.getId(), courseNotificationType);
     }

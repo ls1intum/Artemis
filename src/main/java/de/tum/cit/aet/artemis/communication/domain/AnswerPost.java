@@ -14,11 +14,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -29,7 +24,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "answer_post")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class AnswerPost extends Posting {
 
     @Column(name = "resolves_post", columnDefinition = "boolean default false")
@@ -39,7 +33,6 @@ public class AnswerPost extends Posting {
     private Set<Reaction> reactions = new HashSet<>();
 
     @ManyToOne
-    @JsonIncludeProperties({ "id", "exercise", "lecture", "course", "courseWideContext", "conversation", "author" })
     @JoinColumn(nullable = false)
     @Parent
     private Post post;
@@ -47,7 +40,6 @@ public class AnswerPost extends Posting {
     @Transient
     private boolean isSaved = false;
 
-    @JsonProperty("resolvesPost")
     public Boolean doesResolvePost() {
         return resolvesPost;
     }
@@ -98,7 +90,6 @@ public class AnswerPost extends Posting {
         this.post = post;
     }
 
-    @JsonProperty("isSaved")
     public boolean getIsSaved() {
         return isSaved;
     }
@@ -107,7 +98,6 @@ public class AnswerPost extends Posting {
         this.isSaved = isSaved;
     }
 
-    @JsonIgnore
     public Conversation getConversation() {
         return getPost().getConversation();
     }
@@ -149,7 +139,6 @@ public class AnswerPost extends Posting {
      *         threshold and which has not yet been approved by a tutor. Such replies must not be
      *         shown to students.
      */
-    @JsonIgnore
     public boolean isUnverifiedIrisReply() {
         return !verified && getAuthor() != null && getAuthor().isBot();
     }

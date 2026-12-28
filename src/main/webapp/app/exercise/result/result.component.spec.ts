@@ -313,6 +313,15 @@ describe('ResultComponent', () => {
                 expect(badge.classList).not.toContain('clickable-result');
             });
 
+            it('does not link the result of an example, whose participation has no page', () => {
+                const example: Participation = { id: 9, type: ParticipationType.EXAMPLE };
+                fixture.componentRef.setInput('result', { id: 7, score: 90, rated: true, completionDate: dayjs(), submission: { id: 21, participation: example } } as Result);
+                fixture.detectChanges();
+
+                expect(comp.resolvedParticipation()).toEqual(example);
+                expect(comp.canShowDetails()).toBe(false);
+            });
+
             it('does not navigate or open the feedback dialog when the badge is clicked', () => {
                 const navigateSpy = vi.spyOn(router, 'navigate');
                 const openModalSpy = vi.spyOn(dialogService, 'open');

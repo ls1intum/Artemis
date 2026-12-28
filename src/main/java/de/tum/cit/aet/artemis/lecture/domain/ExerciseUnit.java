@@ -13,17 +13,11 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
-import tools.jackson.databind.annotation.JsonSerialize;
-
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Entity
 @DiscriminatorValue("E")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExerciseUnit extends LectureUnit {
 
     // Note: Name, release date and competencies will always be taken from associated exercise
@@ -33,9 +27,6 @@ public class ExerciseUnit extends LectureUnit {
 
     // Competency links are not persisted in this entity but only in the exercise itself
     @Transient
-    @JsonSerialize
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties("lectureUnit")
     private Set<CompetencyLectureUnitLink> competencyLinks = new HashSet<>();
 
     public Exercise getExercise() {
@@ -72,9 +63,6 @@ public class ExerciseUnit extends LectureUnit {
     }
 
     @Override
-    @JsonSerialize
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties("lectureUnit")
     public Set<CompetencyLectureUnitLink> getCompetencyLinks() {
         return competencyLinks;
     }

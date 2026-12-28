@@ -272,9 +272,9 @@ public class FileUploadExerciseUtilService {
             String assessorLogin, List<Feedback> feedbacks) {
         StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, login);
 
+        participation.addSubmission(fileUploadSubmission);
         submissionRepository.save(fileUploadSubmission);
 
-        participation.addSubmission(fileUploadSubmission);
         Result result = new Result();
         result.setAssessor(userUtilService.getUserByLogin(assessorLogin));
         result.setScore(100D);

@@ -116,7 +116,7 @@ class ProgrammingExerciseStaticCodeAnalysisGradingTest {
         assertThat(result.calculateTotalPointsForProgrammingExercises(Map.of(1L, 10.0))).isCloseTo(9.9, within(0.00001));
 
         // Existing persisted results pass through the same grading path on re-evaluation.
-        gradingService.calculateScoreForResult(result, exercise, false);
+        gradingService.calculateScoreForResult(result, exercise, false, null);
         assertThat(result.getScore()).isEqualTo(99.0);
         assertThat(second.getPenalty()).isZero();
     }
@@ -277,7 +277,7 @@ class ProgrammingExerciseStaticCodeAnalysisGradingTest {
         for (var issue : feedback) {
             result.addScaFeedback(issue);
         }
-        gradingService.calculateScoreForResult(result, exercise, false);
+        gradingService.calculateScoreForResult(result, exercise, false, null);
     }
 
     private ScaFeedback issue(String rule) {

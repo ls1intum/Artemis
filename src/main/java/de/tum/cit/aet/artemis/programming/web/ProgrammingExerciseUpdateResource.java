@@ -261,10 +261,9 @@ public class ProgrammingExerciseUpdateResource {
             else {
                 exerciseVersionService.createExerciseVersion(savedProgrammingExercise, user);
             }
-            // An exercise does not carry its policy by itself, so the response would show none. It is not part of this update, which leaves it as it is,
-            // and the response carries the stored one.
-            savedProgrammingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId()));
-            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig));
+            // The submission policy is not part of this update, which leaves it as it is, and the response carries the stored one.
+            var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId());
+            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig, submissionPolicy));
         }
     }
 

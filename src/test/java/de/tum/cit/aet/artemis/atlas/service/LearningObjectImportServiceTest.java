@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -146,15 +145,13 @@ class LearningObjectImportServiceTest {
         when(programming.findByIdForImportElseThrow(3L)).thenReturn(exercise);
         when(programming.findByIdWithTemplateAndSolutionParticipationCategoriesAndCompetenciesElseThrow(3L)).thenReturn(target);
         when(policies.findByProgrammingExerciseId(3L)).thenReturn(policy);
-        doCallRealMethod().when(policies).attachTo(target);
         when(exerciseLinks.save(any())).thenAnswer(call -> call.getArgument(0));
-        when(programmingImport.importProgrammingExercise(exercise, target, false, false)).thenReturn(target);
+        when(programmingImport.importProgrammingExercise(exercise, target, policy, false, false)).thenReturn(target);
 
         service.importRelatedLearningObjects(List.of(source), Map.of(1L, new CompetencyWithTailRelation(competency(2L), List.of())), destination,
                 new CompetencyImportOptionsDTO(Set.of(1L), Optional.empty(), false, true, false, Optional.empty(), false));
 
-        verify(programmingImport).importProgrammingExercise(exercise, target, false, false);
-        assertThat(target.getSubmissionPolicy()).isSameAs(policy);
+        verify(programmingImport).importProgrammingExercise(exercise, target, policy, false, false);
     }
 
     @Test

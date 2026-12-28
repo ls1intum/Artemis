@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -88,9 +89,7 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
     }
 
     /**
-     * {@code athenaConfig} is {@code @JsonIgnore} on {@link Course} (see {@link Course#isAthenaGradingFeedbackEnabled()}), so
-     * the flag never round-trips back onto a {@code Course} instance deserialized from a response body - only the raw JSON
-     * carries it. Returning the parsed tree instead of a {@code Course} lets callers read it directly.
+     * Returns the raw JSON, because a {@link Course} that is read from it does not contain the Athena flags.
      */
     private JsonNode updateCourse(Course courseToUpdate) throws Exception {
         return updateCourse(courseToUpdate, HttpStatus.OK);
@@ -98,7 +97,8 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
 
     private JsonNode updateCourse(Course courseToUpdate, HttpStatus expectedStatus) throws Exception {
         JsonMapper mapper = request.getObjectMapper();
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(courseToUpdate).getBytes());
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE,
+                mapper.writeValueAsString(CourseRequestUtilService.toCourseUpdateDTO(courseToUpdate)).getBytes());
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + courseToUpdate.getId()).file(coursePart)
                 .contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
         MvcResult result = request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value())).andReturn();

@@ -2,6 +2,8 @@ import { ButtonType } from 'app/shared-ui/components/buttons/button/button.compo
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
@@ -11,7 +13,7 @@ import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
 import { ExampleSubmission, ExampleSubmissionMode } from 'app/assessment/shared/entities/example-submission.model';
-import { Feedback, FeedbackCorrectionError, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
+import { Feedback, FeedbackCorrectionError, FeedbackCorrectionStatus, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
@@ -41,13 +43,15 @@ import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessmen
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TutorParticipationApi } from 'app/openapi/api/tutor-participation-api';
 import { toExampleSubmission, toExampleSubmissionRequest } from 'app/assessment/shared/util/example-submission-request.util';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 
 @Component({
     selector: 'jhi-example-text-submission',
     templateUrl: './example-text-submission.component.html',
     styleUrls: ['./example-text-submission.component.css'],
     imports: [
+        TumAetUiInputDirective,
+        TumAetUiFormFieldComponent,
         TranslateDirective,
         HelpIconComponent,
         FormsModule,
@@ -102,6 +106,7 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
     AssessButtonStates = AssessButtonStates;
     readonly ButtonType = ButtonType;
     UIStates = UIStates;
+    readonly title = signal('');
     readonly selectedMode = signal<ExampleSubmissionMode>(undefined!);
     ExampleSubmissionMode = ExampleSubmissionMode;
 
@@ -202,6 +207,7 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             } else if (this.result()?.id) {
                 this.state = State.forExistingAssessmentWithContext(this);
             }
+            this.title.set(this.exampleSubmission.title ?? '');
             if (this.exampleSubmission.usedForTutorial) {
                 this.selectedMode.set(ExampleSubmissionMode.ASSESS_CORRECTLY);
             } else {
@@ -224,9 +230,9 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
         });
     }
 
-    private exampleResultPurpose(): 'training' | 'instructor' {
+    private exampleResultPurpose(): 'training' | 'editor' {
         const courseId = Number(this.route.snapshot.paramMap.get('courseId'));
-        return !this.readOnly() && !this.toComplete() && this.accountService.isAtLeastInstructorInCourseWithId(courseId) ? 'instructor' : 'training';
+        return !this.readOnly() && !this.toComplete() && this.accountService.isAtLeastEditorInCourseWithId(courseId) ? 'editor' : 'training';
     }
 
     private fetchExampleResult(): Promise<void> {
@@ -263,6 +269,7 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
         const newExampleSubmission = new ExampleSubmission();
         newExampleSubmission.submission = this.submission!;
         newExampleSubmission.exercise = this.exercise;
+        newExampleSubmission.title = this.title().trim() || undefined;
         newExampleSubmission.usedForTutorial = this.selectedMode() === ExampleSubmissionMode.ASSESS_CORRECTLY;
 
         this.exampleSubmissionApi.createExampleSubmission(this.exerciseId, toExampleSubmissionRequest(newExampleSubmission)).subscribe({
@@ -273,6 +280,7 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
                 this.submission = this.exampleSubmission.submission;
                 this.isNewSubmission.set(false);
                 this.unsavedSubmissionChanges.set(false);
+                this.keepUnsavedTitle(newExampleSubmission.title);
                 this.state.edit();
 
                 // Update the url with the new id, without reloading the page, to make the history consistent
@@ -303,12 +311,21 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             return of(undefined);
         }
 
+        const savedTitle = this.exampleSubmission.title;
         return this.exampleSubmissionApi.updateExampleSubmission(this.exerciseId, toExampleSubmissionRequest(this.exampleSubmissionForNetwork())).pipe(
             tap((exampleSubmissionResponse) => {
                 this.exampleSubmission = toExampleSubmission(exampleSubmissionResponse);
                 this.unsavedSubmissionChanges.set(false);
+                this.keepUnsavedTitle(savedTitle);
             }),
         );
+    }
+
+    /** A response replaces the example submission, so a title that the server does not have yet stays an unsaved change. */
+    private keepUnsavedTitle(savedTitle: string | undefined): void {
+        if ((this.title().trim() || undefined) !== savedTitle) {
+            this.onTitleChange(this.title());
+        }
     }
 
     public async startAssessment(): Promise<void> {
@@ -322,6 +339,7 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             .subscribe((exampleSubmissionResponse) => {
                 this.exampleSubmission = toExampleSubmission(exampleSubmissionResponse);
                 this.submission = this.exampleSubmission.submission;
+                this.keepUnsavedTitle(this.exampleSubmission.title);
 
                 const newResult = new Result();
                 newResult.submission = this.submission;
@@ -410,27 +428,22 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
      * Mark all referenced and unreferenced feedback as 'CORRECT'
      */
     markAllFeedbackToCorrect() {
-        this.textBlockRefs
-            .map((ref) => ref.feedback)
-            .filter((feedback) => feedback != undefined)
-            .concat(this.unreferencedFeedback())
-            .forEach((feedback) => {
-                feedback.correctionStatus = 'CORRECT';
-            });
+        this.applyCorrectionStatus(() => 'CORRECT');
     }
 
     markWrongFeedback(correctionErrors: FeedbackCorrectionError[]) {
-        correctionErrors.forEach((correctionError) => {
-            const textBlockRef = this.textBlockRefs.find((ref) => ref.feedback?.reference === correctionError.reference);
-            if (textBlockRef != undefined && textBlockRef.feedback != undefined) {
-                textBlockRef.feedback.correctionStatus = correctionError.type;
-            } else {
-                const unreferencedFeedbackToBeMarked = this.unreferencedFeedback().find((feedback) => feedback.reference === correctionError.reference);
-                if (unreferencedFeedbackToBeMarked) {
-                    unreferencedFeedbackToBeMarked.correctionStatus = correctionError.type;
-                }
-            }
-        });
+        const typeByReference = new Map(correctionErrors.map((error) => [error.reference, error.type]));
+        this.applyCorrectionStatus((feedback) => typeByReference.get(feedback.reference!));
+    }
+
+    /** Replaces the marked feedback, because the cards show a new status only for a new object. */
+    private applyCorrectionStatus(statusFor: (feedback: Feedback) => FeedbackCorrectionStatus | undefined) {
+        const mark = (feedback: Feedback): Feedback => {
+            const status = statusFor(feedback);
+            return status ? cloneWith(feedback, { correctionStatus: status }) : feedback;
+        };
+        this.textBlockRefs = this.textBlockRefs.map((ref) => (ref.feedback ? cloneWith(ref, { block: ref.block, feedback: mark(ref.feedback) }) : ref));
+        this.unreferencedFeedback.update((feedbacks) => feedbacks.map(mark));
     }
 
     private exampleSubmissionForNetwork() {
@@ -494,6 +507,12 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             this.unusedTextBlockRefs = [];
             this.state.edit();
         });
+    }
+
+    onTitleChange(title: string) {
+        this.title.set(title);
+        this.unsavedSubmissionChanges.set(true);
+        this.exampleSubmission.title = title.trim() || undefined;
     }
 
     onModeChange(mode: ExampleSubmissionMode) {
