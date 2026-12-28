@@ -31,6 +31,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the policy suggestion of the sandbox: a language model says which resource accesses the tests of a Java programming exercise need, and
@@ -95,6 +97,8 @@ public class SandboxPolicySuggestionResource {
     @GetMapping("programming-exercises/{exerciseId}/policy-suggestion")
     @EnforceAtLeastInstructorInExercise
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @ApiResponse(responseCode = "200", description = "The running suggestion or the last one that finished.")
+    @ApiResponse(responseCode = "204", description = "The exercise has no suggestion.", content = @Content)
     public ResponseEntity<SandboxPolicySuggestionDTO> getPolicySuggestion(@PathVariable long exerciseId) {
         log.debug("REST request to get the sandbox policy suggestion of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
