@@ -16,8 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import tools.jackson.databind.json.JsonMapper;
-
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -41,9 +39,6 @@ class BaseParticipationIntegrationTest extends AbstractProgrammingIntegrationInd
 
     @Autowired
     private DataSource dataSource;
-
-    @Autowired
-    private JsonMapper jsonMapper;
 
     private ProgrammingExercise exercise;
 
@@ -111,7 +106,9 @@ class BaseParticipationIntegrationTest extends AbstractProgrammingIntegrationInd
 
         assertThatExceptionOfType(LazyInitializationException.class).isThrownBy(notLoaded::getTemplateParticipation);
         assertThatExceptionOfType(LazyInitializationException.class).isThrownBy(notLoaded::getSolutionParticipation);
-        assertThat(jsonMapper.writeValueAsString(notLoaded)).doesNotContain("templateParticipation", "solutionParticipation");
-        assertThat(jsonMapper.writeValueAsString(exercise)).contains("\"templateParticipation\":{", "\"solutionParticipation\":{");
+        assertThat(notLoaded.getLoadedTemplateParticipation()).isNull();
+        assertThat(notLoaded.getLoadedSolutionParticipation()).isNull();
+        assertThat(exercise.getLoadedTemplateParticipation()).isNotNull();
+        assertThat(exercise.getLoadedSolutionParticipation()).isNotNull();
     }
 }

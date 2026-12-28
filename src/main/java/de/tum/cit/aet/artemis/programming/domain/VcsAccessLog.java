@@ -7,8 +7,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -19,7 +17,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  */
 @Entity
 @Table(name = "vcs_access_log")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class VcsAccessLog extends AbstractVcsAccessLogEntry {
 
     /**

@@ -13,8 +13,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
@@ -27,7 +25,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  */
 @Entity
 @Table(name = "vcs_staff_repository_access_log")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class VcsStaffRepositoryAccessLog extends AbstractVcsAccessLogEntry {
 
     @ManyToOne(fetch = FetchType.LAZY)

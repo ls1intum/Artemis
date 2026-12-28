@@ -4,14 +4,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 
 @MappedSuperclass
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class AbstractBaseProgrammingExerciseParticipation extends Participation implements ProgrammingExerciseParticipation {
 
     @Size(max = 255)
@@ -42,7 +38,6 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
     }
 
     @Override
-    @JsonIgnore
     public Exercise getExercise() {
         return exercise;
     }

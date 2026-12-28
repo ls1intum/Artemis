@@ -17,9 +17,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -30,7 +27,6 @@ import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
  */
 @Entity
 @Table(name = "attachment")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Attachment extends DomainObject implements Serializable {
 
     @Column(name = "name")
@@ -166,7 +162,6 @@ public class Attachment extends DomainObject implements Serializable {
      *
      * @return the location of the attachment file, or empty when the link names something this application does not store
      */
-    @JsonIgnore
     public Optional<FileSystemLocation> fileLocation() {
         // Before the unit check on purpose: an external link has no location whether or not the unit is persisted, so it must not be reported as a broken attachment.
         if (!FileSystemLocation.refersToStoredFile(link)) {
@@ -188,7 +183,6 @@ public class Attachment extends DomainObject implements Serializable {
      *
      * @return true if this is a stored PDF file
      */
-    @JsonIgnore
     public boolean isStoredPdf() {
         return attachmentType == AttachmentType.FILE && FileSystemLocation.refersToStoredFile(link) && link.toLowerCase(Locale.ROOT).endsWith(".pdf");
     }

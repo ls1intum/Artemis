@@ -285,15 +285,9 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * fed the {@code numberOfResultsOf{Template,Solution}Participation} signals, which are computed but never rendered on
      * this screen, so dropping it changes nothing observable.
      * <p>
-     * Like {@link ExamQuizQuestionDTO}, the stub deliberately carries the {@code type} discriminator because the client
-     * echoes this graph back on the write paths (create-test-run POST and exercise-groups-order PUT). On the wire
-     * {@link de.tum.cit.aet.artemis.exercise.domain.participation.Participation} is
-     * {@code @JsonTypeInfo(use = NAME, property = "type")}; the {@code templateParticipation} / {@code solutionParticipation}
-     * fields deserialize into the concrete {@code Template}/{@code Solution} participation types, so a stub without
-     * {@code type} fails polymorphic deserialization with a 400. {@code type} emits exactly the entity's
-     * {@code @JsonSubTypes} names ({@code "template"} / {@code "solution"}) so those echoes round-trip.
+     * The names of the types are the ones of all other responses with participations.
      *
-     * @param type        the polymorphic discriminator matching {@code Participation}'s {@code @JsonSubTypes} name
+     * @param type        the type of the participation: {@code "template"} or {@code "solution"}
      * @param buildPlanId the CI build-plan id of the participation
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -307,10 +301,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return null;
         }
 
-        /**
-         * Maps a concrete programming participation to the wire name declared in {@code Participation}'s
-         * {@code @JsonSubTypes}, so an echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(ProgrammingExerciseParticipation participation) {
             return switch (participation) {
                 case TemplateProgrammingExerciseParticipation ignored -> "template";
@@ -322,17 +312,10 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
 
     /**
      * Slim quiz-question stub carrying id + polymorphic type discriminator. The exercise-group quiz cell reads only
-     * {@code quizQuestions.length}, so no further question fields are serialized. The stub deliberately carries the
-     * {@code type} discriminator (not just the id) because the client echoes this graph back on write paths — the
-     * create-test-run POST ({@link de.tum.cit.aet.artemis.exam.web.StudentExamResource#createTestRun} takes a
-     * {@code StudentExam} whose exercises are these DTO objects) and the exercise-groups-order PUT
-     * ({@link de.tum.cit.aet.artemis.exam.web.ExamResource#updateOrderOfExerciseGroups} takes the echoed
-     * {@code ExerciseGroup}s). On the wire {@link QuizQuestion} is {@code @JsonTypeInfo(use = NAME, property = "type")};
-     * an id-only stub without {@code type} fails polymorphic deserialization with a 400. {@code type} therefore emits
-     * exactly the entity's {@code @JsonSubTypes} names so those echoes round-trip.
+     * {@code quizQuestions.length}, so no further question fields are serialized.
      *
      * @param id   the id of the quiz question
-     * @param type the polymorphic discriminator matching {@link QuizQuestion}'s {@code @JsonSubTypes} name
+     * @param type the type of the quiz question, as in all other responses with quiz questions
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamQuizQuestionDTO(long id, String type) {
@@ -341,10 +324,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return new ExamQuizQuestionDTO(question.getId(), typeOf(question));
         }
 
-        /**
-         * Maps a concrete quiz question to the wire name declared in {@link QuizQuestion}'s {@code @JsonSubTypes}, so an
-         * echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(QuizQuestion question) {
             return switch (question) {
                 case MultipleChoiceQuestion ignored -> "multiple-choice";

@@ -128,10 +128,8 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * The feedback slice nested under {@link ProgrammingParticipationLatestResultDTO}.
      * <p>
      * This is deliberately not {@link ResultDTO.FeedbackDTO}: that record is shared with the websocket surfaces and
-     * omits {@code gradingInstruction}, which the {@link Feedback} entity did put on this route's wire. The one
-     * entity property that is not a component is {@code result}: {@code Result.feedbacks} carries
-     * {@code @JsonIgnoreProperties("result")}, so the back reference was never serialized here. {@code longFeedbackText}
-     * is {@code @JsonIgnore} on the entity — the plugin reads it from {@code feedbacks/{id}/long-feedback}.
+     * omits {@code gradingInstruction}, which the plugin gets from this route. The back reference {@code result} and
+     * {@code longFeedbackText} are left out; the plugin reads the latter from {@code feedbacks/{id}/long-feedback}.
      *
      * @param id                  the feedback id
      * @param text                the feedback text, i.e. the test case name for automatic feedback
@@ -170,8 +168,8 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * The test case slice nested under {@link FeedbackRefDTO}.
      * <p>
      * This is deliberately not {@link ResultDTO.TestCaseDTO}, which carries only {@code id} and {@code testName}:
-     * {@code Feedback.testCase} is annotated {@code @JsonIgnoreProperties({"tasks", "exercise"})}, so every other
-     * property of {@link ProgrammingExerciseTestCase} was on this route's wire. {@code testName} is nulled by
+     * except for the tasks and the exercise, this route has always contained every property of
+     * {@link ProgrammingExerciseTestCase}. {@code testName} is nulled by
      * {@code Result.createFilteredFeedbacks} when the exercise hides test names from students, which is a value
      * change rather than a key change and therefore reproduced by mapping whatever the filtered entity holds.
      *

@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.lecture.web.LectureResource;
+import de.tum.cit.aet.artemis.lecture.web.LectureResource.SimpleLectureDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -285,7 +286,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     void createLecture_alreadyId_shouldReturnBadRequest() throws Exception {
         Lecture lecture = new Lecture();
         lecture.setId(1L);
-        request.postWithResponseBody("/api/lecture/lectures", lecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(lecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -390,7 +391,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         Lecture originalLecture = lectureRepository.findByIdWithLectureUnits(lecture1.getId()).orElseThrow();
         originalLecture.setId(null);
 
-        request.putWithResponseBody("/api/lecture/lectures", originalLecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(originalLecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test

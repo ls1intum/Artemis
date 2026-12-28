@@ -373,7 +373,8 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise, true));
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
 
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment", feedbacks, Result.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
+                feedbacks.stream().map(FeedbackDTO::of).toList(), Result.class, HttpStatus.FORBIDDEN);
 
         assertThat(resultRepository.findDistinctWithFeedbackBySubmissionId(storedExampleSubmission.getSubmission().getId())).isEmpty();
     }
@@ -385,7 +386,8 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise, true));
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
 
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment", feedbacks, Result.class, HttpStatus.OK);
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
+                feedbacks.stream().map(FeedbackDTO::of).toList(), Result.class, HttpStatus.OK);
 
         Result storedResult = resultRepository.findDistinctWithFeedbackBySubmissionId(storedExampleSubmission.getSubmission().getId()).orElseThrow();
         participationUtilService.checkFeedbackCorrectlyStored(feedbacks, storedResult.getFeedbacks(), FeedbackType.MANUAL);
@@ -398,7 +400,8 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         ExampleParticipation exampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise, true, true));
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + exampleSubmission.getId() + "/example-assessment", feedbacks, Result.class, HttpStatus.OK);
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + exampleSubmission.getId() + "/example-assessment", feedbacks.stream().map(FeedbackDTO::of).toList(),
+                Result.class, HttpStatus.OK);
         // the tutor reads the example assessment
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
@@ -1026,7 +1029,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         submissionNode.set("results", mapper.createArrayNode().add(resultNode));
         ObjectNode body = mapper.createObjectNode();
         body.put("id", created.id());
-        body.set("exercise", mapper.valueToTree(textExercise));
+        body.set("exercise", mapper.createObjectNode().put("id", textExercise.getId()));
         body.set("submission", submissionNode);
         request.put("/api/assessment/exercises/" + textExercise.getId() + "/example-submissions", body, HttpStatus.OK);
 
@@ -1049,7 +1052,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         ObjectNode submissionNode = mapper.createObjectNode().put("submissionExerciseType", "text").put("text", "updated text");
         submissionNode.set("participation", mapper.createObjectNode().put("type", "student").put("id", storedParticipationId));
         ObjectNode body = mapper.createObjectNode();
-        body.set("exercise", mapper.valueToTree(textExercise));
+        body.set("exercise", mapper.createObjectNode().put("id", textExercise.getId()));
         body.set("submission", submissionNode);
         ExampleSubmissionDetailDTO created = request.postWithResponseBody("/api/assessment/exercises/" + textExercise.getId() + "/example-submissions", body,
                 ExampleSubmissionDetailDTO.class, HttpStatus.OK);
@@ -1065,7 +1068,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
 
         JsonMapper mapper = request.getObjectMapper();
         ObjectNode body = mapper.createObjectNode();
-        body.set("exercise", mapper.valueToTree(textExercise));
+        body.set("exercise", mapper.createObjectNode().put("id", textExercise.getId()));
         body.set("submission", mapper.createObjectNode().put("submissionExerciseType", "quiz"));
         ExampleSubmissionDetailDTO created = request.postWithResponseBody("/api/assessment/exercises/" + textExercise.getId() + "/example-submissions", body,
                 ExampleSubmissionDetailDTO.class, HttpStatus.OK);

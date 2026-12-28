@@ -13,9 +13,6 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  */
 @Entity
 @Table(name = "tutor_participation")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorParticipation extends DomainObject {
 
     @Enumerated(EnumType.STRING)
@@ -44,7 +40,6 @@ public class TutorParticipation extends DomainObject {
 
     @ManyToMany
     @JoinTable(name = "tutor_participation_trained_example", joinColumns = @JoinColumn(name = "tutor_participation_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "example_participation_id", referencedColumnName = "id"))
-    @JsonIgnoreProperties({ "tutorParticipations" })
     private Set<ExampleParticipation> trainedExampleParticipations = new HashSet<>();
 
     public TutorParticipationStatus getStatus() {

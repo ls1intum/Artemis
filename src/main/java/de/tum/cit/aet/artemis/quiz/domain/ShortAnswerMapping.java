@@ -1,14 +1,12 @@
 package de.tum.cit.aet.artemis.quiz.domain;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 /**
  * A ShortAnswerMapping links a {@link ShortAnswerSpot} to a {@link ShortAnswerSolution}.
  * <p>
- * This is the in-memory / wire representation used by the REST DTOs, the raw exam submission/conduction endpoints, the scoring strategies and the client. It carries the spot and
- * solution as nested objects (the shape the client expects), plus derived, transient {@code shortAnswerSpotIndex}/{@code shortAnswerSolutionIndex} for the editor UI.
+ * This is the in-memory representation used by the REST DTOs and the scoring strategies. It carries the spot and
+ * solution as nested objects and derived, transient {@code shortAnswerSpotIndex}/{@code shortAnswerSolutionIndex} for the editor.
  * <p>
  * It is intentionally <b>not</b> what gets persisted: a question's correct mappings are stored inside {@link ShortAnswerQuestionContent} as normalized, id-based
  * {@link ShortAnswerCorrectMapping} entries. {@link ShortAnswerQuestion#getCorrectMappings()} builds these object-based mappings on demand by resolving the stored ids against the
@@ -18,7 +16,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  * It still extends {@link DomainObject} to reuse the {@code id} field and its id-based {@code equals}/{@code hashCode}; the inherited JPA annotations are inert because this class
  * is no longer an {@code @Entity}. For a question's correct mapping the {@code id} is the question-scoped mapping id.
  */
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ShortAnswerMapping extends DomainObject {
 
     // Derived, transient: the position of the spot / solution within the question's ordered lists. Populated when building the mapping from stored content; never persisted.

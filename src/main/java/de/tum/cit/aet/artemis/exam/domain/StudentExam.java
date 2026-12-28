@@ -23,10 +23,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -35,7 +31,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 
 @Entity
 @Table(name = "student_exam")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class StudentExam extends AbstractAuditingEntity {
 
     @Column(name = "submitted")
@@ -88,7 +83,6 @@ public class StudentExam extends AbstractAuditingEntity {
     private List<Exercise> exercises = new ArrayList<>();
 
     @OneToMany(mappedBy = "studentExam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("studentExam")
     private Set<ExamSession> examSessions = new HashSet<>();
 
     /**
@@ -107,7 +101,6 @@ public class StudentExam extends AbstractAuditingEntity {
         return Boolean.TRUE.equals(testRun);
     }
 
-    @JsonIgnore
     public ExamMode getExamMode() {
         return examMode;
     }
@@ -278,7 +271,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDate() {
         return individualEndDate(exam, startedDate, workingTime);
     }
@@ -326,7 +318,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if the content is withheld until the submission overview is visible
      */
-    @JsonIgnore
     public boolean isContentWithheldUntilSummary() {
         if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
             return false;
@@ -343,7 +334,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDateWithGracePeriod() {
         return individualEndDateWithGracePeriod(exam, startedDate, workingTime);
     }
@@ -393,7 +383,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true the results are published
      */
-    @JsonIgnore
     public boolean areResultsPublishedYet() {
         if (!this.exam.getExamMode().isReal()) {
             return (this.submitted != null && this.submitted);
@@ -410,7 +399,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if quiz solutions may be revealed
      */
-    @JsonIgnore
     public boolean shouldRevealQuizSolutions() {
         return isTestRun() || areResultsPublishedYet();
     }
