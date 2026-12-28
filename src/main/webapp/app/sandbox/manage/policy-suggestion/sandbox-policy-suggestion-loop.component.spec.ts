@@ -206,6 +206,21 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(ended).toContain('artemisApp.sandbox.suggestion.failed.INVALID_ANSWER');
     });
 
+    it('warns when an application finished with blocked accesses left that nothing can allow', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ state: 'FINISHED', step: undefined, outcome: 'NOTHING_TO_ALLOW', rounds: [{ round: 1 }] })));
+        open();
+
+        expect(comp.endSeverity()).toBe('warn');
+        expect(element('sandbox-loop-ended')?.textContent).toContain(`${PREFIX}.outcome.NOTHING_TO_ALLOW`);
+    });
+
+    it('reports success when an application finished without blocked accesses', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ state: 'FINISHED', step: undefined, outcome: 'NO_BLOCKED_ACCESS', rounds: [{ round: 1 }] })));
+        open();
+
+        expect(comp.endSeverity()).toBe('success');
+    });
+
     it('asks for a review when an application stopped at a suggestion with warnings', () => {
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ state: 'STOPPED', step: undefined, outcome: 'REVIEW_NEEDED', rounds: [{ round: 1 }] })));
         open();

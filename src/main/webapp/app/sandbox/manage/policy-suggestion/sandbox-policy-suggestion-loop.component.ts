@@ -22,6 +22,7 @@ import { switchMap, timeout } from 'rxjs/operators';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
+import { PolicySuggestionLoopOutcome } from 'app/openapi/model/policy-suggestion-loop-outcome';
 import { PolicySuggestionLoopState } from 'app/openapi/model/policy-suggestion-loop-state';
 import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 import { countKey } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
@@ -111,7 +112,8 @@ export class SandboxPolicySuggestionLoopComponent {
     readonly endSeverity = computed<'success' | 'warn' | 'error'>(() => {
         switch (this.loop()?.state) {
             case PolicySuggestionLoopState.Finished:
-                return 'success';
+                // Without anything new to allow, the solution can still have blocked accesses, which the instructor has to look at.
+                return this.loop()?.outcome === PolicySuggestionLoopOutcome.NothingToAllow ? 'warn' : 'success';
             case PolicySuggestionLoopState.Stopped:
                 return 'warn';
             default:
