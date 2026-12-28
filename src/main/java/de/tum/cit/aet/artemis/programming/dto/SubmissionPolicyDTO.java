@@ -69,6 +69,15 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
     }
 
     /**
+     * Copies the policy without its id, which belongs to the exported exercise.
+     *
+     * @return the same policy with a {@code null} id
+     */
+    public SubmissionPolicyDTO withoutId() {
+        return new SubmissionPolicyDTO(null, type, submissionLimit, exceedingPenalty, active);
+    }
+
+    /**
      * Builds the matching {@link SubmissionPolicy} subclass from this DTO. The id is copied through so that a policy
      * loaded from the database and sent back keeps its identity — an id-less transient policy would insert a second
      * {@code submission_policy} row when a policy is updated. The back-reference to the programming exercise is never set.
