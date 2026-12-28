@@ -27,22 +27,12 @@ import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
-import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 
 /**
  * A Participation.
@@ -54,18 +44,6 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "P")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// Annotation necessary to distinguish between concrete implementations of Exercise when deserializing from JSON
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = StudentParticipation.class, name = "student"),
-    @JsonSubTypes.Type(value = ProgrammingExerciseStudentParticipation.class, name = "programming"),
-    @JsonSubTypes.Type(value = TemplateProgrammingExerciseParticipation.class, name = "template"),
-    @JsonSubTypes.Type(value = SolutionProgrammingExerciseParticipation.class, name = "solution"),
-    @JsonSubTypes.Type(value = ExampleParticipation.class, name = "example"),
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class Participation extends DomainObject implements ParticipationInterface {
 
     @Enumerated(EnumType.STRING)
@@ -90,7 +68,6 @@ public abstract class Participation extends DomainObject implements Participatio
     // and the gain from fetching lazy here is minimal
     @ManyToOne(optional = false)
     @JoinColumn(name = "exercise_id", nullable = false)
-    @JsonIgnoreProperties("studentParticipations")
     @Parent
     protected Exercise exercise;
 
@@ -103,7 +80,6 @@ public abstract class Participation extends DomainObject implements Participatio
      * participationId to all submissions.
      */
     @OneToMany(mappedBy = "participation", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties({ "participation" })
     private Set<Submission> submissions = new HashSet<>();
 
     /**
@@ -185,7 +161,6 @@ public abstract class Participation extends DomainObject implements Participatio
      *
      * @return true if the participation is only used for practicing after the due date
      */
-    @JsonIgnore
     public boolean isPracticeMode() {
         return Boolean.TRUE.equals(testRun);
     }
@@ -290,10 +265,8 @@ public abstract class Participation extends DomainObject implements Participatio
 
     public abstract void filterSensitiveInformation();
 
-    @JsonIgnore
     public abstract String getType();
 
-    @JsonIgnore
     public boolean isAtLeastInitialized() {
         return this.initializationState == InitializationState.INITIALIZED || this.initializationState == InitializationState.FINISHED;
     }

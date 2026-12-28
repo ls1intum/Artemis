@@ -11,10 +11,6 @@ import jakarta.persistence.SecondaryTable;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -28,7 +24,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 @Entity
 @DiscriminatorValue("EP")
 @SecondaryTable(name = "example_participation_details")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExampleParticipation extends Participation {
 
     /** The discriminator the client reads to tell participation kinds apart. */
@@ -45,7 +40,6 @@ public class ExampleParticipation extends Participation {
     private String assessmentExplanation;
 
     @ManyToMany(mappedBy = "trainedExampleParticipations")
-    @JsonIgnoreProperties({ "trainedExampleParticipations", "assessedExercise" })
     private Set<TutorParticipation> tutorParticipations = new HashSet<>();
 
     @Nullable
@@ -78,7 +72,6 @@ public class ExampleParticipation extends Participation {
     /**
      * @return the only submission of this example, or null if it was not saved yet
      */
-    @JsonIgnore
     @Nullable
     public Submission getSubmission() {
         return getSubmissions().stream().findFirst().orElse(null);

@@ -12,11 +12,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -37,14 +32,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue("SP")
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = LockRepositoryPolicy.class, name = "lock_repository"),
-    @JsonSubTypes.Type(value = SubmissionPenaltyPolicy.class, name = "submission_penalty")
-})
-// @formatter:on
 public abstract class SubmissionPolicy extends DomainObject {
 
     /**
@@ -53,7 +40,6 @@ public abstract class SubmissionPolicy extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private ProgrammingExercise programmingExercise;
 

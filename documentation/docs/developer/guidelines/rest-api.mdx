@@ -306,7 +306,7 @@ Accessing a lazy association after the session closes can throw `LazyInitializat
 
 Represent a parent by its ID or a summary. For example, a lecture inside a course response must not include
 the course's lectures again. An entity never becomes JSON, so do not put Jackson annotations on it: they would have no
-effect. `EntityJsonArchitectureTest` lists the modules whose entities still have some, and this list only gets shorter.
+effect. `EntityJsonArchitectureTest` checks this.
 
 ### Share response fields with composition {/* #dto-composition */}
 

@@ -19,10 +19,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -34,7 +30,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
  */
 @Entity
 @Table(name = "programming_exercise_test_case")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ProgrammingExerciseTestCase extends DomainObject {
 
     private static final int MAX_TEST_NAME_LENGTH = 255;
@@ -69,11 +64,9 @@ public class ProgrammingExerciseTestCase extends DomainObject {
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "programming_exercise_task_test_case", joinColumns = @JoinColumn(name = "test_case_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "task_id", referencedColumnName = "id"))
-    @JsonIgnoreProperties({ "testCases", "exercise" })
     private Set<ProgrammingExerciseTask> tasks = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("testCases")
     @JoinColumn(nullable = false)
     @Parent
     private ProgrammingExercise exercise;
@@ -120,7 +113,6 @@ public class ProgrammingExerciseTestCase extends DomainObject {
         return testName.substring(0, prefixLength) + suffix + (truncatedParameters && parameterStart < prefixLength ? ")" : "");
     }
 
-    @JsonIgnore
     public String getTestClass() {
         return testClass;
     }
@@ -248,12 +240,10 @@ public class ProgrammingExerciseTestCase extends DomainObject {
         this.exercise = exercise;
     }
 
-    @JsonIgnore
     public boolean isAfterDueDate() {
         return visibility == Visibility.AFTER_DUE_DATE;
     }
 
-    @JsonIgnore
     public boolean isInvisible() {
         return visibility == Visibility.NEVER;
     }

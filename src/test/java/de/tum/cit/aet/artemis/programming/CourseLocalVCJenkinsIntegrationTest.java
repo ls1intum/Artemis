@@ -3438,12 +3438,13 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         byte[] iconBytes = CourseRequestUtilService.pngImage("icon");
         MockMultipartFile iconFile = new MockMultipartFile("file", "icon.png", MediaType.APPLICATION_JSON_VALUE, iconBytes);
-        CourseManagementDTO savedCourseWithFile = request.putWithMultipartFile("/api/course/courses/" + course.getId(), course, "course", iconFile, CourseManagementDTO.class,
-                HttpStatus.OK, null);
+        CourseManagementDTO savedCourseWithFile = request.putWithMultipartFile("/api/course/courses/" + course.getId(), CourseRequestUtilService.toCourseUpdateDTO(course),
+                "course", iconFile, CourseManagementDTO.class, HttpStatus.OK, null);
         Path path = new FileSystemLocation.CourseIcon(savedCourseWithFile.courseIcon()).path();
 
         course.setCourseIcon(null);
-        request.putWithMultipartFile("/api/course/courses/" + savedCourseWithFile.id(), course, "course", null, CourseManagementDTO.class, HttpStatus.OK, null);
+        request.putWithMultipartFile("/api/course/courses/" + savedCourseWithFile.id(), CourseRequestUtilService.toCourseUpdateDTO(course), "course", null,
+                CourseManagementDTO.class, HttpStatus.OK, null);
         await().until(() -> !Files.exists(path));
         course = courseRepository.findByIdElseThrow(course.getId());
         assertThat(course.getCourseIcon()).as("course icon was deleted correctly").isNull();

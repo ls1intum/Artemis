@@ -13,8 +13,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.MappedSuperclass;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -201,7 +199,6 @@ public abstract class BaseExercise extends ExerciseTimeline {
      *
      * @return the sanitized exercise title
      **/
-    @JsonIgnore
     public String getSanitizedExerciseTitle() {
         String sanitizedTitle = title == null ? "" : StringUtil.sanitizeStringForFileName(title);
         if (sanitizedTitle.isBlank()) {
@@ -218,7 +215,6 @@ public abstract class BaseExercise extends ExerciseTimeline {
      *
      * @return a non-empty title for the exercise
      **/
-    @JsonIgnore
     public String getExerciseNotificationTitle() {
         if (title == null || title.isBlank()) {
             return "unnamed exercise";

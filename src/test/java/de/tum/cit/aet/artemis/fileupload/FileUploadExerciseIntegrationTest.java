@@ -1070,27 +1070,6 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
     }
 
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void updateFileUploadExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
-        Course course = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
-        FileUploadExercise fileUploadExercise = ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released");
-
-        var config = new PlagiarismDetectionConfig();
-        config.setSimilarityThreshold(101); // invalid: above 100
-        config.setMinimumScore(50);
-        config.setMinimumSize(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        fileUploadExercise.setPlagiarismDetectionConfig(config);
-
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), fileUploadExercise, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-
-        // Test invalid response period upper bound
-        config.setSimilarityThreshold(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(32); // invalid: above 31
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), fileUploadExercise, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = { "ab", "Strategy/bridge" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")

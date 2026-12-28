@@ -6,14 +6,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "iris_lecture_unit_sync_state")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisLectureUnitSyncState extends DomainObject {
 
     public static final String STATUS_CLEAN = "CLEAN";

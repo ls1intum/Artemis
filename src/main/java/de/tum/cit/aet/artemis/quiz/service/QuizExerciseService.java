@@ -672,7 +672,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         deleteOldFiles(originalQuizExercise, files, oldPaths, filesToRemove);
 
         originalQuizExercise.setMaxPoints(originalQuizExercise.getOverallQuizPoints());
-        originalQuizExercise.reconnectJSONIgnoreAttributes();
+        originalQuizExercise.setParentOfChildren();
         updateResultsOnQuizChanges(originalQuizExercise);
         QuizExercise savedQuizExercise = save(originalQuizExercise);
 
@@ -1198,7 +1198,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         // Check if quiz has already started or ended, and reuse the fetched batches
         Set<QuizBatch> batches = checkQuizEditable(originalQuiz);
 
-        updatedQuiz.reconnectJSONIgnoreAttributes();
+        updatedQuiz.setParentOfChildren();
 
         if (originalQuiz.getQuizMode() == QuizMode.SYNCHRONIZED && updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED) {
             // The common start does not exist in the other modes. If it was kept, the quiz would count as started and be locked once that time passes. The quiz has not started

@@ -13,6 +13,7 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 
@@ -28,9 +29,12 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink.CompetencyExerciseId;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
+import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
 
 /**
  * Keeps entities out of websocket messages and out of every JSON document that the server writes or reads itself.
@@ -53,17 +57,16 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
             "Lti13LaunchRequest", "converts a claim that the learning platform sent", //
             "PublicProgrammingExerciseResultResource", "converts the request body that the build server sent");
 
-    /** The modules whose entities still have JSON annotations. Remove a module once its entities have none, and never add one. */
-    private static final Set<String> MODULES_WITH_JSON_ANNOTATIONS = Set.of("account", "assessment", "atlas", "core", "course", "exam", "exercise", "lecture", "programming",
-            "quiz");
-
+    /**
+     * Two classes keep an annotation, because JSON columns need it: the values inside these columns, such as an {@link AnswerOption}, inherit
+     * {@code @JsonInclude} from {@link DomainObject}, and the snapshot of an exercise version contains a {@link CompetencyExerciseId}.
+     */
     @Test
     void entitiesHaveNoJsonAnnotations() {
-        Map<String, Set<String>> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect())).filter(EntityJsonArchitectureTest::hasJsonAnnotations)
-                .collect(Collectors.groupingBy(type -> type.getPackageName().substring(ARTEMIS_PACKAGE.length() + 1).split("\\.")[0],
-                        Collectors.mapping(JavaClass::getSimpleName, Collectors.toSet())));
-        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.")
-                .containsOnlyKeys(MODULES_WITH_JSON_ANNOTATIONS);
+        Set<String> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect()) || type.isAnnotatedWith(Embeddable.class))
+                .filter(EntityJsonArchitectureTest::hasJsonAnnotations).map(JavaClass::getSimpleName).collect(Collectors.toSet());
+        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.").containsExactlyInAnyOrder("DomainObject",
+                "CompetencyExerciseId");
     }
 
     @Test

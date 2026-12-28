@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -197,17 +198,15 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         StudentParticipation ownParticipation = participationUtilService.createAndSaveParticipationForExercise(classExercise, TEST_PREFIX + "student1");
         StudentParticipation someoneElsesParticipation = participationUtilService.createAndSaveParticipationForExercise(classExercise, TEST_PREFIX + "student2");
 
-        ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
-        // This endpoint deserializes the request body into the entity, so a client can name any participation here. The
-        // server has to resolve the participation from the authenticated user, or from what the exam submission gate
-        // handed it, and never off the submission, or a student could write their submission into somebody else's
-        // participation.
-        submission.setParticipation(someoneElsesParticipation);
+        // A client can name any participation. The server has to resolve the participation from the authenticated user, or from what
+        // the exam submission gate handed it, or a student could write their submission into somebody else's participation.
+        Map<String, Object> submission = Map.of("submissionExerciseType", "modeling", "submitted", true, "model", validModel, "participation",
+                Map.of("id", someoneElsesParticipation.getId()));
 
-        ModelingSubmission returned = request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", submission,
-                ModelingSubmission.class, HttpStatus.OK);
+        ModelingSubmissionResponseDTO returned = request.postWithResponseBody("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions", submission,
+                ModelingSubmissionResponseDTO.class, HttpStatus.OK);
 
-        ModelingSubmission stored = modelingSubmissionRepo.findById(returned.getId()).orElseThrow();
+        ModelingSubmission stored = modelingSubmissionRepo.findById(returned.id()).orElseThrow();
         assertThat(stored.getParticipation().getId()).isEqualTo(ownParticipation.getId());
         assertThat(stored.getParticipation().getId()).isNotEqualTo(someoneElsesParticipation.getId());
     }

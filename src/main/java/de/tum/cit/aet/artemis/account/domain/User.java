@@ -36,11 +36,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.webauthn.api.Bytes;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
@@ -63,7 +58,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
  */
 @Entity
 @Table(name = "jhi_user")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Account root.")
 public class User extends AbstractAuditingEntity implements Participant {
 
@@ -92,7 +86,6 @@ public class User extends AbstractAuditingEntity implements Participant {
     @Column(length = USERNAME_MAX_LENGTH, unique = true, nullable = false)
     private String login;
 
-    @JsonIgnore
     @Column(name = "password_hash")
     private String password;
 
@@ -106,7 +99,6 @@ public class User extends AbstractAuditingEntity implements Participant {
 
     @Size(max = 20)
     @Column(name = "registration_number", length = 20, unique = true)
-    @JsonIgnore
     private String registrationNumber;
 
     // this value is typically null, except the registration number should be explicitly shown in the client
@@ -186,13 +178,8 @@ public class User extends AbstractAuditingEntity implements Participant {
      * When the account's credentials last changed - a completed password reset, a password change, or a deactivation.
      * A session issued before this point is not extended any further, so those events end long-lived sessions within one
      * rotation interval instead of leaving them to run to their full lifetime.
-     * <p>
-     * Server-internal, like the credential fields above: {@code User} itself is serialised by the course membership
-     * endpoints, so without {@code @JsonIgnore} this would tell every instructor and tutor when each of their course
-     * members last changed their password.
      */
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE)
-    @JsonIgnore
     private Set<UserCourseRole> courseRoles = new HashSet<>();
 
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
@@ -207,31 +194,24 @@ public class User extends AbstractAuditingEntity implements Participant {
     @ManyToMany
     @JoinTable(name = "user_organization", joinColumns = { @JoinColumn(name = "user_id", referencedColumnName = "id") }, inverseJoinColumns = {
             @JoinColumn(name = "organization_id", referencedColumnName = "id") })
-    @JsonIgnoreProperties(value = "user", allowSetters = true)
     private Set<Organization> organizations = new HashSet<>();
 
     @OneToMany(mappedBy = "student", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "student", allowSetters = true)
     public Set<TutorialGroupRegistration> tutorialGroupRegistrations = new HashSet<>();
 
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnore
     private Set<LectureUnitCompletion> completedLectureUnits = new HashSet<>();
 
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnore
     private Set<CompetencyProgress> competencyProgresses = new HashSet<>();
 
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnore
     private Set<LearningPath> learningPaths = new HashSet<>();
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
     private Set<ExamUser> examUsers = new HashSet<>();
 
     @OneToMany(mappedBy = "owner", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnore
     private Set<PushNotificationDeviceConfiguration> pushNotificationDeviceConfigurations = new HashSet<>();
 
     public User() {
@@ -431,7 +411,6 @@ public class User extends AbstractAuditingEntity implements Participant {
      *
      * @return true if the course roles are loaded and can be read without hitting the database
      */
-    @JsonIgnore
     public boolean isCourseRolesLoaded() {
         return Hibernate.isInitialized(courseRoles);
     }
@@ -442,7 +421,6 @@ public class User extends AbstractAuditingEntity implements Participant {
     }
 
     @Transient
-    @JsonIgnore
     private transient Map<Long, EnumSet<CourseRole>> courseRolesByCourseIdTransient = null;
 
     /**
@@ -452,7 +430,6 @@ public class User extends AbstractAuditingEntity implements Participant {
      *
      * @return a map from course id to the set of roles the user holds in that course (empty if no roles loaded)
      */
-    @JsonIgnore
     public Map<Long, EnumSet<CourseRole>> getCourseRolesByCourseId() {
         if (courseRolesByCourseIdTransient == null) {
             Map<Long, EnumSet<CourseRole>> map = new HashMap<>();
@@ -513,7 +490,6 @@ public class User extends AbstractAuditingEntity implements Participant {
     }
 
     @Override
-    @JsonIgnore
     public Set<User> getParticipants() {
         return Set.of(this);
     }
@@ -521,7 +497,6 @@ public class User extends AbstractAuditingEntity implements Participant {
     /**
      * @return an unmodifiable list of all granted authorities
      */
-    @JsonIgnore
     public List<SimpleGrantedAuthority> getGrantedAuthorities() {
         return getAuthorities().stream().map(authority -> new SimpleGrantedAuthority(authority.getName())).toList();
     }
@@ -532,7 +507,6 @@ public class User extends AbstractAuditingEntity implements Participant {
                 + '\'' + ", activated='" + activated + '\'' + ", langKey='" + langKey + '\'' + "}";
     }
 
-    @JsonIgnore
     public String toDatabaseString() {
         return "Student: login='" + login + '\'' + ", firstName='" + firstName + '\'' + ", lastName='" + lastName + '\'' + ", registrationNumber='" + registrationNumber + '\'';
     }
@@ -553,7 +527,6 @@ public class User extends AbstractAuditingEntity implements Participant {
         this.isTestUser = isTestUser;
     }
 
-    @JsonProperty("bot")
     public boolean isBot() {
         return IRIS_BOT_LOGIN.equals(this.login);
     }
@@ -587,7 +560,6 @@ public class User extends AbstractAuditingEntity implements Participant {
      *
      * @return the external id of the user, or null if the id is null
      */
-    @JsonIgnore
     public Bytes getExternalId() {
         if (this.getId() == null) {
             return null;

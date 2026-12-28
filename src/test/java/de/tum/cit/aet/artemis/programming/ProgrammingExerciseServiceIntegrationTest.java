@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -170,14 +171,16 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void importExercise_tutor_forbidden() throws Exception {
         final var toBeImported = createToBeImported();
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), toBeImported, HttpStatus.FORBIDDEN);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), ImportProgrammingExerciseRequestDTO.of(toBeImported, null),
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void importExercise_student_forbidden() throws Exception {
         final var toBeImported = createToBeImported();
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), toBeImported, HttpStatus.FORBIDDEN);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), ImportProgrammingExerciseRequestDTO.of(toBeImported, null),
+                HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -187,7 +190,7 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importExercise_payloadWithUnknownFields_isTolerated() throws Exception {
-        ObjectNode body = objectMapper.valueToTree(createToBeImported());
+        ObjectNode body = objectMapper.valueToTree(ImportProgrammingExerciseRequestDTO.of(createToBeImported(), null));
         body.put("removedLegacyProperty", "legacy value");
         body.putArray("removedLegacyCollection").add("legacy element");
         body.putObject("removedLegacyObject").put("nested", 1);
@@ -214,16 +217,18 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         exercise.setBonusPoints(0.25);
 
         var url = BASE_RESOURCE + "/import?sourceExerciseId=" + programmingExercise.getId();
-        request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(exercise))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
+        request.performMvcRequest(
+                post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(ImportProgrammingExerciseRequestDTO.of(exercise, null))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
 
         exercise.setMaxPoints(10.25);
         exercise.setBonusPoints(0.125);
-        request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(exercise))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
+        request.performMvcRequest(
+                post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(ImportProgrammingExerciseRequestDTO.of(exercise, null))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
 
         exercise.setBonusPoints(0.25);
-        var imported = request.postWithResponseBody(url, exercise, ProgrammingExercise.class, HttpStatus.OK);
+        var imported = request.postWithResponseBody(url, ImportProgrammingExerciseRequestDTO.of(exercise, null), ProgrammingExercise.class, HttpStatus.OK);
         assertThat(imported.getMaxPoints()).isEqualTo(10.25);
         assertThat(imported.getBonusPoints()).isEqualTo(0.25);
     }

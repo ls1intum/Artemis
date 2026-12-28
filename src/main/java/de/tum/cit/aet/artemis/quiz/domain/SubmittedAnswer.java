@@ -16,12 +16,6 @@ import org.hibernate.annotations.ConcreteProxy;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -34,43 +28,25 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "S")
 @ConcreteProxy
-
-// add JsonTypeInfo and JsonSubTypes annotation to help Jackson decide which class the JSON should be deserialized to
-// depending on the value of the "type" property.
-// Note: The "type" property has to be added by the client when making a request that includes a SubmittedAnswer Object
-// However, the "type" property will be automatically added by Jackson when an object is serialized
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = MultipleChoiceSubmittedAnswer.class, name = "multiple-choice"),
-    @JsonSubTypes.Type(value = DragAndDropSubmittedAnswer.class, name = "drag-and-drop"),
-    @JsonSubTypes.Type(value = ShortAnswerSubmittedAnswer.class, name = "short-answer")
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class SubmittedAnswer extends DomainObject {
 
     @Column(name = "score_in_points")
     private Double scoreInPoints;
 
     @ManyToOne
-    @JsonIgnoreProperties({ "questionStatistic", "exercise" })
     @JoinColumn(nullable = false)
     private QuizQuestion quizQuestion;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private QuizSubmission submission;
 
     // The student's submitted selection, stored as JSON instead of separate relational child tables/join tables (see SubmittedAnswerSelection). All three submitted-answer types
     // (drag-and-drop, multiple-choice, short-answer) use it.
-    // @JsonIgnore because this is an internal storage representation: subclasses expose the selection through their existing getters (e.g. getMappings()),
-    // preserving the REST/websocket wire format.
+    // Subclasses expose the selection through their getters (e.g. getMappings()).
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "selection")
-    @JsonIgnore
     private SubmittedAnswerSelection selection;
 
     public Double getScoreInPoints() {

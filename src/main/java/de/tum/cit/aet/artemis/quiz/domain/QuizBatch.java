@@ -11,9 +11,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -23,7 +20,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "quiz_batch")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class QuizBatch extends DomainObject {
 
     @Nullable
@@ -35,12 +31,10 @@ public class QuizBatch extends DomainObject {
     private String password;
 
     @Column(name = "creator_id")
-    @JsonIgnore
     private Long creator;
 
     @ManyToOne
     @JoinColumn(name = "quiz_id", nullable = false)
-    @JsonIgnore
     @Parent
     private QuizExercise quizExercise;
 
@@ -83,7 +77,6 @@ public class QuizBatch extends DomainObject {
      *
      * @return null, if the batch has not started, the remaining time in seconds otherwise
      */
-    @JsonIgnore
     public Long getRemainingTime() {
         return isStarted()
                 ? getQuizExercise() == null ? 0 : ChronoUnit.SECONDS.between(ZonedDateTime.now(), ChronoUnit.SECONDS.addTo(getStartTime(), getQuizExercise().getDuration()))
@@ -104,7 +97,6 @@ public class QuizBatch extends DomainObject {
      *
      * @return true if submissions are allowed, false otherwise
      */
-    @JsonIgnore
     public Boolean isSubmissionAllowed() {
         return isStarted() && getRemainingTime() + Constants.QUIZ_GRACE_PERIOD_IN_SECONDS > 0;
     }

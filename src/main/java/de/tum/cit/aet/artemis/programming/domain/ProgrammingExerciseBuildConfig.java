@@ -19,19 +19,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "programming_exercise_build_config")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 // We dont want to expose the programming exercise in the build config
-@JsonIgnoreProperties(value = { "programmingExercise" })
 public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseBuildConfig.class);
@@ -71,7 +64,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private ProgrammingExercise programmingExercise;
 
@@ -123,7 +115,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
         this.buildPlanAccessSecret = null;
     }
 
-    @JsonProperty("sequentialTestRuns")
     public boolean hasSequentialTestRuns() {
         return Objects.requireNonNullElse(sequentialTestRuns, false);
     }
@@ -264,7 +255,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      * @return the settings, or null if all of them have their default value
      */
     @Nullable
-    @JsonIgnore
     public BuildConfigAdvancedSettings getAdvancedSettings() {
         return advancedSettings;
     }
@@ -274,7 +264,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @param advancedSettings the new settings, may be null
      */
-    @JsonIgnore
     public void setAdvancedSettings(@Nullable BuildConfigAdvancedSettings advancedSettings) {
         this.advancedSettings = BuildConfigAdvancedSettings.normalized(advancedSettings);
     }
@@ -285,7 +274,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      * @return the window, or null if pushes are always built
      */
     @Nullable
-    @JsonIgnore
     public BuildTimeWindow getBuildTimeWindow() {
         return advancedSettings != null ? advancedSettings.buildTimeWindow() : null;
     }
@@ -295,7 +283,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @param buildTimeWindow the window, or null if pushes should always be built
      */
-    @JsonIgnore
     public void setBuildTimeWindow(@Nullable BuildTimeWindow buildTimeWindow) {
         setAdvancedSettings(new BuildConfigAdvancedSettings(getBranchingSettings(), buildTimeWindow));
     }
@@ -326,7 +313,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @return the build plan access value, null if none was generated
      */
-    @JsonIgnore
     @Nullable
     public String getBuildPlanAccessSecret() {
         return buildPlanAccessSecret;

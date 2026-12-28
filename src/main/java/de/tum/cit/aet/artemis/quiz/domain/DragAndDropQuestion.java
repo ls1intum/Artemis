@@ -17,10 +17,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -42,7 +38,6 @@ import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategyDragAndDropProp
  */
 @Entity
 @DiscriminatorValue(value = "DD")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DragAndDropQuestion extends QuizQuestion {
 
     private static final Logger log = LoggerFactory.getLogger(DragAndDropQuestion.class);
@@ -88,7 +83,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @return the stored filename of the background image
      */
-    @JsonIgnore
     public @Nullable String getBackgroundFilePath() {
         return backgroundFilePath;
     }
@@ -101,7 +95,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @return the served path of the background image
      */
-    @JsonProperty("backgroundFilePath")
     public String servedBackgroundFilePath() {
         return ServedFileUrl.dragAndDropBackground(getId(), backgroundFilePath);
     }
@@ -111,7 +104,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @param backgroundFilePath the filename of the background image, or the URL it is served under
      */
-    @JsonProperty("backgroundFilePath")
     public void setBackgroundFilePath(String backgroundFilePath) {
         this.backgroundFilePath = FileSystemLocation.storedFilename(backgroundFilePath);
     }
