@@ -11,17 +11,15 @@ describe('MeetingPatternPipe', () => {
     let translateService: TranslateService;
     let translateSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [RemoveSecondsPipe],
             providers: [MeetingPatternPipe, { provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                translateService = TestBed.inject(TranslateService);
-                pipe = TestBed.inject(MeetingPatternPipe);
-                translateSpy = vi.spyOn(translateService, 'instant');
-            });
+        }).compileComponents();
+
+        translateService = TestBed.inject(TranslateService);
+        pipe = TestBed.inject(MeetingPatternPipe);
+        translateSpy = vi.spyOn(translateService, 'instant');
     });
 
     afterEach(() => {

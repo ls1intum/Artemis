@@ -6,7 +6,7 @@ import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
 import { measure } from '../../../support/layout';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 const SUB_PIXEL_TOLERANCE = 1;
 
@@ -44,7 +44,7 @@ test.describe('Responsive modeling editor tile', { tag: '@fast' }, () => {
         await expect(page.locator('.modeling-editor')).toHaveCSS('border-top-left-radius', cornerRadius);
         await expect(page.locator('.modeling-submission').getByTestId('resizeable-container-left').first()).toHaveCSS('border-top-left-radius', cornerRadius);
 
-        const statusIsland = page.locator('[data-apollon-region="top-left"] .modeling-editor__status-island');
+        const statusIsland = page.locator('[data-apollon-region="top-left"]').getByTestId('modeling-editor-save-status');
         const actionIsland = page.locator('[data-apollon-region="top-right"] .modeling-editor__actions');
         const palette = page.locator('[data-apollon-control="apollon:palette"]');
         const zoom = page.locator('[data-apollon-control="apollon:zoom"]');
@@ -192,6 +192,6 @@ test.describe('Responsive modeling editor tile', { tag: '@fast' }, () => {
             })
             .toBe(true);
         await expect(page.getByTestId('modeling-editor-fullscreen')).toBeVisible();
-        await expect(page.locator('.modeling-editor__status-island span')).toBeVisible();
+        await expect(page.getByTestId('modeling-editor-save-status').locator('span')).toBeVisible();
     });
 });

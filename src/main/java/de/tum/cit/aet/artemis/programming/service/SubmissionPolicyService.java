@@ -18,7 +18,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.web.SubmissionPolicyResource;
@@ -28,24 +27,21 @@ import de.tum.cit.aet.artemis.programming.web.SubmissionPolicyResource;
 @Service
 public class SubmissionPolicyService {
 
-    private final ProgrammingExerciseRepository programmingExerciseRepository;
-
     private final SubmissionPolicyRepository submissionPolicyRepository;
 
     private final ProgrammingSubmissionRepository programmingSubmissionRepository;
 
     private final ParticipationRepository participationRepository;
 
-    public SubmissionPolicyService(ProgrammingExerciseRepository programmingExerciseRepository, SubmissionPolicyRepository submissionPolicyRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, ParticipationRepository participationRepository) {
-        this.programmingExerciseRepository = programmingExerciseRepository;
+    public SubmissionPolicyService(SubmissionPolicyRepository submissionPolicyRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
+            ParticipationRepository participationRepository) {
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.participationRepository = participationRepository;
     }
 
     /**
-     * Adds the submission policy to the programming exercise and saves both entities.
+     * Adds the submission policy to the programming exercise and stores it.
      * The submission policy must be set as either active or inactive by the client.
      * Currently, the client always sends inactive policies to prevent unwanted effects
      * on participations.
@@ -55,17 +51,15 @@ public class SubmissionPolicyService {
      * @return the persisted submission policy object that is associated with the programming exercise
      */
     public SubmissionPolicy addSubmissionPolicyToProgrammingExercise(SubmissionPolicy submissionPolicy, ProgrammingExercise programmingExercise) {
-        SubmissionPolicy addedSubmissionPolicy = submissionPolicyRepository.save(submissionPolicy);
-        programmingExercise.setSubmissionPolicy(addedSubmissionPolicy);
-        programmingExerciseRepository.save(programmingExercise);
-        return addedSubmissionPolicy;
+        return submissionPolicyRepository.createFor(programmingExercise, submissionPolicy);
     }
 
     /**
      * Validates the submission policy of a newly created exercise if it exists.
      * This is only called, when the client posts a new programming exercise either to
      * the regular programming exercise creation endpoint.
-     * In this case, the submission policy is activated by default.
+     * In this case, the submission policy is activated by default. It is stored once the exercise exists, because it
+     * holds the key to the exercise.
      *
      * @param programmingExercise that contains the submission policy that is to be checked
      */
@@ -76,9 +70,6 @@ public class SubmissionPolicyService {
         }
         submissionPolicy.setActive(true);
         validateSubmissionPolicy(submissionPolicy);
-        submissionPolicy = submissionPolicyRepository.save(submissionPolicy);
-        submissionPolicy.setProgrammingExercise(programmingExercise);
-        programmingExercise.setSubmissionPolicy(submissionPolicy);
     }
 
     /**
@@ -119,15 +110,13 @@ public class SubmissionPolicyService {
     }
 
     /**
-     * Removes the submission policy of a programming exercise. Before the policy is removed,
-     * the effect on participations is removed.
+     * Removes the submission policy of a programming exercise. With the policy, its effect on participations ends.
      *
      * @param programmingExercise for which the submission policy should be removed
      */
     public void removeSubmissionPolicyFromProgrammingExercise(ProgrammingExercise programmingExercise) {
-        disableSubmissionPolicy(programmingExercise.getSubmissionPolicy());
+        submissionPolicyRepository.deleteByProgrammingExerciseId(programmingExercise.getId());
         programmingExercise.setSubmissionPolicy(null);
-        programmingExerciseRepository.save(programmingExercise);
     }
 
     /**
@@ -212,12 +201,12 @@ public class SubmissionPolicyService {
             updateSubmissionPenaltyPolicy((SubmissionPenaltyPolicy) originalPolicy, (SubmissionPenaltyPolicy) newPolicy);
         }
 
-        // Case 3: A policy type change replaces the @OneToOne entity. Clearing the old id makes JPA insert the
-        // replacement instead of merging the previous policy.
+        // Case 3: A policy of another type is another row, which takes the place of the previous one.
         else {
-            newPolicy.setId(null);
-            newPolicy = addSubmissionPolicyToProgrammingExercise(newPolicy, programmingExercise);
-            return enableSubmissionPolicy(newPolicy);
+            newPolicy.setActive(true);
+            SubmissionPolicy replacement = submissionPolicyRepository.replaceFor(programmingExercise, newPolicy);
+            programmingExercise.setSubmissionPolicy(replacement);
+            return replacement;
         }
         return submissionPolicyRepository.save(originalPolicy);
     }

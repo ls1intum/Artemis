@@ -132,6 +132,7 @@
             [changedSections]="unsavedSections()"
             [hasUnsavedContent]="!!unitSection()?.hasUnsavedContent()"
             [isSavingContent]="!!unitSection()?.isSavingContent()"
+            [isAddingContent]="!!unitSection()?.isCreationFormOpen()"
             [isEditMode]="isEditMode()"
             (save)="save()"
             (leave)="previousState()"

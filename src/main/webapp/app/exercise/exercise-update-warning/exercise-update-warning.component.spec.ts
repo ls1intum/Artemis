@@ -12,8 +12,8 @@ describe('Exercise Update Warning Component Tests', () => {
     let comp: ExerciseUpdateWarningComponent;
     const dismissed = new Subject<unknown>();
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TumAetUiDialogRef, useValue: { close: vi.fn(), dismissed } },
                 { provide: TranslateService, useClass: MockTranslateService },

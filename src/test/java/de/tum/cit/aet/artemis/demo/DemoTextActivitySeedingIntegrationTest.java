@@ -15,8 +15,6 @@ import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -54,7 +52,7 @@ import de.tum.cit.aet.artemis.lecture.api.LectureApi;
 import de.tum.cit.aet.artemis.modeling.api.ModelingDemoApi;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingDemoApi;
 import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.dto.TextParticipationDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -64,10 +62,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Tests the text exercises the {@code demo} profile seeds, what the demo users did in them, and the grading scale of the demo course.
  * <p>
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds first and stays correct regardless of what ran before it, because seeding is idempotent and the demo course
- * persists in the shared test database. The methods must not run in parallel, hence {@link ExecutionMode#SAME_THREAD}.
+ * persists in the shared test database. The methods must not run in parallel, which the resource lock of the base class prevents.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String ONGOING_ESSAY_TITLE = "Essay: Monolith or Microservices?";
 

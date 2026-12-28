@@ -14,18 +14,8 @@ export class ProgrammingExerciseFeedbackPage extends AbstractExerciseFeedback {
 
     async shouldShowCodeFeedback(exerciseID: number, filename: string, feedback: string, points: string, editorPage: OnlineEditorPage) {
         await editorPage.openFileWithName(exerciseID, filename);
-        const feedbackElement = await this.findVisibleInlineFeedback();
+        const feedbackElement = this.page.getByTestId('code-editor-inline-feedback');
         await expect(feedbackElement.getByTestId('unified-feedback-text').filter({ hasText: feedback })).toBeVisible();
         await expect(feedbackElement.getByTestId('unified-feedback-points').filter({ hasText: points })).toBeVisible();
-    }
-
-    private async findVisibleInlineFeedback() {
-        // The direct conversion of the cy.get() with should('be.visible') to Playwright.
-        // Playwright handles visibility checks differently, so the check is incorporated into the expect statement.
-        // Note: Playwright's visibility checks are more strict than Cypress's.
-        // If the element's visibility varies dynamically, you may need to adjust the logic.
-        const feedbackElement = this.page.getByTestId('code-editor-inline-feedback');
-        await expect(feedbackElement).toBeVisible();
-        return feedbackElement;
     }
 }

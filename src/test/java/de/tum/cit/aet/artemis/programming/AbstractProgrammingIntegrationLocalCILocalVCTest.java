@@ -151,4 +151,21 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTest extends A
 
     @Autowired
     protected ProgrammingExerciseTestService programmingExerciseTestService;
+
+    /**
+     * Starts the build agent with empty queues. The test classes of this context share one agent, and some of them stop it, pause it or close its services, so a test that needs a
+     * build must not rely on the state the previous class left behind.
+     */
+    protected void startIdleBuildAgent() {
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
+        distributedDataAccessService.getDistributedBuildJobQueue().clear();
+        distributedDataAccessService.getDistributedProcessingJobs().clear();
+        distributedDataAccessService.getDistributedBuildResultQueue().clear();
+        if (buildAgentConfiguration.getBuildExecutor() == null) {
+            buildAgentConfiguration.openBuildAgentServices();
+        }
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.setPauseState(false);
+        sharedQueueProcessingService.init();
+    }
 }

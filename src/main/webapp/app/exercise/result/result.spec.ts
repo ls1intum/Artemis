@@ -69,8 +69,8 @@ describe('ResultComponent', () => {
 
     const textParticipation: StudentParticipation = { id: 6, type: ParticipationType.STUDENT, exercise: textExercise };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ResultComponent],
             providers: [
                 LocalStorageService,

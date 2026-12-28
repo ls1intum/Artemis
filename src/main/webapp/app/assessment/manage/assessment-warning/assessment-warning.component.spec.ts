@@ -16,19 +16,18 @@ describe('AssessmentWarningComponent', () => {
     let component: AssessmentWarningComponent;
     let fixture: ComponentFixture<AssessmentWarningComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [MockProvider(TranslateService)],
         })
             .overrideComponent(AssessmentWarningComponent, {
                 remove: { imports: [TranslateDirective] },
                 add: { imports: [MockDirective(TranslateDirective)] },
             })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AssessmentWarningComponent);
-                component = fixture.componentInstance;
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(AssessmentWarningComponent);
+        component = fixture.componentInstance;
     });
 
     it('should not be before exercise due date if the exercise has no due date', async () => {

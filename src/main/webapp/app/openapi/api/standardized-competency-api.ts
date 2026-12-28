@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { KnowledgeAreaResult } from '../model/knowledge-area-result';
 import { Source } from '../model/source';
 import { StandardizedCompetencyResult } from '../model/standardized-competency-result';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class StandardizedCompetencyApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

@@ -54,7 +54,8 @@ export function getStudentExamSummaryPdfResource(courseId: Signal<number | undef
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'timeZone', queryParams.timeZone);
         appendQueryParam(searchParams, 'language', queryParams.language);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/${studentExamIdValue}/summary/pdf${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/student-exams/${studentExamIdValue}/summary/pdf${query}`;
     });
 }

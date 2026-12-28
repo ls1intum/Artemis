@@ -155,13 +155,13 @@ describe('Grading presentation controls with the course grading editor', () => {
         component.gradeStepsModel.update((model) => ({ ...model, plagiarismGrade: 'PL' }));
         await settle();
         expect(modeButton('graded').getAttribute('aria-pressed')).toBe('true');
-        expect(component.validPresentationsConfig()).toBe(false);
+        expect(component.presentationsReason()).toBeDefined();
         await enter('field_numberPresentations', '5');
         await enter('field_weightPresentations', '');
         expect(modeButton('graded').getAttribute('aria-pressed')).toBe('true');
-        expect(component.validPresentationsConfig()).toBe(false);
+        expect(component.presentationsReason()).toBeDefined();
         await enter('field_weightPresentations', '0');
-        expect(component.validPresentationsConfig()).toBe(true);
+        expect(component.presentationsReason()).toBeUndefined();
         expect(component.gradingScale.presentationsWeight).toBe(0);
     });
 

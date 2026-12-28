@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
@@ -22,7 +23,6 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.merge.MergeStrategy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -34,7 +34,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -42,19 +41,32 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTOType;
+import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseRepositoryService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.web.repository.FileSubmission;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
-class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class AuxiliaryRepositoryResourceIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "auxiliaryrepositoryresourceint";
 
     private final String testRepoBaseUrl = "/api/programming/auxiliary-repositories/";
 
     @Autowired
+    private AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
+
+    @Autowired
     private ProgrammingExerciseRepositoryService programmingExerciseRepositoryService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
 
     private ProgrammingExercise programmingExercise;
 
@@ -103,7 +115,7 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
         auxRepoUri = new LocalVCRepositoryUri(localVCLocalCITestService.buildLocalVCUri(null, null, projectKey, auxSlug));
         // programmingExercise.setTestRepositoryUri(auxRepoUri.toString());
         var newAuxiliaryRepo = new AuxiliaryRepository();
-        newAuxiliaryRepo.setName("AuxiliaryRepo");
+        newAuxiliaryRepo.setName("auxiliary");
         newAuxiliaryRepo.setRepositoryUri(auxRepoUri.toString());
         newAuxiliaryRepo.setCheckoutDirectory("assignment/src");
         newAuxiliaryRepo.setExercise(programmingExercise);
@@ -337,20 +349,16 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
         assertThat(files).doesNotContainKey(currentLocalFolderName);
     }
 
-    // TODO fix tests - breaks in getLocalVCRepositoryUri
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCommitChanges() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        var receivedStatusBeforeCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
-        request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/commit", null, HttpStatus.OK, null);
-        var receivedStatusAfterCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-        var testRepoCommits = localAuxiliaryRepo.workingCopyCommits();
-        assertThat(testRepoCommits).hasSize(1);
-        assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
+    private void assertRepositoryStatus(RepositoryStatusDTOType expectedStatus) throws Exception {
+        var status = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
+        assertThat(status.repositoryStatus()).isEqualTo(expectedStatus);
+    }
+
+    private void assertContentOfCurrentFile(String expectedContent) throws Exception {
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("file", currentLocalFileName);
+        var file = request.get(testRepoBaseUrl + auxiliaryRepository.getId() + "/file", HttpStatus.OK, byte[].class, params);
+        assertThat(new String(file, StandardCharsets.UTF_8)).isEqualTo(expectedContent);
     }
 
     private List<FileSubmission> getFileSubmissions() {
@@ -427,36 +435,26 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSaveFiles() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        assertThat(Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + currentLocalFileName)).exists();
         request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=false", getFileSubmissions(), HttpStatus.OK);
-        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("file", currentLocalFileName);
-        var updated = request.get(testRepoBaseUrl + auxiliaryRepository.getId() + "/file", HttpStatus.OK, byte[].class, params);
-        assertThat(new String(updated)).isEqualTo("updatedFileContent");
+
+        assertContentOfCurrentFile("updatedFileContent");
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSaveFilesAndCommit() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        assertThat(Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + currentLocalFileName)).exists();
-
-        var receivedStatusBeforeCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
+        // The commit triggers a build of the solution.
+        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseUtilService.saveBuildConfigIfMissing(programmingExercise);
+        int commitsBefore = localAuxiliaryRepo.bareRepositoryCommits().size();
 
         request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=true", getFileSubmissions(), HttpStatus.OK);
 
-        var receivedStatusAfterCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-
-        Path filePath = Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + currentLocalFileName);
-        assertThat(filePath).hasContent("updatedFileContent");
-
-        var testRepoCommits = localAuxiliaryRepo.workingCopyCommits();
-        assertThat(testRepoCommits).hasSize(1);
-        assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
+        assertRepositoryStatus(RepositoryStatusDTOType.CLEAN);
+        assertContentOfCurrentFile("updatedFileContent");
+        var commits = localAuxiliaryRepo.bareRepositoryCommits();
+        assertThat(commits).hasSize(commitsBefore + 1);
+        assertThat(commits.getFirst().getAuthorIdent().getName()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getName());
     }
 
     @Test
@@ -488,113 +486,31 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
         request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=true", List.of(), HttpStatus.NOT_FOUND);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testPullChanges() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        String fileName = "remoteFile";
+        assertContentOfCurrentFile(currentLocalFileContent);
+        FileUtils.writeStringToFile(localAuxiliaryRepo.workingCopyPath().resolve(currentLocalFileName).toFile(), "pushed from the IDE", StandardCharsets.UTF_8);
+        localAuxiliaryRepo.workingCopy().add().addFilepattern(".").call();
+        GitService.commit(localAuxiliaryRepo.workingCopy()).setMessage("Pushed from the IDE").call();
+        localAuxiliaryRepo.workingCopy().push().setRemote("origin").call();
 
-        // Create a commit for the local
-        request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/commit", null, HttpStatus.OK, null);
-        try (var remoteRepository = gitService.getExistingCheckedOutRepositoryByLocalPath(localAuxiliaryRepo.bareRepositoryPath(), null)) {
+        request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/pull", null, HttpStatus.OK, null);
 
-            // Create file in the remote repository
-            Path filePath = Path.of(localAuxiliaryRepo.bareRepositoryPath().toFile() + "/" + fileName);
-            Files.createFile(filePath);
-
-            // Check if the file exists in the remote repository and that it doesn't yet exist in the local repository
-            assertThat(Path.of(localAuxiliaryRepo.bareRepositoryPath().toFile() + "/" + fileName)).exists();
-            assertThat(Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + fileName)).doesNotExist();
-
-            // Stage all changes and make a second commit in the remote repository
-            gitService.stageAllChanges(remoteRepository);
-            GitService.commit(localAuxiliaryRepo.bareRepository()).setMessage("TestCommit").setAllowEmpty(true).setCommitter("testname", "test@email").call();
-
-            // Checks if the current commit is not equal on the local and the remote repository
-            assertThat(localAuxiliaryRepo.workingCopyCommits().getFirst()).isNotEqualTo(localAuxiliaryRepo.bareRepositoryCommits().getFirst());
-
-            // Execute the Rest call
-            request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/pull", null, HttpStatus.OK, null);
-
-            // Check if the current commit is the same on the local and the remote repository and if the file exists on the local repository
-            assertThat(localAuxiliaryRepo.workingCopyCommits().getFirst()).isEqualTo(localAuxiliaryRepo.bareRepositoryCommits().getFirst());
-            assertThat(Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + fileName)).exists();
-        }
+        // Read the working copy directly, because the endpoint that returns a file pulls as well.
+        assertThat(gitService.getDefaultLocalCheckOutPathOfRepo(auxRepoUri).resolve(currentLocalFileName)).hasContent("pushed from the IDE");
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testResetToLastCommit() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        String fileName = "testFile";
-        try (var localRepo = gitService.getExistingCheckedOutRepositoryByLocalPath(localAuxiliaryRepo.workingCopyPath(), null);
-                var remoteRepo = gitService.getExistingCheckedOutRepositoryByLocalPath(localAuxiliaryRepo.bareRepositoryPath(), null)) {
+        request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=false", getFileSubmissions(), HttpStatus.OK);
+        assertRepositoryStatus(RepositoryStatusDTOType.UNCOMMITTED_CHANGES);
 
-            // Check status of git before the commit
-            var receivedStatusBeforeCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
+        request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/reset", null, HttpStatus.OK, null);
 
-            // Create a commit for the local and the remote repository
-            request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/commit", null, HttpStatus.OK, null);
-
-            // Check status of git after the commit
-            var receivedStatusAfterCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-
-            // Create file in the local repository and commit it
-            Path localFilePath = Path.of(localAuxiliaryRepo.workingCopyPath().toFile() + "/" + fileName);
-            var localFile = Files.createFile(localFilePath).toFile();
-            // write content to the created file
-            FileUtils.write(localFile, "local", Charset.defaultCharset());
-            gitService.stageAllChanges(localRepo);
-            GitService.commit(localAuxiliaryRepo.workingCopy()).setMessage("local").call();
-
-            // Create file in the remote repository and commit it
-            Path remoteFilePath = Path.of(localAuxiliaryRepo.bareRepositoryPath().toFile() + "/" + fileName);
-            var remoteFile = Files.createFile(remoteFilePath).toFile();
-            // write content to the created file
-            FileUtils.write(remoteFile, "remote", Charset.defaultCharset());
-            gitService.stageAllChanges(remoteRepo);
-            GitService.commit(localAuxiliaryRepo.bareRepository()).setMessage("remote").call();
-
-            // Merge the two and a conflict will occur
-            localAuxiliaryRepo.workingCopy().fetch().setRemote("origin").call();
-            List<Ref> refs = localAuxiliaryRepo.workingCopy().branchList().setListMode(ListBranchCommand.ListMode.REMOTE).call();
-            var result = localAuxiliaryRepo.workingCopy().merge().include(refs.getFirst().getObjectId()).setStrategy(MergeStrategy.RESOLVE).call();
-            var status = localAuxiliaryRepo.workingCopy().status().call();
-            assertThat(status.getConflicting()).isNotEmpty();
-            assertThat(result.getMergeStatus()).isEqualTo(MergeResult.MergeStatus.CONFLICTING);
-
-            // Execute the reset Rest call
-            request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/reset", null, HttpStatus.OK, null);
-
-            // Check the git status after the reset
-            status = localAuxiliaryRepo.workingCopy().status().call();
-            assertThat(status.getConflicting()).isEmpty();
-            assertThat(localAuxiliaryRepo.workingCopyCommits().getFirst()).isEqualTo(localAuxiliaryRepo.bareRepositoryCommits().getFirst());
-            var receivedStatusAfterReset = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusAfterReset.repositoryStatus()).hasToString("CLEAN");
-        }
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetStatus() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        var receivedStatusBeforeCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-
-        // The current status is "uncommited changes", since we added files and folders, but we didn't commit yet
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
-
-        // Perform a commit to check if the status changes
-        request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/commit", null, HttpStatus.OK, null);
-
-        // Check if the status of git is "clean" after the commit
-        var receivedStatusAfterCommit = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
+        assertRepositoryStatus(RepositoryStatusDTOType.CLEAN);
+        assertContentOfCurrentFile(currentLocalFileContent);
     }
 
     @Test
@@ -603,16 +519,6 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
         programmingExerciseRepository.save(programmingExercise);
         // student1 should not have access to instructor1's tests repository even if they assume the role of an INSTRUCTOR.
         request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.FORBIDDEN, RepositoryStatusDTO.class);
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testIsClean() throws Exception {
-        programmingExerciseRepository.save(programmingExercise);
-        var status = request.get(testRepoBaseUrl + auxiliaryRepository.getId(), HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(status).isNotNull();
-        assertThat(status.repositoryStatus()).isEqualTo(RepositoryStatusDTOType.CLEAN);
     }
 
     @Test

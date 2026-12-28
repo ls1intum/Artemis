@@ -120,8 +120,7 @@ public record CreateProgrammingExerciseDTO(@Nullable Long id, String title, Stri
         List<AuxiliaryRepositoryDTO> auxiliaryRepositories = Hibernate.isInitialized(exercise.getAuxiliaryRepositories())
                 ? exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList()
                 : null;
-        var submissionPolicyEntity = exercise.getSubmissionPolicy();
-        var submissionPolicy = submissionPolicyEntity != null && Hibernate.isInitialized(submissionPolicyEntity) ? SubmissionPolicyDTO.of(submissionPolicyEntity) : null;
+        var submissionPolicy = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
         var plagiarismDetectionConfigEntity = exercise.getPlagiarismDetectionConfig();
         var plagiarismDetectionConfig = plagiarismDetectionConfigEntity != null && Hibernate.isInitialized(plagiarismDetectionConfigEntity)
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)

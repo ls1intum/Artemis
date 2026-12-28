@@ -15,7 +15,7 @@ import { ACCEPTED_FILE_EXTENSIONS_FILE_BROWSER, ALLOWED_FILE_EXTENSIONS_HUMAN_RE
 import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
 import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { UnitFormChange } from 'app/lecture/manage/lecture-units/unit-form-change.model';
+import { UnitFormChange, hasFormInput } from 'app/lecture/manage/lecture-units/unit-form-change.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -300,6 +300,12 @@ export class AttachmentVideoUnitFormComponent {
             this.isReleaseDateTextValid() &&
             (!this.uploadSelected() || !this.recordingAvailable() || (!!this.recording() && !this.recordingInvalid()))
         );
+    });
+
+    /** Whether the form of a new item holds anything the user entered. */
+    readonly hasInput = computed(() => {
+        this.formEvent();
+        return hasFormInput(this.form) || !this.isReleaseDateTextValid() || !!this.fileName() || !!this.recording();
     });
 
     /** Whether the details that an item edited in place saves automatically can be saved; a new video link or its helper do not count. */

@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -97,9 +96,6 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Autowired
     private ExerciseService exerciseService;
-
-    @Autowired
-    private ParticipationService participationService;
 
     @Autowired
     private CourseAthenaConfigRepository courseAthenaConfigRepository;
@@ -172,13 +168,13 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
             assertThat(StreamSupport.stream(submissions.spliterator(), false).anyMatch(submission -> submission.path("results").size() > 0))
                     .as("a %s submission carries its visible results", exercise.getType()).isTrue();
         }
-        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
+        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimes(6);
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
         assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();
-        assertThat(textResponse.path("plagiarismCaseInfo").size()).isEqualTo(3);
+        assertThat(textResponse.path("plagiarismCaseInfo")).hasSize(3);
         JsonNode quizResponse = getJson("/api/exercise/exercises/" + ExerciseUtilService.getFirstExerciseWithType(course, QuizExercise.class).getId() + "/details");
-        assertThat(quizResponse.at("/exercise/quizBatches").size()).as("the synchronized quiz reports its batch").isEqualTo(1);
+        assertThat(quizResponse.at("/exercise/quizBatches")).as("the synchronized quiz reports its batch").hasSize(1);
     }
 
     @Test
@@ -360,7 +356,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addSubmissionWithResult(participation, new ProgrammingSubmission(), AssessmentType.AUTOMATIC);
 
         JsonNode response = assertSubmissionsMatchEntityWire(participation.getId());
-        assertThat(response.size()).isEqualTo(2);
+        assertThat(response).hasSize(2);
         assertThat(response.at("/0/participation/type").asString()).isEqualTo("programming");
         assertThat(response.at("/0/participation/team/shortName").asString()).isEqualTo(TEST_PREFIX + "substeam");
     }
@@ -522,7 +518,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
         exerciseService.setAssignedTeamIds(List.of(exercise), user.getId());
         courseAthenaConfigRepository.attachToCourseOf(exercise);
-        List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
+        List<StudentParticipation> participations = studentParticipationRepository.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
         exercise.setStudentParticipations(new HashSet<>());
         for (StudentParticipation participation : participations) {
             exercise.filterResultsForStudents(participation);

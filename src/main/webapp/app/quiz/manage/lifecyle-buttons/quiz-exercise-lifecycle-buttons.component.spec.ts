@@ -37,8 +37,8 @@ describe('QuizExercise Lifecycle Buttons Component', () => {
     const generatedQuizBatch: GeneratedQuizBatch = { id: 567 };
     const route = { snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 LocalStorageService,

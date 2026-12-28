@@ -40,7 +40,8 @@ export function getExamRoomOverviewResource(params: Signal<GetExamRoomOverviewPa
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'courseId', queryParams.courseId);
         appendQueryParam(searchParams, 'examId', queryParams.examId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/rooms/overview${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/rooms/overview${query}`;
     });
 }
