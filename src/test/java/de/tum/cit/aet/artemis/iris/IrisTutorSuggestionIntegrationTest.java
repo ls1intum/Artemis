@@ -1,9 +1,16 @@
 package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toInstant;
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
+import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.messageDTO;
+import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.statusDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,7 +39,9 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisTutorSuggestionSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -165,6 +174,7 @@ class IrisTutorSuggestionIntegrationTest extends AbstractIrisIntegrationTest {
         var irisSession = request.postWithResponseBody(tutorSuggestionUrl(post.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.CREATED);
         irisRequestMockProvider.mockTutorSuggestionResponse(dto -> {
             assertThat(dto.settings().authenticationToken()).isNotNull();
+            assertThat(dto.chatMode()).as("Pyris rejects the request without a chat mode").isEqualTo(IrisChatMode.COURSE_CHAT);
 
             pipelineDone.set(true);
         });
@@ -330,6 +340,13 @@ class IrisTutorSuggestionIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(messages.getFirst().getSender()).isEqualTo(IrisMessageSender.ARTIFACT);
         assertThat(messages.get(1).getContent().getFirst().toString()).contains("Test result");
         assertThat(messages.get(1).getSender()).isEqualTo(IrisMessageSender.LLM);
+
+        // Without the final state, the chat of the tutor would show "Thinking..." until a reload
+        verifyWebsocketActivityWasExactly(TEST_PREFIX + "tutor1", String.valueOf(irisSession.id()), messageDTO("Test suggestion"), messageDTO("Test result"),
+                statusDTO(PyrisRunState.FINISHED));
+        // The messages can arrive after the final state, so they must not carry a state that replaces it
+        verify(websocketMessagingService, never()).sendMessageToUser(eq(TEST_PREFIX + "tutor1"), userTopic("/topic/iris/" + irisSession.id()),
+                argThat(payload -> payload instanceof IrisChatWebsocketDTO dto && dto.message() != null && dto.runState() != null));
     }
 
     private static String tutorSuggestionUrl(long sessionId) {
