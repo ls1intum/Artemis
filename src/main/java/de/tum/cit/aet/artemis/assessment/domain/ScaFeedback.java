@@ -11,8 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
@@ -36,7 +34,6 @@ public class ScaFeedback extends DomainObject {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "result_id")
-    @JsonIgnore
     @Parent
     private Result result;
 
@@ -92,7 +89,6 @@ public class ScaFeedback extends DomainObject {
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "message_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
-    @JsonIgnore
     private FeedbackMessage message;
 
     /**
@@ -211,7 +207,6 @@ public class ScaFeedback extends DomainObject {
     /**
      * @return the deduplicated message text, or {@code null}. May trigger lazy initialization.
      */
-    @JsonIgnore
     public String getMessageText() {
         return message == null ? null : message.getText();
     }
@@ -220,7 +215,6 @@ public class ScaFeedback extends DomainObject {
      * @return the credits of this issue: {@code -penalty}, or 0 if no penalty applies (e.g. the category
      *         is not graded).
      */
-    @JsonIgnore
     public double getCredits() {
         return penalty == null ? 0.0 : -penalty;
     }

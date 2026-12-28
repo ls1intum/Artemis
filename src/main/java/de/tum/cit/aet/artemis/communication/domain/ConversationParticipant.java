@@ -10,10 +10,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -21,17 +17,14 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "conversation_participant")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ConversationParticipant extends DomainObject {
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private Conversation conversation;
 
     @ManyToOne
-    @JsonIncludeProperties({ "id", "firstName", "lastName" })
     @JoinColumn(nullable = false)
     @NonNull
     @Parent

@@ -13,12 +13,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 @Entity
 @DiscriminatorValue("A")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class AttachmentVideoUnit extends LectureUnit {
 
     // Note: Name and Release Date will always be taken from associated attachment
@@ -33,7 +29,6 @@ public class AttachmentVideoUnit extends LectureUnit {
     private String videoSource;
 
     @OneToOne(mappedBy = "attachmentVideoUnit", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "attachmentVideoUnit", allowSetters = true)
     private Attachment attachment;
 
     /**
@@ -42,7 +37,6 @@ public class AttachmentVideoUnit extends LectureUnit {
      * {@code SlideRepository}, whose queries filter them.
      */
     @OneToMany(mappedBy = "attachmentVideoUnit", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("attachmentVideoUnit")
     @OrderBy("slideNumber ASC")
     private List<Slide> slides = new ArrayList<>();
 

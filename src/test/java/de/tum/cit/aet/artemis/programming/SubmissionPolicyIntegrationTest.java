@@ -771,7 +771,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     }
 
     private void addSubmissionPolicy_badRequest(SubmissionPolicy submissionPolicy) throws Exception {
-        request.post(requestUrl(), submissionPolicy, HttpStatus.BAD_REQUEST);
+        request.post(requestUrl(), SubmissionPolicyDTO.of(submissionPolicy), HttpStatus.BAD_REQUEST);
     }
 
     private record SubmissionPolicyBuilder(SubmissionPolicy policy) {

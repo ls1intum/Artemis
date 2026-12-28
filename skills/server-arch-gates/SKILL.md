@@ -162,7 +162,8 @@ exceptions. Enforced by `JacksonTreeModelArchitectureTest` in
 **No entity in a websocket message or in JSON.** Send, write and read a DTO, also inside collections and other records. The
 rule looks at the type of the value at each call of `WebsocketMessagingService`, of Jackson's `writeValue…`, `readValue` and
 `convertValue`, and of `RestClient`'s `body`. "Passes a value of an unknown type" means that the code does not name the type:
-assign the value to a variable that declares it. Enforced by `EntityJsonArchitectureTest` in
+assign the value to a variable that declares it. For the same reason, an entity has no Jackson annotations.
+Enforced by `EntityJsonArchitectureTest` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
 
 **Endpoints opted in to access tokens.** Opting an endpoint in with `@AllowedScopes` makes it reachable by a coding agent that
