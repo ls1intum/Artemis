@@ -4,24 +4,14 @@
  * - Word parsing and display
  * - Word index calculation
  * - Word selection handling and reversal
- * - Assessment event tracking
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ManualTextSelectionComponent } from 'app/text/manage/assess/manual-text-selection/manual-text-selection.component';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { FeedbackType } from 'app/assessment/shared/entities/feedback.model';
-import { TextBlock, TextBlockType } from 'app/text/shared/entities/text-block.model';
+import { TextBlock } from 'app/text/shared/entities/text-block.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { TextBlockRefGroup } from 'app/text/manage/assess/manual-textblock-selection/manual-textblock-selection.component';
-import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { AccountService } from 'app/core/auth/account.service';
-import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
-import { ActivatedRoute } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
 
@@ -49,12 +39,7 @@ describe('ManualTextSelectionComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            providers: [
-                { provide: ActivatedRoute, useValue: new MockActivatedRoute({ id: 123 }) },
-                { provide: AccountService, useClass: MockAccountService },
-                { provide: ProfileService, useClass: MockProfileService },
-                provideHttpClient(),
-            ],
+            imports: [ManualTextSelectionComponent],
         })
             .compileComponents()
             .then(() => {
@@ -90,12 +75,11 @@ describe('ManualTextSelectionComponent', () => {
         expect(component.selectedWords[1]).toEqual({ word: 'last', index: 6 });
     });
 
-    it('should send assessment event when selecting text block manually', () => {
+    it('should emit the selected words when a text block is selected manually', () => {
         component.ready = true;
-        const sendAssessmentEventSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
+        const didSelectWordSpy = vi.spyOn(component.didSelectWord, 'emit');
         component.selectWord('lastWord');
         fixture.changeDetectorRef.detectChanges();
-        expect(sendAssessmentEventSpy).toHaveBeenCalledOnce();
-        expect(sendAssessmentEventSpy).toHaveBeenCalledWith(TextAssessmentEventType.ADD_FEEDBACK_MANUALLY_SELECTED_BLOCK, FeedbackType.MANUAL, TextBlockType.MANUAL);
+        expect(didSelectWordSpy).toHaveBeenCalledExactlyOnceWith(component.selectedWords);
     });
 });

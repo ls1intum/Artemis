@@ -41,7 +41,7 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
     }
 
     public Set<LectureUnitCompletion> findByLectureUnitsAndUserId(Collection<? extends LectureUnit> lectureUnits, Long userId) {
-        return lectureUnitCompletionRepository.findByLectureUnitsAndUserId(lectureUnits, userId);
+        return lectureUnitCompletionRepository.findForDisplayByLectureUnitInAndUserId(lectureUnits, userId);
     }
 
     public Set<User> findCompletedUsersForLectureUnit(LectureUnit lectureUnit) {

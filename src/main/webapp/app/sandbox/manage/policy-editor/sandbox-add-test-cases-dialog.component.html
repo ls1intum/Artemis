@@ -51,7 +51,10 @@
                     } @else {
                         <button
                             type="button"
-                            class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) cursor-pointer text-xs"
+                            tumAetUiButton
+                            severity="secondary"
+                            variant="text"
+                            size="small"
                             [attr.aria-expanded]="packageOpen"
                             [attr.aria-label]="((packageOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + group.packageName"
                             (click)="toggleOpen(group.packageName)"
@@ -97,7 +100,10 @@
                             @if (node.expandable && !searching()) {
                                 <button
                                     type="button"
-                                    class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) cursor-pointer text-xs"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="text"
+                                    size="small"
                                     [attr.aria-expanded]="classOpen"
                                     [attr.aria-label]="((classOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + node.simpleName"
                                     (click)="toggleOpen(node.qualifiedName)"

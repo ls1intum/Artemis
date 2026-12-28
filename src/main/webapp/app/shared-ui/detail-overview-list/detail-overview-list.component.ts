@@ -4,7 +4,9 @@ import { isEmpty } from 'lodash-es';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ApollonConversionApi } from 'app/openapi/api/apollon-conversion-api';
+import { downloadStream } from 'app/foundation/util/download.util';
+import { tap } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { UMLModel } from '@tumaet/apollon/model';
@@ -75,7 +77,7 @@ export enum DetailType {
     ],
 })
 export class DetailOverviewListComponent {
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly apollonConversionApi = inject(ApollonConversionApi);
     private readonly alertService = inject(AlertService);
 
     protected readonly isEmpty = isEmpty;
@@ -107,11 +109,14 @@ export class DetailOverviewListComponent {
 
     downloadApollonDiagramAsPDf(umlModel?: UMLModel, title?: string) {
         if (umlModel) {
-            this.modelingExerciseService.convertToPdf(JSON.stringify(umlModel), `${title}-example-solution`).subscribe({
-                error: () => {
-                    this.alertService.error('artemisApp.modelingExercise.apollonConversion.error');
-                },
-            });
+            this.apollonConversionApi
+                .convertApollonModel({ model: JSON.stringify(umlModel) })
+                .pipe(tap((response) => downloadStream(response.body, 'application/pdf', `${title}-example-solution`)))
+                .subscribe({
+                    error: () => {
+                        this.alertService.error('artemisApp.modelingExercise.apollonConversion.error');
+                    },
+                });
         }
     }
 

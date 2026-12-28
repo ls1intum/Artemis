@@ -213,6 +213,21 @@ export function toLectureSeriesCreateRequest(draft: { title: string; startDate?:
 }
 
 /**
+ * The competency selection reports no links once the last one is removed, but the server reads missing links as "unchanged". So a unit
+ * that had links sends an empty list, and one without links sends none.
+ *
+ * @param links      the links that the form reports
+ * @param savedLinks the links that the unit had when it was loaded or saved last
+ * @returns the links for the update request
+ */
+export function competencyLinksToSend(
+    links: CompetencyLectureUnitLink[] | undefined,
+    savedLinks: CompetencyLectureUnitLink[] | undefined,
+): CompetencyLectureUnitLink[] | undefined {
+    return links ?? (savedLinks?.length ? [] : undefined);
+}
+
+/**
  * Builds the body of a lecture unit create or update request: the unit's fields with ISO dates and its competency
  * links reduced to what the server reads. Exercise categories are sent as the JSON strings the server stores.
  *

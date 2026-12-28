@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
 
@@ -63,6 +64,8 @@ public class SubmissionPolicyResource {
 
     private final SubmissionPolicyService submissionPolicyService;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
     private final ParticipationAuthorizationCheckService participationAuthCheckService;
@@ -74,12 +77,14 @@ public class SubmissionPolicyResource {
     private final ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard;
 
     public SubmissionPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, AuthorizationCheckService authorizationCheckService,
-            SubmissionPolicyService submissionPolicyService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
+            SubmissionPolicyService submissionPolicyService, SubmissionPolicyRepository submissionPolicyRepository,
+            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             ParticipationAuthorizationCheckService participationAuthCheckService, ExerciseVersionService exerciseVersionService, UserRepository userRepository,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.submissionPolicyService = submissionPolicyService;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.participationAuthCheckService = participationAuthCheckService;
         this.exerciseVersionService = exerciseVersionService;
@@ -100,7 +105,7 @@ public class SubmissionPolicyResource {
     public ResponseEntity<SubmissionPolicyDTO> getSubmissionPolicyOfExercise(@PathVariable Long exerciseId) {
         log.debug("REST request to get submission policy of programming exercise {}", exerciseId);
 
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+        ProgrammingExercise programmingExercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
         authorizationCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.STUDENT, programmingExercise, null);
 
         // an exercise without a policy keeps answering 200 with an empty body; the client maps that to undefined
@@ -129,7 +134,7 @@ public class SubmissionPolicyResource {
         log.debug("REST request to add submission policy to programming exercise {}", exerciseId);
 
         SubmissionPolicy addedSubmissionPolicy;
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+        ProgrammingExercise programmingExercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
 
         if (programmingExercise.getSubmissionPolicy() != null) {
             throw new BadRequestAlertException("The submission policy could not be added to the programming exercise, because it already has a submission policy.", ENTITY_NAME,
@@ -146,7 +151,7 @@ public class SubmissionPolicyResource {
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
             if (lease.coordinated()) {
-                programmingExercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+                programmingExercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
             }
             if (programmingExercise.getSubmissionPolicy() != null) {
                 throw new BadRequestAlertException("The submission policy could not be added to the programming exercise, because it already has a submission policy.", ENTITY_NAME,
@@ -183,7 +188,7 @@ public class SubmissionPolicyResource {
     public ResponseEntity<Void> removeSubmissionPolicyFromProgrammingExercise(@PathVariable Long exerciseId) {
         log.debug("REST request to remove submission policy from programming exercise {}", exerciseId);
 
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+        ProgrammingExercise programmingExercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
 
         SubmissionPolicy submissionPolicy = programmingExercise.getSubmissionPolicy();
         if (submissionPolicy == null) {
@@ -194,7 +199,7 @@ public class SubmissionPolicyResource {
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
             if (lease.coordinated()) {
-                programmingExercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+                programmingExercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
             }
             submissionPolicy = programmingExercise.getSubmissionPolicy();
             if (submissionPolicy == null) {
@@ -235,13 +240,13 @@ public class SubmissionPolicyResource {
         log.debug("REST request to toggle the submission policy for programming exercise {}", exerciseId);
         HttpHeaders responseHeaders;
 
-        ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+        ProgrammingExercise exercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
 
         getSubmissionPolicy(activate, exercise);
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
             if (lease.coordinated()) {
-                exercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+                exercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
             }
             final var submissionPolicy = getSubmissionPolicy(activate, exercise);
             if (activate) {
@@ -261,13 +266,18 @@ public class SubmissionPolicyResource {
         }
     }
 
+    private ProgrammingExercise findExerciseWithSubmissionPolicyElseThrow(long exerciseId) {
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        submissionPolicyRepository.attachTo(exercise);
+        return exercise;
+    }
+
     private static SubmissionPolicy getSubmissionPolicy(boolean activate, ProgrammingExercise exercise) {
         SubmissionPolicy submissionPolicy = exercise.getSubmissionPolicy();
         if (submissionPolicy == null) {
             throw new BadRequestAlertException("The submission policy could not be toggled, because the programming exercise does not have a submission policy.", ENTITY_NAME,
                     "submissionPolicyToggleFailedPolicyNotExist");
         }
-        submissionPolicy.setProgrammingExercise(exercise);
         if (Objects.equals(activate, submissionPolicy.isActive())) {
             String errorKey = activate ? "submissionPolicyAlreadyEnabled" : "submissionPolicyAlreadyDisabled";
             String defaultMessage = activate ? "The submission policy could not be enabled, because it is already active."
@@ -300,7 +310,7 @@ public class SubmissionPolicyResource {
         log.debug("REST request to update the submission policy of programming exercise {}", exerciseId);
         HttpHeaders responseHeaders;
 
-        ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+        ProgrammingExercise exercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
 
         if (exercise.getSubmissionPolicy() == null) {
             throw new BadRequestAlertException("The submission policy could not be updated, because the programming exercise does not have a submission policy.", ENTITY_NAME,
@@ -313,7 +323,7 @@ public class SubmissionPolicyResource {
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
             if (lease.coordinated()) {
-                exercise = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(exerciseId);
+                exercise = findExerciseWithSubmissionPolicyElseThrow(exerciseId);
             }
             SubmissionPolicy submissionPolicy = exercise.getSubmissionPolicy();
             if (submissionPolicy == null) {

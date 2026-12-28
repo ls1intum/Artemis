@@ -1,9 +1,6 @@
 import { vi } from 'vitest';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MockPipe } from 'ng-mocks';
 import { CompetencySearchComponent } from 'app/atlas/manage/import/competency-search.component';
-import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
@@ -13,22 +10,20 @@ describe('CompetencySearchComponent', () => {
     let componentFixture: ComponentFixture<CompetencySearchComponent>;
     let component: CompetencySearchComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
-            imports: [CompetencySearchComponent, MockPipe(ArtemisTranslatePipe), ButtonComponent],
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
+            imports: [CompetencySearchComponent],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient(), provideHttpClientTesting()],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(CompetencySearchComponent);
-                component = componentFixture.componentInstance;
-                component.search.set({
-                    title: '',
-                    semester: '',
-                    courseTitle: '',
-                    description: '',
-                });
-            });
+        }).compileComponents();
+
+        componentFixture = TestBed.createComponent(CompetencySearchComponent);
+        component = componentFixture.componentInstance;
+        component.search.set({
+            title: '',
+            semester: '',
+            courseTitle: '',
+            description: '',
+        });
     });
 
     afterEach(() => {
@@ -40,48 +35,27 @@ describe('CompetencySearchComponent', () => {
         expect(component).toBeDefined();
     });
 
-    it('should reset', () => {
+    it('should update the filter while the user types', () => {
         componentFixture.detectChanges();
-        initializeSearch();
-
-        componentFixture.debugElement.nativeElement.querySelector('#resetFilterButton > .jhi-btn').click();
-
-        const current = component.search();
-        expect(current.title).toBe('');
-        expect(current.description).toBe('');
-        expect(current.courseTitle).toBe('');
-        expect(current.semester).toBe('');
+        const input: HTMLInputElement = componentFixture.nativeElement.querySelector('[data-testid="competency-search-title"] input');
+        input.value = 'classes';
+        input.dispatchEvent(new Event('input'));
+        expect(component.search()).toEqual({ title: 'classes', description: '', courseTitle: '', semester: '' });
     });
 
-    it('should submit with only title', () => {
+    it('should show the other fields on demand and clear them when they are hidden', () => {
         componentFixture.detectChanges();
-        initializeSearch();
+        const filterButton: HTMLButtonElement = componentFixture.nativeElement.querySelector('[data-testid="competency-search-filter"] button');
+        expect(componentFixture.nativeElement.querySelector('#course-title-input')).toBeNull();
 
-        componentFixture.debugElement.nativeElement.querySelector('#submitFilterButton > .jhi-btn').click();
-        expect(component.search()).toEqual({ title: 'any value', description: '', courseTitle: '', semester: '' });
-    });
-
-    it('should submit with advanced search', () => {
+        filterButton.click();
         componentFixture.detectChanges();
-        initializeSearch();
-        component.advancedSearchEnabled.set(true);
+        expect(componentFixture.nativeElement.querySelector('#course-title-input')).not.toBeNull();
+        component.search.set({ title: 'title', description: 'description', courseTitle: 'course', semester: 'WS26/27' });
 
-        componentFixture.debugElement.nativeElement.querySelector('#submitFilterButton > .jhi-btn').click();
-        expect(component.search()).toEqual({ title: 'any value', description: 'any value', courseTitle: 'any value', semester: 'any value' });
-    });
-
-    it('should toggle advanced search', () => {
+        filterButton.click();
         componentFixture.detectChanges();
-        const advancedSearchToggle = componentFixture.debugElement.nativeElement.querySelector('#toggleAdvancedSearch');
-
-        advancedSearchToggle.click();
-        expect(component.advancedSearchEnabled()).toBeTruthy();
-
-        advancedSearchToggle.click();
-        expect(component.advancedSearchEnabled()).toBeFalsy();
+        expect(componentFixture.nativeElement.querySelector('#course-title-input')).toBeNull();
+        expect(component.search()).toEqual({ title: 'title', description: '', courseTitle: '', semester: '' });
     });
-
-    function initializeSearch(): void {
-        component.search.set({ title: 'any value', description: 'any value', courseTitle: 'any value', semester: 'any value' });
-    }
 });

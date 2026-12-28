@@ -8,8 +8,9 @@ import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
+import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
     test.describe('Create Modeling Exercise', () => {
@@ -24,7 +25,6 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             test.slow();
             await login(instructor);
             await page.goto(`/course-management/${course.id}/exercises`);
-            await page.waitForLoadState('domcontentloaded');
             await courseManagementExercises.createModelingExercise();
             await modelingExerciseCreation.setTitle('Modeling ' + generateUUID());
             await modelingExerciseCreation.addCategories(['e2e-testing', 'test2']);
@@ -37,13 +37,11 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             modelingExercise = await readResponseJson(response);
             await expect(courseManagementExercises.getExerciseTitle(modelingExercise.title!)).toBeAttached();
             await page.goto(`/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/edit`);
-            await page.waitForLoadState('domcontentloaded');
             await modelingExerciseEditor.addComponentToExampleSolutionModel(1);
             await expect(page.locator('.react-flow__node').first()).toBeAttached();
             await modelingExerciseCreation.save();
 
             await page.goto(`/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/example-submissions`);
-            await page.waitForLoadState('domcontentloaded');
             await modelingExerciseEditor.clickCreateExampleSubmission();
             await modelingExerciseEditor.addComponentToExampleSolutionModel(1);
             await modelingExerciseEditor.addComponentToExampleSolutionModel(2);
@@ -58,17 +56,11 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await modelingExerciseAssessment.assessComponent(0, 'Unnecessary');
             await modelingExerciseAssessment.submitExample();
             await page.goto(`/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/edit`);
-            await page.waitForLoadState('domcontentloaded');
             await modelingExerciseEditor.waitForExampleSolutionEditor();
             await expect(modelingExerciseEditor.getModelingCanvas()).toBeVisible();
         });
 
-        test.afterEach('Delete modeling exercise', async ({ login, exerciseAPIRequests }) => {
-            if (modelingExercise) {
-                await login(admin);
-                await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-            }
-        });
+        test.afterEach('Delete modeling exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
     });
 
     test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
@@ -94,7 +86,6 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             test.slow();
             await login(instructor);
             await page.goto(`/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/example-submissions`);
-            await page.waitForLoadState('domcontentloaded');
             await modelingExerciseEditor.clickCreateExampleSubmission();
             await modelingExerciseEditor.addComponentToExampleSolutionModel(1);
             await modelingExerciseEditor.clickCreateNewExampleSubmission();
@@ -106,7 +97,6 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
 
             // The step under proof: reopen in a fresh load, change the model, save again.
             await page.reload();
-            await page.waitForLoadState('domcontentloaded');
             await modelingExerciseEditor.addComponentToExampleSolutionModel(2);
             const savePromise = page.waitForResponse((response) => response.url().includes('/example-submissions') && response.request().method() === 'PUT');
             await modelingExerciseEditor.saveExampleSubmission();
@@ -115,12 +105,7 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toHaveCount(0);
         });
 
-        test.afterEach('Delete modeling exercise', async ({ login, exerciseAPIRequests }) => {
-            if (modelingExercise) {
-                await login(admin);
-                await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-            }
-        });
+        test.afterEach('Delete modeling exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
     });
 
     test.describe('Edit Modeling Exercise', () => {
@@ -148,48 +133,39 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(courseManagementExercises.getModelingExerciseMaxPoints(modelingExercise.id!)).toContainText(points.toString());
         });
 
-        test.afterEach('Delete exercise', async ({ exerciseAPIRequests }) => {
-            await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-        });
+        test.afterEach('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise.id));
     });
 
     test.describe('Delete Modeling Exercise', () => {
         let modelingExercise: ModelingExercise;
 
         test.beforeEach('Create Modeling exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             modelingExercise = await exerciseAPIRequests.createModelingExercise({ course });
         });
 
-        test('Deletes an existing Modeling exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
-            await login(instructor, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Deletes an existing Modeling exercise', async ({ login, courseManagementExercises }) => {
+            await login(instructor, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteModelingExercise(modelingExercise);
             await expect(courseManagementExercises.getExercise(modelingExercise.id!)).not.toBeAttached();
         });
 
-        test.afterEach('Delete exercise', async ({ exerciseAPIRequests }) => {
-            await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-        });
+        test.afterEach('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise.id));
     });
 
     test.describe('Modeling Exercise Release', () => {
-        let modelingExercise: ModelingExercise;
-
-        test('Student can not see unreleased Modeling Exercise', async ({ page, login, exerciseAPIRequests, courseOverview }) => {
+        test('Student sees a modeling exercise once it is released', async ({ login, exerciseAPIRequests, courseOverview }) => {
             await login(instructor);
-            const exerciseTitle = 'Modeling ' + generateUUID();
-            modelingExercise = await exerciseAPIRequests.createModelingExercise({ course }, exerciseTitle, dayjs().add(1, 'hour'));
-            await login(studentOne, `/courses/${course.id}/exercises`);
-            await expect(courseOverview.getExercise(exerciseTitle)).toHaveCount(0);
-        });
+            const uid = generateUUID();
+            const releasedTitle = `Modeling released ${uid}`;
+            const released = await exerciseAPIRequests.createModelingExercise({ course }, releasedTitle, dayjs().subtract(1, 'hour'));
+            await exerciseAPIRequests.createModelingExercise({ course }, `Modeling unreleased ${uid}`, dayjs().add(1, 'hour'));
 
-        test('Student can see released Modeling Exercise', async ({ login, page, exerciseAPIRequests }) => {
-            await login(instructor);
-            modelingExercise = await exerciseAPIRequests.createModelingExercise({ course }, 'Modeling ' + generateUUID(), dayjs().subtract(1, 'hour'));
-            await login(studentOne, '/courses');
-            await page.goto('/courses/' + course.id + '/exercises/' + modelingExercise.id);
+            await login(studentOne, `/courses/${course.id}/exercises/${released.id}`);
+            await courseOverview.shouldShowExerciseTitleInHeader(releasedTitle);
+            // The search matches the titles of both exercises, and only one of them is there.
+            await courseOverview.searchExercise(uid);
+            await expect(courseOverview.getExercise(uid)).toHaveText([releasedTitle]);
         });
     });
 

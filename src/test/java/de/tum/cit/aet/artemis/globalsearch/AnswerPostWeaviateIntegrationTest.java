@@ -44,8 +44,8 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.AnswerPostSearch
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.PostSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for answer post (reply) Weaviate indexing.
@@ -57,7 +57,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class AnswerPostWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class AnswerPostWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "apweaviateint";
 
@@ -216,7 +216,7 @@ class AnswerPostWeaviateIntegrationTest extends AbstractProgrammingIntegrationLo
             assertAnswerPostExistsInWeaviate(weaviateService, answerPost.getId());
 
             long answerPostId = answerPost.getId();
-            searchableEntityWeaviateService.deleteEntityAsync(SearchableEntitySchema.TypeValues.ANSWER_POST, answerPostId);
+            request.delete("/api/communication/courses/" + course.getId() + "/answer-messages/" + answerPostId, HttpStatus.OK);
 
             assertAnswerPostNotInWeaviate(weaviateService, answerPostId);
         }

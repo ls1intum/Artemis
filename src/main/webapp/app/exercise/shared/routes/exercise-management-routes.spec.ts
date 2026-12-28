@@ -41,7 +41,6 @@ const courseRoutes: { name: string; routes: Routes; expectedPaths: string[] }[] 
             'text-exercises/:exerciseId/plagiarism',
             'text-exercises/:exerciseId/example-submissions',
             'text-exercises/:exerciseId/exercise-statistics',
-            'text-exercises/:exerciseId/tutor-effort-statistics',
             'text-exercises/:exerciseId/example-submissions/:exampleSubmissionId',
         ],
     },

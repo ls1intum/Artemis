@@ -17,8 +17,7 @@ import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
 import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ExerciseImportDialogData } from 'app/exercise/import/exercise-import.component';
-import { ExerciseImportTabsComponent } from 'app/exercise/import/exercise-import-tabs/exercise-import-tabs.component';
+import { ExerciseImportComponent, ExerciseImportDialogData } from 'app/exercise/import/exercise-import.component';
 import { IMPORT_DIALOG_BACK, ImportDialogFooterComponent } from 'app/course/manage/exercises/create-modal/import-dialog-footer.component';
 import { DialogTranslateHeaderComponent } from 'app/shared-ui/dynamic-dialog/dialog-translate-header.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -202,16 +201,16 @@ export class ExerciseAddModalComponent {
     }
 
     /**
-     * Opens the regular Artemis import dialog for the type, with a tab to import an existing exercise and one to import an exported
-     * file.
+     * Opens the regular Artemis import dialog for the type, with a switch between the import of an existing exercise and of an
+     * exported file.
      */
     startImport(type: ExerciseType): void {
         this.close();
 
         const headerKey = type === ExerciseType.FILE_UPLOAD ? 'artemisApp.fileUploadExercise.home.importLabel' : `artemisApp.${type}Exercise.home.importLabel`;
-        const dialogData: ExerciseImportDialogData & { headerKey: string } = { exerciseType: type, courseId: this.courseId(), headerKey };
+        const dialogData: ExerciseImportDialogData & { headerKey: string } = { exerciseType: type, courseId: this.courseId(), fileImport: true, headerKey };
 
-        const dialogRef = this.dialogService.open<ExerciseImportTabsComponent, Exercise | string, ExerciseImportDialogData & { headerKey: string }>(ExerciseImportTabsComponent, {
+        const dialogRef = this.dialogService.open<ExerciseImportComponent, Exercise | string, ExerciseImportDialogData & { headerKey: string }>(ExerciseImportComponent, {
             size: 'large',
             closable: true,
             closeOnEscape: true,

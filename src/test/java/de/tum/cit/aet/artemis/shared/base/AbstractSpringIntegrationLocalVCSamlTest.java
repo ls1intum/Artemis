@@ -12,8 +12,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SAML2_ENABLED_PROPERT
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.doReturn;
 
-import java.io.IOException;
-import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.util.Set;
 
@@ -37,6 +35,7 @@ import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.shared.TestPorts;
 
 @Tag("BucketSmall")
 @ResourceLock("BucketSmall")
@@ -59,23 +58,13 @@ public abstract class AbstractSpringIntegrationLocalVCSamlTest extends AbstractA
 
     @BeforeAll
     static void initPorts() {
-        sshPort = findAvailableTcpPort();
+        sshPort = TestPorts.findFreePort();
     }
 
     @DynamicPropertySource
     static void registerDynamicProperties(DynamicPropertyRegistry registry) {
         registry.add("artemis.version-control.ssh-port", () -> sshPort);
         registry.add("artemis.version-control.ssh-template-clone-url", () -> "ssh://git@localhost:" + sshPort + "/");
-    }
-
-    private static int findAvailableTcpPort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
-        catch (IOException e) {
-            throw new IllegalStateException("Could not find an available TCP port", e);
-        }
     }
 
     @Autowired

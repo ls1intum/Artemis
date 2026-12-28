@@ -1,58 +1,58 @@
-import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
-import { combineLatest, finalize } from 'rxjs';
-import { HasAnyAuthorityDirective } from 'app/foundation/auth/has-any-authority.directive';
+import { finalize } from 'rxjs';
 import { OnlineCourseConfiguration } from 'app/lti/shared/entities/online-course-configuration.model';
-import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { regexValidator } from 'app/shared-ui/form/shortname-validator.directive';
 import { LOGIN_PATTERN, LTI_USER_PREFIX_MAX_LENGTH } from 'app/foundation/constants/input.constants';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { LtiPlatformConfiguration } from 'app/lti/shared/entities/lti-configuration.model';
 import { LtiConfigurationService } from 'app/admin/lti-configuration/lti-configuration.service';
-import { ITEMS_PER_PAGE } from 'app/foundation/constants/pagination.constants';
-import { HttpHeaders, HttpResponse } from '@angular/common/http';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
-import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { KeyValuePipe } from '@angular/common';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { IS_AT_LEAST_ADMIN } from 'app/foundation/constants/authority.constants';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { AccountService } from 'app/core/auth/account.service';
+
+/** How many platforms the select offers. */
+const PLATFORM_LIMIT = 100;
+
+const userPrefixReason = (translateKey: string): ValidationReason[] => [
+    { translateKey, translateValues: {}, field: { labelKey: 'artemisApp.lti.userPrefix', elementId: 'field_userPrefix' } },
+];
+
+// Constants, so that the footer gets the same array as long as the reason stays the same.
+const NO_REASONS: ValidationReason[] = [];
+const USER_PREFIX_MISSING = userPrefixReason('entity.validation.required');
+const USER_PREFIX_FORBIDDEN = userPrefixReason('artemisApp.lti.edit.form.userPrefix.forbidden');
+const USER_PREFIX_TOO_LONG = userPrefixReason('artemisApp.lti.edit.form.userPrefix.maxlength');
 
 @Component({
     selector: 'jhi-edit-course-lti-configuration',
     templateUrl: './edit-course-lti-configuration.component.html',
     imports: [
-        FormsModule,
         ReactiveFormsModule,
+        CdkScrollable,
         TranslateDirective,
-        TumAetUiButtonDirective,
         TumAetUiCheckboxComponent,
+        TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
-        TumAetUiPopoverComponent,
-        TumAetUiPopoverTriggerDirective,
-        TumAetUiTooltipDirective,
-        TumAetUiPaginatorComponent,
-        FaIconComponent,
-        KeyValuePipe,
+        TumAetUiSelectComponent,
         ArtemisTranslatePipe,
-        RemoveKeysPipe,
         HelpIconComponent,
-        // NOTE: this is actually used in the html template, otherwise *jhiHasAnyAuthority would not work
-        HasAnyAuthorityDirective,
+        FormFooterComponent,
+        FormSectionComponent,
     ],
 })
 export class EditCourseLtiConfigurationComponent implements OnInit {
@@ -62,25 +62,25 @@ export class EditCourseLtiConfigurationComponent implements OnInit {
     private readonly ltiConfigurationService = inject(LtiConfigurationService);
     private readonly accountService = inject(AccountService);
 
-    protected readonly IS_AT_LEAST_ADMIN = IS_AT_LEAST_ADMIN;
-
-    protected readonly faBan = faBan;
-    protected readonly faSave = faSave;
-    protected readonly faChevronDown = faChevronDown;
-
-    readonly scrollableContent = viewChild.required<ElementRef>('scrollableContent');
+    protected readonly generalSectionKey = formSectionKey('general');
 
     readonly course = signal<Course>(undefined!);
-    readonly onlineCourseConfiguration = signal<OnlineCourseConfiguration>(undefined!);
-    onlineCourseConfigurationForm!: FormGroup; // built in ngOnInit()
-    readonly ltiConfiguredPlatforms = signal<LtiPlatformConfiguration[]>([]);
+    /** Missing for a course that is not an online course. There is nothing to edit then. */
+    readonly onlineCourseConfiguration = signal<OnlineCourseConfiguration | undefined>(undefined);
+    onlineCourseConfigurationForm!: FormGroup; // built in ngOnInit() if there is a configuration
 
-    readonly page = signal(1);
-    readonly itemsPerPage = signal(ITEMS_PER_PAGE);
-    readonly totalItems = signal(0);
+    /** Only administrators choose the LTI platform, and only they may list the platforms. */
+    protected readonly isAdmin = this.accountService.isAdmin;
+    private readonly platforms = signal<LtiPlatformConfiguration[]>([]);
+
+    /** The platforms to choose from. The one of the course comes first as the object that the form holds, so that the select shows it. */
+    readonly platformOptions = computed(() => {
+        const current = this.onlineCourseConfiguration()?.ltiPlatformConfiguration;
+        const platforms = current ? [current, ...this.platforms().filter((platform) => platform.id !== current.id)] : this.platforms();
+        return platforms.map((platform) => ({ platform, label: `${platform.customName ?? ''} ${platform.originalUrl ?? ''}`.trim() }));
+    });
 
     readonly isSaving = signal(false);
-    readonly loading = signal(false);
 
     /**
      * Gets the configuration for the course encoded in the route and prepares the form
@@ -94,53 +94,21 @@ export class EditCourseLtiConfigurationComponent implements OnInit {
         });
 
         const onlineCourseConfiguration = this.onlineCourseConfiguration();
-        this.onlineCourseConfigurationForm = new FormGroup({
-            id: new FormControl(onlineCourseConfiguration.id),
-            userPrefix: new FormControl(onlineCourseConfiguration?.userPrefix, { validators: [regexValidator(LOGIN_PATTERN), Validators.maxLength(LTI_USER_PREFIX_MAX_LENGTH)] }),
-            requireExistingUser: new FormControl(onlineCourseConfiguration.requireExistingUser),
-            ltiPlatformConfiguration: new FormControl(onlineCourseConfiguration?.ltiPlatformConfiguration ?? null),
-        });
-
-        this.loadInitialPlatforms();
-    }
-
-    loadInitialPlatforms() {
-        combineLatest({ data: this.route.data, params: this.route.queryParamMap }).subscribe(({ params }) => {
-            const pageParam = params.get('page');
-            this.page.set(pageParam !== null ? +pageParam : 1);
-            this.loadData();
-        });
-    }
-
-    loadData(): void {
-        // Only administrators choose the LTI platform (see the template), and only they may list the platforms.
-        if (!this.accountService.isAdmin()) {
+        if (!onlineCourseConfiguration) {
             return;
         }
-        this.ltiConfigurationService
-            .query({
-                page: this.page() - 1,
-                size: this.itemsPerPage(),
-                sort: ['id', 'asc'],
-            })
-            .subscribe((res: HttpResponse<LtiPlatformConfiguration[]>) => this.onSuccess(res.body, res.headers));
-    }
-
-    transition(): void {
-        void this.router.navigate(['/admin/lti-configuration'], {
-            queryParams: {
-                page: this.page(),
-                sort: ['id', 'asc'],
-            },
+        this.onlineCourseConfigurationForm = new FormGroup({
+            id: new FormControl(onlineCourseConfiguration.id),
+            userPrefix: new FormControl(onlineCourseConfiguration.userPrefix, {
+                validators: [Validators.required, regexValidator(LOGIN_PATTERN), Validators.maxLength(LTI_USER_PREFIX_MAX_LENGTH)],
+            }),
+            requireExistingUser: new FormControl(onlineCourseConfiguration.requireExistingUser),
+            ltiPlatformConfiguration: new FormControl(onlineCourseConfiguration.ltiPlatformConfiguration ?? null),
         });
-    }
 
-    /**
-     * Handles a paginator page change. The paginator page is 0-indexed, so it is converted to the 1-indexed page.
-     */
-    onPageChange(page: number): void {
-        this.page.set(page + 1);
-        this.transition();
+        if (this.isAdmin()) {
+            this.ltiConfigurationService.query({ page: 0, size: PLATFORM_LIMIT, sort: ['id', 'asc'] }).subscribe((res) => this.platforms.set(res.body ?? []));
+        }
     }
 
     /**
@@ -157,22 +125,10 @@ export class EditCourseLtiConfigurationComponent implements OnInit {
                 }),
             )
             .subscribe({
-                next: () => this.onSaveSuccess(),
+                next: () => this.navigateToLtiConfigurationPage(),
             });
     }
 
-    /**
-     * Action on successful online course configuration or edit
-     */
-    private onSaveSuccess() {
-        this.isSaving.set(false);
-        this.navigateToLtiConfigurationPage();
-    }
-
-    private onSuccess(platforms: LtiPlatformConfiguration[] | null, headers: HttpHeaders): void {
-        this.totalItems.set(Number(headers.get('X-Total-Count')));
-        this.ltiConfiguredPlatforms.set(platforms || []);
-    }
     /**
      * Gets the user prefix
      */
@@ -180,22 +136,22 @@ export class EditCourseLtiConfigurationComponent implements OnInit {
         return this.onlineCourseConfigurationForm.get('userPrefix')!;
     }
 
+    /** What keeps the form from being saved. Only the user prefix can be invalid. */
+    protected get invalidReasons(): ValidationReason[] {
+        const errors = this.userPrefix.errors;
+        if (!errors) {
+            return NO_REASONS;
+        }
+        if (errors.required) {
+            return USER_PREFIX_MISSING;
+        }
+        return errors.maxlength ? USER_PREFIX_TOO_LONG : USER_PREFIX_FORBIDDEN;
+    }
+
     /**
      * Returns to the lti configuration page
      */
     navigateToLtiConfigurationPage() {
         void this.router.navigate(['course-management', this.course().id!.toString(), 'lti-configuration']);
-    }
-
-    setPlatform(platform: LtiPlatformConfiguration) {
-        this.onlineCourseConfiguration().ltiPlatformConfiguration = platform;
-        this.onlineCourseConfigurationForm.get('ltiPlatformConfiguration')?.setValue(platform);
-    }
-
-    getLtiPlatform(platform: LtiPlatformConfiguration) {
-        const customName = platform.customName ? platform.customName : '';
-        const originalUrl = platform.originalUrl ? platform.originalUrl : '';
-
-        return customName + ' ' + originalUrl;
     }
 }

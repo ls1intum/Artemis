@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { UserCourseNotificationSeenRequest } from '../model/user-course-notification-seen-request';
 import { UserCourseNotificationStatusUpdateRequest } from '../model/user-course-notification-status-update-request';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class UserCourseNotificationStatusApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

@@ -16,8 +16,8 @@ describe('CompetencyRecommendationDetailComponent', () => {
     let fixture: ComponentFixture<CompetencyRecommendationDetailComponent>;
     let component: CompetencyRecommendationDetailComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CompetencyRecommendationDetailComponent],
             providers: [
                 provideHttpClient(),
@@ -39,14 +39,13 @@ describe('CompetencyRecommendationDetailComponent', () => {
                     `,
                 },
             })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(CompetencyRecommendationDetailComponent);
-                component = fixture.componentInstance;
-                global.ResizeObserver = vi.fn().mockImplementation((callback: ResizeObserverCallback) => {
-                    return new MockResizeObserver(callback);
-                });
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(CompetencyRecommendationDetailComponent);
+        component = fixture.componentInstance;
+        global.ResizeObserver = vi.fn().mockImplementation((callback: ResizeObserverCallback) => {
+            return new MockResizeObserver(callback);
+        });
     });
 
     beforeEach(() => {

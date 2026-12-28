@@ -77,11 +77,13 @@ type ScanSwitch = 'scanOn' | 'scanOff';
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string; scan?: ScanSwitch }
-    /** A failed save keeps the unsaved changes; the action is what the instructor can do about it. */
+    /**
+     * A failed save keeps the unsaved changes; the action is what the instructor can do about it. With `resume`,
+     * the change is pushed, but the builds it should start did not; Retry resumes them.
+     */
     | { kind: 'failed'; message: string; action?: 'retry' | 'resume' }
     /** The tests repository changed since the policies were loaded; the names tell who changed it, once they are read. */
     | { kind: 'conflict'; authorName?: string; hash?: string; reloadFailed?: boolean }
-    /** The change is pushed, but the builds it should start did not; Retry resumes them. */
     | { kind: 'info'; text: string };
 
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */

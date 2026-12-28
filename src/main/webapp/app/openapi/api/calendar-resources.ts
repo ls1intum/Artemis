@@ -49,8 +49,9 @@ export function getCalendarEventSubscriptionFileResource(courseId: Signal<number
         appendQueryParam(searchParams, 'token', queryParams.token);
         appendQueryParam(searchParams, 'filterOptions', queryParams.filterOptions);
         appendQueryParam(searchParams, 'language', queryParams.language);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/calendar/courses/${courseIdValue}/calendar-events-ics${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/calendar/courses/${courseIdValue}/calendar-events-ics${query}`;
     });
 }
 
@@ -92,7 +93,8 @@ export function getCalendarEventsOverlappingMonthsResource(courseId: Signal<numb
         appendQueryParam(searchParams, 'monthKeys', queryParams.monthKeys);
         appendQueryParam(searchParams, 'timeZone', queryParams.timeZone);
         appendQueryParam(searchParams, 'language', queryParams.language);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/calendar/courses/${courseIdValue}/calendar-events${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/calendar/courses/${courseIdValue}/calendar-events${query}`;
     });
 }

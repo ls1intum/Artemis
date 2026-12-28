@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.quiz.dto.submission;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
@@ -11,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerAfterEvaluationDTO;
 
@@ -30,12 +32,23 @@ public record QuizSubmissionAfterEvaluationDTO(Long id, String submissionExercis
      */
     public static QuizSubmissionAfterEvaluationDTO of(QuizSubmission submission) {
         List<ResultAfterEvaluationDTO> results = null;
-        Set<SubmittedAnswerAfterEvaluationDTO> submittedAnswers = Set.of();
         if (Hibernate.isInitialized(submission.getResults()) && submission.getResults() != null) {
             results = submission.getResults().stream().map(ResultAfterEvaluationDTO::of).toList();
         }
+        return of(submission, results, SubmittedAnswerAfterEvaluationDTO::of);
+    }
+
+    /**
+     * @param submission   evaluated submission
+     * @param results      results to include in this response
+     * @param answerMapper maps individual answers, optionally reusing the quiz solutions
+     * @return the submission with evaluated answers
+     */
+    public static QuizSubmissionAfterEvaluationDTO of(QuizSubmission submission, List<ResultAfterEvaluationDTO> results,
+            Function<SubmittedAnswer, SubmittedAnswerAfterEvaluationDTO> answerMapper) {
+        Set<SubmittedAnswerAfterEvaluationDTO> submittedAnswers = Set.of();
         if (Hibernate.isInitialized(submission.getSubmittedAnswers()) && submission.getSubmittedAnswers() != null) {
-            submittedAnswers = submission.getSubmittedAnswers().stream().map(SubmittedAnswerAfterEvaluationDTO::of).collect(Collectors.toSet());
+            submittedAnswers = submission.getSubmittedAnswers().stream().map(answerMapper).collect(Collectors.toSet());
         }
         return new QuizSubmissionAfterEvaluationDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(),
                 submission.getSubmissionDate(), submission.getScoreInPoints(), submittedAnswers, results);

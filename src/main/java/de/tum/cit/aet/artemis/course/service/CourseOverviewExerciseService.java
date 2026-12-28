@@ -109,7 +109,7 @@ public class CourseOverviewExerciseService {
 
         Map<Long, Set<String>> categoriesByExercise = loadCategories(exerciseIds);
         Map<Long, Long> teamAssignmentByExercise = loadTeamAssignments(exerciseDetails, studentId);
-        OverviewParticipations overviewParticipations = loadParticipations(exerciseDetails, studentId, calculationTime);
+        OverviewParticipations overviewParticipations = loadParticipations(exerciseDetails, exerciseIds, studentId, calculationTime);
         List<CourseGradeScoreDTO> gradeScores = loadGradeScores(exerciseDetails, courseId, studentId, calculationTime);
         List<PlagiarismCaseScoreDTO> plagiarismCases = exerciseIds.isEmpty() ? List.of()
                 : plagiarismCaseApi.map(api -> api.findScoreInformationByStudentIdAndExerciseIds(studentId, exerciseIds)).orElse(List.of());
@@ -163,20 +163,17 @@ public class CourseOverviewExerciseService {
                 .collect(Collectors.toMap(ExerciseTeamAssignmentDTO::exerciseId, ExerciseTeamAssignmentDTO::teamId));
     }
 
-    private OverviewParticipations loadParticipations(List<ExerciseForCourseOverviewDTO> exerciseDetails, long studentId, ZonedDateTime calculationTime) {
-        Set<Long> individualExerciseIds = exerciseDetails.stream().filter(exercise -> exercise.mode() == ExerciseMode.INDIVIDUAL).map(ExerciseForCourseOverviewDTO::id)
-                .collect(Collectors.toSet());
+    private OverviewParticipations loadParticipations(List<ExerciseForCourseOverviewDTO> exerciseDetails, Set<Long> exerciseIds, long studentId, ZonedDateTime calculationTime) {
         Set<Long> teamExerciseIds = exerciseDetails.stream().filter(exercise -> exercise.mode() == ExerciseMode.TEAM).map(ExerciseForCourseOverviewDTO::id)
                 .collect(Collectors.toSet());
 
         List<ParticipationOverviewRowDTO> rows = new ArrayList<>();
-        if (!individualExerciseIds.isEmpty()) {
-            rows.addAll(studentParticipationRepository.findIndividualRowsForCourseOverview(studentId, individualExerciseIds, true));
+        if (!exerciseIds.isEmpty()) {
+            // Personal practice on a team exercise is keyed by the student, just like an individual exercise.
+            rows.addAll(studentParticipationRepository.findIndividualRowsForCourseOverview(studentId, exerciseIds, true));
         }
         if (!teamExerciseIds.isEmpty()) {
             rows.addAll(studentParticipationRepository.findTeamRowsForCourseOverview(studentId, teamExerciseIds));
-            // The student practices a team exercise on their own: that participation is keyed by the student, not by the team, and is the only one of the student in the exercise.
-            rows.addAll(studentParticipationRepository.findIndividualRowsForCourseOverview(studentId, teamExerciseIds, true));
         }
 
         Map<Long, ExerciseForCourseOverviewDTO> detailsById = exerciseDetails.stream().collect(Collectors.toMap(ExerciseForCourseOverviewDTO::id, Function.identity()));

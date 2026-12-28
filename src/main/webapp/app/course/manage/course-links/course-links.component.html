@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-2" data-testid="course-links">
-    <span class="font-semibold" jhiTranslate="artemisApp.course.links.title"></span>
     @if (testCourse()) {
+        <span class="form-field-label" jhiTranslate="artemisApp.course.links.title"></span>
         @if (links().mainCourseId; as mainCourseId) {
             <p class="m-0">
                 <span jhiTranslate="artemisApp.course.links.mainCourse"></span>
@@ -26,11 +26,14 @@
             </div>
         }
     } @else {
-        <div class="flex flex-col gap-2" data-testid="previous-course-choice">
-            <label for="course-links-previous" class="text-sm" jhiTranslate="artemisApp.course.links.previousCourse"></label>
+        <div data-testid="previous-course-choice">
+            <div class="flex items-center gap-1">
+                <label for="course-links-previous" jhiTranslate="artemisApp.course.links.previousCourse"></label>
+                <jhi-help-icon text="artemisApp.course.links.previousCourseHint" />
+            </div>
             <div class="flex flex-wrap items-center gap-2">
                 <tumaet-ui-select
-                    class="min-w-64 max-w-lg flex-1"
+                    class="min-w-64 flex-1"
                     inputId="course-links-previous"
                     [options]="choices()"
                     optionLabel="label"
@@ -40,21 +43,13 @@
                     [ngModel]="selected()"
                     (ngModelChange)="selected.set($event)"
                 />
-                <button
-                    type="button"
-                    tumAetUiButton
-                    size="small"
-                    severity="primary"
-                    [disabled]="!canSave() || isSaving()"
-                    (click)="save()"
-                    jhiTranslate="artemisApp.course.links.save"
-                ></button>
                 @if (links().seriesId) {
                     <button
                         type="button"
                         tumAetUiButton
                         size="small"
                         severity="danger"
+                        variant="outlined"
                         [disabled]="isSaving()"
                         (click)="removeFromSeries()"
                         data-testid="remove-from-series"
@@ -62,7 +57,6 @@
                     ></button>
                 }
             </div>
-            <small class="text-muted-color" jhiTranslate="artemisApp.course.links.previousCourseHint"></small>
         </div>
     }
 </div>

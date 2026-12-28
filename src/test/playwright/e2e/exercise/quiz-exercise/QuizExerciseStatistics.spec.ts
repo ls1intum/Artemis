@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.quizParticipation.id } as any;
+const course = SEED_COURSES.quizParticipation;
 
 test.describe('Quiz Exercise Statistics', { tag: '@fast' }, () => {
     let quizExercise: QuizExercise;
@@ -51,7 +51,7 @@ test.describe('Quiz Exercise Statistics', { tag: '@fast' }, () => {
         // The instructor ends and evaluates the quiz (via the instructor session's request context), which creates the
         // rated result and recomputes the per-question statistic. Evaluation is synchronous, so the statistic is
         // persisted by the time these calls return.
-        await login(instructor, `/course-management/${course.id}`);
+        await login(instructor);
         expect((await page.request.put(`api/quiz/quiz-exercises/${quizExercise.id!}/end-now`)).ok()).toBeTruthy();
         expect((await page.request.post(`api/quiz/quiz-exercises/${quizExercise.id!}/evaluate`)).ok()).toBeTruthy();
 

@@ -13,11 +13,11 @@ describe('ConnectionWarning', () => {
     let component: JhiConnectionWarningComponent;
     let subject: BehaviorSubject<ConnectionState>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.useFakeTimers();
 
         subject = new BehaviorSubject<ConnectionState>(new ConnectionState(true, true));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: WebsocketService,
@@ -28,12 +28,10 @@ describe('ConnectionWarning', () => {
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(JhiConnectionWarningComponent);
-                component = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(JhiConnectionWarningComponent);
+        component = fixture.componentInstance;
     });
 
     afterEach(() => {

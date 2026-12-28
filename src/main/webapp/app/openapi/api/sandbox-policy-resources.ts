@@ -60,7 +60,8 @@ export function getTestStructureResource(exerciseId: Signal<number | undefined> 
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'commit', queryParams.commit);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/sandbox/programming-exercises/${exerciseIdValue}/test-structure${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/sandbox/programming-exercises/${exerciseIdValue}/test-structure${query}`;
     });
 }

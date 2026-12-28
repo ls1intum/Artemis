@@ -120,7 +120,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         var latest = participationUtilService.addResultToSubmission(assessmentType, ZonedDateTime.now().minusDays(1), submission);
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission);
 
-        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).containsExactly(latest);
+        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).extracting(row -> row.id()).containsExactly(latest.getId());
     }
 
     @Test
@@ -130,7 +130,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         // a multi-container build creates its result before the last container finishes, without a completion date
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission);
 
-        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).containsExactly(assessment);
+        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).extracting(row -> row.id()).containsExactly(assessment.getId());
     }
 
     @Test

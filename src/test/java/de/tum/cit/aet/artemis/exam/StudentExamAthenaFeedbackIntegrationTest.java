@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -86,6 +87,9 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -171,6 +175,18 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         return textExerciseUtilService.createTextExerciseForExam(exerciseGroup);
     }
 
+    /**
+     * Every attempt works on participations of its own, so the one of an earlier attempt must not be reused.
+     */
+    private StudentParticipation saveParticipationOfNewAttempt(TextExercise textExercise) {
+        StudentParticipation participation = new StudentParticipation();
+        participation.setInitializationDate(ZonedDateTime.now().minusHours(1));
+        participation.setParticipant(student);
+        participation.setExercise(textExercise);
+        participation.setAttempt(studentParticipationRepository.findByExerciseId(textExercise.getId()).size());
+        return studentParticipationRepository.save(participation);
+    }
+
     private void seedAttemptWithAthenaResult(Exam practiceExam, TextExercise textExercise) {
         StudentExam attempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
         attempt.addExercise(textExercise);
@@ -180,7 +196,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         // "prior attempt" fixture must reserve its slot the same way a real request would
         attempt.setAthenaFeedbackRequestedDate(ZonedDateTime.now().minusMinutes(30));
 
-        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
+        StudentParticipation participation = saveParticipationOfNewAttempt(textExercise);
         TextSubmission submission = new TextSubmission();
         submission.setText("Prior attempt submission.");
         submission.setSubmitted(true);
@@ -636,7 +652,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
-            StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
+            StudentParticipation participation = saveParticipationOfNewAttempt(textExercise);
             addTextSubmission(participation, "This is the eleventh attempt and should not receive Athena feedback.");
 
             studentExam.getStudentParticipations().add(participation);

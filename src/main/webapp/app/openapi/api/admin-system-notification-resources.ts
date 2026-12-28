@@ -42,8 +42,9 @@ export function getAllSystemNotificationsResource(params?: Signal<GetAllSystemNo
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/notification/admin/system-notifications${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/notification/admin/system-notifications${query}`;
     });
 }
 

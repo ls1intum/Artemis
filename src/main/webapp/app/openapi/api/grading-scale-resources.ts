@@ -27,9 +27,9 @@ const BASE_PATH = '';
  */
 export interface GetAllGradingScalesInInstructorGroupOnPageParams {
     searchTerm: string;
-    page?: number;
-    pageSize?: number;
-    sortingOrder?: SortingOrder;
+    page: number;
+    pageSize: number;
+    sortingOrder: SortingOrder;
     sortedColumn: string;
 }
 
@@ -48,8 +48,9 @@ export function getAllGradingScalesInInstructorGroupOnPageResource(params: Signa
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/grading-scales${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/grading-scales${query}`;
     });
 }
 

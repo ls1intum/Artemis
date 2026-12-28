@@ -181,6 +181,7 @@ describe('LectureUnitComponent', () => {
 
     describe('Deeplinking scroll behavior', () => {
         beforeEach(() => {
+            vi.useFakeTimers();
             Element.prototype.scrollIntoView = vi.fn();
         });
 
@@ -195,9 +196,8 @@ describe('LectureUnitComponent', () => {
 
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(videoScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(videoScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
         });
 
         it('should scroll to PDF viewer when the deep link carries a page', async () => {
@@ -211,9 +211,8 @@ describe('LectureUnitComponent', () => {
 
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(pdfScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(pdfScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
         });
 
         it('should not scroll to PDF viewer when the deep link carries only a timestamp', async () => {
@@ -235,10 +234,9 @@ describe('LectureUnitComponent', () => {
 
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(videoScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-                expect(pdfScrollSpy).not.toHaveBeenCalled();
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(videoScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+            expect(pdfScrollSpy).not.toHaveBeenCalled();
         });
 
         it('should scroll to YouTube player when no video player is present', async () => {
@@ -256,14 +254,11 @@ describe('LectureUnitComponent', () => {
 
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(youtubeScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(youtubeScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
         });
 
         it('should ignore a deep link superseded before its render callback schedules the scroll timeout', async () => {
-            vi.useFakeTimers();
-
             const mockVideoPlayer = document.createElement('div');
             mockVideoPlayer.scrollIntoView = vi.fn();
             const videoScrollSpy = mockVideoPlayer.scrollIntoView as ReturnType<typeof vi.fn>;
@@ -314,11 +309,10 @@ describe('LectureUnitComponent', () => {
             const collapseButton = fixture.debugElement.query(By.css('#lecture-unit-toggle-button'));
             collapseButton.nativeElement.click();
 
-            await vi.waitFor(() => {
-                expect(videoScrollSpy).not.toHaveBeenCalled();
-                expect(pdfScrollSpy).not.toHaveBeenCalled();
-                expect(unitCardScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(videoScrollSpy).not.toHaveBeenCalled();
+            expect(pdfScrollSpy).not.toHaveBeenCalled();
+            expect(unitCardScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
         });
 
         it('should expand and scroll again when the same place is requested a second time', async () => {
@@ -330,9 +324,8 @@ describe('LectureUnitComponent', () => {
             fixture.componentRef.setInput('deepLink', deepLinkTo({ timestamp: 30 }));
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(videoScrollSpy).toHaveBeenCalledTimes(1);
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(videoScrollSpy).toHaveBeenCalledTimes(1);
 
             component.toggleCollapse();
             fixture.detectChanges();
@@ -341,9 +334,8 @@ describe('LectureUnitComponent', () => {
             fixture.componentRef.setInput('deepLink', deepLinkTo({ timestamp: 30 }));
             fixture.detectChanges();
 
-            await vi.waitFor(() => {
-                expect(videoScrollSpy).toHaveBeenCalledTimes(2);
-            });
+            await vi.advanceTimersByTimeAsync(500);
+            expect(videoScrollSpy).toHaveBeenCalledTimes(2);
             expect(component.isCollapsed()).toBe(false);
         });
     });

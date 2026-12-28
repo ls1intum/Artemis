@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRe
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyLectureUnitLinkTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.lecture.api.LectureImportApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
@@ -34,6 +37,10 @@ import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 class LearningObjectImportServiceTest {
@@ -72,7 +79,7 @@ class LearningObjectImportServiceTest {
         unitApi = mock(LectureUnitApi.class);
         lectureImport = mock(LectureImportApi.class);
         service = new LearningObjectImportService(exercises, programming, null, Optional.empty(), Optional.empty(), Optional.empty(), null, null, Optional.of(lectures),
-                Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, null, null, exerciseLinks, unitLinks, null);
+                Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, null, null, exerciseLinks, unitLinks, null, null);
         destination = new Course();
         destination.setId(2L);
     }
@@ -116,6 +123,38 @@ class LearningObjectImportServiceTest {
             assertThat(link.isGeneratedByAi()).isTrue();
         });
         verify(exercises).saveAll(Set.of(exercise));
+    }
+
+    @Test
+    void importedProgrammingExerciseKeepsTheSubmissionPolicyOfItsSource() {
+        var programmingImport = mock(ProgrammingExerciseImportService.class);
+        var policies = mock(SubmissionPolicyRepository.class);
+        service = new LearningObjectImportService(exercises, programming, programmingImport, Optional.empty(), Optional.empty(), Optional.empty(), null, null,
+                Optional.of(lectures), Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, mock(ProgrammingExerciseTaskRepository.class),
+                mock(GradingCriterionRepository.class), exerciseLinks, unitLinks, mock(ExerciseConfigurationService.class), policies);
+        destination.setShortName("target");
+        var source = competency(1L);
+        var exercise = new ProgrammingExercise();
+        exercise.setId(3L);
+        exercise.setTitle("New");
+        exercise.setShortName("new");
+        var target = new ProgrammingExercise();
+        target.setId(3L);
+        target.setShortName("new");
+        var policy = new LockRepositoryPolicy();
+        source.getExerciseLinks().add(new CompetencyExerciseLink(source, exercise, 1.0));
+        when(programming.findByIdForImportElseThrow(3L)).thenReturn(exercise);
+        when(programming.findByIdWithTemplateAndSolutionParticipationCategoriesAndCompetenciesElseThrow(3L)).thenReturn(target);
+        when(policies.findByProgrammingExerciseId(3L)).thenReturn(policy);
+        doCallRealMethod().when(policies).attachTo(target);
+        when(exerciseLinks.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(programmingImport.importProgrammingExercise(exercise, target, false, false)).thenReturn(target);
+
+        service.importRelatedLearningObjects(List.of(source), Map.of(1L, new CompetencyWithTailRelation(competency(2L), List.of())), destination,
+                new CompetencyImportOptionsDTO(Set.of(1L), Optional.empty(), false, true, false, Optional.empty(), false));
+
+        verify(programmingImport).importProgrammingExercise(exercise, target, false, false);
+        assertThat(target.getSubmissionPolicy()).isSameAs(policy);
     }
 
     @Test
@@ -229,7 +268,7 @@ class LearningObjectImportServiceTest {
     void quizReuseShiftsOnlyDatedBatchesAndLeavesMissingExerciseDatesUntouched() throws de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException {
         var quizzes = mock(de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository.class);
         service = new LearningObjectImportService(exercises, programming, null, Optional.empty(), Optional.empty(), Optional.empty(), quizzes, null, Optional.of(lectures),
-                Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, null, null, exerciseLinks, unitLinks, null);
+                Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, null, null, exerciseLinks, unitLinks, null, null);
         var source = competency(1L);
         var imported = competency(2L);
         var quiz = new de.tum.cit.aet.artemis.quiz.domain.QuizExercise();

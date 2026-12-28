@@ -939,9 +939,9 @@
                 "width": 1440,
                 "height": 2600
             },
-            "selector": "section:has(h2:text-is(\"Exercises & Grading\"))",
+            "selector": "section:has(h3:text-is(\"Exercises\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"]
         },
         {
@@ -954,9 +954,9 @@
                 "width": 1440,
                 "height": 2600
             },
-            "selector": "section:has(h2:text-is(\"Additional Course Features\"))",
+            "selector": "section:has(h3:text-is(\"Features\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"]
         },
         {
@@ -967,15 +967,15 @@
             "route": "/course-management/{courseId}/settings",
             "viewport": {
                 "width": 1440,
-                "height": 2600
+                "height": 3500
             },
-            "selector": "section:has(h2:text-is(\"Student Course Enrollment\"))",
+            "selector": "section:has(h3:text-is(\"Enrollment\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"],
             "steps": [
                 {
-                    "click": "text=Student Course Enrollment Enabled"
+                    "click": "[data-testid=field_enrollmentEnabled-enable]"
                 }
             ]
         },
@@ -1181,13 +1181,12 @@
             "image": "instructor/lectures/assets/lectures/create-text-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=text",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1195,13 +1194,12 @@
             "image": "instructor/lectures/assets/lectures/create-online-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/online-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=online",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1209,13 +1207,12 @@
             "image": "instructor/lectures/assets/lectures/create-exercise-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/exercise-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=exercise",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1381,11 +1378,11 @@
                     "click": "text=Import Lecture"
                 },
                 {
-                    "waitFor": "#lecture-import-search"
+                    "waitFor": "jhi-lecture-import tbody tr"
                 }
             ],
             "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"],
-            "selector": "[role=dialog]:has(#lecture-import-search)"
+            "selector": "[role=dialog]:has(jhi-lecture-import)"
         },
         {
             "id": "exercise-result-history",
@@ -1438,7 +1435,7 @@
             "image": "instructor/analytics/assets/adaptive-learning/competency-link.png",
             "pages": ["instructor/analytics/adaptive-learning.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=text",
             "waitFor": "text=Linked Competencies",
             "steps": [
                 {
@@ -2326,7 +2323,7 @@
                     "click": "button:has-text(\"Import Exercise Group\")"
                 },
                 {
-                    "waitFor": "text=Import an exam"
+                    "waitFor": "[role=dialog] >> text=Import Exercise Group"
                 }
             ],
             "selector": "cdk-dialog-container",

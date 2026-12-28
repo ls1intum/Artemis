@@ -8,7 +8,7 @@ import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { Component, input, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { LectureUnitService, ProcessingPhase } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { LectureUnitApi } from 'app/openapi/api/lecture-unit-api';
 import type { LectureUnitCombinedStatus } from 'app/openapi/model/lecture-unit-combined-status';
@@ -33,7 +33,7 @@ import { faScroll } from '@fortawesome/free-solid-svg-icons/faScroll';
 import dayjs from 'dayjs/esm';
 import { UnitCreationCardComponent } from 'app/lecture/manage/lecture-units/unit-creation-card/unit-creation-card.component';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
+import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
 import { LectureUnit, LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { Attachment } from 'app/lecture/shared/entities/attachment.model';
@@ -129,8 +129,8 @@ describe('LectureUnitManagementComponent', () => {
             ],
         })
             .overrideComponent(LectureUnitManagementComponent, {
-                remove: { imports: [PdfDropZoneComponent] },
-                add: { imports: [PdfDropZoneStubComponent] },
+                remove: { imports: [PdfDropZoneComponent, RouterLink] },
+                add: { imports: [PdfDropZoneStubComponent, MockRouterLinkDirective, MockQueryParamsDirective] },
             })
             .compileComponents();
         lectureUnitManagementComponentFixture = TestBed.createComponent(LectureUnitManagementComponent);
@@ -194,6 +194,18 @@ describe('LectureUnitManagementComponent', () => {
         }
         lectureUnitManagementComponentFixture.changeDetectorRef.detectChanges();
         expect(editButtonClickedSpy).toHaveBeenCalledTimes(buttons.length);
+    });
+
+    it('should link to the lecture form to edit an item, and to the page of its own for a file or video', () => {
+        const linkOf = (unit: LectureUnit) => {
+            lectureUnitManagementComponent.lectureUnits.set([unit]);
+            lectureUnitManagementComponentFixture.detectChanges();
+            const link = lectureUnitManagementComponentFixture.debugElement.query(By.css('a.edit'));
+            return [link.injector.get(MockRouterLinkDirective).data(), link.injector.get(MockQueryParamsDirective).data()];
+        };
+
+        expect(linkOf({ id: 5, type: LectureUnitType.TEXT } as LectureUnit)).toEqual(['../edit', { editUnit: 5 }]);
+        expect(linkOf({ id: 6, type: LectureUnitType.ATTACHMENT_VIDEO } as LectureUnit)).toEqual([['./attachment-video-units', 6, 'edit'], undefined]);
     });
 
     it('asks about the TUM.Live video only for units that show an uploaded one, and passes the answer on', () => {

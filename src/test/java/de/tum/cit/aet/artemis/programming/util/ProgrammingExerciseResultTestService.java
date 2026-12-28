@@ -7,8 +7,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -22,6 +22,7 @@ import java.util.Set;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.core.util.TestConstants;
+import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkDrainExtension;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
@@ -81,6 +83,9 @@ public class ProgrammingExerciseResultTestService {
 
     @Value("${artemis.continuous-integration.artemis-authentication-token-value}")
     private String ARTEMIS_AUTHENTICATION_TOKEN_VALUE;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @Autowired
     private ProgrammingExerciseTestRepository programmingExerciseRepository;
@@ -465,8 +470,9 @@ public class ProgrammingExerciseResultTestService {
 
         postResult(resultNotification);
 
-        // Verify that the websocket service does not send a message to the user within 2 seconds
-        verify(websocketMessagingService, after(2000).never()).sendMessageToUser(eq(userPrefix + "student1"), any(), any());
+        // The result is processed asynchronously
+        AsyncWorkDrainExtension.awaitAsyncWork(applicationContext);
+        verify(websocketMessagingService, never()).sendMessageToUser(eq(userPrefix + "student1"), any(), any());
     }
 
     // Test
