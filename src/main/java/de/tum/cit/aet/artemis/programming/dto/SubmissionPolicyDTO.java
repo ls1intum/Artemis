@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.programming.dto;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -48,8 +47,7 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
     public static final String TYPE_SUBMISSION_PENALTY = "submission_penalty";
 
     /**
-     * Converts a {@link SubmissionPolicy} entity into its flat DTO representation. A Hibernate proxy is unwrapped
-     * first so the subtype check sees the concrete policy class.
+     * Converts a {@link SubmissionPolicy} entity into its flat DTO representation.
      *
      * @param policy the policy to convert (may be {@code null})
      * @return the converted DTO, or {@code null} if the input was {@code null}
@@ -58,17 +56,16 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
         if (policy == null) {
             return null;
         }
-        SubmissionPolicy concretePolicy = Hibernate.unproxy(policy, SubmissionPolicy.class);
         String type = null;
         Double exceedingPenalty = null;
-        if (concretePolicy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
+        if (policy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
             type = TYPE_SUBMISSION_PENALTY;
             exceedingPenalty = penaltyPolicy.getExceedingPenalty();
         }
-        else if (concretePolicy instanceof LockRepositoryPolicy) {
+        else if (policy instanceof LockRepositoryPolicy) {
             type = TYPE_LOCK_REPOSITORY;
         }
-        return new SubmissionPolicyDTO(concretePolicy.getId(), type, concretePolicy.getSubmissionLimit(), exceedingPenalty, concretePolicy.isActive());
+        return new SubmissionPolicyDTO(policy.getId(), type, policy.getSubmissionLimit(), exceedingPenalty, policy.isActive());
     }
 
     /**

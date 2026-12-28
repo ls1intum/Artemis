@@ -264,9 +264,9 @@ public abstract class PostingService {
         return notificationRecipients(conversation, conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId()));
     }
 
-    protected Stream<ConversationNotificationRecipientSummary> getThreadRecipients(Conversation conversation, Set<Long> userIds) {
+    protected Stream<ConversationNotificationRecipientSummary> getThreadRecipients(Conversation conversation, Set<Long> userIds, long postAuthorId) {
         if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-            return userRepository.findThreadNotificationRecipients(channel.getId(), channel.getCourse().getId(), userIds).stream();
+            return userRepository.findThreadNotificationRecipients(channel.getId(), channel.getCourse().getId(), userIds, postAuthorId).stream();
         }
         return notificationRecipients(conversation, conversationParticipantRepository.findWithRolesByConversationIdAndUserIdIn(conversation.getId(), userIds));
     }

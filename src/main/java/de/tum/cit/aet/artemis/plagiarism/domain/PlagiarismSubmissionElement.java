@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
@@ -17,7 +18,8 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismSubmissionElement extends DomainObject {
 
-    @ManyToOne
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "plagiarism_submission_id", nullable = false)
     @Parent
     private PlagiarismSubmission plagiarismSubmission;
 

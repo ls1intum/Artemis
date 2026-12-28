@@ -45,7 +45,7 @@ export class ModalDialogBox {
     }
 
     async closeDialog() {
-        await this.getModalDialogContent().getByTestId('live-event-action-button').click({ force: true });
+        await this.getModalDialogContent().getByTestId('live-event-action-button').click();
     }
 
     async pressModalButton(buttonText: string) {

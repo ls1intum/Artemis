@@ -33,9 +33,9 @@ describe('ProgrammingExercise Instructor Trigger Build Component', () => {
     let dialogService: TumAetUiDialogService;
     let dialogClose: Subject<any>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         dialogClose = new Subject<any>();
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TumAetUiDialogService, useValue: { open: vi.fn(() => ({ onClose: dialogClose })) } },
                 LocalStorageService,

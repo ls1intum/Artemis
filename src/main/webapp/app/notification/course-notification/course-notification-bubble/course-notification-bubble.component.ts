@@ -1,4 +1,4 @@
-import { Component, effect, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -10,12 +10,4 @@ import { CommonModule } from '@angular/common';
 export class CourseNotificationBubbleComponent {
     totalAmount = input.required<number>();
     isSmall = input<boolean>(false);
-
-    shownAmount = 0;
-
-    constructor() {
-        effect(() => {
-            this.shownAmount = Math.min(99, this.totalAmount());
-        });
-    }
 }

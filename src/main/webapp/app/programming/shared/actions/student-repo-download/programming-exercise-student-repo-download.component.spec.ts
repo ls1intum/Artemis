@@ -12,8 +12,8 @@ describe('ProgrammingExerciseStudentRepoDownloadComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseStudentRepoDownloadComponent>;
     let programmingExerciseService: ProgrammingExerciseService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 { provide: ProgrammingExerciseService, useClass: MockProgrammingExerciseService },

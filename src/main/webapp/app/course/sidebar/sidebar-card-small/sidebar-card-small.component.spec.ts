@@ -17,9 +17,9 @@ describe('SidebarCardSmallComponent', () => {
     let fixture: ComponentFixture<SidebarCardSmallComponent>;
     let router: MockRouter;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         router = new MockRouter();
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 MockModule(RouterModule),
                 SidebarCardSmallComponent,

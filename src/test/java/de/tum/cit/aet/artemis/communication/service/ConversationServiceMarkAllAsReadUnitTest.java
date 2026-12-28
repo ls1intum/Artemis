@@ -24,8 +24,6 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTOService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
@@ -57,8 +55,8 @@ class ConversationServiceMarkAllAsReadUnitTest {
         authorizationCheckService = mock(AuthorizationCheckService.class);
         websocketMessagingService = mock(WebsocketMessagingService.class);
         conversationService = new ConversationService(mock(ConversationDTOService.class), mock(UserRepository.class), mock(ChannelRepository.class),
-                conversationParticipantRepository, conversationRepository, websocketMessagingService, mock(OneToOneChatRepository.class), mock(PostRepository.class),
-                mock(GroupChatRepository.class), authorizationCheckService, mock(CourseRepository.class));
+                conversationParticipantRepository, conversationRepository, websocketMessagingService, mock(PostRepository.class), authorizationCheckService,
+                mock(CourseRepository.class));
     }
 
     private static Channel channel(long id) {

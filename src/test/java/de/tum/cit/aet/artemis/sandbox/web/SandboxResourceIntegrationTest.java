@@ -35,6 +35,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
 
     private static final String TEST_PREFIX = "sandboxresourceint";
 
+    private static final String ARES_VERSION = "2.2.2";
+
     private static final String POLICY = """
             thisPolicyFileCompliesToThePolicyVersion: 1
             regardingTheSupervisedCode:
@@ -96,7 +98,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
                 Map.of("src/de/example/Client.java", "package de.example;\n\nclass Client {\n}\n"), "Set up the solution repository");
         testsRepository = RepositoryExportTestUtil.trackRepository(localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, testsRepositorySlug));
         RepositoryExportTestUtil.writeFilesAndPush(testsRepository,
-                Map.of("build.gradle", "ext {\n    aresVersion = '2.2.1'\n}\n", "SecurityPolicy.yaml", POLICY, SORTING_TEST_PATH, TEST_CLASS), "Set up the tests repository");
+                Map.of("build.gradle", "ext {\n    aresVersion = '%s'\n}\n".formatted(ARES_VERSION), "SecurityPolicy.yaml", POLICY, SORTING_TEST_PATH, TEST_CLASS),
+                "Set up the tests repository");
         dockerClientTestService.mockInspectImage(dockerClient);
     }
 
@@ -160,8 +163,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         SandboxConfigurationDTO config = getConfig();
 
         assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
-        assertThat(config.frameworkVersion()).isEqualTo("2.2.1");
-        assertThat(request.get(basePath + "/framework-versions", HttpStatus.OK, SandboxFrameworkVersionsDTO.class).selectableVersions()).contains("2.2.1");
+        assertThat(config.frameworkVersion()).isEqualTo(ARES_VERSION);
+        assertThat(request.get(basePath + "/framework-versions", HttpStatus.OK, SandboxFrameworkVersionsDTO.class).selectableVersions()).contains(ARES_VERSION);
     }
 
     @Test
@@ -261,11 +264,11 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         String deactivationCommit = pushedHead();
         assertThat(parentOf(deactivationCommit)).isEqualTo(headBefore);
 
-        assertThat(change("activate", "2.2.1", HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(change("activate", ARES_VERSION, HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(parentOf(pushedHead())).isEqualTo(deactivationCommit);
         assertThat(Files.readString(pulledTestsRepository().resolve("SecurityPolicy.yaml"))).isEqualTo(POLICY);
 
-        assertThat(change("framework-version", "2.2.1", HttpStatus.OK).frameworkVersion()).isEqualTo("2.2.1");
+        assertThat(change("framework-version", ARES_VERSION, HttpStatus.OK).frameworkVersion()).isEqualTo(ARES_VERSION);
 
         pushTestFiles(Map.of("test/de/example/NewTest.java", TEST_CLASS.replace("SortingTest", "NewTest")));
         String beforeAdding = pushedHead();
@@ -286,8 +289,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         String headBefore = pushedHead();
 
         change("deactivate", null, HttpStatus.FORBIDDEN);
-        change("activate", "2.2.1", HttpStatus.FORBIDDEN);
-        change("framework-version", "2.2.1", HttpStatus.FORBIDDEN);
+        change("activate", ARES_VERSION, HttpStatus.FORBIDDEN);
+        change("framework-version", ARES_VERSION, HttpStatus.FORBIDDEN);
         change("add-missing-test-classes", null, HttpStatus.FORBIDDEN);
         change("resume-processing", null, HttpStatus.FORBIDDEN);
 
@@ -301,8 +304,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         String headBefore = pushedHead();
 
         change("deactivate", null, HttpStatus.FORBIDDEN);
-        change("activate", "2.2.1", HttpStatus.FORBIDDEN);
-        change("framework-version", "2.2.1", HttpStatus.FORBIDDEN);
+        change("activate", ARES_VERSION, HttpStatus.FORBIDDEN);
+        change("framework-version", ARES_VERSION, HttpStatus.FORBIDDEN);
         change("add-missing-test-classes", null, HttpStatus.FORBIDDEN);
         change("resume-processing", null, HttpStatus.FORBIDDEN);
 
@@ -327,7 +330,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         // The change is processed like any push to the tests repository: the solution participation gets a submission for it.
         assertThat(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(solutionParticipation.getId(), deactivationCommit)).isTrue();
 
-        SandboxConfigurationDTO activated = change("activate", "2.2.1", HttpStatus.OK);
+        SandboxConfigurationDTO activated = change("activate", ARES_VERSION, HttpStatus.OK);
 
         assertThat(activated.status()).isEqualTo(SandboxStatus.CONFIGURED);
         repository = pulledTestsRepository();
@@ -347,7 +350,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
 
         change("deactivate", null, HttpStatus.OK);
         pushTestFiles(Map.of("test/de/example/NewTest.java", TEST_CLASS.replace("SortingTest", "NewTest").replace(ACTIVE_ANNOTATION, INACTIVE_ANNOTATION)));
-        SandboxConfigurationDTO activated = change("activate", "2.2.1", HttpStatus.OK);
+        SandboxConfigurationDTO activated = change("activate", ARES_VERSION, HttpStatus.OK);
 
         assertThat(activated.status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(activated.disabledTestClasses()).containsExactly("de.example.ClassTest");
@@ -387,7 +390,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
             assertThat(policyFile.problem()).isEqualTo(PolicyFileProblem.MISSING);
         });
 
-        assertThat(change("activate", "2.2.1", HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(change("activate", ARES_VERSION, HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(Files.readString(pulledTestsRepository().resolve("SecurityPolicy.yaml"))).isEqualTo(POLICY);
     }
 
@@ -402,7 +405,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         assertThat(config.unsupportedReasons()).extracting(SandboxConfigurationDTO.SandboxUnsupportedReasonDTO::type).contains(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
 
         change("deactivate", null, HttpStatus.BAD_REQUEST);
-        change("activate", "2.2.1", HttpStatus.BAD_REQUEST);
+        change("activate", ARES_VERSION, HttpStatus.BAD_REQUEST);
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
@@ -414,11 +417,11 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         change("activate", "2.1.0", HttpStatus.BAD_REQUEST);
         change("framework-version", "9.9.9", HttpStatus.BAD_REQUEST);
         // The same version is no change, so nothing is committed.
-        assertThat(change("framework-version", "2.2.1", HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(change("framework-version", ARES_VERSION, HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(pushedHead()).isEqualTo(headBefore);
 
         change("deactivate", null, HttpStatus.OK);
-        request.putAndExpectError(basePath + "/configuration/framework-version", new SandboxFrameworkVersionDTO("2.2.1"), HttpStatus.BAD_REQUEST, "sandboxNotActive");
+        request.putAndExpectError(basePath + "/configuration/framework-version", new SandboxFrameworkVersionDTO(ARES_VERSION), HttpStatus.BAD_REQUEST, "sandboxNotActive");
     }
 
     @Test
@@ -429,8 +432,8 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         String headBefore = pushedHead();
 
         change("deactivate", null, HttpStatus.BAD_REQUEST);
-        change("activate", "2.2.1", HttpStatus.BAD_REQUEST);
-        change("framework-version", "2.2.1", HttpStatus.BAD_REQUEST);
+        change("activate", ARES_VERSION, HttpStatus.BAD_REQUEST);
+        change("framework-version", ARES_VERSION, HttpStatus.BAD_REQUEST);
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 

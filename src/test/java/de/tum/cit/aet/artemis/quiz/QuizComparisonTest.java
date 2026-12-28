@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.quiz;
 
 import static de.tum.cit.aet.artemis.exam.service.ExamSubmissionService.isContentEqualTo;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.HashSet;
@@ -175,7 +175,7 @@ class QuizComparisonTest {
 
             if (submittedAnswer2 instanceof MultipleChoiceSubmittedAnswer changedSubmittedAnswer) {
                 Set<AnswerOption> answerOptions = changedSubmittedAnswer.getSelectedOptions();
-                assertThat(answerOptions.size()).isEqualTo(1);
+                assertThat(answerOptions).hasSize(1);
 
                 Set<AnswerOption> notSelectedOption = ((MultipleChoiceQuestion) question).getAnswerOptions().stream().filter(option -> !option.isIsCorrect())
                         .collect(Collectors.toSet());
@@ -191,7 +191,7 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof DragAndDropSubmittedAnswer changedSubmittedAnswer) {
                 List<DragAndDropMapping> dragAndDropMappings = changedSubmittedAnswer.getMappings().stream().toList();
-                assertThat(dragAndDropMappings.size()).isEqualTo(4);
+                assertThat(dragAndDropMappings).hasSize(4);
 
                 DragAndDropMapping mapping1 = dragAndDropMappings.getFirst();
                 DragAndDropMapping mapping2 = dragAndDropMappings.get(1);
@@ -252,7 +252,7 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof ShortAnswerSubmittedAnswer changedSubmittedAnswer) {
                 List<ShortAnswerSubmittedText> shortAnswerSubmittedTexts = changedSubmittedAnswer.getSubmittedTexts().stream().toList();
-                assertThat(shortAnswerSubmittedTexts.size()).isEqualTo(2);
+                assertThat(shortAnswerSubmittedTexts).hasSize(2);
 
                 ShortAnswerSubmittedText submittedText1 = shortAnswerSubmittedTexts.getFirst();
                 ShortAnswerSubmittedText submittedText2 = shortAnswerSubmittedTexts.get(1);
@@ -306,7 +306,7 @@ class QuizComparisonTest {
 
             if (submittedAnswer2 instanceof MultipleChoiceSubmittedAnswer changedSubmittedAnswer && submittedAnswer1 instanceof MultipleChoiceSubmittedAnswer originalAnswer) {
                 Set<AnswerOption> answerOptions = changedSubmittedAnswer.getSelectedOptions();
-                assertThat(answerOptions.size()).isEqualTo(1);
+                assertThat(answerOptions).hasSize(1);
 
                 Set<AnswerOption> notSelectedOption = ((MultipleChoiceQuestion) question).getAnswerOptions().stream().filter(option -> !option.isIsCorrect())
                         .collect(Collectors.toSet());
@@ -327,7 +327,7 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof DragAndDropSubmittedAnswer changedSubmittedAnswer && submittedAnswer1 instanceof DragAndDropSubmittedAnswer originalAnswer) {
                 List<DragAndDropMapping> dragAndDropMappings = changedSubmittedAnswer.getMappings().stream().toList();
-                assertThat(dragAndDropMappings.size()).isEqualTo(4);
+                assertThat(dragAndDropMappings).hasSize(4);
 
                 DragAndDropMapping mapping1 = dragAndDropMappings.getFirst();
                 DragAndDropMapping mapping2 = dragAndDropMappings.get(1);
@@ -336,7 +336,7 @@ class QuizComparisonTest {
                 var temporaryRemoved = originalAnswer.getMappings().stream()
                         .filter(mapping -> mapping.getDragItem().equals(mapping1.getDragItem()) || mapping.getDragItem().equals(mapping2.getDragItem()))
                         .collect(Collectors.toSet());
-                assertThat(temporaryRemoved.size()).isEqualTo(2);
+                assertThat(temporaryRemoved).hasSize(2);
 
                 // remove mapping1 and mapping2 so that they can be added later
                 temporaryRemoved.forEach(originalAnswer::removeMappings);
@@ -362,14 +362,14 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof ShortAnswerSubmittedAnswer changedSubmittedAnswer && submittedAnswer1 instanceof ShortAnswerSubmittedAnswer originalAnswer) {
                 var shortAnswerMappings = changedSubmittedAnswer.getSubmittedTexts().stream().toList();
-                assertThat(shortAnswerMappings.size()).isEqualTo(2);
+                assertThat(shortAnswerMappings).hasSize(2);
 
                 ShortAnswerSubmittedText submittedText1 = shortAnswerMappings.getFirst();
                 ShortAnswerSubmittedText submittedText2 = shortAnswerMappings.get(1);
 
                 var temporaryRemoved = originalAnswer.getSubmittedTexts().stream()
                         .filter(mapping -> mapping.getSpot().equals(submittedText1.getSpot()) || mapping.getSpot().equals(submittedText2.getSpot())).collect(Collectors.toSet());
-                assertThat(temporaryRemoved.size()).isEqualTo(2);
+                assertThat(temporaryRemoved).hasSize(2);
 
                 // remove submittedText1 and submittedText2 so that they can be added later
                 temporaryRemoved.forEach(originalAnswer::removeSubmittedTexts);
@@ -410,7 +410,7 @@ class QuizComparisonTest {
 
             if (submittedAnswer2 instanceof MultipleChoiceSubmittedAnswer submittedAnswer) {
                 Set<AnswerOption> answerOptions = submittedAnswer.getSelectedOptions();
-                assertThat(answerOptions.size()).isEqualTo(1);
+                assertThat(answerOptions).hasSize(1);
 
                 // remove all selected options
                 submittedAnswer.setSelectedOptions(Set.of());
@@ -428,7 +428,7 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof DragAndDropSubmittedAnswer changedSubmittedAnswer) {
                 List<DragAndDropMapping> dragAndDropMappings = changedSubmittedAnswer.getMappings().stream().toList();
-                assertThat(dragAndDropMappings.size()).isEqualTo(4);
+                assertThat(dragAndDropMappings).hasSize(4);
                 DragAndDropMapping mapping1 = dragAndDropMappings.getFirst();
                 DragAndDropMapping mapping2 = dragAndDropMappings.get(1);
                 DragAndDropMapping mapping3 = dragAndDropMappings.get(1);
@@ -450,7 +450,7 @@ class QuizComparisonTest {
             }
             else if (submittedAnswer2 instanceof ShortAnswerSubmittedAnswer changedSubmittedAnswer) {
                 var shortAnswerMappings = changedSubmittedAnswer.getSubmittedTexts().stream().toList();
-                assertThat(shortAnswerMappings.size()).isEqualTo(2);
+                assertThat(shortAnswerMappings).hasSize(2);
                 ShortAnswerSubmittedText mapping1 = shortAnswerMappings.getFirst();
                 ShortAnswerSubmittedText mapping2 = shortAnswerMappings.get(1);
 

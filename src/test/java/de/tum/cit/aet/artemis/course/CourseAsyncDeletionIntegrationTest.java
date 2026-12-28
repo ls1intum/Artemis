@@ -36,6 +36,8 @@ import de.tum.cit.aet.artemis.course.service.CourseDeletionService;
 import de.tum.cit.aet.artemis.course.service.CourseOperationClaim;
 import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
+import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
+import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**
@@ -69,6 +71,12 @@ class CourseAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Autowired
     private CourseDeletionService courseDeletionService;
+
+    @Autowired
+    private IrisChatSessionUtilService irisChatSessionUtilService;
+
+    @Autowired
+    private IrisChatSessionRepository irisChatSessionRepository;
 
     private Course course;
 
@@ -117,6 +125,18 @@ class CourseAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepe
         // The audit event was written for the administrator, and the icon of the deleted course is scheduled for deletion.
         assertThat(deletionAuditEventsOfThisCourse()).isEqualTo(1);
         verify(fileService).schedulePathForDeletion(new FileSystemLocation.CourseIcon(icon).path(), 0);
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testDeleteCourseDeletesItsIrisChatSessions() throws Exception {
+        irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        assertThat(irisChatSessionRepository.countByCourseId(course.getId())).isEqualTo(1);
+
+        request.delete(courseUrl(), HttpStatus.ACCEPTED);
+        asyncDeletionTestUtilService.awaitCourseDeletion(course.getId());
+
+        assertThat(irisChatSessionRepository.countByCourseId(course.getId())).isZero();
     }
 
     @Test

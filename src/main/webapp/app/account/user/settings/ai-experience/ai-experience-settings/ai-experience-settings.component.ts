@@ -1,6 +1,4 @@
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faGhost } from '@fortawesome/free-solid-svg-icons/faGhost';
 import { AiModeSelectorComponent } from 'app/logos/ai-mode-selector.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Component, DestroyRef, Injector, OnInit, computed, inject, signal } from '@angular/core';
@@ -22,16 +20,7 @@ import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 
 @Component({
     selector: 'jhi-ai-experience-settings',
-    imports: [
-        ArtemisTranslatePipe,
-        FaIconComponent,
-        TranslateDirective,
-        DeleteButtonDirective,
-        RouterLink,
-        AiModeSelectorComponent,
-        TumAetUiButtonDirective,
-        TumAetUiCardComponent,
-    ],
+    imports: [ArtemisTranslatePipe, TranslateDirective, DeleteButtonDirective, RouterLink, AiModeSelectorComponent, TumAetUiButtonDirective, TumAetUiCardComponent],
     templateUrl: './ai-experience-settings.component.html',
 })
 export class AiExperienceSettingsComponent implements OnInit {
@@ -44,7 +33,6 @@ export class AiExperienceSettingsComponent implements OnInit {
     private readonly destroyRef = inject(DestroyRef);
 
     protected readonly ActionType = ActionType;
-    protected readonly faGhost = faGhost;
 
     /** Without the Iris module, the preference is only used by the Home page, and nothing of Iris is created or requested. */
     readonly irisEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS);

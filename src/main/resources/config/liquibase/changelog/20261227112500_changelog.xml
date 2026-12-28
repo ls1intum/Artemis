@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    Three tables could hold rows without the row they belong to: the build statistics of an exercise and the diagrams of a course stored the id of
+    their parent without a foreign key, and an element of a plagiarism submission could name no submission at all.
+
+    Nothing lists such a row. Each one is read only through its exercise, its course or its submission, so it has been unreachable since that row was
+    deleted, and the statements below remove it. Afterwards the database requires the parent and removes the rows together with it.
+
+    DDL commits implicitly on MySQL, so every step is its own changeset and can be repeated after an interruption.
+    -->
+
+    <changeSet id="20261227112500-01-remove-build-statistics-without-an-exercise" author="krusche">
+        <comment>Average build durations of exercises that were deleted. They are only read through the exercise, for its next build.</comment>
+        <sql>DELETE FROM programming_exercise_build_statistics WHERE exercise_id IS NULL
+            OR NOT EXISTS (SELECT 1 FROM exercise WHERE exercise.id = programming_exercise_build_statistics.exercise_id);</sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261227112500-02-build-statistics-require-an-exercise" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_build_statistics" columnName="exercise_id" columnDataType="BIGINT"/>
+        <rollback>
+            <dropNotNullConstraint tableName="programming_exercise_build_statistics" columnName="exercise_id" columnDataType="BIGINT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227112500-03-build-statistics-follow-their-exercise" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><foreignKeyConstraintExists foreignKeyTableName="programming_exercise_build_statistics" foreignKeyName="fk_programming_exercise_build_statistics_exercise"/></not>
+        </preConditions>
+        <comment>The unique index uc_exercise_id on the column already exists.</comment>
+        <addForeignKeyConstraint baseTableName="programming_exercise_build_statistics" baseColumnNames="exercise_id" constraintName="fk_programming_exercise_build_statistics_exercise"
+                                 referencedTableName="exercise" referencedColumnNames="id" onDelete="CASCADE"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="programming_exercise_build_statistics" constraintName="fk_programming_exercise_build_statistics_exercise"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227112500-04-remove-diagrams-without-a-course" author="krusche">
+        <comment>Diagrams of courses that were deleted. Every endpoint reads a diagram through its course. Quiz questions keep a picture of the diagram, not a reference to it.</comment>
+        <sql>DELETE FROM apollon_diagram WHERE course_id IS NULL
+            OR NOT EXISTS (SELECT 1 FROM course WHERE course.id = apollon_diagram.course_id);</sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261227112500-05-diagrams-require-a-course" author="krusche">
+        <addNotNullConstraint tableName="apollon_diagram" columnName="course_id" columnDataType="BIGINT"/>
+        <rollback>
+            <dropNotNullConstraint tableName="apollon_diagram" columnName="course_id" columnDataType="BIGINT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227112500-06-index-the-course-of-a-diagram" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists tableName="apollon_diagram" indexName="fk_apollon_diagram_course"/></not>
+        </preConditions>
+        <createIndex indexName="fk_apollon_diagram_course" tableName="apollon_diagram">
+            <column name="course_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex indexName="fk_apollon_diagram_course" tableName="apollon_diagram"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227112500-07-diagrams-follow-their-course" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><foreignKeyConstraintExists foreignKeyTableName="apollon_diagram" foreignKeyName="fk_apollon_diagram_course"/></not>
+        </preConditions>
+        <addForeignKeyConstraint baseTableName="apollon_diagram" baseColumnNames="course_id" constraintName="fk_apollon_diagram_course"
+                                 referencedTableName="course" referencedColumnNames="id" onDelete="CASCADE"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="apollon_diagram" constraintName="fk_apollon_diagram_course"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227112500-08-remove-plagiarism-elements-without-a-submission" author="krusche">
+        <comment>Matched tokens that name no plagiarism submission. The foreign key already guarantees that every other element names an existing one.</comment>
+        <sql>DELETE FROM plagiarism_submission_element WHERE plagiarism_submission_id IS NULL;</sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261227112500-09-plagiarism-elements-require-a-submission" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_submission_element" columnName="plagiarism_submission_id" columnDataType="BIGINT"/>
+        <rollback>
+            <dropNotNullConstraint tableName="plagiarism_submission_element" columnName="plagiarism_submission_id" columnDataType="BIGINT"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

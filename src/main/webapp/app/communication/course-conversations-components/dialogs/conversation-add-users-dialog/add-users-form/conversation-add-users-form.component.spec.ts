@@ -91,20 +91,20 @@ examples.forEach((activeConversation) => {
             }
         });
 
-        it('should block submit when no user is selected', () => {
+        it('should block submit when no user is selected', async () => {
             setFormValid();
             setSelectedUsers(undefined);
-            checkFormIsInvalid();
+            await checkFormIsInvalid();
 
             setFormValid();
             setSelectedUsers([]);
-            checkFormIsInvalid();
+            await checkFormIsInvalid();
         });
 
-        it('should block when too many users are selected', () => {
+        it('should block when too many users are selected', async () => {
             setFormValid();
             setSelectedUsers([{ id: 1 } as UserPublicInfoDTO, { id: 2 } as UserPublicInfoDTO, { id: 3 } as UserPublicInfoDTO]);
-            checkFormIsInvalid();
+            await checkFormIsInvalid();
         });
 
         it('should block when in group mode and no mode is selected', () => {
@@ -174,11 +174,11 @@ examples.forEach((activeConversation) => {
             }
         };
 
-        function checkFormIsInvalid() {
+        async function checkFormIsInvalid() {
             fixture.changeDetectorRef.detectChanges();
             expect(component.form.invalid).toBe(true);
             expect(component.isSubmitPossible).toBe(false);
-            clickSubmitButton(false);
+            await clickSubmitButton(false);
         }
         function setFormValid() {
             setValidIndividualModeFormValues();

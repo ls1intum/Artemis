@@ -30,8 +30,8 @@ describe('JhiStartPracticeModeButtonComponent', () => {
     let alertServiceSuccessStub: ReturnType<typeof vi.spyOn>;
     let alertServiceErrorStub: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 StartPracticeModeButtonComponent,
                 MockComponent(ExerciseActionButtonComponent),

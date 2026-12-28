@@ -10,7 +10,7 @@ import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests'
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam date verification', { tag: '@fast' }, () => {
     let exams: Exam[];
@@ -20,9 +20,9 @@ test.describe('Exam date verification', { tag: '@fast' }, () => {
         await login(admin);
     });
 
-    test.afterEach('Delete exams', async ({ adminExamAPIRequests }) => {
+    test.afterEach('Delete exams', ({ cleanup }) => {
         for (const exam of exams) {
-            await adminExamAPIRequests.deleteExam(exam);
+            cleanup.deleteExam(exam);
         }
     });
 
@@ -215,7 +215,7 @@ test.describe('Exam date verification', { tag: '@fast' }, () => {
             expect(studentExams).toHaveLength(1);
             expect(studentExams[0].submitted).toBe(true);
             // ... and the student's summary still shows what they typed before the exam ran out.
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, 'loremIpsum-short.txt');
             await examParticipation.checkExamTitle(exam.title!);
         });

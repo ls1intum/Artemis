@@ -116,11 +116,11 @@ describe('CourseExamsComponent', () => {
         exam: toExamForStudentExamDTO(visiblePracticeExam1),
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         router.navigate.mockClear();
         router.navigate.mockImplementation(() => Promise.resolve(true));
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 RouterModule.forRoot([]),
                 MockModule(FormsModule),
@@ -164,30 +164,28 @@ describe('CourseExamsComponent', () => {
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: CourseConversationsService, useClass: MockCourseConversationsService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                courseStorageService = TestBed.inject(CourseStorageService);
-                examParticipationService = TestBed.inject(ExamParticipationService);
-                courseOverviewService = TestBed.inject(CourseOverviewService);
-                courseOverviewTabDataService = TestBed.inject(CourseOverviewTabDataService);
-                courseTabRefreshService = TestBed.inject(CourseTabRefreshService);
+        }).compileComponents();
 
-                (examParticipationService as any).examIsStarted$ = of(false);
-                examParticipationService.currentlyLoadedStudentExam = new Subject<StudentExam>();
-                (examParticipationService as any).testStudentExams = signal([]);
+        courseStorageService = TestBed.inject(CourseStorageService);
+        examParticipationService = TestBed.inject(ExamParticipationService);
+        courseOverviewService = TestBed.inject(CourseOverviewService);
+        courseOverviewTabDataService = TestBed.inject(CourseOverviewTabDataService);
+        courseTabRefreshService = TestBed.inject(CourseTabRefreshService);
 
-                vi.spyOn(courseTabRefreshService, 'reselections').mockReturnValue(new Subject<void>().asObservable());
-                vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({});
-                vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(
-                    of([visibleRealExam1, visibleRealExam2, notVisibleRealExam, visiblePracticeExam1, visiblePracticeExam2, notVisiblePracticeExam] as ExamForOverview[]),
-                );
-                vi.spyOn(examParticipationService, 'loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage').mockReturnValue(of(undefined));
-                vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValue(of([]));
+        (examParticipationService as any).examIsStarted$ = of(false);
+        examParticipationService.currentlyLoadedStudentExam = new Subject<StudentExam>();
+        (examParticipationService as any).testStudentExams = signal([]);
 
-                componentFixture = TestBed.createComponent(CourseExamsComponent);
-                component = componentFixture.componentInstance;
-            });
+        vi.spyOn(courseTabRefreshService, 'reselections').mockReturnValue(new Subject<void>().asObservable());
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({});
+        vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(
+            of([visibleRealExam1, visibleRealExam2, notVisibleRealExam, visiblePracticeExam1, visiblePracticeExam2, notVisiblePracticeExam] as ExamForOverview[]),
+        );
+        vi.spyOn(examParticipationService, 'loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage').mockReturnValue(of(undefined));
+        vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValue(of([]));
+
+        componentFixture = TestBed.createComponent(CourseExamsComponent);
+        component = componentFixture.componentInstance;
     });
 
     afterEach(() => {

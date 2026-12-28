@@ -154,7 +154,7 @@ export class ExerciseSplitPanelComponent {
 
     /**
      * Stable key describing the sub-route this panel should navigate to. It deliberately captures only the route
-     * *identity* (exercise type/id, participation id, mode, online-editor flag) — never the exercise/participation
+     * *identity* (exercise type/id, participation id, mode, quiz child, online-editor flag) — never the exercise/participation
      * object references. An incoming result replaces the participation object while keeping its id; without this key
      * the navigation effect would re-run on every such change and re-issue router.navigate mid-transition, re-creating
      * the whole code-editor subtree in a loop (flooding the server, see PR #12976). Returns undefined while no
@@ -166,7 +166,17 @@ export class ExerciseSplitPanelComponent {
             return undefined;
         }
         const participationId = this.studentParticipation()?.id;
-        return [exercise.type, exercise.id, participationId ?? '', this.participationMode(), (exercise as ProgrammingExercise).allowOnlineEditor ?? ''].join('|');
+        let quizChild: string | undefined;
+        if (exercise.type === ExerciseType.QUIZ && this.router.lastSuccessfulNavigation()) {
+            // The panel still holds the previous quiz while the next exercise loads.
+            const routedId = this.route.snapshot.paramMap.get('exerciseId');
+            if (routedId !== null && Number(routedId) !== exercise.id) {
+                return undefined;
+            }
+            // Opening the same quiz's bare link detaches the child but reuses this panel.
+            quizChild = this.route.firstChild?.snapshot.url[0]?.path;
+        }
+        return [exercise.type, exercise.id, participationId ?? '', this.participationMode(), quizChild ?? '', (exercise as ProgrammingExercise).allowOnlineEditor ?? ''].join('|');
     });
 
     readonly showDiscussion = computed(() => {

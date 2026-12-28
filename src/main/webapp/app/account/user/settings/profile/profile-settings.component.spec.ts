@@ -29,8 +29,12 @@ describe('ProfileSettingsComponent', () => {
             providers: [{ provide: ProfileService, useValue: profileService }],
         })
             .overrideComponent(ProfileSettingsComponent, {
-                remove: { imports: [AccountInformationComponent, GlobalNotificationsSettingsComponent, ScienceSettingsComponent] },
-                add: { imports: [MockAccountInformationComponent, MockGlobalNotificationsSettingsComponent, MockScienceSettingsComponent] },
+                remove: {
+                    imports: [AccountInformationComponent, GlobalNotificationsSettingsComponent, ScienceSettingsComponent],
+                },
+                add: {
+                    imports: [MockAccountInformationComponent, MockGlobalNotificationsSettingsComponent, MockScienceSettingsComponent],
+                },
             })
             .compileComponents();
     });
@@ -40,11 +44,13 @@ describe('ProfileSettingsComponent', () => {
         fixture.detectChanges();
     };
 
-    it('always renders Account Information and Notifications', () => {
+    it('renders Account Information and Notifications in that order', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-account-information')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-email-notifications-settings')).toBeTruthy();
+        const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section')).map((section) => section.firstElementChild?.tagName.toLowerCase());
+        expect(sections).toEqual(['jhi-account-information', 'jhi-email-notifications-settings']);
     });
 
     it('does not instantiate Data Sharing when Atlas is unavailable', () => {
@@ -59,5 +65,7 @@ describe('ProfileSettingsComponent', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-science-settings')).toBeTruthy();
+        const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section')).map((section) => section.firstElementChild?.tagName.toLowerCase());
+        expect(sections).toEqual(['jhi-account-information', 'jhi-email-notifications-settings', 'jhi-science-settings']);
     });
 });

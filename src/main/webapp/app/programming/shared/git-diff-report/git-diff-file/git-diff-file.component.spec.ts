@@ -85,8 +85,8 @@ describe('GitDiffFileComponent', () => {
         }
     });
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [GitDiffFileComponent],
             providers: [{ provide: ThemeService, useClass: MockThemeService }, TranslateStore, provideTranslateService()],
         })

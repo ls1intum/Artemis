@@ -5,9 +5,9 @@ import static de.tum.cit.aet.artemis.iris.service.AutonomousTutorService.AUTO_VE
 import static de.tum.cit.aet.artemis.iris.service.AutonomousTutorService.REVIEW_MIN_CONFIDENCE_THRESHOLD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.AfterEach;
@@ -137,9 +137,9 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         // The broadcast is now wrapped in PostBroadcastDTO (cycle-free wire payload)
         verify(websocketMessagingService, timeout(2000)).sendMessage(topic("/topic/communication/courses/" + course.getId()), any(PostBroadcastDTO.class));
-        // One broadcast in total over the whole window: a restored legacy mirror topic would make it two.
-        // after(...) rather than timeout(...), which would return at the first send and miss a later mirrored one.
-        verify(websocketMessagingService, after(2000).times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+        // One broadcast in total: a restored legacy mirror topic would make it two. Checked only once nothing is running any more, so a later mirrored one is not missed.
+        awaitAsyncWork();
+        verify(websocketMessagingService, times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
     }
 
     @Test

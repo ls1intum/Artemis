@@ -12,7 +12,7 @@
     display: flex;
     justify-content: space-between;
     overflow: hidden;
-    padding: 0.25rem 0.5rem;
+    padding: 0.25rem 0.5rem 0.25rem var(--split-pane-header-start, 0.5rem);
 }
 
 .split-pane-header-top.active .file-arrow-down {

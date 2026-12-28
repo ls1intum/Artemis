@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.Set;
 
@@ -40,9 +41,12 @@ class PushNotificationOpenApiCustomizerTest {
     @Test
     void shouldLeaveAbsentSchemasAndPropertiesAlone() {
         var customizer = new PushNotificationOpenApiCustomizer();
-        customizer.customise(new OpenAPI());
-        customizer.customise(new OpenAPI().components(new Components().addSchemas("PushNotificationRegisterBody", new Schema<>())));
-        customizer.customise(new OpenAPI().components(new Components().addSchemas("PushNotificationUnregisterRequest", new Schema<>().addProperty("deviceType", new Schema<>()))));
+        assertThatCode(() -> {
+            customizer.customise(new OpenAPI());
+            customizer.customise(new OpenAPI().components(new Components().addSchemas("PushNotificationRegisterBody", new Schema<>())));
+            customizer.customise(
+                    new OpenAPI().components(new Components().addSchemas("PushNotificationUnregisterRequest", new Schema<>().addProperty("deviceType", new Schema<>()))));
+        }).doesNotThrowAnyException();
     }
 
     private static Schema<?> enumReference(boolean nullable, String enumName) {

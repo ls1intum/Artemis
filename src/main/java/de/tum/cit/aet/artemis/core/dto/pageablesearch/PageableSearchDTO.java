@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Wrapper for a generic search for any list of entities. The result should be paged,
@@ -18,21 +19,25 @@ public class PageableSearchDTO<T> {
     /**
      * The number of the page to return
      */
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private int page;
 
     /**
      * The maximum size of one page
      */
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private int pageSize;
 
     /**
      * The sort order, i.e. descending or ascending
      */
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private SortingOrder sortingOrder;
 
     /**
      * The column for which the result should be sorted by
      */
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private T sortedColumn;
 
     public int getPage() {

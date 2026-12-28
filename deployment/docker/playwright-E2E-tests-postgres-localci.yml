@@ -63,9 +63,11 @@ services:
         extends:
             file: ./playwright.yml
             service: artemis-playwright
+        # Not service_healthy: the container installs its dependencies and collects the tests while the server starts.
+        # The global setup of Playwright (init/global-setup.ts) then waits until the server is ready.
         depends_on:
             artemis-app:
-                condition: service_healthy
+                condition: service_started
         environment:
             PLAYWRIGHT_DB_TYPE: 'Postgres'
             # Pass through configurable timeouts from host (defaults are CI values)

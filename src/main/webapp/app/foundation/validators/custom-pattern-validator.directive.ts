@@ -5,7 +5,7 @@ import { AbstractControl, NG_VALIDATORS, ValidationErrors, Validator } from '@an
  * Custom validator for patterns (RegEx)
  */
 @Directive({
-    selector: '[validPattern][ngModel],[validPattern][formControl]',
+    selector: '[validPattern][ngModel],[validPattern][formControlName]',
     providers: [{ provide: NG_VALIDATORS, useExisting: CustomPatternValidatorDirective, multi: true }],
 })
 export class CustomPatternValidatorDirective implements Validator {

@@ -56,8 +56,8 @@ describe('AssessmentInstructionsComponent', () => {
     let fixture: ComponentFixture<AssessmentInstructionsComponent>;
     let markdownService: ArtemisMarkdownService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [MockProvider(ArtemisMarkdownService), { provide: TranslateService, useClass: MockTranslateService }],
             // The sample solution diagram sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
             deferBlockBehavior: DeferBlockBehavior.Manual,
@@ -86,12 +86,11 @@ describe('AssessmentInstructionsComponent', () => {
                     ],
                 },
             })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AssessmentInstructionsComponent);
-                comp = fixture.componentInstance;
-                markdownService = TestBed.inject(ArtemisMarkdownService);
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(AssessmentInstructionsComponent);
+        comp = fixture.componentInstance;
+        markdownService = TestBed.inject(ArtemisMarkdownService);
     });
 
     it('should initialize exercise input for modeling exercise', () => {

@@ -62,6 +62,12 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ConversationWebsocketDTO } from 'app/communication/shared/entities/conversation/conversation-websocket-dto.model';
+import { captureException } from 'app/core/error-reporting/capture-exception';
+
+vi.mock('app/core/error-reporting/capture-exception', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('app/core/error-reporting/capture-exception')>()),
+    captureException: vi.fn(),
+}));
 
 const examples: (ConversationDTO | undefined)[] = [
     undefined,
@@ -756,6 +762,7 @@ examples.forEach((activeConversation) => {
                 component.ngOnInit();
 
                 component.createChannelFn = vi.fn().mockReturnValue(EMPTY);
+                vi.mocked(captureException).mockClear();
                 vi.spyOn(component, 'prepareSidebarData').mockImplementation(() => {});
             });
 
@@ -787,6 +794,9 @@ examples.forEach((activeConversation) => {
                 });
 
                 component.performChannelAction(channelAction);
+
+                expect(captureException).toHaveBeenCalledExactlyOnceWith(new Error('Error creating channel', { cause: 'Test Error' }));
+                expect(component.prepareSidebarData).not.toHaveBeenCalled();
             });
 
             it('should not call createChannelFn or prepareSidebarData if createChannelFn is undefined', () => {

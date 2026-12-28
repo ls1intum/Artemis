@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -169,10 +170,12 @@ class AtlasAgentSessionCacheServiceTest {
         when(cacheManager.getCache(AtlasAgentSessionCacheService.ATLAS_SESSION_PENDING_OPERATIONS_CACHE)).thenReturn(null);
         when(cacheManager.getCache(AtlasAgentSessionCacheService.ATLAS_SESSION_PENDING_RELATIONS_CACHE)).thenReturn(null);
 
-        service.cachePendingCompetencyOperations(SESSION_ID, List.of());
-        service.cacheRelationOperations(SESSION_ID, List.of());
-        service.clearCachedPendingCompetencyOperations(SESSION_ID);
-        service.clearCachedRelationOperations(SESSION_ID);
+        assertThatCode(() -> {
+            service.cachePendingCompetencyOperations(SESSION_ID, List.of());
+            service.cacheRelationOperations(SESSION_ID, List.of());
+            service.clearCachedPendingCompetencyOperations(SESSION_ID);
+            service.clearCachedRelationOperations(SESSION_ID);
+        }).doesNotThrowAnyException();
     }
 
     @Test
