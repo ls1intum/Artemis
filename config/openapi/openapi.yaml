@@ -2542,6 +2542,108 @@ paths:
               schema: {$ref: '#/components/schemas/CourseLearnerProfile'}
         '400': {description: 'The id in the body differs from the path, the caller
             has no such profile, or a value is not between 1 and 5.'}
+  /api/atlas/admin/standardized-competencies/{competencyId}:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Update a standardized competency
+      operationId: AdminStandardizedCompetency_updateStandardizedCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated standardized competency
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+        '400': {description: 'The title or the knowledge area is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: 'The standardized competency, the knowledge area or the
+            source does not exist.'}
+    delete:
+      tags: [admin-standardized-competency]
+      summary: Delete a standardized competency
+      operationId: AdminStandardizedCompetency_deleteStandardizedCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The standardized competency was deleted. The response
+            has no body.}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The standardized competency does not exist.}
+  /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Update a knowledge area
+      description: Without parentId, the knowledge area moves to the top level.
+      operationId: AdminStandardizedCompetency_updateKnowledgeArea
+      parameters:
+      - name: knowledgeAreaId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAreaRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated knowledge area
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        '400': {description: 'The title or the short title is missing, a field is
+            too long, or the parent is the knowledge area itself or one of its descendants.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area or the parent does not exist.}
+    delete:
+      tags: [admin-standardized-competency]
+      summary: Delete a knowledge area
+      description: Also deletes its descendants and their competencies.
+      operationId: AdminStandardizedCompetency_deleteKnowledgeArea
+      parameters:
+      - name: knowledgeAreaId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The knowledge area was deleted. The response has no body.}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area does not exist.}
+  /api/atlas/admin/standardized-competencies/import:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Import a catalog of standardized competencies
+      description: Adds the knowledge areas, competencies and sources of the catalog
+        to the existing ones.
+      operationId: AdminStandardizedCompetency_importStandardizedCompetencyCatalog
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyCatalog'}
+        required: true
+      responses:
+        '200': {description: The catalog was imported. The response has no body.}
+        '400': {description: 'A title or a short title is missing, a field is too
+            long, or a competency refers to a source that is not in the catalog.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
   /api/atlas/admin/science/courses/{courseId}:
     put:
       tags: [admin-science]
@@ -5499,6 +5601,101 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/atlas/orchestrator/lecture-units/{lectureUnitId}/run:
+    post:
+      tags: [competency-orchestration]
+      summary: Adapt the competencies of a course to a lecture unit
+      description: Also processes the changed exercises and lecture units that wait
+        for the next automatic run.
+      operationId: CompetencyOrchestration_runForLectureUnit
+      parameters:
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The run finished, or there was nothing to do.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '207':
+          description: The run failed after it had changed competencies. appliedActions
+            lists the changes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '403': {description: 'The caller is not at least an instructor in the course
+            of the lecture unit, or the AtlasAgent feature toggle is disabled.'}
+        '409':
+          description: Another run is in progress for the course.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '422':
+          description: The lecture unit does not exist or cannot be used, or the run
+            stopped before it was complete.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '500':
+          description: The run failed on the server.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '502':
+          description: The call to the language model failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+  /api/atlas/orchestrator/exercises/{exerciseId}/run:
+    post:
+      tags: [competency-orchestration]
+      summary: Adapt the competencies of a course to an exercise
+      description: Also processes the changed exercises and lecture units that wait
+        for the next automatic run.
+      operationId: CompetencyOrchestration_runForExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The run finished, or there was nothing to do.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '207':
+          description: The run failed after it had changed competencies. appliedActions
+            lists the changes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '403': {description: 'The caller is not at least an instructor in the course
+            of the exercise, or the AtlasAgent feature toggle is disabled.'}
+        '404': {description: The exercise does not exist.}
+        '409':
+          description: Another run is in progress for the course.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '422':
+          description: The exercise is an exam exercise, or the run stopped before
+            it was complete.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '500':
+          description: The run failed on the server.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '502':
+          description: The call to the language model failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
   /api/atlas/courses/{courseId}/smart-quizzes/start:
     post:
       tags: [practice-quiz]
@@ -5982,6 +6179,73 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/agent/courses/{courseId}/chat:
+    post:
+      tags: [atlas-agent]
+      summary: Send a message to the Atlas agent
+      description: If the agent fails, the answer is an apology and not an error.
+      operationId: AtlasAgent_sendChatMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AtlasAgentChatRequest'}
+        required: true
+      responses:
+        '200':
+          description: The answer, with previews of the changes the agent proposes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AtlasAgentChatResponse'}
+        '400': {description: The message is blank or longer than 8000 characters.}
+        '403': {description: The caller is not at least an instructor in the course.}
+  /api/atlas/admin/standardized-competencies:
+    post:
+      tags: [admin-standardized-competency]
+      summary: Create a standardized competency
+      operationId: AdminStandardizedCompetency_createStandardizedCompetency
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The standardized competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+        '400': {description: 'The title or the knowledge area is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area or the source does not exist.}
+  /api/atlas/admin/standardized-competencies/knowledge-areas:
+    post:
+      tags: [admin-standardized-competency]
+      summary: Create a knowledge area
+      description: Without parentId, the knowledge area is at the top level.
+      operationId: AdminStandardizedCompetency_createKnowledgeArea
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAreaRequest'}
+        required: true
+      responses:
+        '201':
+          description: The knowledge area was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        '400': {description: 'The title or the short title is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The parent does not exist.}
   /api/atlas/admin/science/exports:
     post:
       tags: [admin-science]
@@ -10753,6 +11017,19 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/ScienceCourseConsentSettings'}
         '403': {description: The Science feature toggle is disabled.}
+  /api/atlas/orchestrator/defaults:
+    get:
+      tags: [competency-orchestration]
+      summary: Get the default limits of automatic runs
+      description: A course uses them where its settings set no value of their own.
+      operationId: CompetencyOrchestration_getDefaults
+      responses:
+        '200':
+          description: The default limits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrchestratorDefaults'}
+        '403': {description: The AtlasAgent feature toggle is disabled.}
   /api/atlas/lecture-units/{lectureUnitId}/contributions:
     get:
       tags: [course-competency]
@@ -11540,6 +11817,39 @@ paths:
         '400': {description: 'The page, the page size or the sorted column is missing,
             or a query parameter is invalid.'}
         '403': {description: The caller lacks the student role.}
+  /api/atlas/agent/courses/{courseId}/chat/history:
+    get:
+      tags: [atlas-agent]
+      summary: List your conversation with the Atlas agent
+      operationId: AtlasAgent_getConversationHistory
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The messages, the oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AtlasAgentHistoryMessage'}
+        '403': {description: The caller is not at least an instructor in the course.}
+  /api/atlas/admin/standardized-competencies/export:
+    get:
+      tags: [admin-standardized-competency]
+      summary: Export the catalog of standardized competencies
+      description: Returns the catalog in the format that the import accepts.
+      operationId: AdminStandardizedCompetency_exportStandardizedCompetencyCatalog
+      responses:
+        '200':
+          description: The catalog; its file name is in the Content-Disposition header.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyCatalog'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
   /api/atlas/admin/science/selectable-courses:
     get:
       tags: [admin-science]
@@ -11566,6 +11876,22 @@ paths:
                 items: {$ref: '#/components/schemas/CourseForRoleAssignment'}
         '400': {description: 'searchTerm is longer than 100 characters, or size is
             not between 1 and 50.'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
+  /api/atlas/admin/science/export-audits:
+    get:
+      tags: [admin-science]
+      summary: List the past research exports
+      description: Each entry shows who exported which data for what purpose.
+      operationId: AdminScience_getScienceResearchExportAudits
+      responses:
+        '200':
+          description: The exports, the latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ScienceResearchExportAudit'}
         '403': {description: 'The caller has no administrator access, or the Science
             feature toggle is disabled.'}
   /api/atlas/admin/science/courses:
@@ -15879,6 +16205,88 @@ components:
         timeInvestment: {type: integer, format: int32}
         repetitionIntensity: {type: integer, format: int32}
       required: [aimForGradeOrBonus, courseId, id, repetitionIntensity, timeInvestment]
+    StandardizedCompetencyRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        knowledgeAreaId: {type: integer, format: int64}
+        sourceId: {type: integer, format: int64}
+      required: [knowledgeAreaId, title]
+    StandardizedCompetencyResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        version: {type: string}
+        knowledgeAreaId: {type: integer, format: int64}
+        sourceId: {type: integer, format: int64}
+      required: [id]
+    KnowledgeAreaRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        shortTitle: {type: string, maxLength: 10, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        parentId: {type: integer, format: int64}
+      required: [shortTitle, title]
+    KnowledgeAreaResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortTitle: {type: string}
+        description: {type: string}
+        parentId: {type: integer, format: int64}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+      required: [id]
+    KnowledgeAreaForCatalog:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        shortTitle: {type: string, maxLength: 10, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaForCatalog'}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/StandardizedCompetencyForCatalog'}
+      required: [shortTitle, title]
+    Source:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        author: {type: string}
+        uri: {type: string}
+      required: [id]
+    StandardizedCompetencyCatalog:
+      type: object
+      properties:
+        knowledgeAreas:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaForCatalog'}
+        sources:
+          type: array
+          items: {$ref: '#/components/schemas/Source'}
+    StandardizedCompetencyForCatalog:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        version: {type: string, maxLength: 30, minLength: 1}
+        sourceId: {type: integer, format: int64}
+      required: [title]
     ScienceEnabledCourse:
       type: object
       properties:
@@ -18100,6 +18508,38 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    AppliedAction:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/AppliedActionType'}
+        competencyId: {type: integer, format: int64}
+        competencyTitle: {type: string}
+        exerciseId: {type: integer, format: int64}
+        lectureUnitId: {type: integer, format: int64}
+        weight: {type: number, format: double}
+        detail: {type: string}
+        justification: {type: string}
+      required: [competencyId, detail, justification, type]
+    AppliedActionType:
+      type: string
+      enum: [CREATE, EDIT, ASSIGN, UNASSIGN, DELETE]
+    CompetencyOrchestrationFailureReason:
+      type: string
+      enum: [LLM_ERROR, TOOL_CALL_LIMIT_EXCEEDED, INCOMPLETE_ORCHESTRATION, INTERNAL_ERROR,
+        UNSUPPORTED_EXERCISE, UNSUPPORTED_LEARNING_OBJECT]
+    CompetencyOrchestrationResult:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/CompetencyOrchestrationStatus'}
+        summary: {type: string}
+        appliedActions:
+          type: array
+          items: {$ref: '#/components/schemas/AppliedAction'}
+        failureReason: {$ref: '#/components/schemas/CompetencyOrchestrationFailureReason'}
+      required: [status]
+    CompetencyOrchestrationStatus:
+      type: string
+      enum: [SUCCESS, PARTIAL, FAILED, IN_PROGRESS, NO_OP]
     PracticeAnswerOption:
       type: object
       properties:
@@ -18235,6 +18675,94 @@ components:
         title: {type: string}
         description: {type: string}
         taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+    AtlasAgentChatRequest:
+      type: object
+      properties:
+        message: {type: string, maxLength: 8000, minLength: 0}
+      required: [message]
+    AtlasAgentChatResponse:
+      type: object
+      properties:
+        message: {type: string, maxLength: 10000, minLength: 0}
+        timestamp: {type: string, format: date-time}
+        competenciesModified: {type: boolean}
+        competencyPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyPreview'}
+        relationPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelationPreview'}
+        relationGraphPreview: {$ref: '#/components/schemas/RelationGraphPreview'}
+        exerciseMappingPreview: {$ref: '#/components/schemas/ExerciseCompetencyMapping'}
+      required: [competenciesModified, timestamp]
+    CompetencyGraphEdge:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        source: {type: string}
+        target: {type: string}
+        relationType: {$ref: '#/components/schemas/RelationType'}
+      required: [id, relationType, source, target]
+    CompetencyGraphNode:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        label: {type: string}
+        softDueDate: {type: string, format: date-time}
+        value: {type: number, format: double}
+        valueType: {$ref: '#/components/schemas/CompetencyNodeValueType'}
+      required: [id]
+    CompetencyMappingOption:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+        competencyTitle: {type: string}
+        weight: {type: number, format: double}
+        alreadyMapped: {type: boolean}
+        suggested: {type: boolean}
+      required: [alreadyMapped, competencyId, suggested]
+    CompetencyNodeValueType:
+      type: string
+      enum: [MASTERY_PROGRESS, AVERAGE_MASTERY_PROGRESS]
+    CompetencyPreview:
+      type: object
+      properties:
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        competencyId: {type: integer, format: int64}
+        viewOnly: {type: boolean}
+    CompetencyRelationPreview:
+      type: object
+      properties:
+        relationId: {type: integer, format: int64}
+        headCompetencyId: {type: integer, format: int64}
+        headCompetencyTitle: {type: string}
+        tailCompetencyId: {type: integer, format: int64}
+        tailCompetencyTitle: {type: string}
+        relationType: {$ref: '#/components/schemas/RelationType'}
+        viewOnly: {type: boolean}
+      required: [headCompetencyId, relationType, tailCompetencyId]
+    ExerciseCompetencyMapping:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyMappingOption'}
+        viewOnly: {type: boolean}
+      required: [exerciseId, viewOnly]
+    RelationGraphPreview:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphNode'}
+        edges:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphEdge'}
+        viewOnly: {type: boolean}
     ScienceResearchExportRequest:
       type: object
       properties:
@@ -21800,40 +22328,6 @@ components:
     CalendarSubscriptionFilterOption:
       type: string
       enum: [LECTURES, TUTORIALS, EXAMS, EXERCISES]
-    StandardizedCompetencyResult:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        description: {type: string}
-        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
-        version: {type: string}
-        knowledgeAreaId: {type: integer, format: int64}
-        sourceId: {type: integer, format: int64}
-      required: [id]
-    Source:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        author: {type: string}
-        uri: {type: string}
-      required: [id]
-    KnowledgeAreaResult:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortTitle: {type: string}
-        description: {type: string}
-        parentId: {type: integer, format: int64}
-        children:
-          type: array
-          items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
-        competencies:
-          type: array
-          items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
-      required: [id]
     ScienceCourseConsent:
       type: object
       properties:
@@ -21851,6 +22345,12 @@ components:
         scienceEnabled: {type: boolean}
         hasDataToDelete: {type: boolean}
       required: [courseId, hasDataToDelete, scienceEnabled]
+    OrchestratorDefaults:
+      type: object
+      properties:
+        debounceWindowSeconds: {type: integer, format: int32}
+        maxDailyOrchestrations: {type: integer, format: int32}
+      required: [debounceWindowSeconds, maxDailyOrchestrations]
     CompetencyContribution:
       type: object
       properties:
@@ -21902,26 +22402,6 @@ components:
         progress: {type: number, format: double}
         confidence: {type: number, format: double}
       required: [competencyId, confidence, masteryThreshold, progress]
-    CompetencyGraphEdge:
-      type: object
-      properties:
-        id: {type: string, minLength: 1}
-        source: {type: string}
-        target: {type: string}
-        relationType: {$ref: '#/components/schemas/RelationType'}
-      required: [id, relationType, source, target]
-    CompetencyGraphNode:
-      type: object
-      properties:
-        id: {type: string, minLength: 1}
-        label: {type: string}
-        softDueDate: {type: string, format: date-time}
-        value: {type: number, format: double}
-        valueType: {$ref: '#/components/schemas/CompetencyNodeValueType'}
-      required: [id]
-    CompetencyNodeValueType:
-      type: string
-      enum: [MASTERY_PROGRESS, AVERAGE_MASTERY_PROGRESS]
     LearningPathCompetencyGraph:
       type: object
       properties:
@@ -21993,6 +22473,20 @@ components:
           items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
         numberOfPages: {type: integer, format: int32}
       required: [numberOfPages]
+    AtlasAgentHistoryMessage:
+      type: object
+      properties:
+        content: {type: string}
+        isUser: {type: boolean}
+        competencyPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyPreview'}
+        relationPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelationPreview'}
+        relationGraphPreview: {$ref: '#/components/schemas/RelationGraphPreview'}
+        exerciseMappingPreview: {$ref: '#/components/schemas/ExerciseCompetencyMapping'}
+      required: [isUser]
     CourseForRoleAssignment:
       type: object
       properties:
@@ -22001,6 +22495,32 @@ components:
         shortName: {type: string}
         semester: {type: string}
       required: [id]
+    ScienceResearchExportAudit:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        createdDate: {type: string, format: date-time}
+        createdBy: {type: string}
+        purpose: {type: string}
+        filter: {$ref: '#/components/schemas/ScienceResearchExportFilter'}
+        fileChecksum: {type: string}
+      required: [createdBy, filter, id, purpose]
+    ScienceResearchExportFilter:
+      type: object
+      properties:
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        dateFrom:
+          type: [string, 'null']
+        dateTo:
+          type: [string, 'null']
+        eventTypes:
+          type: array
+          items: {$ref: '#/components/schemas/ScienceEventType'}
+          uniqueItems: true
+      required: [courseIds, dateFrom, dateTo, eventTypes]
     TextFeedback:
       type: object
       properties:

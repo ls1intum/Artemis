@@ -16,6 +16,7 @@
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { ScienceEnabledCourse } from '../model/science-enabled-course';
+import { ScienceResearchExportAudit } from '../model/science-research-export-audit';
 import { CourseForRoleAssignment } from '../model/course-for-role-assignment';
 import { appendQueryParam } from './query-params';
 
@@ -29,6 +30,17 @@ const BASE_PATH = '';
 export function getScienceEnabledCourseHistoryResource(): HttpResourceRef<Array<ScienceEnabledCourse> | undefined> {
     return httpResource<Array<ScienceEnabledCourse>>(() => {
         return `${BASE_PATH}/api/atlas/admin/science/courses`;
+    });
+}
+
+/**
+ * List the past research exports
+ * Each entry shows who exported which data for what purpose.
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ */
+export function getScienceResearchExportAuditsResource(): HttpResourceRef<Array<ScienceResearchExportAudit> | undefined> {
+    return httpResource<Array<ScienceResearchExportAudit>>(() => {
+        return `${BASE_PATH}/api/atlas/admin/science/export-audits`;
     });
 }
 

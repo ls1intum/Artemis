@@ -12,6 +12,8 @@ api/admin-lti-configuration-api.ts
 api/admin-lti-configuration-resources.ts
 api/admin-science-api.ts
 api/admin-science-resources.ts
+api/admin-standardized-competency-api.ts
+api/admin-standardized-competency-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
 api/apollon-conversion-api.ts
@@ -21,6 +23,8 @@ api/assessment-upload-api.ts
 api/assessment-upload-resources.ts
 api/athena-api.ts
 api/athena-resources.ts
+api/atlas-agent-api.ts
+api/atlas-agent-resources.ts
 api/attachment-video-unit-api.ts
 api/attachment-video-unit-playlist-api.ts
 api/attachment-video-unit-playlist-resources.ts
@@ -30,6 +34,8 @@ api/bonus-resources.ts
 api/calendar-api.ts
 api/calendar-resources.ts
 api/competency-api.ts
+api/competency-orchestration-api.ts
+api/competency-orchestration-resources.ts
 api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
@@ -224,6 +230,8 @@ model/answer-option-without-solution.ts
 model/apollon-diagram-update.ts
 model/apollon-diagram.ts
 model/apollon-model.ts
+model/applied-action-type.ts
+model/applied-action.ts
 model/artifact-location.ts
 model/artifact-type.ts
 model/assessment-criteria-generation-request.ts
@@ -234,6 +242,9 @@ model/assessment-upload-error-type.ts
 model/assessment-upload-error.ts
 model/assessment-upload-result.ts
 model/athena-feedback-usage.ts
+model/atlas-agent-chat-request.ts
+model/atlas-agent-chat-response.ts
+model/atlas-agent-history-message.ts
 model/atlas-competency-update-course-notification.ts
 model/atlas-competency-update-payload.ts
 model/attachment-changed-course-notification.ts
@@ -281,12 +292,18 @@ model/competency-import-options.ts
 model/competency-import-response.ts
 model/competency-lecture-unit-link-response.ts
 model/competency-link.ts
+model/competency-mapping-option.ts
 model/competency-name.ts
 model/competency-node-value-type.ts
+model/competency-orchestration-failure-reason.ts
+model/competency-orchestration-result.ts
+model/competency-orchestration-status.ts
+model/competency-preview.ts
 model/competency-progress-confidence-reason.ts
 model/competency-progress-for-learning-path.ts
 model/competency-progress.ts
 model/competency-recommendation.ts
+model/competency-relation-preview.ts
 model/competency-relation.ts
 model/competency-taxonomy.ts
 model/competency-with-tail-relation.ts
@@ -464,6 +481,7 @@ model/example-submission.ts
 model/example-text-submission.ts
 model/exercise-assessed-course-notification.ts
 model/exercise-assessed-payload.ts
+model/exercise-competency-mapping.ts
 model/exercise-complaints-for-tutor-query.ts
 model/exercise-complaints-query.ts
 model/exercise-for-assessment-dashboard.ts
@@ -631,6 +649,8 @@ model/iris-struggle-intervention-request.ts
 model/iris-support-level.ts
 model/iris-video-context.ts
 model/kind.ts
+model/knowledge-area-for-catalog.ts
+model/knowledge-area-request.ts
 model/knowledge-area-result.ts
 model/language.ts
 model/layout-strategy-type.ts
@@ -751,6 +771,7 @@ model/online-course-configuration.ts
 model/online-course.ts
 model/online-resource.ts
 model/online-unit.ts
+model/orchestrator-defaults.ts
 model/own-student-exam.ts
 model/participant.ts
 model/participation-exercise.ts
@@ -917,6 +938,7 @@ model/quiz-submission-from-student.ts
 model/rating-list-item.ts
 model/registered-to-tutorial-group-course-notification.ts
 model/registered-to-tutorial-group-payload.ts
+model/relation-graph-preview.ts
 model/relation-type.ts
 model/removed-from-channel-course-notification.ts
 model/removed-from-channel-payload.ts
@@ -963,6 +985,8 @@ model/science-course-consent.ts
 model/science-enabled-course.ts
 model/science-event-type.ts
 model/science-event.ts
+model/science-research-export-audit.ts
+model/science-research-export-filter.ts
 model/science-research-export-request.ts
 model/score-page-dto-course-score-row-dto-course-score-summary.ts
 model/score-page-dto-student-result-dto-exam-score-summary.ts
@@ -1015,6 +1039,9 @@ model/slide-order.ts
 model/slide.ts
 model/sorting-order.ts
 model/source.ts
+model/standardized-competency-catalog.ts
+model/standardized-competency-for-catalog.ts
+model/standardized-competency-request.ts
 model/standardized-competency-result.ts
 model/stats-for-dashboard.ts
 model/status.ts

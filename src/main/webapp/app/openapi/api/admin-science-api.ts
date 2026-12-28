@@ -17,6 +17,7 @@ import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ScienceResearchExportRequest } from '../model/science-research-export-request';
 import { ScienceEnabledCourse } from '../model/science-enabled-course';
+import { ScienceResearchExportAudit } from '../model/science-research-export-audit';
 import { CourseForRoleAssignment } from '../model/course-for-role-assignment';
 import { appendQueryParam } from './query-params';
 
@@ -66,6 +67,16 @@ export class AdminScienceApi {
     getScienceEnabledCourseHistory(options?: import('./request-options').RequestOptions): Observable<Array<ScienceEnabledCourse>> {
         const url = `${this.basePath}/api/atlas/admin/science/courses`;
         return this.http.get<Array<ScienceEnabledCourse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     * List the past research exports
+     * Each entry shows who exported which data for what purpose.
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getScienceResearchExportAudits(options?: import('./request-options').RequestOptions): Observable<Array<ScienceResearchExportAudit>> {
+        const url = `${this.basePath}/api/atlas/admin/science/export-audits`;
+        return this.http.get<Array<ScienceResearchExportAudit>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

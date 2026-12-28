@@ -41,12 +41,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, the course competencies, the practice quizzes, the learner
-     * profiles, and the science events without the export audits use the generated client, so
-     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     * Every Atlas endpoint is part of the application specification. The endpoints of the agent and the orchestrator exist only with a language model, so they disappear if
+     * {@code gradle/openapi.gradle} no longer enables it.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheMigratedAtlasOperations() {
+    void applicationSpecificationExposesExactlyTheAtlasOperations() {
         assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
                 "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
                 "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
@@ -83,7 +82,14 @@ class OpenApiSpecificationTest {
                 "put /api/atlas/course-learner-profiles/{courseLearnerProfileId}", "put /api/atlas/science", "get /api/atlas/science/consents",
                 "get /api/atlas/science/courses/{courseId}/consent", "put /api/atlas/science/courses/{courseId}/consent", "delete /api/atlas/science/courses/{courseId}/data",
                 "get /api/atlas/admin/science/courses", "put /api/atlas/admin/science/courses/{courseId}", "delete /api/atlas/admin/science/courses/{courseId}",
-                "get /api/atlas/admin/science/selectable-courses", "post /api/atlas/admin/science/exports");
+                "get /api/atlas/admin/science/selectable-courses", "post /api/atlas/admin/science/exports", "get /api/atlas/admin/science/export-audits",
+                "post /api/atlas/admin/standardized-competencies", "put /api/atlas/admin/standardized-competencies/{competencyId}",
+                "delete /api/atlas/admin/standardized-competencies/{competencyId}", "post /api/atlas/admin/standardized-competencies/knowledge-areas",
+                "put /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}",
+                "delete /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}", "put /api/atlas/admin/standardized-competencies/import",
+                "get /api/atlas/admin/standardized-competencies/export", "get /api/atlas/orchestrator/defaults", "post /api/atlas/orchestrator/exercises/{exerciseId}/run",
+                "post /api/atlas/orchestrator/lecture-units/{lectureUnitId}/run", "post /api/atlas/agent/courses/{courseId}/chat",
+                "get /api/atlas/agent/courses/{courseId}/chat/history");
     }
 
     /**
