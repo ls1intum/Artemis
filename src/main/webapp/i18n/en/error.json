@@ -489,7 +489,7 @@
         "invalidBuildContainerRepository": "The repository selection of the build container {{ container }} contains an entry without a repository type.",
         "namedBuildContainerRepository": "The build container {{ container }} selects the repository {{ repository }} by name. A build container selects repositories by type only, and the type Auxiliary provides every auxiliary repository.",
         "buildContainerMemorySwapBelowMemory": "The build container {{ container }} would run with a memory swap limit of {{ memorySwap }} MB below its memory limit of {{ memory }} MB. Set its memory swap limit as well, or leave the memory limit to the exercise.",
-        "reEvaluationIncomplete": "The exercise was saved, but the scores of some results could not be updated. Save it with re-evaluation again.",
+        "reEvaluationIncomplete": "The exercise was saved, but the scores of these results could not be updated ({{ count }}): {{ results }}. Do not reload this page, and save with re-evaluation again. If you deleted a grading instruction together with its feedback, correct these results by hand instead.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",
         "scienceExportInvalidDateRange": "The export start date must be before the end date.",

@@ -505,7 +505,7 @@ public class ExerciseVersionService {
                     triggeringAuxiliaryRepositoryId, triggeringCommitHash, change.target(), change.auxiliaryRepositoryId(), change.commitId()));
         }
         if (!changedFields.isEmpty()) {
-            exerciseEditorSyncService.broadcastNewExerciseVersionAlert(exerciseId, newExerciseVersionId, author, changedFields);
+            exerciseEditorSyncService.broadcastNewExerciseVersionAlert(exerciseId, newExerciseVersionId, author, changedFields, clientSessionId);
         }
     }
 

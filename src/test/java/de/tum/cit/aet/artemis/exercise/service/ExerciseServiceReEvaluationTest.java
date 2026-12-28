@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,12 +14,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 @ExtendWith(MockitoExtension.class)
 class ExerciseServiceReEvaluationTest {
@@ -47,11 +51,28 @@ class ExerciseServiceReEvaluationTest {
         when(resultRepository.submitResult(broken, exercise)).thenThrow(new IllegalStateException("cannot be saved"));
         when(resultRepository.submitResult(last, exercise)).thenReturn(last);
 
-        int failedResults = exerciseService.reEvaluateExercise(exercise, false);
+        List<Result> failedResults = exerciseService.reEvaluateExercise(exercise, false);
 
         verify(resultRepository).submitResult(last, exercise);
-        assertThat(failedResults).isEqualTo(1);
-        assertThatThrownBy(() -> ExerciseService.throwIfReEvaluationIncomplete(failedResults)).isInstanceOf(InternalServerErrorAlertException.class);
+        assertThat(failedResults).containsExactly(broken);
+    }
+
+    @Test
+    void theMessageNamesTheResultsThatWereNotReEvaluated() {
+        var student = new User();
+        student.setFirstName("Ada");
+        student.setLastName("Lovelace");
+        var participation = new StudentParticipation();
+        participation.setParticipant(student);
+        var submission = new TextSubmission();
+        submission.setParticipation(participation);
+        var ofStudent = result(1L);
+        ofStudent.setSubmission(submission);
+        var withoutParticipant = result(2L);
+
+        assertThatThrownBy(() -> ExerciseService.throwIfReEvaluationIncomplete(List.of(ofStudent, withoutParticipant)))
+                .isInstanceOfSatisfying(InternalServerErrorAlertException.class, exception -> assertThat(exception.getBody().getProperties())
+                        .containsEntry("message", "error.reEvaluationIncomplete").containsEntry("params", Map.of("count", 2, "results", "Ada Lovelace, ID 2")));
     }
 
     private static Result result(long id) {

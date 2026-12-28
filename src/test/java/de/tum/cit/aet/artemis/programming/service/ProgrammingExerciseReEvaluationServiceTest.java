@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
@@ -175,7 +177,7 @@ class ProgrammingExerciseReEvaluationServiceTest {
     @Test
     void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
         var user = new User();
-        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(1);
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(List.of(new Result()));
         when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
 
         assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))

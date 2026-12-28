@@ -84,6 +84,8 @@ public class ExerciseService {
 
     private static final Logger log = LoggerFactory.getLogger(ExerciseService.class);
 
+    private static final int MAX_FAILED_RESULTS_IN_MESSAGE = 10;
+
     private final AuthorizationCheckService authCheckService;
 
     private final TeamRepository teamRepository;
@@ -494,9 +496,9 @@ public class ExerciseService {
      *
      * @param exercise                                    exercise to re-evaluate
      * @param deleteFeedbackAfterGradingInstructionUpdate boolean flag that indicates whether the associated feedback should be deleted or not
-     * @return the number of results that could not be re-calculated; all others are saved
+     * @return the results that could not be re-calculated; all others are saved
      */
-    public int reEvaluateExercise(Exercise exercise, boolean deleteFeedbackAfterGradingInstructionUpdate) {
+    public List<Result> reEvaluateExercise(Exercise exercise, boolean deleteFeedbackAfterGradingInstructionUpdate) {
         Set<GradingCriterion> gradingCriteria = exercise.getGradingCriteria();
         // retrieve the feedback associated with the structured grading instructions
         List<Feedback> feedbackToBeUpdated = feedbackRepository.findFeedbackByExerciseGradingCriteria(gradingCriteria);
@@ -537,7 +539,7 @@ public class ExerciseService {
         Map<Long, Double> pointsForStudentResults = null;
         Map<Long, Double> pointsForSolutionResults = null;
 
-        int failedResults = 0;
+        List<Result> failedResults = new ArrayList<>();
         // re-calculate the results after updating the feedback
         for (Result result : results) {
             try {
@@ -575,7 +577,7 @@ public class ExerciseService {
             catch (RuntimeException e) {
                 // One broken result must not keep the other results from getting their new score
                 log.error("Could not re-evaluate result {} of exercise {}", result.getId(), exercise.getId(), e);
-                failedResults++;
+                failedResults.add(result);
             }
         }
         return failedResults;
@@ -584,13 +586,26 @@ public class ExerciseService {
     /**
      * Reports results that could not be re-evaluated. Call it only after the exercise is saved, so that everything else is finished.
      *
-     * @param failedResults the number returned by {@link #reEvaluateExercise}
+     * @param failedResults the results returned by {@link #reEvaluateExercise}
      */
-    public static void throwIfReEvaluationIncomplete(int failedResults) {
-        if (failedResults > 0) {
-            throw new InternalServerErrorAlertException("The exercise was saved, but " + failedResults + " results could not be re-evaluated", "exercise",
-                    "reEvaluationIncomplete");
+    public static void throwIfReEvaluationIncomplete(List<Result> failedResults) {
+        if (!failedResults.isEmpty()) {
+            String names = failedResults.stream().limit(MAX_FAILED_RESULTS_IN_MESSAGE).map(ExerciseService::describeForInstructor).collect(Collectors.joining(", "));
+            if (failedResults.size() > MAX_FAILED_RESULTS_IN_MESSAGE) {
+                names += ", ...";
+            }
+            throw new InternalServerErrorAlertException("The exercise was saved, but some results could not be re-evaluated", "exercise", "reEvaluationIncomplete",
+                    Map.of("count", failedResults.size(), "results", names));
         }
+    }
+
+    private static String describeForInstructor(Result result) {
+        // example submissions and the template and solution of a programming exercise have no participant
+        if (result.getSubmission() != null && result.getSubmission().getParticipation() instanceof StudentParticipation participation
+                && participation.getParticipantName() != null) {
+            return participation.getParticipantName();
+        }
+        return "ID " + result.getId();
     }
 
     /**
