@@ -25,7 +25,7 @@ import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
@@ -65,7 +65,6 @@ describe('GenerateCompetenciesComponent', () => {
                 },
                 MockProvider(CourseManagementService),
                 MockProvider(CourseCompetencyService),
-                MockProvider(CourseCompetencyApi),
                 MockProvider(CompetencyService),
                 AlertService,
                 ArtemisTranslatePipe,
@@ -116,13 +115,13 @@ describe('GenerateCompetenciesComponent', () => {
         stored.id = 7;
         stored.title = 'Stored';
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([stored]));
-        const generateSpy = vi.spyOn(TestBed.inject(CourseCompetencyApi), 'generateCompetenciesFromCourseDescription').mockReturnValue(of(undefined));
         fixture.detectChanges();
         comp.competencies.push(createCompetencyFormGroup('Suggested', 'Description', CompetencyTaxonomy.ANALYZE, true));
 
         comp.getCompetencyRecommendations('Course Description');
 
-        expect(generateSpy).toHaveBeenCalledExactlyOnceWith(1, {
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/atlas/courses/1/course-competencies/generate-from-description' });
+        expect(request.request.body).toEqual({
             courseDescription: 'Course Description',
             currentCompetencies: [
                 { title: 'Suggested', description: 'Description', taxonomy: 'ANALYZE' },
