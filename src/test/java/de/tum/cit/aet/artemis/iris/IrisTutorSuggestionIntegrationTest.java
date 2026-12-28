@@ -1,11 +1,16 @@
 package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toInstant;
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.messageDTO;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.statusDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -36,6 +41,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisTutorSuggestionSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -338,6 +344,9 @@ class IrisTutorSuggestionIntegrationTest extends AbstractIrisIntegrationTest {
         // Without the final state, the chat of the tutor would show "Thinking..." until a reload
         verifyWebsocketActivityWasExactly(TEST_PREFIX + "tutor1", String.valueOf(irisSession.id()), messageDTO("Test suggestion"), messageDTO("Test result"),
                 statusDTO(PyrisRunState.FINISHED));
+        // The messages can arrive after the final state, so they must not carry a state that replaces it
+        verify(websocketMessagingService, never()).sendMessageToUser(eq(TEST_PREFIX + "tutor1"), userTopic("/topic/iris/" + irisSession.id()),
+                argThat(payload -> payload instanceof IrisChatWebsocketDTO dto && dto.message() != null && dto.runState() != null));
     }
 
     private static String tutorSuggestionUrl(long sessionId) {
