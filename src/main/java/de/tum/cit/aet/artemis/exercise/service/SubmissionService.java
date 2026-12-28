@@ -847,12 +847,7 @@ public class SubmissionService {
      * @return a list of DTOs containing a complaint and its submission
      */
     public List<SubmissionWithComplaintDTO> getSubmissionsWithMoreFeedbackRequestsForExercise(Long exerciseId) {
-        // get all requests which belong to the exercise
-        List<Complaint> requests = complaintRepository.getAllComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.MORE_FEEDBACK);
-
-        requests = requests.stream().filter(complaint -> complaint.getResult().getAssessor() == null || complaint.getResult().getAssessor().equals(userRepository.getUser()))
-                .toList();
-
+        var requests = complaintRepository.findFeedbackRequestsForTutor(exerciseId, userRepository.getCurrentUserLogin());
         return getSubmissionsWithComplaintsFromComplaints(requests);
     }
 

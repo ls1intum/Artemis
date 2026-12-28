@@ -404,10 +404,10 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
             FROM CompetencyExerciseLink link
                 JOIN link.competency c
-                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+                LEFT JOIN c.userProgress cp ON cp.user.id = (SELECT u.id FROM User u WHERE u.login = :login)
             WHERE link.exercise.id = :exerciseId
             """)
-    List<CompetencyContributionDTO> findExerciseContributions(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
+    List<CompetencyContributionDTO> findExerciseContributions(@Param("exerciseId") long exerciseId, @Param("login") String login);
 
     @Query("""
             SELECT c
@@ -421,10 +421,10 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
             FROM CompetencyLectureUnitLink link
                 JOIN link.competency c
-                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+                LEFT JOIN c.userProgress cp ON cp.user.id = (SELECT u.id FROM User u WHERE u.login = :login)
             WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    List<CompetencyContributionDTO> findLectureUnitContributions(@Param("lectureUnitId") long lectureUnitId, @Param("userId") long userId);
+    List<CompetencyContributionDTO> findLectureUnitContributions(@Param("lectureUnitId") long lectureUnitId, @Param("login") String login);
 
     @EntityGraph(attributePaths = { "exerciseLinks.exercise.id" })
     List<CourseCompetency> findLearningPathCompetenciesByCourseId(long courseId);

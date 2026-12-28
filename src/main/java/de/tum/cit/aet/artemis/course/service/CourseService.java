@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.course.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,8 +47,12 @@ import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DashboardParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.DashboardExerciseMapper;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lecture.api.LectureApi;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
@@ -77,11 +83,11 @@ public class CourseService {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final ExerciseRepository exerciseRepository;
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     public CourseService(Optional<LectureApi> ignoredLectureApi, CourseRepository courseRepository, ExerciseService exerciseService, AuthorizationCheckService authCheckService,
             Optional<CompetencyApi> ignoredCompetencyApi, Optional<ExamRepositoryApi> ignoredExamRepositoryApi, Optional<ExerciseGroupApi> exerciseGroupApi,
-            StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
+            StudentParticipationRepository studentParticipationRepository, ExerciseScoringRepository exerciseScoringRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
             Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi, CourseLinkService courseLinkService,
             CourseLinkRepository courseLinkRepository) {
         this.courseLinkService = courseLinkService;
@@ -91,7 +97,7 @@ public class CourseService {
         this.authCheckService = authCheckService;
         this.exerciseGroupApi = exerciseGroupApi;
         this.studentParticipationRepository = studentParticipationRepository;
-        this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
     }
 
     /**
@@ -151,21 +157,20 @@ public class CourseService {
         return CourseRelation.OTHER;
     }
 
-    /**
-     * Note: The number of courses should not change
-     *
-     * @param courses         the courses for which the participations should be fetched
-     * @param user            the user for which the participations should be fetched
-     * @param includeTestRuns flag that indicates whether test run participations should be included
-     */
-    public void fetchParticipationsWithSubmissionsAndResultsForCourses(Collection<Course> courses, User user, boolean includeTestRuns) {
-        var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toSet());
-        var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, includeTestRuns);
-        // The dashboard filter clears the exercise reference, so index the participations before applying it.
-        var participationsByExercise = participationsOfUserInExercises.stream().collect(Collectors.groupingBy(p -> p.getExercise().getId(), Collectors.toSet()));
+    private void attachDashboardParticipations(Collection<Course> courses, long userId, Set<Long> staffCourseIds) {
+        var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, exercise -> exercise));
+        var idsByMode = exercises.values().stream().collect(Collectors.groupingBy(Exercise::getMode, Collectors.mapping(Exercise::getId, Collectors.toSet())));
+        List<DashboardParticipationRowDTO> rows = new ArrayList<>();
+        if (idsByMode.containsKey(ExerciseMode.INDIVIDUAL)) {
+            rows.addAll(studentParticipationRepository.findIndividualDashboardRows(userId, idsByMode.get(ExerciseMode.INDIVIDUAL)));
+        }
+        if (idsByMode.containsKey(ExerciseMode.TEAM)) {
+            rows.addAll(studentParticipationRepository.findTeamDashboardRows(userId, idsByMode.get(ExerciseMode.TEAM)));
+        }
+        var participationsByExercise = DashboardExerciseMapper.groupByExercise(rows, exercises);
         // the exercises are also filtered for a user without any participation
         for (Course course : courses) {
-            boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
+            boolean isStudent = !staffCourseIds.contains(course.getId());
             for (Exercise exercise : course.getExercises()) {
                 // add participation with submission and result to each exercise
                 exerciseService.filterExerciseForCourseDashboard(exercise, participationsByExercise.get(exercise.getId()), isStudent);
@@ -214,17 +219,16 @@ public class CourseService {
         }
         long startFindAllExercises = System.nanoTime();
         var courseIds = userVisibleCourses.stream().map(DomainObject::getId).collect(Collectors.toSet());
-        // TODO Performance: we only need the total score, the number of exercises and exams and - in case there is one - the currently active exercise(s)/exam(s)
-        // we do NOT need to retrieve this information and send it to the client
-        Set<Exercise> allExercises = courseIds.isEmpty() ? Set.of() : exerciseRepository.findByCourseIdIn(courseIds);
+        var staffCourseIds = userVisibleCourses.stream().filter(course -> authCheckService.isAtLeastTeachingAssistantInCourse(course, user)).map(Course::getId)
+                .collect(Collectors.toSet());
+        Map<Long, Set<Exercise>> exercisesByCourse = courseIds.isEmpty() ? Map.of()
+                : exerciseScoringRepository.findDashboardExercises(courseIds, staffCourseIds, now).stream()
+                        .collect(Collectors.groupingBy(DashboardExerciseRowDTO::courseId, Collectors.mapping(DashboardExerciseMapper::toDashboardExercise, Collectors.toSet())));
 
         if (log.isDebugEnabled()) {
-            log.debug("findAllExercisesByCourseIds finished with {} exercises after {}", allExercises.size(), TimeLogUtil.formatDurationFrom(startFindAllExercises));
+            log.debug("Loaded dashboard exercises after {}", TimeLogUtil.formatDurationFrom(startFindAllExercises));
         }
-
         long startFilterAll = System.nanoTime();
-        Map<Long, Set<Exercise>> exercisesByCourse = allExercises.stream()
-                .collect(Collectors.groupingBy(exercise -> exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), Collectors.toSet()));
         var courses = userVisibleCourses.stream().peek(course -> {
             var exercises = exercisesByCourse.getOrDefault(course.getId(), Set.of());
             exercises.forEach(exercise -> exercise.setCourse(course));
@@ -243,6 +247,7 @@ public class CourseService {
             log.debug("all {} filterExercisesForCourse individually finished together after {}", courses.size(), TimeLogUtil.formatDurationFrom(startFilterAll));
             log.debug("Filter exercises, lectures, and exams finished after {}", TimeLogUtil.formatDurationFrom(start));
         }
+        attachDashboardParticipations(courses, user.getId(), staffCourseIds);
         return courses;
     }
 

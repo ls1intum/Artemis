@@ -1954,15 +1954,23 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        var exams = request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
+        var assigned = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 5400);
+        examUtilService.addStudentExamWithUserAndWorkingTime(practiceExam, student1, 8100);
+        var exams = assertThatDb(() -> request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class))
+                .hasBeenCalledAtMostTimes(2);
+        var sidebar = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
 
         assertThat(exams).hasSize(3);
 
         ExamForOverviewDTO returnedExam = exams.stream().filter(e -> e.id() == exam.getId()).findFirst().orElseThrow();
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
+        assertThat(returnedExam.workingTime()).isEqualTo(exam.getWorkingTime());
+        assertThat(returnedExam.personalWorkingTime()).isEqualTo(assigned.getWorkingTime());
+        assertThat(sidebar).extracting(ExamSidebarDataDTO::workingTime).containsExactly(returnedExam.personalWorkingTime());
 
         ExamForOverviewDTO returnedPracticeExam = exams.stream().filter(e -> e.id() == practiceExam.getId()).findFirst().orElseThrow();
         assertThat(returnedPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        assertThat(returnedPracticeExam.personalWorkingTime()).isNull();
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
         assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
