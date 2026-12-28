@@ -340,13 +340,10 @@ public class SubmissionService {
                     submission.setResults(new HashSet<>());
                 }
                 // remove information about the student or team from the submission for tutors to ensure a double-blind assessment
-                if (!authCheckService.isAtLeastInstructorForExercise(exercise, user)) {
-                    StudentParticipation studentParticipation = (StudentParticipation) submission.getParticipation();
-
-                    // the student themself is allowed to see the participant (i.e. themself or their team) of their participation
-                    if (!authCheckService.isOwnerOfParticipation(studentParticipation, user)) {
-                        studentParticipation.filterSensitiveInformation();
-                    }
+                // the student themself is allowed to see the participant (i.e. themself or their team) of their participation
+                if (submission.getParticipation() instanceof StudentParticipation studentParticipation && !authCheckService.isAtLeastInstructorForExercise(exercise, user)
+                        && !authCheckService.isOwnerOfParticipation(studentParticipation, user)) {
+                    studentParticipation.filterSensitiveInformation();
                 }
             }
         }

@@ -12,10 +12,6 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -24,7 +20,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "programming_exercise_task")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ProgrammingExerciseTask extends DomainObject {
 
     @Column(name = "task_name")
@@ -32,11 +27,9 @@ public class ProgrammingExerciseTask extends DomainObject {
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "programming_exercise_task_test_case", joinColumns = @JoinColumn(name = "task_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "test_case_id", referencedColumnName = "id"))
-    @JsonIgnoreProperties(value = { "tasks", "exercise" }, allowSetters = true)
     private Set<ProgrammingExerciseTestCase> testCases = new HashSet<>();
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private ProgrammingExercise exercise;

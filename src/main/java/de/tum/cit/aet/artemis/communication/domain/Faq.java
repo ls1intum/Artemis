@@ -20,9 +20,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -32,7 +29,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "faq")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Faq extends AbstractAuditingEntity {
 
     @Column(name = "question_title")
@@ -51,7 +47,6 @@ public class Faq extends AbstractAuditingEntity {
     private FaqState faqState;
 
     @ManyToOne
-    @JsonIgnoreProperties(value = { "faqs" }, allowSetters = true)
     @JoinColumn(nullable = false)
     @Parent
     private Course course;

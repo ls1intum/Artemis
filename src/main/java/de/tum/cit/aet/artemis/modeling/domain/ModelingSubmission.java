@@ -13,8 +13,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -28,7 +26,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
  */
 @Entity
 @DiscriminatorValue(value = "M")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ModelingSubmission extends Submission {
 
     private static final Logger log = LoggerFactory.getLogger(ModelingSubmission.class);

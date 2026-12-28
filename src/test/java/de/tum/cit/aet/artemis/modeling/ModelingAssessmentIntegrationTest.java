@@ -37,7 +37,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
@@ -53,7 +53,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
 import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintResponseTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -99,7 +99,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     private ParticipationService participationService;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private AssessmentService assessmentService;
@@ -296,7 +296,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSaveExampleAssessmentAsTutor_forbidden() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
+        ExampleParticipation storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment", toFeedbackDTOs(feedbackList), ResultDTO.class,
@@ -306,7 +306,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsTutor() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
+        ExampleParticipation storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         queryInterceptor.startQueryCount();
@@ -314,7 +314,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         // the tutor reads the example assessment
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
         var result = request.get(
@@ -391,13 +391,13 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsTutorNoTutorial() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
+        ExampleParticipation storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, false));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
         assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
         request.get("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-assessment",
                 HttpStatus.OK, ResultDTO.class);
@@ -406,13 +406,13 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsInstructor() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
+        ExampleParticipation storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
         assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         request.get("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-assessment",
                 HttpStatus.OK, ResultDTO.class);
     }

@@ -1315,10 +1315,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     private void assertStoredPolicy(long policyId, int submissionLimit) {
         // scope the row count to this exercise: the submission_policy table is shared with every other test in the run
         assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(programmingExercise.getId()))).extracting(entry -> entry.getId()).containsExactly(policyId);
-        var exerciseFromDb = programmingExerciseUtilService.findWithSubmissionPolicy(programmingExercise.getId());
-        assertThat(exerciseFromDb.getSubmissionPolicy().getId()).isEqualTo(policyId);
-        assertThat(exerciseFromDb.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(submissionLimit);
-        assertThat(exerciseFromDb.getSubmissionPolicy().isActive()).isTrue();
+        var policyFromDb = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
+        assertThat(policyFromDb.getId()).isEqualTo(policyId);
+        assertThat(policyFromDb.getSubmissionLimit()).isEqualTo(submissionLimit);
+        assertThat(policyFromDb.isActive()).isTrue();
     }
 
     /**
@@ -1549,8 +1549,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
 
         assertThatDb(() -> request.putWithResponseBody("/api/programming/programming-exercises", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK))
-                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version
-                .hasBeenCalledAtMostTimes(51);
+                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version, and the two that load the template
+                // and the solution when the exercise is saved
+                .hasBeenCalledAtMostTimes(53);
     }
 
     /**

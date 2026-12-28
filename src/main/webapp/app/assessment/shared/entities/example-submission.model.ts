@@ -6,6 +6,7 @@ import { TutorParticipation } from 'app/exercise/shared/entities/participation/t
 export class ExampleSubmission implements BaseEntity {
     public id?: number;
 
+    public title?: string;
     public usedForTutorial?: boolean;
     public exercise?: Exercise;
     public submission?: Submission;

@@ -182,7 +182,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -202,7 +202,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         var settings = sentSettings.get();
@@ -258,7 +258,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
     }
 
@@ -282,7 +282,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -308,7 +308,8 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
         await().until(pipelineDone::get);
     }
 
@@ -321,8 +322,10 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         mockChatResponse(dto -> assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World 1", FINISHED, null, null)));
         mockChatResponse(dto -> assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World 2", FINISHED, null, null)));
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
 
         // Under the run-state protocol each chat run produces exactly three websocket sends to the user:
         // (1) the echoed user message (IrisChatSessionService#sendOverWebsocket),
@@ -339,7 +342,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendMessage_returns403WhenNotSessionOwner(IrisChatMode mode) throws Exception {
         IrisChatSession otherUsersSession = createSessionForUser(mode, "student1");
         IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(otherUsersSession);
-        request.postWithoutResponseBody(messagesUrl(otherUsersSession), messageToSend, HttpStatus.FORBIDDEN);
+        request.postWithoutResponseBody(messagesUrl(otherUsersSession), IrisMessageFactory.createRequest(messageToSend), HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -348,7 +351,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendMessage_returns400WhenContentEmpty(IrisChatMode mode) throws Exception {
         IrisChatSession session = createSessionForUser(mode, "student1");
         IrisMessage messageWithoutContent = IrisMessageFactory.createIrisMessageForSession(session);
-        request.postWithoutResponseBody(messagesUrl(session), messageWithoutContent, HttpStatus.BAD_REQUEST);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageWithoutContent), HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -805,7 +808,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         assertThat(irisSessionRepository.findByIdWithMessagesElseThrow(session.getId()).getTitle()).isEqualTo(expectedTitle);
@@ -840,9 +843,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
         configureCourseRateLimit(course, 1, 10);
         try {
-            request.postWithoutResponseBody(messagesUrl(session), first, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(first), HttpStatus.CREATED);
             await().until(() -> irisSessionRepository.findByIdWithMessagesElseThrow(session.getId()).getMessages().size() == 2);
-            request.postWithoutResponseBody(messagesUrl(session), second, HttpStatus.TOO_MANY_REQUESTS);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(second), HttpStatus.TOO_MANY_REQUESTS);
             IrisMessage saved = irisMessageService.saveMessage(second, session, IrisMessageSender.USER);
             request.postWithoutResponseBody(messagesUrl(session) + "/" + saved.getId() + "/resend", null, HttpStatus.TOO_MANY_REQUESTS);
 
@@ -936,7 +939,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             verify(irisCitationService).resolveCitationInfo(any());
@@ -994,7 +997,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             }, submissionId);
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -1011,7 +1014,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
             irisRequestMockProvider.mockProgrammingExerciseChatResponseExpectingSubmissionId(_ -> pipelineDone.set(true), submissionId);
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
         }
 
@@ -1244,7 +1247,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -1559,7 +1562,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             var reloaded = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());

@@ -301,6 +301,13 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     /** Bumped on every language change so that translations built outside the template are rebuilt as well. */
     private readonly currentLanguage = signal<string | undefined>(undefined);
 
+    /** Only text and modeling exercises have examples. The server leaves out examples without an assessment, because tutors cannot train with them. */
+    readonly isAssessmentTrainingMissing = computed(() => {
+        const type = this.exercise()?.type;
+        const supportsTraining = type === ExerciseType.TEXT || type === ExerciseType.MODELING;
+        return supportsTraining && !this.isTestRun() && !this.exampleSubmissionsToReview().length && !this.exampleSubmissionsToAssess().length;
+    });
+
     /** Whether the manual assessment upload belongs on this dashboard at all: it imports programming assessments, and only an instructor may do that. */
     readonly canOfferManualAssessmentUpload = computed(() => this.exercise().type === ExerciseType.PROGRAMMING && !!this.exercise().isAtLeastInstructor && !this.isTestRun());
 
@@ -932,6 +939,12 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         return !(resultForRound?.completionDate && isManualResult(resultForRound));
     }
 
+    protected exampleSubmissionsRoute(): string {
+        const group = this.exercise().exerciseGroup;
+        const sourcePath = group ? `exams/${group.exam!.id}/exercise-groups/${group.id}/` : '';
+        return `/course-management/${this.courseId()}/${sourcePath}${this.exercise().type}-exercises/${this.exercise().id}/example-submissions`;
+    }
+
     /**
      * Uses the router to navigate to a given example submission
      * @param submissionId Id of submission where to navigate to
@@ -942,9 +955,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         if (!this.exercise()?.type || !submissionId) {
             return;
         }
-        const group = this.exercise().exerciseGroup;
-        const sourcePath = group ? `exams/${group.exam!.id}/exercise-groups/${group.id}/` : '';
-        const route = `/course-management/${this.courseId()}/${sourcePath}${this.exercise().type}-exercises/${this.exercise().id}/example-submissions/${submissionId}`;
+        const route = `${this.exampleSubmissionsRoute()}/${submissionId}`;
         // TODO CZ: add both flags and check for value in example submission components
         const queryParams: ExampleSubmissionQueryParams = {};
         if (readOnly) {

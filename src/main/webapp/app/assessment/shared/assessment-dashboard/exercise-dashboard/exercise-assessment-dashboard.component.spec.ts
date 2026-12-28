@@ -13,7 +13,7 @@ import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submis
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { HeaderExercisePageWithDetailsComponent } from 'app/exercise/exercise-headers/with-details/header-exercise-page-with-details.component';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submission/modeling-submission.service';
 import { TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
@@ -1239,6 +1239,41 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             expect(link.getAttribute('aria-disabled')).toBeNull();
             expect(link.tabIndex).toBe(0);
         }
+    });
+
+    describe('missing assessment training', () => {
+        const query = (testId: string) => fixture.debugElement.query(By.css(`[data-testid="${testId}"]`));
+
+        function showExercise(exercise: Exercise, isAtLeastEditor: boolean) {
+            const shown = deepClone(exercise);
+            shown.isAtLeastEditor = isAtLeastEditor;
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: shown, headers: new HttpHeaders() })));
+            comp.loadAll();
+            comp.exercise.set(shown);
+            fixture.detectChanges();
+        }
+
+        it('should tell tutors that the training is missing', () => {
+            showExercise(modelingExercise, false);
+            expect(query('assessment-training-missing')).not.toBeNull();
+            expect(query('set-up-assessment-training')).toBeNull();
+        });
+
+        it('should lead editors to the page where they set it up', () => {
+            showExercise(modelingExercise, true);
+            expect(query('set-up-assessment-training')).not.toBeNull();
+            expect(comp['exampleSubmissionsRoute']()).toMatch(/\/modeling-exercises\/\d+\/example-submissions$/);
+        });
+
+        it('should stay silent if there are examples or the exercise type has none', () => {
+            showExercise(textExercise, true);
+            expect(comp.isAssessmentTrainingMissing()).toBe(false);
+            comp.exampleSubmissionsToReview.set([]);
+            comp.exampleSubmissionsToAssess.set([]);
+            expect(comp.isAssessmentTrainingMissing()).toBe(true);
+            comp.exercise.set(fileUploadExercise);
+            expect(comp.isAssessmentTrainingMissing()).toBe(false);
+        });
     });
 
     describe('openExampleSubmission', () => {

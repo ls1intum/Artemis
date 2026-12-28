@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.api.ModelingRepositoryApi;
 import de.tum.cit.aet.artemis.modeling.api.ModelingSubmissionApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;
@@ -121,7 +122,8 @@ public class AthenaResource {
 
         final var submission = submissionFetcher.apply(submissionId);
         // the role of the user in the course of the exercise only covers the submission if it belongs to that exercise
-        if (submission.getParticipation() == null || submission.getParticipation().getExercise() == null || submission.getParticipation().getExercise().getId() != exerciseId) {
+        if (!(submission.getParticipation() instanceof StudentParticipation participation) || participation.getExercise() == null
+                || participation.getExercise().getId() != exerciseId) {
             throw new ConflictException("Exercise id " + exerciseId + " does not match submission's exercise id", "Exercise", "exerciseIdDoesNotMatch");
         }
         final var user = userRepository.getUser();
