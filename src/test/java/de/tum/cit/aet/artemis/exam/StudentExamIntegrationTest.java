@@ -2831,12 +2831,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 /*
                  * The version content captures the student's submitted answers for audit purposes. Compare its
                  * structure (one JSON entry per submitted answer, with the discriminator type) to the local
-                 * submission view. Deep field-by-field comparison would be brittle: the version is serialized
-                 * from the server-managed entity (which carries fields like exerciseId derived from the back-ref
-                 * to QuizExercise), while the local view is deserialized from the student-facing API response
-                 * (which omits those server-only fields). What matters here is that an entry exists per answer
-                 * and the answer types line up; the score/feedback/answer-specific assertions live in the
-                 * dedicated quiz tests.
+                 * submission view. What matters here is that an entry exists per answer and the answer types
+                 * line up; the content of a version and the score/feedback/answer-specific assertions live in
+                 * the dedicated quiz tests.
                  */
                 try {
                     var versionTree = objectMapper.readTree(versionedSubmission.get().getContent());

@@ -68,6 +68,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 - Read and write JSON through records, never through the Jackson tree model (`JsonNode`, `ObjectNode`,
   `ArrayNode`, `readTree`, `valueToTree`, `createObjectNode`) in production code, without exceptions.
   [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#use-records-not-the-tree-model)
+- Never put an entity into a websocket message or into JSON, and never read JSON into one. Use a DTO.
+  [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#data-transfer-objects-dtos)
 - Every websocket destination is a declared topic: a `WebsocketTopic` with its `WebsocketTopicAccess`
   rule, or a `WebsocketUserTopic`, as a constant of the module's `web/<Module>WebsocketTopics` class.
   Send only through `WebsocketMessagingService` with `TOPIC.at(...)`. Clients send only to `/app/...`

@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionVersionRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerBeforeEvaluationDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 @Profile(PROFILE_CORE)
@@ -117,9 +118,8 @@ public class SubmissionVersionService {
             }
             case QuizSubmission quizSubmission -> {
                 try {
-                    // TODO: it might be nice to remove some question parameters (i.e. SubmittedAnswer -> QuizQuestion) to reduce the json size as those are not really necessary,
-                    // however directly manipulating the object is dangerous because it will be returned to the client.
-                    return objectMapper.writeValueAsString(quizSubmission.getSubmittedAnswers());
+                    // the format in which the exam client receives the answers of a running quiz, because it shows a version in the same view
+                    return objectMapper.writeValueAsString(quizSubmission.getSubmittedAnswers().stream().map(SubmittedAnswerBeforeEvaluationDTO::of).toList());
                 }
                 catch (JacksonException e) {
                     log.error("Error when writing quiz submission {} to json value. Will fall back to string representation", submission, e);
