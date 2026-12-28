@@ -33,6 +33,8 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -177,7 +179,11 @@ class ProgrammingExerciseReEvaluationServiceTest {
     @Test
     void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
         var user = new User();
-        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(List.of(new Result()));
+        var submission = new ProgrammingSubmission();
+        submission.setParticipation(new ProgrammingExerciseStudentParticipation());
+        var failed = new Result();
+        failed.setSubmission(submission);
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(List.of(failed));
         when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
 
         assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))

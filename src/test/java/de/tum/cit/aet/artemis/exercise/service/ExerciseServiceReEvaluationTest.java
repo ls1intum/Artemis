@@ -58,21 +58,22 @@ class ExerciseServiceReEvaluationTest {
     }
 
     @Test
-    void theMessageNamesTheResultsThatWereNotReEvaluated() {
+    void theMessageContainsTheParticipationIdButNotTheNameOfTheStudent() {
         var student = new User();
         student.setFirstName("Ada");
         student.setLastName("Lovelace");
         var participation = new StudentParticipation();
+        participation.setId(42L);
         participation.setParticipant(student);
         var submission = new TextSubmission();
         submission.setParticipation(participation);
-        var ofStudent = result(1L);
-        ofStudent.setSubmission(submission);
-        var withoutParticipant = result(2L);
+        var failed = result(1L);
+        failed.setSubmission(submission);
 
-        assertThatThrownBy(() -> ExerciseService.throwIfReEvaluationIncomplete(List.of(ofStudent, withoutParticipant)))
-                .isInstanceOfSatisfying(InternalServerErrorAlertException.class, exception -> assertThat(exception.getBody().getProperties())
-                        .containsEntry("message", "error.reEvaluationIncomplete").containsEntry("params", Map.of("count", 2, "results", "Ada Lovelace, ID 2")));
+        // an editor may re-evaluate, but must not see the names while the assessment is anonymous
+        assertThatThrownBy(() -> ExerciseService.throwIfReEvaluationIncomplete(List.of(failed))).isInstanceOfSatisfying(InternalServerErrorAlertException.class,
+                exception -> assertThat(exception.getBody().getProperties()).containsEntry("message", "error.reEvaluationIncomplete").containsEntry("params",
+                        Map.of("count", 1, "participationIds", "42")));
     }
 
     private static Result result(long id) {

@@ -489,7 +489,7 @@
         "invalidBuildContainerRepository": "Die Repository-Auswahl des Build-Containers {{ container }} enthält einen Eintrag ohne Repository-Typ.",
         "namedBuildContainerRepository": "Der Build-Container {{ container }} wählt das Repository {{ repository }} über seinen Namen aus. Ein Build-Container wählt Repositories nur über ihren Typ aus, und der Typ Auxiliary stellt alle Hilfs-Repositories bereit.",
         "buildContainerMemorySwapBelowMemory": "Der Build-Container {{ container }} würde mit einer maximalen Swap-Speichergröße von {{ memorySwap }} MB unterhalb seiner Speicherbegrenzung von {{ memory }} MB laufen. Setze auch seine Swap-Speichergröße oder überlasse die Speicherbegrenzung der Aufgabe.",
-        "reEvaluationIncomplete": "Die Aufgabe wurde gespeichert, aber die Punkte dieser Ergebnisse konnten nicht aktualisiert werden ({{ count }}): {{ results }}. Lade diese Seite nicht neu und speichere erneut mit Neubewertung. Falls du eine Bewertungsanweisung samt Feedback gelöscht hast, korrigiere diese Ergebnisse stattdessen von Hand.",
+        "reEvaluationIncomplete": "Die Aufgabe wurde gespeichert, aber die Punkte von {{ count }} Ergebnis(sen) konnten nicht aktualisiert werden. Betroffene Teilnahme-IDs: {{ participationIds }}. Lade diese Seite nicht neu und speichere erneut mit Neubewertung. Falls du eine Bewertungsanweisung samt Feedback gelöscht hast, korrigiere diese Ergebnisse stattdessen von Hand.",
         "sharingInfoMissing": "Die Informationen der Sharing-Plattform fehlen.",
         "problemStatementTooLong": "Die Aufgabenstellung darf 100.000 Zeichen nicht überschreiten.",
         "scienceExportInvalidDateRange": "Das Startdatum des Exports muss vor dem Enddatum liegen.",

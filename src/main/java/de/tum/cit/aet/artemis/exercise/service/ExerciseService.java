@@ -590,22 +590,15 @@ public class ExerciseService {
      */
     public static void throwIfReEvaluationIncomplete(List<Result> failedResults) {
         if (!failedResults.isEmpty()) {
-            String names = failedResults.stream().limit(MAX_FAILED_RESULTS_IN_MESSAGE).map(ExerciseService::describeForInstructor).collect(Collectors.joining(", "));
+            // ids instead of names, because editors may re-evaluate but must not see who was assessed while the assessment is anonymous
+            String participationIds = failedResults.stream().limit(MAX_FAILED_RESULTS_IN_MESSAGE).map(result -> String.valueOf(result.getSubmission().getParticipation().getId()))
+                    .collect(Collectors.joining(", "));
             if (failedResults.size() > MAX_FAILED_RESULTS_IN_MESSAGE) {
-                names += ", ...";
+                participationIds += ", ...";
             }
             throw new InternalServerErrorAlertException("The exercise was saved, but some results could not be re-evaluated", "exercise", "reEvaluationIncomplete",
-                    Map.of("count", failedResults.size(), "results", names));
+                    Map.of("count", failedResults.size(), "participationIds", participationIds));
         }
-    }
-
-    private static String describeForInstructor(Result result) {
-        // example submissions and the template and solution of a programming exercise have no participant
-        if (result.getSubmission() != null && result.getSubmission().getParticipation() instanceof StudentParticipation participation
-                && participation.getParticipantName() != null) {
-            return participation.getParticipantName();
-        }
-        return "ID " + result.getId();
     }
 
     /**
