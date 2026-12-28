@@ -42,7 +42,7 @@ import { ProgrammingLanguage } from 'app/programming/shared/entities/programming
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { FileService } from 'app/foundation/service/file.service';
-import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -53,7 +53,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 beforeEach(() => {
     // jsdom does not lay out the page, so it cannot scroll to a field.
     Element.prototype.scrollTo = vi.fn();
-    vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults').mockResolvedValue({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 });
+    vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults').mockReturnValue(of({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 }));
 });
 
 describe('Course Management Update Component', () => {
@@ -2679,7 +2679,7 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
     });
 
     it('should load the global orchestration defaults to back the override placeholders when auto orchestration is available', async () => {
-        vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults').mockResolvedValue({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 });
+        vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults').mockReturnValue(of({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 }));
         await setupWithCourse(buildCourse(false));
         await Promise.resolve();
 
@@ -2690,7 +2690,7 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
     it('should not ask for the orchestration defaults when Atlas is active but AtlasLLM is not', async () => {
         // CompetencyOrchestrationResource is not registered without AtlasLLM, so the request would fail on every
         // course-edit load and be swallowed by the best-effort catch, leaving no trace of why the page is slow.
-        const getDefaultsSpy = vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults');
+        const getDefaultsSpy = vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults');
         await setupWithCourse(buildCourse(false), [MODULE_FEATURE_ATLAS]);
         await Promise.resolve();
 
