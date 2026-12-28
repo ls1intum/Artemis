@@ -2828,6 +2828,10 @@
           "isHealthy": {
             "type": "boolean"
           },
+          "version": {
+            "type": "string",
+            "description": "Release or commit the running image was built from."
+          },
           "bootId": {
             "type": "string"
           },
