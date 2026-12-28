@@ -126,13 +126,16 @@ func TestWhitespaceAndLineBreaks(t *testing.T) {
 	}
 }
 
-// Both reports are small, but their result would not fit into memory.
 func TestRepeatedText(t *testing.T) {
 	long := strings.Repeat("x", 1<<20)
-	findings := strings.Repeat(`{"ruleId":"r","message":{"id":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]},`, 1000)
-	sarif := `{"runs":[{"tool":{"driver":{"name":"Ruff","rules":[{"id":"r","messageStrings":{"m":{"text":"` + long + `"}}}]}},"results":[` + strings.TrimSuffix(findings, ",") + `]}]}`
-	junit := "<testsuite><testsuite name=\"" + long + "\">" + strings.Repeat("<testcase name=\"a\"/>", 1000) + "</testsuite></testsuite>"
-	read := func(name, data string) model.BuildResult {
+	sarif := func(issues int) string {
+		findings := strings.Repeat(`{"ruleId":"r","message":{"id":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]},`, issues)
+		return `{"runs":[{"tool":{"driver":{"name":"Ruff","rules":[{"id":"r","messageStrings":{"m":{"text":"` + long + `"}}}]}},"results":[` + strings.TrimSuffix(findings, ",") + `]}]}`
+	}
+	junit := func(tests int) string {
+		return "<testsuite><testsuite name=\"" + long + "\">" + strings.Repeat("<testcase name=\"a\"/>", tests) + "</testsuite></testsuite>"
+	}
+	read := func(name, data string) (model.BuildResult, error) {
 		var b bytes.Buffer
 		w := tar.NewWriter(&b)
 		if err := w.WriteHeader(&tar.Header{Name: name, Size: int64(len(data))}); err != nil {
@@ -145,20 +148,19 @@ func TestRepeatedText(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := model.BuildResult{Jobs: []model.Tests{{}}}
-		logs := &buildLogs{limit: 10, width: 200}
-		if err := readReports(&b, &result, logs, 20000); err != nil {
-			t.Fatal(err)
-		}
-		if len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, "too much text") {
-			t.Fatalf("unexpected logs: %+v", logs.entries)
-		}
-		return result
+		err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000)
+		return result, err
 	}
-	if reports := read("ruff.sarif", sarif).StaticCodeAnalysisReports; len(reports) != 1 || len(reports[0].Issues) != 63 {
-		t.Fatalf("unexpected reports: %d", len(reports))
+	if result, err := read("ruff.sarif", sarif(10)); err != nil || len(result.StaticCodeAnalysisReports[0].Issues) != 10 {
+		t.Fatalf("findings with a long message: %v", err)
 	}
-	// The suite name counts once for the suite and once for each test.
-	if passed := read("result.xml", junit).Jobs[0].SuccessfulTests; len(passed) != 62 || passed[0].Name != long+".a" {
-		t.Fatalf("unexpected tests: %d", len(passed))
+	if result, err := read("result.xml", junit(10)); err != nil || len(result.Jobs[0].SuccessfulTests) != 10 || result.Jobs[0].SuccessfulTests[0].Name != long+".a" {
+		t.Fatalf("tests with a long suite name: %v", err)
+	}
+	// Both reports are small, but their result would not fit into memory.
+	for name, data := range map[string]string{"ruff.sarif": sarif(1000), "result.xml": junit(1000)} {
+		if _, err := read(name, data); err == nil || !strings.Contains(err.Error(), "too much text") {
+			t.Fatalf("incomplete result of %s: %v", name, err)
+		}
 	}
 }

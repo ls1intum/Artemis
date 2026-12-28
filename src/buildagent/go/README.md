@@ -45,6 +45,7 @@ Keep the Java agent for builds on Kubernetes. The Go agent also has these limits
 
 - Git runs without the environment of the agent. It uses no proxy and trusts only the certificate authorities in the image.
 - The LocalVC URL must not redirect, because the agent does not send its credentials to another address.
+- A build fails if its test names and static analysis findings contain more than 64 MiB of text in total. Text that is repeated for several entries counts each time.
 
 Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
 

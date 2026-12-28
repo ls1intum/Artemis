@@ -28,7 +28,7 @@ const (
 func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxFeedback int) error {
 	reader := tar.NewReader(src)
 	var total int64
-	remaining, text, shortened := maxIssues, maxTotal, false
+	remaining, text := maxIssues, maxTotal
 	tests := &result.Jobs[0]
 	for {
 		h, err := reader.Next()
@@ -62,8 +62,9 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			}
 			report, parseErr := analysisReport(tool, data)
 			if parseErr == nil {
-				report.Issues = limitText(report.Issues[:min(remaining, len(report.Issues))], &text)
+				report.Issues = report.Issues[:min(remaining, len(report.Issues))]
 				remaining -= len(report.Issues)
+				text -= textLength(report.Issues)
 				result.StaticCodeAnalysisReports = append(result.StaticCodeAnalysisReports, report)
 			}
 			err = parseErr
@@ -81,25 +82,23 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 		if err != nil {
 			logs.line("Error while parsing report file %s, ignoring.", name)
 		}
-		if text < 0 && !shortened {
-			shortened = true
-			logs.line("The reports contain too much text. Further tests and issues are ignored, starting in the file %s.", name)
+		if text < 0 {
+			// A shortened result would look like a complete one.
+			return fmt.Errorf("the reports contain too much text to be processed, the limit is exceeded in the file %s", name)
 		}
 	}
 }
 
 // Findings can share a text, such as the message of a rule. The result repeats
 // it for each of them, so a small report could exhaust the memory of the agent.
-func limitText(issues []model.Issue, left *int) []model.Issue {
-	for i, issue := range issues {
+func textLength(issues []model.Issue) int {
+	total := 0
+	for _, issue := range issues {
 		for _, s := range []*string{issue.FilePath, issue.Rule, issue.Category, issue.Message, issue.Priority} {
-			*left -= len(model.Value(s))
-		}
-		if *left < 0 {
-			return issues[:i]
+			total += len(model.Value(s))
 		}
 	}
-	return issues
+	return total
 }
 
 func addTest(t *model.Tests, passed bool, test model.Test) {
@@ -175,7 +174,8 @@ func parseJUnit(data []byte, tests *model.Tests, limit int, left *int) error {
 // As in JUnitXmlParser, omit the outer suite name for a single suite and
 // qualify nested test names. A skipped case is neither a success nor a failure.
 // Every nested name repeats the names of its suites, so all of them count
-// towards the text limit. The server hashes long names, so none is shortened.
+// towards the text limit, and collecting stops when it is exceeded. The server
+// hashes long names, so none is shortened.
 func (s *suite) collect(prefix string, tests *model.Tests, limit int, left *int) {
 	for _, c := range s.Cases {
 		if c.Skip != nil {
