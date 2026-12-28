@@ -257,8 +257,8 @@ func (a *Agent) fill(ctx context.Context) {
 		att := &attempt{job: *job, ctx: run, cancel: cancel, timeout: budget}
 		if old := a.active[job.ID]; old != nil {
 			// During an outage Core has given up on this agent and has queued
-			// its job again. The result of the old attempt is no longer wanted.
-			old.cancel(errRequeue)
+			// its job again. finish discards the result of the old attempt.
+			old.cancel(context.Canceled)
 		}
 		a.active[job.ID] = att
 		if err = a.register(ctx); err != nil {
@@ -380,6 +380,11 @@ func (a *Agent) checkStale(ctx context.Context) {
 }
 
 func (a *Agent) finish(ctx context.Context, done *completion) error {
+	id := done.attempt.job.ID
+	if a.active[id] != done.attempt {
+		slog.Info("discarded result of a replaced attempt", "id", id)
+		return nil
+	}
 	err := a.publish(ctx, done)
 	if errors.Is(err, model.ErrContended) || errors.Is(err, model.ErrUnavailable) {
 		// Keep the slot occupied and the original completion timestamp.
@@ -389,9 +394,7 @@ func (a *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	done.attempt.pending = nil
-	if id := done.attempt.job.ID; a.active[id] == done.attempt {
-		delete(a.active, id)
-	}
+	delete(a.active, id)
 	done.attempt.cancel(nil)
 	return err
 }

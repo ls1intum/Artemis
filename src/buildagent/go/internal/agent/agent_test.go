@@ -150,26 +150,33 @@ func TestSlotsAndExternalCancellation(t *testing.T) {
 
 // Core has queued the job again, and the same agent claims it a second time.
 func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
-	l := &lab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
-	store := &lockedStore{lab: l, responses: []error{nil, nil}, missing: true}
-	a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, l)
-	for range 2 {
-		l.pending <- model.Job{ID: "job"}
-		a.fill(t.Context())
-		receive(t, l.started)
-	}
-	replacement := a.active["job"]
-	old := receive(t, a.finished)
-	if old.attempt == replacement || !errors.Is(context.Cause(old.attempt.ctx), errRequeue) {
-		t.Fatal("the old attempt was not stopped")
-	}
-	if err := a.finish(t.Context(), &old); err != nil || a.active["job"] != replacement {
-		t.Fatal("the old attempt released the slot of its replacement")
-	}
-	l.returns <- runner.Outcome{}
-	last := receive(t, a.finished)
-	if err := a.finish(t.Context(), &last); err != nil || len(a.active) != 0 {
-		t.Fatal("the replacement kept its slot")
+	for _, oldFirst := range []bool{true, false} {
+		l := &lab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
+		store := &lockedStore{lab: l, responses: []error{nil, nil}, missing: true}
+		a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, l)
+		for retry := range 2 {
+			l.pending <- model.Job{ID: "job", RetryCount: retry}
+			a.fill(t.Context())
+			receive(t, l.started)
+		}
+		old := receive(t, a.finished)
+		if old.attempt.job.RetryCount != 0 {
+			t.Fatal("the old attempt was not stopped")
+		}
+		l.returns <- runner.Outcome{}
+		replacement := receive(t, a.finished)
+		order := []*completion{&replacement, &old}
+		if oldFirst {
+			order = []*completion{&old, &replacement}
+		}
+		for _, done := range order {
+			if err := a.finish(t.Context(), done); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(store.observed) != 1 || store.observed[0].BuildJobQueueItem.RetryCount != 1 || len(a.active) != 0 {
+			t.Fatalf("old attempt first: %v, published results: %d", oldFirst, len(store.observed))
+		}
 	}
 }
 
