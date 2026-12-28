@@ -6052,10 +6052,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The running application or the last one that ended.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxPolicySuggestionLoop'}
+        '204': {description: The exercise has no application.}
     post:
       tags: [sandbox-policy-suggestion]
       operationId: SandboxPolicySuggestion_startPolicySuggestionLoop
@@ -6088,10 +6089,11 @@ paths:
         schema: {type: string, format: date-time}
       responses:
         '200':
-          description: OK
+          description: The application that was asked to stop.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxPolicySuggestionLoop'}
+        '204': {description: The exercise has no application.}
   /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
     get:
       tags: [sandbox]

@@ -189,6 +189,8 @@ public class SandboxPolicySuggestionResource {
     @GetMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
     @EnforceAtLeastInstructorInExercise
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @ApiResponse(responseCode = "200", description = "The running application or the last one that ended.")
+    @ApiResponse(responseCode = "204", description = "The exercise has no application.", content = @Content)
     public ResponseEntity<SandboxPolicySuggestionLoopDTO> getPolicySuggestionLoop(@PathVariable long exerciseId) {
         log.debug("REST request to get the automatic application of the sandbox policy suggestions of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -206,6 +208,8 @@ public class SandboxPolicySuggestionResource {
      */
     @DeleteMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "200", description = "The application that was asked to stop.")
+    @ApiResponse(responseCode = "204", description = "The exercise has no application.", content = @Content)
     public ResponseEntity<SandboxPolicySuggestionLoopDTO> stopPolicySuggestionLoop(@PathVariable long exerciseId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable ZonedDateTime startedAt) {
         log.debug("REST request to stop the automatic application of the sandbox policy suggestions of programming exercise {}", exerciseId);
