@@ -122,6 +122,8 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
 
     boolean existsByTitleAndCourse(String title, Course course);
 
+    boolean existsByTitleAndCourseAndIdNot(String title, Course course, Long id);
+
     boolean existsByIdAndCourse_Id(Long id, Long courseId);
 
     /**

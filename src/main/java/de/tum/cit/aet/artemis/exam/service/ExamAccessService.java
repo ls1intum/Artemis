@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -315,6 +316,25 @@ public class ExamAccessService {
             throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
         }
         return course;
+    }
+
+    /**
+     * Check instructor access before reporting a missing or misassigned exam, even for cached pages.
+     *
+     * @param courseId course from the request
+     * @param examId   exam from the request
+     * @return authorized viewer and score settings
+     */
+    public ExamScoreAccessDTO checkScoreAccess(long courseId, long examId) {
+        var access = examRepository.findScoreAccess(courseId, examId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        if (!access.instructor() && !authorizationCheckService.isCurrentUserAdminAccessEnabled()) {
+            throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
+        }
+        if (access.examCourseId() == null) {
+            throw new EntityNotFoundException(ENTITY_NAME, examId);
+        }
+        checkCourseId(courseId, access.examCourseId());
+        return access;
     }
 
     /**
