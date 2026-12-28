@@ -72,7 +72,7 @@ export class SeatingPlanWindowComponent {
     private readonly plan = signal<ExamSupervisionSeatingPlan | undefined>(undefined);
     private readonly pages = signal<ExamSupervisionSeatingPlanEntry[][]>([]);
     private readonly currentPage = signal(0);
-    private readonly identifier = signal<SeatingPlanIdentifier>('NAME');
+    protected readonly identifier = signal<SeatingPlanIdentifier>('NAME');
 
     /** Empty entries for the display's error state; the error state never renders the columns. */
     protected readonly noEntries: readonly ExamSupervisionSeatingPlanEntry[] = [];

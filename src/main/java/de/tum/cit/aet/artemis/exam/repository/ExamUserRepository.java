@@ -130,33 +130,6 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             """)
     List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
 
-    /**
-     * Gets the identifiers and the planned and actual room and seat of the students whose planned or actual room of an exam contains the given key, without loading the
-     * entities. The result is a superset of the students seated in that room: SQL trims only spaces, so the caller decides the effective room with the same rule as for
-     * the room counts.
-     *
-     * @param examId      the id of the exam to query for
-     * @param roomPattern the trimmed, lowercased room number between two {@code %}, with {@code \}, {@code %} and {@code _} escaped by a backslash
-     * @return one location per student whose planned or actual room matches the pattern
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
-                u.login,
-                u.firstName,
-                u.lastName,
-                u.registrationNumber,
-                eu.plannedRoom,
-                eu.plannedSeat,
-                eu.actualRoom,
-                eu.actualSeat
-            )
-            FROM ExamUser eu
-                JOIN eu.user u
-            WHERE eu.exam.id = :examId
-                AND (LOWER(eu.actualRoom) LIKE :roomPattern ESCAPE '\\' OR LOWER(eu.plannedRoom) LIKE :roomPattern ESCAPE '\\')
-            """)
-    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationCandidatesByExamIdAndRoomPattern(@Param("examId") long examId, @Param("roomPattern") String roomPattern);
-
     List<ExamUser> findAllByUserId(long userId);
 
     @Query("""
