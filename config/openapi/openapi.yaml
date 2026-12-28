@@ -1656,6 +1656,83 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/mcq-response:
+    put:
+      tags: [iris-message]
+      operationId: IrisMessage_saveMcqResponse
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisMcqResponse'}
+        required: true
+      responses:
+        '200': {description: Multiple-choice response saved}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/helpful:
+    put:
+      tags: [iris-message]
+      operationId: IrisMessage_rateMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: boolean}
+      responses:
+        '200':
+          description: Message rating updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/courses/{courseId}/iris-settings:
+    get:
+      tags: [iris-settings]
+      operationId: IrisSettings_getCourseSettings
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisCourseSettingsWithRateLimit'}
+    put:
+      tags: [iris-settings]
+      operationId: IrisSettings_updateCourseSettings
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisCourseSettings'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisCourseSettingsWithRateLimit'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/student-practice:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -3680,6 +3757,253 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/iris/tutor-suggestion/posts/{postId}/sessions:
+    post:
+      tags: [iris-tutor-suggestion-session]
+      operationId: IrisTutorSuggestionSession_createSessionForPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201':
+          description: Tutor suggestion session created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/tutor-suggestion/posts/{postId}/sessions/current:
+    post:
+      tags: [iris-tutor-suggestion-session]
+      operationId: IrisTutorSuggestionSession_getCurrentSessionOrCreateIfNotExists
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Existing tutor suggestion session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+        '201':
+          description: Tutor suggestion session created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/sessions/{sessionId}/tutor-suggestion:
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_sendTutorSuggestionMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201': {description: Tutor suggestion requested}
+  /api/iris/sessions/{sessionId}/messages:
+    get:
+      tags: [iris-message]
+      operationId: IrisMessage_getMessages
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisMessageResponse'}
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_createMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisMessageRequest'}
+        required: true
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/resend:
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_resendMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: clientId
+        in: query
+        required: false
+        schema: {type: string, maxLength: 64, minLength: 0}
+      responses:
+        '200':
+          description: Message resent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/search-answer:
+    post:
+      tags: [iris-global-search]
+      operationId: IrisGlobalSearch_ask
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalSearchAskRequest'}
+        required: true
+      responses:
+        '202': {description: Search answer requested}
+  /api/iris/lecture-search:
+    post:
+      tags: [iris-global-search]
+      operationId: IrisGlobalSearch_search
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalSearchLectureRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PyrisLectureSearchResult'}
+  /api/iris/chat/sessions:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_createCourseSession
+      parameters:
+      - name: courseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201':
+          description: New or reused empty course chat session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+    delete:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_deleteAllSessionsForCurrentUser
+      responses:
+        '204': {description: Chat sessions deleted}
+  /api/iris/chat/sessions/global-search-handoff:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_createSessionFromGlobalSearch
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisGlobalSearchHandoff'}
+        required: true
+      responses:
+        '201':
+          description: Chat session for the global search handoff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/sessions/current:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getCurrentSessionOrCreateIfNotExists
+      parameters:
+      - name: mode
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisChatMode'}
+      - name: entityId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Current chat session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/exercises/{exerciseId}/struggle-intervention:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_triggerStruggleIntervention
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisStruggleInterventionRequest'}
+        required: true
+      responses:
+        '202':
+          description: Struggle intervention request accepted for processing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StruggleInterventionAccepted'}
+  /api/iris/chat/exercises/{exerciseId}/struggle-intervention/cancel:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_cancelStruggleJob
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancelStruggleJobRequest'}
+        required: true
+      responses:
+        '204': {description: Struggle intervention cancellation processed}
+  /api/iris/chat/exercises/{exerciseId}/episodes/{episodeId}/reveal:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_revealAmbient
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: episodeId
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RevealAmbientRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
   /api/hyperion/programming-exercises/{exerciseId}/generation/variants:
     post:
       tags: [hyperion-programming-variant]
@@ -7310,6 +7634,90 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/LectureLearningStatistics'}
+  /api/iris/courses/{courseId}/status:
+    get:
+      tags: [iris]
+      operationId: Iris_getCourseStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisStatus'}
+  /api/iris/courses/{courseId}/faqs/{faqId}/ingestion-state:
+    get:
+      tags: [iris]
+      operationId: Iris_getStatusOfFaqIngestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Ingestion state keyed by the requested FAQ ID
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/IngestionState'}
+        '503': {description: Ingestion state unavailable from Pyris}
+  /api/iris/chat/sessions/count:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getSessionAndMessageCount
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionCount'}
+  /api/iris/chat/courses/{courseId}/sessions/{sessionId}:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getSessionById
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/courses/{courseId}/sessions/overview:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getAllSessionsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Chat session overview, or an empty list if the user has not
+            opted into AI usage
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisChatSession'}
   /api/iris/admin/dashboard/time-series:
     get:
       tags: [iris-admin-dashboard]
@@ -10358,6 +10766,32 @@ paths:
         schema: {type: boolean, default: false}
       responses:
         '200': {description: OK}
+  /api/iris/chat/sessions/{sessionId}:
+    delete:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_deleteSession
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Chat session deleted}
+  /api/iris/chat/exercises/{exerciseId}/messages/{messageId}/proactive:
+    delete:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_deleteProactiveMessage
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Proactive message deletion completed}
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/jobs/{jobId}:
     delete:
       tags: [hyperion-exercise-generation]
@@ -12618,6 +13052,98 @@ components:
       properties:
         slideId: {type: string}
         order: {type: integer, format: int32}
+    IrisMcqResponse:
+      type: object
+      properties:
+        selectedIndex: {type: integer, format: int32}
+        submitted: {type: boolean}
+        questionIndex: {type: integer, format: int32}
+      required: [selectedIndex, submitted]
+    IrisMessageContentResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        textContent: {type: string}
+        attributes: {type: object, additionalProperties: true, description: Raw JSON
+            attributes of this message content.}
+      required: [type]
+    IrisMessageOrigin:
+      type: string
+      enum: [PROACTIVE_STRUGGLE]
+    IrisMessageResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        sentAt: {type: string, format: date-time}
+        helpful: {type: boolean}
+        sender: {$ref: '#/components/schemas/IrisMessageSender'}
+        origin: {$ref: '#/components/schemas/IrisMessageOrigin'}
+        proactiveOutcome: {$ref: '#/components/schemas/IrisProactiveOutcome'}
+        proactiveEpisodeId: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContentResponse'}
+        activities:
+          type: array
+          items: {$ref: '#/components/schemas/PyrisActivity'}
+        messageDifferentiator: {type: integer, format: int32}
+        final: {type: boolean}
+      required: [sender]
+    IrisMessageSender:
+      type: string
+      enum: [USER, LLM, ARTIFACT, CTXSWAP, COMMAND, SUMMARY]
+    IrisProactiveOutcome:
+      type: string
+      enum: [DISMISSED, RECOVERED, ABANDONED, INTERRUPTED]
+    PyrisActivity:
+      type: object
+      properties:
+        id: {type: string}
+        kind: {$ref: '#/components/schemas/PyrisActivityKind'}
+        name: {type: string}
+        state: {$ref: '#/components/schemas/PyrisActivityState'}
+        detail: {type: string}
+        result: {type: string}
+        durationMillis: {type: integer, format: int64}
+      required: [id, kind, name, state]
+    PyrisActivityKind:
+      type: string
+      enum: [TOOL, COMMAND]
+    PyrisActivityState:
+      type: string
+      enum: [RUNNING, FINISHED, FAILED]
+    IrisCourseSettings:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        customInstructions: {type: string, maxLength: 2048, minLength: 0}
+        variant: {$ref: '#/components/schemas/IrisPipelineVariant'}
+        supportLevel: {$ref: '#/components/schemas/IrisSupportLevel'}
+        rateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+        proactiveStruggleEnabled: {type: boolean}
+        legacyBuildTriggersEnabled:
+          type: [boolean, 'null']
+      required: [enabled, variant]
+    IrisPipelineVariant:
+      type: string
+      enum: [default, advanced]
+    IrisRateLimitConfiguration:
+      type: object
+      properties:
+        requests: {type: integer, format: int32, minimum: 0}
+        timeframeHours: {type: integer, format: int32, minimum: 1}
+    IrisSupportLevel:
+      type: string
+      enum: [low, moderate, high]
+    IrisCourseSettingsWithRateLimit:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        settings: {$ref: '#/components/schemas/IrisCourseSettings'}
+        effectiveRateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+        applicationRateLimitDefaults: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+      required: [applicationRateLimitDefaults, courseId, effectiveRateLimit, settings]
     QuizQuestionPoolToggle:
       type: object
       properties:
@@ -14136,6 +14662,247 @@ components:
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
       required: [title]
+    IrisChatMode:
+      type: string
+      enum: [PROGRAMMING_EXERCISE_CHAT, TEXT_EXERCISE_CHAT, COURSE_CHAT, LECTURE_CHAT]
+    IrisChatSessionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+        entityId: {type: integer, format: int64}
+        userId: {type: integer, format: int64}
+        title: {type: string}
+        creationDate: {type: string, format: date-time}
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageResponse'}
+        latestSuggestions: {type: string}
+        citationInfo:
+          type: array
+          items: {$ref: '#/components/schemas/IrisCitationMeta'}
+      required: [creationDate, id, userId]
+    IrisCitationMeta:
+      type: object
+      properties:
+        entityId: {type: integer, format: int64}
+        lectureTitle: {type: string}
+        lectureUnitTitle: {type: string}
+        lectureId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+      required: [courseId, entityId, lectureId, lectureTitle, lectureUnitTitle]
+    IrisCombinedViewContext:
+      required: [type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [combinedView]
+        slides: {$ref: '#/components/schemas/IrisSlidesContext'}
+        video: {$ref: '#/components/schemas/IrisVideoContext'}
+    IrisMessageContent:
+      type: object
+      properties:
+        type: {type: string}
+        textContent: {type: string}
+        jsonContent: {type: string}
+    IrisMessageContext:
+      discriminator:
+        propertyName: type
+        mapping: {video: '#/components/schemas/IrisVideoContext', slides: '#/components/schemas/IrisSlidesContext',
+          combinedView: '#/components/schemas/IrisCombinedViewContext'}
+      oneOf:
+      - {$ref: '#/components/schemas/IrisVideoContext'}
+      - {$ref: '#/components/schemas/IrisSlidesContext'}
+      - {$ref: '#/components/schemas/IrisCombinedViewContext'}
+      properties:
+        type: {type: string}
+      required: [type]
+    IrisMessageRequest:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContent'}
+        messageDifferentiator: {type: integer, format: int32}
+        uncommittedFiles:
+          type: object
+          additionalProperties: {type: string}
+        pendingContext: {$ref: '#/components/schemas/IrisPendingContext'}
+        context:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContext'}
+        clientId: {type: string, maxLength: 64, minLength: 0}
+      required: [content]
+    IrisPendingContext:
+      type: object
+      properties:
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+        entityId: {type: integer, format: int64}
+      required: [entityId, mode]
+    IrisSlidesContext:
+      required: [lectureUnitId, page, type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [slides]
+        lectureUnitId: {type: integer, format: int64, exclusiveMinimum: 0}
+        page: {type: integer, format: int32, minimum: 1}
+    IrisVideoContext:
+      required: [lectureUnitId, timestamp, type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [video]
+        lectureUnitId: {type: integer, format: int64, exclusiveMinimum: 0}
+        timestamp: {type: number, format: double, minimum: 0}
+    GlobalSearchAskRequest:
+      type: object
+      properties:
+        query: {type: string, minLength: 1}
+        limit: {type: integer, format: int32, maximum: 5, minimum: 1}
+        runId: {type: string, format: uuid}
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+        excludeCourseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+      required: [limit, query, runId]
+    GlobalSearchLectureRequest:
+      type: object
+      properties:
+        query: {type: string, minLength: 1}
+        limit: {type: integer, format: int32, maximum: 20, minimum: 1}
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+        excludeCourseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+      required: [limit, query]
+    LectureSearchCourse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLecture:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLectureUnit:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        link: {type: string}
+        pageNumber: {type: integer, format: int32}
+        sourceType: {type: string}
+        queryParams:
+          type: object
+          additionalProperties: {}
+        displayMeta: {type: string}
+      required: [id, link, name, pageNumber, sourceType]
+    PyrisLectureSearchResult:
+      type: object
+      properties:
+        course: {$ref: '#/components/schemas/LectureSearchCourse'}
+        lecture: {$ref: '#/components/schemas/LectureSearchLecture'}
+        lectureUnit: {$ref: '#/components/schemas/LectureSearchLectureUnit'}
+        snippet: {type: string}
+      required: [course, lecture, lectureUnit]
+    IrisGlobalSearchHandoff:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        context: {$ref: '#/components/schemas/IrisPendingContext'}
+        question: {type: string, maxLength: 2000, minLength: 0}
+        answer: {type: string, maxLength: 20000, minLength: 0}
+        runId: {type: string, maxLength: 64, minLength: 0}
+      required: [answer, courseId, question]
+    IrisStruggleInterventionRequest:
+      type: object
+      properties:
+        struggleSignal: {$ref: '#/components/schemas/PyrisStruggleSignal'}
+        uncommittedFiles:
+          type: object
+          additionalProperties: {type: string}
+        intent: {type: string}
+        episode: {$ref: '#/components/schemas/StruggleEpisode'}
+        confirmReason: {type: string}
+        requestToken: {type: string}
+        proactivityMode: {type: string}
+      required: [struggleSignal]
+    PyrisStruggleSignal:
+      type: object
+      properties:
+        alert: {$ref: '#/components/schemas/StruggleAlert'}
+        trajectory:
+          type: array
+          items: {$ref: '#/components/schemas/StruggleTick'}
+        sessionSeconds: {type: number, format: double}
+    StruggleAlert:
+      type: object
+      properties:
+        tSessionS: {type: number, format: double}
+        primaryBoundary: {type: string}
+        boundaryTypes:
+          type: array
+          items: {type: string}
+        severity: {type: number, format: double}
+        path: {type: string}
+        inWarmup: {type: boolean}
+        inGrace: {type: boolean}
+    StruggleEpisode:
+      type: object
+      properties:
+        episodeId: {type: string, maxLength: 64, minLength: 0, pattern: .*\S.*}
+        isNew: {type: boolean}
+        hints:
+          type: array
+          items: {$ref: '#/components/schemas/StruggleEpisodeHint'}
+    StruggleEpisodeHint:
+      type: object
+      properties:
+        level: {type: string}
+        text: {type: string}
+        atSessionS: {type: number, format: double}
+    StruggleTick:
+      type: object
+      properties:
+        t: {type: number, format: double}
+        s: {type: number, format: double}
+    StruggleInterventionAccepted:
+      type: object
+      properties:
+        accepted: {type: boolean}
+        courseDisabled: {type: boolean}
+        exerciseId: {type: integer, format: int64}
+        jobId: {type: string}
+      required: [accepted, courseDisabled, exerciseId]
+    CancelStruggleJobRequest:
+      type: object
+      properties:
+        requestToken: {type: string}
+    RevealAmbientRequest:
+      type: object
+      properties:
+        hintText: {type: string}
+        level: {type: string}
+        clientMessageId: {type: string}
     CreateExerciseVariantGroup:
       type: object
       properties:
@@ -16991,6 +17758,40 @@ components:
         type: {type: string}
         total: {type: integer, format: int64}
         completed: {type: integer, format: int64}
+    IrisRateLimitInformation:
+      type: object
+      properties:
+        currentMessageCount: {type: integer, format: int32}
+        rateLimit: {type: integer, format: int32}
+        rateLimitTimeframeHours: {type: integer, format: int32}
+        rateLimitExceeded: {type: boolean}
+      required: [currentMessageCount, rateLimit, rateLimitExceeded, rateLimitTimeframeHours]
+    IrisStatus:
+      type: object
+      properties:
+        active: {type: boolean}
+        rateLimitInfo: {$ref: '#/components/schemas/IrisRateLimitInformation'}
+      required: [active, rateLimitInfo]
+    IngestionState:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, PARTIALLY_INGESTED, DONE, ERROR]
+    IrisChatSessionCount:
+      type: object
+      properties:
+        sessions: {type: integer, format: int64}
+        messages: {type: integer, format: int64}
+      required: [messages, sessions]
+    IrisChatSession:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        entityId: {type: integer, format: int64}
+        entityName: {type: string}
+        title: {type: string}
+        creationDate: {type: string, format: date-time}
+        lastActivityDate: {type: string, format: date-time}
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+      required: [creationDate, entityId, id, mode]
     IrisDashboardMetric:
       type: string
       enum: [SESSIONS, MESSAGES, NO_RESPONSE_RATE, RESPONSE_TIME, RATINGS, TOKEN_COST,
