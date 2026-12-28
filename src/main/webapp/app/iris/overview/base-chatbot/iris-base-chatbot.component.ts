@@ -56,6 +56,7 @@ import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mc
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
+import { IrisSessionMode } from 'app/iris/shared/entities/iris-session-context.model';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
 import { IrisCitationTextComponent } from 'app/iris/overview/citation-text/iris-citation-text.component';
@@ -1618,11 +1619,11 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         return this.filterSessionsBetween(this.filteredNonNewSessions(), daysAgoNewer, daysAgoOlder, ignoreOlderBoundary, this.dayTick());
     }
 
-    private computeRelatedEntityRoute(currentChatMode: ChatServiceMode | undefined, currentRelatedEntityId: number | undefined): string | undefined {
+    private computeRelatedEntityRoute(currentChatMode: IrisSessionMode | undefined, currentRelatedEntityId: number | undefined): string | undefined {
         return routeForContext(this.chatService.getCourseId(), currentChatMode, currentRelatedEntityId);
     }
 
-    private computeRelatedEntityLinkButtonLabel(currentChatMode: ChatServiceMode | undefined): string | undefined {
+    private computeRelatedEntityLinkButtonLabel(currentChatMode: IrisSessionMode | undefined): string | undefined {
         switch (currentChatMode) {
             case ChatServiceMode.PROGRAMMING_EXERCISE:
             case ChatServiceMode.TEXT_EXERCISE:
