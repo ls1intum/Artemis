@@ -17,7 +17,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockProvider } from 'ng-mocks';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 
 describe('LearningPathNavOverviewComponent', () => {
@@ -161,7 +161,7 @@ describe('LearningPathNavOverviewComponent', () => {
 
         component.openCompetencyGraph();
 
-        expect(logEventSpy).toHaveBeenCalledWith(ScienceEventType.LEARNING_PATH__OPEN_GRAPH, learningPathId);
+        expect(logEventSpy).toHaveBeenCalledWith(ScienceEventType.LearningPathOpenGraph, learningPathId);
         expect(openSpy).toHaveBeenCalledOnce();
     });
 });

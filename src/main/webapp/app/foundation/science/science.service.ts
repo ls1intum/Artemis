@@ -1,12 +1,14 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Subject, catchError, combineLatest, map, of, startWith, switchMap } from 'rxjs';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { ScienceEventDTO, ScienceEventType } from 'app/foundation/science/science.model';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceApi } from 'app/openapi/api/science-api';
+import { ScienceCourseConsent } from 'app/openapi/model/science-course-consent';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 
 /**
  * Holds the science consent of the course on screen and logs interaction events against it.
@@ -16,12 +18,10 @@ import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/s
  */
 @Injectable()
 export class ScienceService {
-    private readonly httpClient = inject(HttpClient);
+    private readonly scienceApi = inject(ScienceApi);
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly scienceSettingsService = inject(ScienceSettingsService);
     private readonly router = inject(Router);
-
-    private readonly resourceURL = 'api/atlas';
 
     /** The consent state of the course last requested, or `undefined` while it loads, failed or the feature is off. */
     readonly courseConsent = signal<ScienceCourseConsent | undefined>(undefined);
@@ -110,16 +110,10 @@ export class ScienceService {
         if (consent?.courseId !== resolvedCourseId || !consent.scienceEnabled || consent.active !== true) {
             return;
         }
-        const event = new ScienceEventDTO();
-        event.type = type;
-        event.courseId = resolvedCourseId;
-        if (resourceId) {
-            event.resourceId = resourceId;
-        }
         // Logging is a side effect of what the student is doing, so a failure is never theirs to see: neither a global
         // error alert nor an unhandled error.
         const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
-        this.httpClient.put<void>(`${this.resourceURL}/science`, event, { observe: 'response', context }).subscribe({ error: () => undefined });
+        this.scienceApi.science({ type, resourceId: resourceId || undefined, courseId: resolvedCourseId }, { context }).subscribe({ error: () => undefined });
     }
 
     /**
