@@ -139,8 +139,9 @@ public record CreateProgrammingExerciseDTO(@Nullable Long id, String title, Stri
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
                 : null;
         var course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : null;
         return new CreateProgrammingExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getChannelName(), exercise.getPackageName(),
-                exercise.getProblemStatement(), exercise.getGradingInstructions(), exercise.getCategories(), exercise.getDifficulty(), exercise.getMode(),
+                exercise.getProblemStatement(), exercise.getGradingInstructions(), categories, exercise.getDifficulty(), exercise.getMode(),
                 TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig()), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(),
                 exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getAllowComplaintsForAutomaticAssessments(),

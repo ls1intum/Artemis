@@ -1472,6 +1472,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
       required: [id, usedForTutorial]
@@ -1742,7 +1743,6 @@ components:
         learningPathsEnabled: {type: boolean}
         gradeRelevant: {type: boolean}
         dataRetentionHold: {type: boolean}
-        trainingEnabled: {type: boolean}
         color: {type: string}
         courseIcon: {type: string}
         enrollmentConfirmationMessage: {type: string}
@@ -2011,6 +2011,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmissionDTO'}
       required: [id, usedForTutorial]
@@ -2370,7 +2371,9 @@ components:
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReferenceDTO'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
-        type: {type: string}
+        type:
+          type: string
+          enum: [attachment]
     AttachmentVideoUnitLectureReferenceDTO:
       type: object
       properties:

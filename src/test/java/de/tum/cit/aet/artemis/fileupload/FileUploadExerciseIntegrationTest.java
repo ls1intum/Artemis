@@ -150,7 +150,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     void createFileUploadExerciseFails() throws Exception {
         String filePattern = "Example file pattern";
         fileUploadExercise.setFilePattern(filePattern);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -159,7 +159,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         String filePattern = "Example file pattern";
         fileUploadExercise.setFilePattern(filePattern);
         fileUploadExercise = fileUploadExerciseRepository.save(fileUploadExercise);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -169,7 +169,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         userUtilService.unenrollUserFromCourse(instructor1, course);
         fileUploadExercise.setFilePattern(creationFilePattern);
         gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -178,7 +178,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     void createFileUploadExerciseFails_EmptyFilePattern(String pattern) throws Exception {
         fileUploadExercise.setFilePattern(pattern);
         gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -328,7 +328,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         ExerciseGroup exerciseGroup = examUtilService.addExerciseGroupWithExamAndCourse(true);
         FileUploadExercise fileUploadExercise = FileUploadExerciseFactory.generateFileUploadExerciseForExam(creationFilePattern, exerciseGroup);
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(invalidDates.applyTo(fileUploadExercise)), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(invalidDates.applyTo(fileUploadExercise)), FileUploadExerciseDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -402,7 +403,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
     private void getExamFileUploadExercise() throws Exception {
         FileUploadExercise fileUploadExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
-        request.get("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/for-exam", HttpStatus.FORBIDDEN, FileUploadExercise.class);
+        request.get("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/for-exam", HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
     }
 
     @Test
@@ -423,15 +424,15 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getFileUploadExerciseFails_wrongId() throws Exception {
         fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
-        request.get("/api/fileupload/file-upload-exercises/" + 555555, HttpStatus.FORBIDDEN, FileUploadExercise.class);
+        request.get("/api/fileupload/file-upload-exercises/" + 555555, HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
     }
 
     @Test
     @WithMockUser(username = OTHER_INSTRUCTOR, roles = "USER")
     void getExamFileUploadExercise_InstructorNotInGroup() throws Exception {
         var examExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
-        request.get("/api/fileupload/file-upload-exercises/" + examExercise.getId() + "/for-exam", HttpStatus.FORBIDDEN, FileUploadExercise.class);
-        request.get("/api/fileupload/file-upload-exercises/" + examExercise.getId(), HttpStatus.FORBIDDEN, FileUploadExercise.class);
+        request.get("/api/fileupload/file-upload-exercises/" + examExercise.getId() + "/for-exam", HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
+        request.get("/api/fileupload/file-upload-exercises/" + examExercise.getId(), HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
     }
 
     @Test
@@ -575,7 +576,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setDueDate(ZonedDateTime.now().plusDays(10));
         fileUploadExercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(11));
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), UpdateFileUploadExerciseDTO.of(fileUploadExercise),
-                FileUploadExercise.class, HttpStatus.FORBIDDEN);
+                FileUploadExerciseDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -637,7 +638,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         FileUploadExercise fileUploadExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
 
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), UpdateFileUploadExerciseDTO.of(dates.applyTo(fileUploadExercise)),
-                FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+                FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -653,7 +654,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
         // Test case 2: Exam exercise - send DTO with neither courseId nor exerciseGroupId set
         UpdateFileUploadExerciseDTO dtoWithNeitherSet = createDtoWithNeitherCourseNorExerciseGroup(examExercise);
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + examExercise.getId(), dtoWithNeitherSet, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + examExercise.getId(), dtoWithNeitherSet, FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test case 3: Course exercise - send DTO with both courseId and exerciseGroupId set
         Course testCourse = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
@@ -665,7 +666,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
         // Test case 4: Course exercise - send DTO with neither courseId nor exerciseGroupId set
         UpdateFileUploadExerciseDTO courseDtoWithNeitherSet = createDtoWithNeitherCourseNorExerciseGroup(courseExercise);
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + courseExercise.getId(), courseDtoWithNeitherSet, FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + courseExercise.getId(), courseDtoWithNeitherSet, FileUploadExerciseDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     /**
@@ -708,9 +710,9 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExerciseWithExerciseGroup.setExerciseGroup(null);
 
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), UpdateFileUploadExerciseDTO.of(fileUploadExercise),
-                FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+                FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExerciseWithExerciseGroup.getId(),
-                UpdateFileUploadExerciseDTO.of(fileUploadExerciseWithExerciseGroup), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+                UpdateFileUploadExerciseDTO.of(fileUploadExerciseWithExerciseGroup), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -778,14 +780,14 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     @WithMockUser(username = OTHER_INSTRUCTOR, roles = "USER")
     void getAllFileUploadExercisesForCourseFails_InstructorNotInGroup() throws Exception {
         var course = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
-        request.getList("/api/fileupload/courses/" + course.getId() + "/file-upload-exercises", HttpStatus.FORBIDDEN, FileUploadExercise.class);
+        request.getList("/api/fileupload/courses/" + course.getId() + "/file-upload-exercises", HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getAllFileUploadExercisesForCourse_asStudent() throws Exception {
         var course = fileUploadExerciseUtilService.addEnrolledCourseWithThreeFileUploadExercise(TEST_PREFIX);
-        request.getList("/api/fileupload/courses/" + course.getId() + "/file-upload-exercises", HttpStatus.FORBIDDEN, FileUploadExercise.class);
+        request.getList("/api/fileupload/courses/" + course.getId() + "/file-upload-exercises", HttpStatus.FORBIDDEN, FileUploadExerciseDTO.class);
     }
 
     @Test
@@ -923,7 +925,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         FileUploadExercise fileUploadExercise = ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released");
 
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/re-evaluate", UpdateFileUploadExerciseDTO.of(fileUploadExercise),
-                FileUploadExercise.class, HttpStatus.FORBIDDEN);
+                FileUploadExerciseDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -934,7 +936,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         FileUploadExercise fileUploadExerciseToBeConflicted = fileUploadExerciseRepository.findByIdElseThrow(fileUploadExercise.getId());
         fileUploadExerciseToBeConflicted.setId(123456789L);
         request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/re-evaluate",
-                UpdateFileUploadExerciseDTO.of(fileUploadExerciseToBeConflicted), FileUploadExercise.class, HttpStatus.CONFLICT);
+                UpdateFileUploadExerciseDTO.of(fileUploadExerciseToBeConflicted), FileUploadExerciseDTO.class, HttpStatus.CONFLICT);
     }
 
     @Test
@@ -947,7 +949,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         long nonExistentId = 123456789L;
         UpdateFileUploadExerciseDTO dtoWithNonExistentId = createDtoWithCustomId(fileUploadExercise, nonExistentId);
 
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + nonExistentId + "/re-evaluate", dtoWithNonExistentId, FileUploadExercise.class,
+        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + nonExistentId + "/re-evaluate", dtoWithNonExistentId, FileUploadExerciseDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -981,18 +983,18 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setDueDate(baseTime.plusHours(3));
         fileUploadExercise.setExampleSolutionPublicationDate(baseTime.plusHours(2));
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setReleaseDate(baseTime.plusHours(1));
         fileUploadExercise.setDueDate(baseTime.plusHours(2));
         fileUploadExercise.setAssessmentDueDate(baseTime.plusHours(4));
         fileUploadExercise.setExampleSolutionPublicationDate(baseTime.plusHours(3));
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setExampleSolutionPublicationDate(fileUploadExercise.getAssessmentDueDate());
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setAssessmentDueDate(null);
 
@@ -1001,17 +1003,17 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setDueDate(baseTime.plusHours(3));
         fileUploadExercise.setExampleSolutionPublicationDate(baseTime.plusHours(2));
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setExampleSolutionPublicationDate(fileUploadExercise.getDueDate());
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setReleaseDate(baseTime.plusHours(3));
         fileUploadExercise.setDueDate(null);
         fileUploadExercise.setExampleSolutionPublicationDate(baseTime.plusHours(2));
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -1052,22 +1054,22 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
         fileUploadExercise.setPlagiarismDetectionConfig(config);
 
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid minimumScore
         config.setSimilarityThreshold(50);
         config.setMinimumScore(101); // invalid: above 100
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid minimumSize
         config.setMinimumScore(50);
         config.setMinimumSize(-1); // invalid: negative
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid response period
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(5); // invalid: below 7
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -1131,7 +1133,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         expectedFileUploadExercise.setPlagiarismDetectionConfig(config);
 
         var sourceExerciseId = expectedFileUploadExercise.getId();
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise), FileUploadExercise.class,
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise), FileUploadExerciseDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -1217,7 +1219,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();
         Course course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         expectedFileUploadExercise.setCourse(course2);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + -1, inputDTO(expectedFileUploadExercise), FileUploadExercise.class,
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + -1, inputDTO(expectedFileUploadExercise), FileUploadExerciseDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -1228,7 +1230,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();
         expectedFileUploadExercise.setCourse(null);
         request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + expectedFileUploadExercise.getId(), inputDTO(expectedFileUploadExercise),
-                FileUploadExercise.class, HttpStatus.BAD_REQUEST);
+                FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
     }
 
@@ -1328,7 +1330,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         Course course = fileUploadExerciseUtilService.addEnrolledCourseWithFileUploadExercise(TEST_PREFIX);
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();
         var sourceExerciseId = expectedFileUploadExercise.getId();
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise), FileUploadExercise.class,
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise), FileUploadExerciseDTO.class,
                 HttpStatus.FORBIDDEN);
 
     }
@@ -1338,8 +1340,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     void practiceExamExerciseNotIncludedInScoreReturnsBadRequest() throws Exception {
         FileUploadExercise fileUploadExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
         fileUploadExercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId(), inputDTO(fileUploadExercise), FileUploadExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId(), inputDTO(fileUploadExercise),
+                FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
     }
 

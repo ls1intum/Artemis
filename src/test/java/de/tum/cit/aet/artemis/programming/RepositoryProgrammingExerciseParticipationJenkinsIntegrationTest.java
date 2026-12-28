@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.jenkins.service.jobs.JenkinsJobService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 
 class RepositoryProgrammingExerciseParticipationJenkinsIntegrationTest extends AbstractProgrammingIntegrationJenkinsLocalVCTest {
 
@@ -64,7 +65,7 @@ class RepositoryProgrammingExerciseParticipationJenkinsIntegrationTest extends A
         jenkinsRequestMockProvider.mockGetBuildStatus(programmingExercise.getProjectKey(), buildPlanId, true, true, false, true);
 
         var url = "/api/programming/participations/" + programmingExerciseParticipation.getId() + "/buildlogs";
-        var buildLogs = request.getList(url, HttpStatus.OK, BuildLogEntry.class);
+        var buildLogs = request.getList(url, HttpStatus.OK, BuildLogEntryDTO.class);
         assertThat(buildLogs).hasSize(3);
     }
 }

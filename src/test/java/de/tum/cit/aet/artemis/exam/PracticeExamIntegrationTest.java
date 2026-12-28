@@ -24,7 +24,10 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -183,14 +186,14 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateStudentExams_practiceExam() throws Exception {
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-student-exams", Optional.empty(),
-                StudentExam.class, HttpStatus.BAD_REQUEST);
+                StudentExamDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateMissingStudentExams_practiceExam() throws Exception {
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
-                StudentExam.class, HttpStatus.BAD_REQUEST);
+                StudentExamDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -198,9 +201,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testGenerateStudentExams_practiceExam_asStudent_forbidden() throws Exception {
         // the 400 for test exams is reserved for instructors, otherwise anyone could tell test exams from real ones
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-student-exams", Optional.empty(),
-                StudentExam.class, HttpStatus.FORBIDDEN);
+                StudentExamDTO.class, HttpStatus.FORBIDDEN);
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
-                StudentExam.class, HttpStatus.FORBIDDEN);
+                StudentExamDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -216,9 +219,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // Test the creation of a test exam
         Exam examA = ExamFactory.generatePracticeExam(course1);
         URI examUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examA), HttpStatus.CREATED);
-        Exam savedExam = request.get(String.valueOf(examUri), HttpStatus.OK, Exam.class);
+        ExamDTO savedExam = request.get(String.valueOf(examUri), HttpStatus.OK, ExamDTO.class);
 
-        Channel channelFromDB = channelRepository.findChannelByExamId(savedExam.getId());
+        Channel channelFromDB = channelRepository.findChannelByExamId(savedExam.id());
         assertThat(channelFromDB).isNotNull();
     }
 
@@ -283,20 +286,22 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // The Exam-Mode should not be changeable with a PUT / update operation, a CONFLICT should be returned instead
         // Case 1: test exam should be updated to real exam
         Exam examA = ExamFactory.generatePracticeExam(course1);
-        Exam createdExamA = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examA), Exam.class, HttpStatus.CREATED);
+        ExamDTO responseA = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examA), ExamDTO.class, HttpStatus.CREATED);
+        Exam createdExamA = examRepository.findByIdElseThrow(responseA.id());
         createdExamA.setNumberOfCorrectionRoundsInExam(1);
         createdExamA.setExamMode(ExamMode.REAL);
-        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamA), Exam.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamA), ExamDTO.class, HttpStatus.CONFLICT);
 
         // Case 2: real exam should be updated to test exam
         Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setNumberOfCorrectionRoundsInExam(1);
         examB.setExamMode(ExamMode.REAL);
         examB.setChannelName("examB");
-        Exam createdExamB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examB), Exam.class, HttpStatus.CREATED);
+        ExamDTO responseB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examB), ExamDTO.class, HttpStatus.CREATED);
+        Exam createdExamB = examRepository.findByIdElseThrow(responseB.id());
         createdExamB.setExamMode(ExamMode.PRACTICE);
         createdExamB.setNumberOfCorrectionRoundsInExam(0);
-        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamB), Exam.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamB), ExamDTO.class, HttpStatus.CONFLICT);
     }
 
     @Test
@@ -324,7 +329,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1.setVisibleDate(now().plusMinutes(60));
         practiceExam1 = examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -334,7 +339,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam.setStartDate(now().plusMinutes(10));
         practiceExam = examRepository.save(practiceExam);
         // the request fails because the exam start is 10 min in the future
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -343,7 +348,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         Exam practiceExam = examUtilService.addPracticeExam(course2);
         practiceExam.setStartDate(now().plusMinutes(4));
         practiceExam = examRepository.save(practiceExam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.CONFLICT, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.CONFLICT, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -358,9 +363,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam.addExamUser(examUser);
         examRepository.save(practiceExam);
         var studentExam5 = examUtilService.addStudentExamForPracticeExam(practiceExam, student1);
-        StudentExam studentExamReceived = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(studentExamReceived).isEqualTo(studentExam5);
+        StudentExamForConductionDTO studentExamReceived = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam",
+                HttpStatus.OK, StudentExamForConductionDTO.class);
+        assertThat(studentExamReceived.id()).isEqualTo(studentExam5.getId());
     }
 
     @Test
@@ -369,7 +374,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1.setEndDate(ZonedDateTime.now().minusHours(5));
         examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -378,7 +383,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.INTERNAL_SERVER_ERROR, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.INTERNAL_SERVER_ERROR,
+                StudentExamForConductionDTO.class);
     }
 
     /**

@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exam.util.SubmitStudentExamRequests;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -161,9 +162,9 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
     }
 
-    private StudentExam startWorkingOnExam(StudentExam studentExam) throws Exception {
+    private StudentExamForConductionDTO startWorkingOnExam(StudentExam studentExam) throws Exception {
         return request.get("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/" + studentExam.getId()
-                + "/conduction", HttpStatus.OK, StudentExam.class);
+                + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
     }
 
     private Void submitExam(StudentExam studentExam) throws Exception {

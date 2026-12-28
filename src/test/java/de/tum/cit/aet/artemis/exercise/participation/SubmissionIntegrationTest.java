@@ -310,7 +310,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         participationUtilService.addSubmission(textExercise, submission, TEST_PREFIX + "student1");
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         userUtilService.unenrollUserFromCourseByRole(instructor, course, CourseRole.INSTRUCTOR);
-        request.getList("/api/exercise/submissions/" + submission.getId() + "/versions", HttpStatus.FORBIDDEN, Submission.class);
+        request.getList("/api/exercise/submissions/" + submission.getId() + "/versions", HttpStatus.FORBIDDEN, SubmissionVersionDTO.class);
     }
 
     @Test
@@ -339,7 +339,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetSubmissionVersionsBySubmissionId_submissionNotFound() throws Exception {
         long randomSubmissionId = UUID.nameUUIDFromBytes("test".getBytes()).getMostSignificantBits();
-        request.getList("/api/exercise/submissions/" + randomSubmissionId + "/versions", HttpStatus.NOT_FOUND, Submission.class);
+        request.getList("/api/exercise/submissions/" + randomSubmissionId + "/versions", HttpStatus.NOT_FOUND, SubmissionVersionDTO.class);
     }
 
 }

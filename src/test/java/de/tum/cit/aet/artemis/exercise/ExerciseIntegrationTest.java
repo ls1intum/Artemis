@@ -729,7 +729,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     private void getExamExercise() throws Exception {
         TextExercise textExercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
         request.get("/api/exercise/exercises/" + textExercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -974,7 +974,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExerciseDetails_withExamExercise_asStudent() throws Exception {
         Exercise exercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1050,7 +1050,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var course = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text");
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         request.get("/api/exercise/exercises/" + exercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1259,7 +1259,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         userUtilService.createAndSaveUser(TEST_PREFIX + "tutor6");
         // Use a course without TEST_PREFIX enrollment so tutor6 is not enrolled (it should be FORBIDDEN)
         var exercise = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text").getExercises().iterator().next();
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, StatsForDashboardDTO.class);
     }
 
     @Test

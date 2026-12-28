@@ -374,7 +374,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
 
         request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
-                feedbacks.stream().map(FeedbackDTO::of).toList(), Result.class, HttpStatus.FORBIDDEN);
+                feedbacks.stream().map(FeedbackDTO::of).toList(), ResultDTO.class, HttpStatus.FORBIDDEN);
 
         assertThat(resultRepository.findDistinctWithFeedbackBySubmissionId(storedExampleSubmission.getSubmission().getId())).isEmpty();
     }
@@ -387,7 +387,7 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
 
         request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
-                feedbacks.stream().map(FeedbackDTO::of).toList(), Result.class, HttpStatus.OK);
+                feedbacks.stream().map(FeedbackDTO::of).toList(), ResultDTO.class, HttpStatus.OK);
 
         Result storedResult = resultRepository.findDistinctWithFeedbackBySubmissionId(storedExampleSubmission.getSubmission().getId()).orElseThrow();
         participationUtilService.checkFeedbackCorrectlyStored(feedbacks, storedResult.getFeedbacks(), FeedbackType.MANUAL);
@@ -401,18 +401,18 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise, true, true));
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         request.putWithResponseBody("/api/modeling/modeling-submissions/" + exampleSubmission.getId() + "/example-assessment", feedbacks.stream().map(FeedbackDTO::of).toList(),
-                Result.class, HttpStatus.OK);
+                ResultDTO.class, HttpStatus.OK);
         // the tutor reads the example assessment
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
-        Result cleanResult = request.get(
+        ResultDTO cleanResult = request.get(
                 "/api/modeling/exercises/" + modelingExercise.getId() + "/modeling-submissions/" + exampleSubmission.getSubmission().getId() + "/example-assessment", HttpStatus.OK,
-                Result.class);
-        for (Feedback feedback : cleanResult.getFeedbacks()) {
-            assertThat(feedback.getCredits()).isNull();
-            assertThat(feedback.getDetailText()).isNull();
-            assertThat(feedback.getReference()).isNotNull();
-        }
+                ResultDTO.class);
+        assertThat(cleanResult.feedbacks()).isNotEmpty().allSatisfy(feedback -> {
+            assertThat(feedback.credits()).isNull();
+            assertThat(feedback.detailText()).isNull();
+            assertThat(feedback.reference()).isNotNull();
+        });
     }
 
     @Test

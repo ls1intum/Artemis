@@ -161,7 +161,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "user1", roles = "USER")
     void testGetModelingExercise_asStudent_Forbidden() throws Exception {
-        request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.FORBIDDEN, ModelingExercise.class);
+        request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.FORBIDDEN, ModelingExerciseResponseDTO.class);
     }
 
     @Test
@@ -177,7 +177,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testGetModelingExercise_tutorNotInCourse() throws Exception {
-        request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.FORBIDDEN, ModelingExercise.class);
+        request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.FORBIDDEN, ModelingExerciseResponseDTO.class);
     }
 
     @Test

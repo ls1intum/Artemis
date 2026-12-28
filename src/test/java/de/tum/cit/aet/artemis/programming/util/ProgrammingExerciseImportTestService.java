@@ -129,10 +129,10 @@ public class ProgrammingExerciseImportTestService {
         zipInputStream.close();
         assertThat(detailsJsonString).isNotNull();
 
-        ProgrammingExercise parsedExercise = objectMapper.readValue(detailsJsonString, ProgrammingExercise.class);
-        // The build configuration is a row of its own, so the exercise does not carry it: it is read off the archive separately.
-        var parsedBuildConfigDTO = objectMapper.readValue(detailsJsonString, ImportProgrammingExerciseRequestDTO.class).buildConfig();
-        var parsedBuildConfig = parsedBuildConfigDTO == null ? new ProgrammingExerciseBuildConfig() : parsedBuildConfigDTO.toEntity();
+        var exerciseDetails = objectMapper.readValue(detailsJsonString, ImportProgrammingExerciseRequestDTO.class);
+        ProgrammingExercise parsedExercise = exerciseDetails.toEntity();
+        // The build configuration is a row of its own, so the exercise does not carry it: it is taken from the details separately.
+        var parsedBuildConfig = exerciseDetails.buildConfig() == null ? new ProgrammingExerciseBuildConfig() : exerciseDetails.buildConfig().toEntity();
 
         Object additionalData = modifier.modify(parsedExercise);
 
