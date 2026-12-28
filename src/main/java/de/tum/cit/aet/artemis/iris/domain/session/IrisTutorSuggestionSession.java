@@ -3,9 +3,6 @@ package de.tum.cit.aet.artemis.iris.domain.session;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 
 /**
@@ -14,10 +11,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
  */
 @Entity
 @DiscriminatorValue("TUTOR_SUGGESTION")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisTutorSuggestionSession extends IrisSession {
 
-    @JsonIgnore
     private Long postId;
 
     public IrisTutorSuggestionSession(Long postId, User user) {

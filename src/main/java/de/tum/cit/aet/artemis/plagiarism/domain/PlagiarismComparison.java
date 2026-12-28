@@ -17,10 +17,6 @@ import jakarta.persistence.Table;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -29,7 +25,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "plagiarism_comparison")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismComparison extends DomainObject implements Comparable<PlagiarismComparison> {
 
     /**
@@ -51,7 +46,6 @@ public class PlagiarismComparison extends DomainObject implements Comparable<Pla
      * {@code CascadeType.ALL} is fine because a single comparison is never deleted on its own: comparisons are always
      * deleted all at once, so deletion can cascade.
      */
-    @JsonIgnoreProperties(value = "plagiarismComparison", allowSetters = true)
     @OneToMany(mappedBy = "plagiarismComparison", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<PlagiarismSubmission> submissions = new HashSet<>();
 
@@ -93,13 +87,11 @@ public class PlagiarismComparison extends DomainObject implements Comparable<Pla
     }
 
     @Nullable
-    @JsonIgnore
     public PlagiarismSubmission getSubmissionA() {
         return submissionOf(PlagiarismComparisonSide.FIRST);
     }
 
     @Nullable
-    @JsonIgnore
     public PlagiarismSubmission getSubmissionB() {
         return submissionOf(PlagiarismComparisonSide.SECOND);
     }
@@ -110,7 +102,6 @@ public class PlagiarismComparison extends DomainObject implements Comparable<Pla
      * @return the submission on the first side
      * @throws IllegalStateException if the first side is empty
      */
-    @JsonIgnore
     public PlagiarismSubmission getSubmissionAElseThrow() {
         var submission = getSubmissionA();
         if (submission == null) {
@@ -125,7 +116,6 @@ public class PlagiarismComparison extends DomainObject implements Comparable<Pla
      * @return the submission on the second side
      * @throws IllegalStateException if the second side is empty
      */
-    @JsonIgnore
     public PlagiarismSubmission getSubmissionBElseThrow() {
         var submission = getSubmissionB();
         if (submission == null) {
