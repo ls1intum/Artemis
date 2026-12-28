@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisTutorSuggestionSessionRepository;
@@ -165,6 +166,7 @@ class IrisTutorSuggestionIntegrationTest extends AbstractIrisIntegrationTest {
         var irisSession = request.postWithResponseBody(tutorSuggestionUrl(post.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.CREATED);
         irisRequestMockProvider.mockTutorSuggestionResponse(dto -> {
             assertThat(dto.settings().authenticationToken()).isNotNull();
+            assertThat(dto.chatMode()).as("Pyris rejects the request without a chat mode").isEqualTo(IrisChatMode.COURSE_CHAT);
 
             pipelineDone.set(true);
         });

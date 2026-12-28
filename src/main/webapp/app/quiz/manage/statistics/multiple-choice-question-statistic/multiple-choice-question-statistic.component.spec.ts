@@ -133,6 +133,16 @@ describe('QuizExercise Multiple Choice Question Statistic Component', () => {
             expect(loadInvalidLayoutSpy).toHaveBeenCalledTimes(2);
             expect(loadSolutionSpy).toHaveBeenCalledTimes(2);
         });
+
+        it('should label more than 26 answers like the answer list next to the chart', () => {
+            const answerOptions = Array.from({ length: 53 }, (_, index) => ({ id: index, isCorrect: true }) as AnswerOption);
+            comp.question = { id: 1, answerOptions } as MultipleChoiceQuestion;
+
+            comp.loadLayout();
+
+            expect([0, 25, 26, 27, 51, 52].map((index) => comp.labels[index])).toEqual(['A.', 'Z.', 'AA.', 'AB.', 'AZ.', 'BA.']);
+            expect(comp.solutionLabels[26]).toMatch(/^AA\. /);
+        });
     });
 
     describe('loadData', () => {

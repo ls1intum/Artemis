@@ -160,18 +160,19 @@ describe('CourseNotificationService', () => {
             expect(service['courseNotificationPageMap'][123]).toBe(true);
         });
 
-        it('reports a page with a null item as an unhandled error and stores or emits none of its notifications', () => {
-            service.updateNotificationCountMap(123, 3);
+        it('shows the other notifications of a page with an unreadable entry and continues with the next page', () => {
+            const emitted: number[][] = [];
+            service.getNotificationsForCourse$(123).subscribe((notifications) => emitted.push(notifications.map((notification) => notification.notificationId!)));
+
+            service.getNextNotificationPage(123);
+            const firstPage = [null, ...Array.from({ length: 9 }, (_, index) => wireNotification(index + 1))];
+            httpMock.expectOne('/api/notification/courses/123?page=0&size=10').flush(wirePage(firstPage, 2));
+            expect(emitted.at(-1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
             expect(service.getNextNotificationPage(123)).toBe(true);
-            const emitted: CourseNotification[][] = [];
-            service.getNotificationsForCourse$(123).subscribe((notifications) => emitted.push([...notifications]));
-            httpMock.expectOne('/api/notification/courses/123?page=0&size=10').flush(wirePage([wireNotification(1), null, wireNotification(2)]));
-            // RxJS reports an error thrown in a subscriber on a timer.
-            expect(() => vi.advanceTimersByTime(0)).toThrow('null entry');
-            expect(service['courseNotificationMap'][123]).toEqual([]);
-            expect(service['courseNotificationPageMap'][123]).toBeUndefined();
-            expect(service['courseNotificationCountMap'][123]).toBe(3);
-            expect(emitted).toHaveLength(1);
+            httpMock.expectOne('/api/notification/courses/123?page=1&size=10').flush(wirePage([wireNotification(10)], 2));
+            expect(emitted.at(-1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            expect(service.getNextNotificationPage(123)).toBe(false);
         });
     });
 

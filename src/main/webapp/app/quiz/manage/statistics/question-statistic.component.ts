@@ -107,12 +107,13 @@ export abstract class QuestionStatisticComponent extends AbstractQuizStatisticCo
     }
 
     /**
-     * converts a number in a letter (0 -> A, 1 -> B, ...)
+     * converts a number to letters like the ordered list of the answers does (0 -> A, 25 -> Z, 26 -> AA, 27 -> AB, ...)
      *
      * @param index the given number
      */
-    getLetter(index: number) {
-        return String.fromCharCode(65 + index);
+    getLetter(index: number): string {
+        const lastLetter = String.fromCharCode(65 + (index % 26));
+        return index < 26 ? lastLetter : this.getLetter(Math.floor(index / 26) - 1) + lastLetter;
     }
 
     updateData() {
