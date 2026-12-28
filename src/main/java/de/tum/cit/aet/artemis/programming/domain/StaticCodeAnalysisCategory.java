@@ -9,9 +9,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.assessment.domain.CategoryState;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -22,7 +19,6 @@ import de.tum.cit.aet.artemis.programming.service.StaticCodeAnalysisService;
  */
 @Entity
 @Table(name = "static_code_analysis_category")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class StaticCodeAnalysisCategory extends DomainObject {
 
     @Column(name = "name")
@@ -39,7 +35,6 @@ public class StaticCodeAnalysisCategory extends DomainObject {
     private CategoryState state;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("staticCodeAnalysisCategories")
     @JoinColumn(nullable = false)
     @Parent
     private ProgrammingExercise exercise;

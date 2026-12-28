@@ -19,10 +19,6 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -33,7 +29,6 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
  */
 @Entity
 @Table(name = "grading_scale")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class GradingScale extends DomainObject {
 
     /**
@@ -84,11 +79,9 @@ public class GradingScale extends DomainObject {
      * the relation is defined as OneToMany in order to allow applying multiple bonuses.
      */
     @OneToMany(mappedBy = "gradingScale", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    @JsonIgnoreProperties(value = "gradingScale", allowSetters = true)
     private Set<GradeStep> gradeSteps = new HashSet<>();
 
     @OneToMany(mappedBy = "bonusToGradingScale", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "bonusFrom", allowSetters = true)
     private Set<Bonus> bonusFrom = new HashSet<>();
 
     public GradeType getGradeType() {
@@ -165,7 +158,6 @@ public class GradingScale extends DomainObject {
      *
      * @return max points defined in the exam or course related to this grading scale
      */
-    @JsonIgnore
     public int getMaxPoints() {
         if (this.getCourse() != null) {
             Integer maxPoints = this.getCourse().getMaxPoints();
@@ -181,7 +173,6 @@ public class GradingScale extends DomainObject {
      *
      * @return title of the exam or course related to this grading scale
      */
-    @JsonIgnore
     public String getTitle() {
         if (this.getCourse() != null) {
             return this.getCourse().getTitle();
@@ -196,7 +187,6 @@ public class GradingScale extends DomainObject {
      *
      * @return a Course related to this grading scale
      */
-    @JsonIgnore
     public Course getCourseViaExamOrDirectly() {
         return this.getExam() != null ? this.getExam().getCourse() : this.getCourse();
     }
@@ -218,7 +208,6 @@ public class GradingScale extends DomainObject {
         this.plagiarismGrade = plagiarismGrade;
     }
 
-    @JsonIgnore
     @NonNull
     public String getPlagiarismGradeOrDefault() {
         return Objects.requireNonNullElse(plagiarismGrade, DEFAULT_PLAGIARISM_GRADE);
@@ -232,7 +221,6 @@ public class GradingScale extends DomainObject {
         this.noParticipationGrade = noParticipationGrade;
     }
 
-    @JsonIgnore
     @NonNull
     public String getNoParticipationGradeOrDefault() {
         return Objects.requireNonNullElse(noParticipationGrade, DEFAULT_NO_PARTICIPATION_GRADE);

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.exercise.domain;
 
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -16,10 +15,6 @@ import jakarta.persistence.UniqueConstraint;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -30,7 +25,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
  */
 @Entity
 @Table(name = "team", uniqueConstraints = { @UniqueConstraint(columnNames = { "exercise_id", "short_name" }) })
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Team extends AbstractAuditingEntity implements Participant {
 
     @Column(name = "name")
@@ -43,13 +37,11 @@ public class Team extends AbstractAuditingEntity implements Participant {
     private String image;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private Exercise exercise;
 
     @ManyToMany(fetch = FetchType.LAZY)
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JoinTable(name = "team_student", joinColumns = @JoinColumn(name = "team_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "student_id", referencedColumnName = "id"))
     private Set<User> students = new HashSet<>();
 
@@ -175,34 +167,6 @@ public class Team extends AbstractAuditingEntity implements Participant {
         this.owner = owner;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
-    @Override
-    public String getCreatedBy() {
-        return super.getCreatedBy();
-    }
-
-    @JsonIgnore(false)
-    @JsonProperty
-    @Override
-    public Instant getCreatedDate() {
-        return super.getCreatedDate();
-    }
-
-    @JsonIgnore(false)
-    @JsonProperty
-    @Override
-    public String getLastModifiedBy() {
-        return super.getLastModifiedBy();
-    }
-
-    @JsonIgnore(false)
-    @JsonProperty
-    @Override
-    public Instant getLastModifiedDate() {
-        return super.getLastModifiedDate();
-    }
-
     public void filterSensitiveInformation() {
         this.students.forEach(student -> {
             student.setLangKey(null);
@@ -210,7 +174,6 @@ public class Team extends AbstractAuditingEntity implements Participant {
     }
 
     @Override
-    @JsonIgnore
     public Set<User> getParticipants() {
         return getStudents();
     }

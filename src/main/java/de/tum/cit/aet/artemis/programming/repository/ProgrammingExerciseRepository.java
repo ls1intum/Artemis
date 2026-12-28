@@ -143,7 +143,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     boolean isUnreleasedAndWithoutStudentParticipations(@Param("exerciseId") long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations" })
     Optional<ProgrammingExercise> findWithTemplateParticipationById(long exerciseId);
 
     /**
@@ -170,20 +170,20 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     int updateTestCasesChanged(@Param("exerciseId") long exerciseId, @Param("testCasesChanged") boolean testCasesChanged);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "competencyLinks.competency", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesAndCompetenciesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories",
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "competencyLinks.competency", "auxiliaryRepositories",
             "exerciseVariantGroup" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationById(long exerciseId);
 
     @Query("""
@@ -200,8 +200,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * @param exerciseId of the programming exercise
      * @return the programming exercise without its grading criteria and competency links
      */
-    @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "templateParticipation.submissions.results", "solutionParticipation.submissions.results",
-            "auxiliaryRepositories", "templateParticipation", "solutionParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "templateParticipations.submissions.results", "solutionParticipations.submissions.results",
+            "auxiliaryRepositories", "templateParticipations", "solutionParticipations" })
     Optional<ProgrammingExercise> findForCreationMainGraphById(long exerciseId);
 
     /**
@@ -251,8 +251,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "auxiliaryRepositories")
     Optional<ProgrammingExercise> findWithAuxiliaryRepositoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
-            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleSubmissions" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipations", "solutionParticipations", "auxiliaryRepositories", "competencyLinks.competency", "categories",
+            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleParticipations" })
     Optional<ProgrammingExercise> findForUpdateById(long exerciseId);
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
@@ -276,7 +276,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     /**
-     * Project both sides without initializing the inverse one-to-one exercise links for each participation.
+     * Project both sides without loading the participations and their exercise as entities.
      *
      * @param courseId the course to list
      * @return the template and solution metadata per exercise
@@ -285,8 +285,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, t.buildDownloads,
                 s.id, s.repositoryUri, s.buildPlanId, s.initializationState, s.buildDownloads
             FROM ProgrammingExercise e
-                LEFT JOIN e.templateParticipation t
-                LEFT JOIN e.solutionParticipation s
+                LEFT JOIN e.templateParticipations t
+                LEFT JOIN e.solutionParticipations s
             WHERE e.course.id = :courseId
             """)
     List<ListParticipations> findListParticipations(@Param("courseId") long courseId);
@@ -333,7 +333,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     List<LatestSubmission> findLatestSubmissions(@Param("ids") Set<Long> ids);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "auxiliaryRepositories" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesByCourseId(long courseId);
 
     /**
@@ -501,7 +501,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "staticCodeAnalysisCategories")
     Optional<ProgrammingExercise> findForAuthoringStaticCodeAnalysisCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipations", "solutionParticipations", "auxiliaryRepositories", "competencyLinks.competency", "categories",
             "gradingCriteria" })
     Optional<ProgrammingExercise> findForVersioningBaseById(long exerciseId);
 
@@ -558,7 +558,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation tp
+                LEFT JOIN FETCH pe.templateParticipations tp
                 LEFT JOIN FETCH tp.submissions s
             WHERE pe.id = :exerciseId
                 AND (
@@ -679,7 +679,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     Optional<ProgrammingExercise> findWithEagerStudentParticipationsStudentAndSubmissionsById(@Param("exerciseId") long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "studentParticipations.team.students" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "studentParticipations.team.students" })
     Optional<ProgrammingExercise> findWithAllParticipationsById(long exerciseId);
 
     @Query("""
@@ -693,14 +693,16 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-            WHERE pe.templateParticipation.id = :participationId
+                JOIN pe.templateParticipations p
+            WHERE p.id = :participationId
             """)
     Optional<ProgrammingExercise> findByTemplateParticipationId(@Param("participationId") long participationId);
 
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-            WHERE pe.solutionParticipation.id = :participationId
+                JOIN pe.solutionParticipations p
+            WHERE p.id = :participationId
             """)
     Optional<ProgrammingExercise> findBySolutionParticipationId(@Param("participationId") long participationId);
 
@@ -708,7 +710,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT pe
             FROM ProgrammingExercise pe
                 LEFT JOIN pe.studentParticipations pep
-                LEFT JOIN FETCH pe.templateParticipation tp
+                LEFT JOIN FETCH pe.templateParticipations tp
             WHERE pep.id = :participationId
             """)
     Optional<ProgrammingExercise> findByStudentParticipationIdWithTemplateParticipation(@Param("participationId") long participationId);
@@ -718,8 +720,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.categories
             WHERE p.id = :exerciseId
@@ -732,8 +734,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.gradingCriteria
             WHERE p.id = :exerciseId
@@ -746,8 +748,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.gradingCriteria
             WHERE p.id = :exerciseId
@@ -1005,7 +1007,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT DISTINCT e
             FROM ProgrammingExercise e
                 LEFT JOIN FETCH e.gradingCriteria
-                LEFT JOIN FETCH e.exampleSubmissions
+                LEFT JOIN FETCH e.exampleParticipations
             WHERE e.id = :exerciseId
             """)
     Optional<ProgrammingExercise> findByIdWithGradingCriteriaAndExampleSubmissions(@Param("exerciseId") long exerciseId);
@@ -1194,18 +1196,16 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     /**
-     * Attaches the newly inserted base participations and test repository to a new exercise without merging and
-     * reloading its entire graph. The project key and auxiliary URLs are already stored by the initial insert.
+     * Stores the test repository of a new exercise without merging and reloading its entire graph. The project key and
+     * auxiliary URLs are already stored by the initial insert, and the base participations name the exercise themselves.
      *
      * @param exercise the newly stored exercise with its initialized repository metadata
      */
     @Modifying
-    @Transactional // ok because the update attaches the base repositories atomically
+    @Transactional // ok because of the modifying query
     @Query("""
             UPDATE ProgrammingExercise exercise
-            SET exercise.testRepositoryUri = :#{#exercise.testRepositoryUri},
-                exercise.templateParticipation = :#{#exercise.templateParticipation},
-                exercise.solutionParticipation = :#{#exercise.solutionParticipation}
+            SET exercise.testRepositoryUri = :#{#exercise.testRepositoryUri}
             WHERE exercise.id = :#{#exercise.id}
             """)
     void updateRepositoryMetadataForCreation(@Param("exercise") ProgrammingExercise exercise);
@@ -1445,15 +1445,15 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         AuxiliaryRepositories(ProgrammingExercise_.AUXILIARY_REPOSITORIES),
         GradingCriteria(Exercise_.GRADING_CRITERIA),
         StudentParticipations(ProgrammingExercise_.STUDENT_PARTICIPATIONS),
-        TemplateParticipation(ProgrammingExercise_.TEMPLATE_PARTICIPATION),
-        SolutionParticipation(ProgrammingExercise_.SOLUTION_PARTICIPATION),
+        TemplateParticipation(ProgrammingExercise_.TEMPLATE_PARTICIPATIONS),
+        SolutionParticipation(ProgrammingExercise_.SOLUTION_PARTICIPATIONS),
         TestCases(ProgrammingExercise_.TEST_CASES),
         Tasks(ProgrammingExercise_.TASKS),
         StaticCodeAnalysisCategories(ProgrammingExercise_.STATIC_CODE_ANALYSIS_CATEGORIES),
         CompetencyLinks(ProgrammingExercise_.COMPETENCY_LINKS),
         Teams(ProgrammingExercise_.TEAMS),
         TutorParticipations(ProgrammingExercise_.TUTOR_PARTICIPATIONS),
-        ExampleSubmissions(ProgrammingExercise_.EXAMPLE_SUBMISSIONS),
+        ExampleSubmissions(ProgrammingExercise_.EXAMPLE_PARTICIPATIONS),
         PlagiarismCases(ProgrammingExercise_.PLAGIARISM_CASES);
         // @formatter:on
 
@@ -1493,6 +1493,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return getValueElseThrow(findWithTemplateParticipationAndLatestSubmissionById(exerciseId), exerciseId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "exerciseGroup.exam.course" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "auxiliaryRepositories", "exerciseGroup.exam.course" })
     List<ProgrammingExercise> findForExamPreparationByIdIn(Collection<Long> exerciseIds);
 }

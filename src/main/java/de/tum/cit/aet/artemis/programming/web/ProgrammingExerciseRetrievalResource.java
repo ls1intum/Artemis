@@ -222,9 +222,8 @@ public class ProgrammingExerciseRetrievalResource {
         if (withPlagiarismDetectionConfig) {
             plagiarismDetectionConfigRepository.attachTo(programmingExercise);
         }
-        // The response reports the team assignment configuration and the submission policy, which an exercise does not carry by itself.
+        // The response reports the team assignment configuration, which an exercise does not carry by itself.
         teamAssignmentConfigRepository.attachTo(programmingExercise);
-        submissionPolicyRepository.attachTo(programmingExercise);
         // Fetch grading criterion into exercise of participation
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
@@ -239,10 +238,9 @@ public class ProgrammingExerciseRetrievalResource {
 
         programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
 
-        // gradingInstructionFeedbackUsed is a transient flag computed above; the grading-instruction editor branches on
-        // it, so it is passed into the mapper explicitly.
         var buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId);
-        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.of(programmingExercise, buildConfig, programmingExercise.isGradingInstructionFeedbackUsed()));
+        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
+        return ResponseEntity.ok().body(ProgrammingExerciseResponseDTO.of(programmingExercise, buildConfig, submissionPolicy));
     }
 
     /**

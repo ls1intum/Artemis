@@ -67,7 +67,7 @@ public interface TemplateProgrammingExerciseParticipationRepository
             FROM TemplateProgrammingExerciseParticipation p
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH p.programmingExercise e
+                LEFT JOIN FETCH p.exercise e
             WHERE p.buildPlanId = :buildPlanId
             """)
     Optional<TemplateProgrammingExerciseParticipation> findByBuildPlanIdWithResults(@Param("buildPlanId") String buildPlanId);
@@ -102,13 +102,20 @@ public interface TemplateProgrammingExerciseParticipationRepository
             """)
     Optional<Long> findIdByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.results", "submissions.results.feedbacks" })
-    Optional<TemplateProgrammingExerciseParticipation> findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(long exerciseId);
+    @Query("""
+            SELECT p
+            FROM TemplateProgrammingExerciseParticipation p
+                LEFT JOIN FETCH p.submissions s
+                LEFT JOIN FETCH s.results r
+                LEFT JOIN FETCH r.feedbacks
+            WHERE p.exercise.id = :exerciseId
+            """)
+    Optional<TemplateProgrammingExerciseParticipation> findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT DISTINCT tp
             FROM TemplateProgrammingExerciseParticipation tp
-                JOIN FETCH tp.programmingExercise exercise
+                JOIN FETCH tp.exercise exercise
                 LEFT JOIN FETCH tp.submissions s
             WHERE exercise.id IN :exerciseIds
                 AND (
@@ -125,7 +132,7 @@ public interface TemplateProgrammingExerciseParticipationRepository
     @NonNull
     default TemplateProgrammingExerciseParticipation findByExerciseIdElseThrow(final Specification<TemplateProgrammingExerciseParticipation> specification, long exerciseId) {
         final Specification<TemplateProgrammingExerciseParticipation> hasExerciseIdSpec = (root, query, criteriaBuilder) -> criteriaBuilder
-                .equal(root.get(TemplateProgrammingExerciseParticipation_.PROGRAMMING_EXERCISE).get(DomainObject_.ID), exerciseId);
+                .equal(root.get(TemplateProgrammingExerciseParticipation_.EXERCISE).get(DomainObject_.ID), exerciseId);
         return getValueElseThrow(findOneBySpec(specification.and(hasExerciseIdSpec)));
     }
 
@@ -145,10 +152,20 @@ public interface TemplateProgrammingExerciseParticipationRepository
         return findByExerciseIdElseThrow(specification, exerciseId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions" })
-    Optional<TemplateProgrammingExerciseParticipation> findWithEagerSubmissionsByProgrammingExerciseId(long exerciseId);
+    @Query("""
+            SELECT p
+            FROM TemplateProgrammingExerciseParticipation p
+                LEFT JOIN FETCH p.submissions
+            WHERE p.exercise.id = :exerciseId
+            """)
+    Optional<TemplateProgrammingExerciseParticipation> findWithEagerSubmissionsByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
-    Optional<TemplateProgrammingExerciseParticipation> findByProgrammingExerciseId(long programmingExerciseId);
+    @Query("""
+            SELECT p
+            FROM TemplateProgrammingExerciseParticipation p
+            WHERE p.exercise.id = :exerciseId
+            """)
+    Optional<TemplateProgrammingExerciseParticipation> findByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
     default TemplateProgrammingExerciseParticipation findByProgrammingExerciseIdElseThrow(long programmingExerciseId) {
         return getValueElseThrow(findByProgrammingExerciseId(programmingExerciseId));

@@ -19,7 +19,7 @@ import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
@@ -47,18 +47,18 @@ public class AssessmentDashboardService {
 
     private final ResultRepository resultRepository;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final TutorParticipationRepository tutorParticipationRepository;
 
     public AssessmentDashboardService(ComplaintRepository complaintRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            SubmissionRepository submissionRepository, ResultRepository resultRepository, ExampleSubmissionRepository exampleSubmissionRepository,
+            SubmissionRepository submissionRepository, ResultRepository resultRepository, ExampleParticipationRepository exampleParticipationRepository,
             RatingRepository ratingRepository, TutorParticipationRepository tutorParticipationRepository) {
         this.complaintRepository = complaintRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.submissionRepository = submissionRepository;
         this.resultRepository = resultRepository;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.ratingRepository = ratingRepository;
         this.tutorParticipationRepository = tutorParticipationRepository;
     }
@@ -102,7 +102,7 @@ public class AssessmentDashboardService {
                 : tutorParticipationRepository.findCourseDashboardParticipations(ids, tutorId);
         var byExercise = participations.stream().collect(Collectors.groupingBy(DashboardTutorDTO.ParticipationRowDTO::exerciseId));
         Map<Long, List<DashboardTutorDTO.ExampleRowDTO>> examples = examMode
-                ? exampleSubmissionRepository.findForAssessmentDashboard(ids).stream().collect(Collectors.groupingBy(DashboardTutorDTO.ExampleRowDTO::exerciseId))
+                ? exampleParticipationRepository.findForAssessmentDashboard(ids).stream().collect(Collectors.groupingBy(DashboardTutorDTO.ExampleRowDTO::exerciseId))
                 : Map.of();
         Map<Long, DashboardTutorDTO> state = new HashMap<>();
         for (long id : ids) {

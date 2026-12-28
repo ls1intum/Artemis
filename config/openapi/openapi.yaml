@@ -5705,6 +5705,11 @@ paths:
         in: query
         required: true
         schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExampleSubmissionImportRequest'}
+        required: true
       responses:
         '200':
           description: OK
@@ -6593,10 +6598,10 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExampleResult'}
-  /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-instructor:
+  /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor:
     get:
       tags: [text-assessment]
-      operationId: TextAssessment_getExampleResultForInstructor
+      operationId: TextAssessment_getExampleResultForEditor
       parameters:
       - name: exerciseId
         in: path
@@ -12300,6 +12305,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponse'}
       required: [id, usedForTutorial]
@@ -13577,6 +13583,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmission'}
       required: [id, usedForTutorial]
@@ -14789,6 +14796,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string, maxLength: 255, minLength: 0}
         usedForTutorial: {type: boolean}
         assessmentExplanation: {type: string}
         exercise: {$ref: '#/components/schemas/ExerciseReference'}
@@ -14817,6 +14825,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         assessmentExplanation: {type: string}
         submission: {$ref: '#/components/schemas/SubmissionContent'}
@@ -17038,6 +17047,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submissionId: {type: integer, format: int64}
         assessmentExplanation: {type: string}
@@ -17086,6 +17096,11 @@ components:
         feedbacks:
           type: array
           items: {$ref: '#/components/schemas/Feedback'}
+    ExampleSubmissionImportRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 0}
+        usedForTutorial: {type: boolean}
     PresentationAssessmentInstancesBatchCreate:
       type: object
       properties:

@@ -2,7 +2,7 @@
     "artemisApp": {
         "exampleSubmission": {
             "home": {
-                "title": "Example Submissions",
+                "title": "Assessment Training",
                 "editor": "Example Submission Editor",
                 "assessmentTraining": "This is an Assessment Training"
             },
@@ -51,7 +51,7 @@
             "submitAssessment": "Submit Assessment",
             "readAndUnderstood": "I have read and understood the example",
             "exampleSubmission": "Example Submission",
-            "exampleSubmissions": "Example Submissions for Assessment Training",
+            "exampleSubmissions": "Assessment Training",
             "assessmentInstruction": "Double-click on a model element to view and edit the element's assessment.",
             "deleted": "Example submission deleted successfully",
             "assessmentExplanation": "Assessment rationale",
@@ -68,7 +68,17 @@
             "exampleAssessmentWarning": "You need to complete the assessment to use this submission in the assessment training.",
             "empty": {
                 "title": "No example submissions yet",
-                "description": "Create or import an example submission to show tutors how to assess."
+                "description": "Create an example submission to show tutors how to assess."
+            },
+            "title": "Title",
+            "titlePlaceholder": "What tutors can learn from this example",
+            "trainingDialog": {
+                "header": "Use for Assessment Training",
+                "description": "Tutors train with this submission and its assessment before they assess students. The example does not name the student. Check that the submission itself does not either.",
+                "readAndConfirm": "Tutors read the assessment and confirm that they understood it.",
+                "assessCorrectly": "Tutors assess the submission themselves. Artemis compares their assessment with yours.",
+                "confirm": "Create example",
+                "success": "The example was created. Tutors can now train with it."
             }
         },
         "tutorParticipation": {

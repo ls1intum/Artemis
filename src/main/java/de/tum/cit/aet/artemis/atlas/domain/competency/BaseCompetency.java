@@ -4,8 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.MappedSuperclass;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 /**
@@ -28,7 +26,6 @@ public abstract class BaseCompetency extends DomainObject {
      */
     @Column(name = "taxonomy")
     @Convert(converter = CompetencyTaxonomy.TaxonomyConverter.class)
-    @JsonInclude
     private CompetencyTaxonomy taxonomy;
 
     public BaseCompetency(String title, String description, CompetencyTaxonomy taxonomy) {

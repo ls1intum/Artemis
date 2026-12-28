@@ -7,15 +7,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "programming_exercise_build_statistics")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ProgrammingExerciseBuildStatistics extends DomainObject {
 
     @Column(name = "build_duration_seconds")
@@ -30,7 +26,6 @@ public class ProgrammingExerciseBuildStatistics extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private ProgrammingExercise exercise;
 

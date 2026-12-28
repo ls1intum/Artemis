@@ -6,9 +6,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 /**
  * Stable, serializable discriminator for the {@link LectureUnit} subtype.
  * <p>
- * Mirrors the {@code @JsonSubTypes} names declared on {@link LectureUnit} ({@code "attachment"}, {@code "exercise"},
- * {@code "text"}, {@code "online"}) and the {@code LectureUnitType} enum used by the client. Response DTOs expose this
- * instead of a {@code Class<? extends LectureUnit>} so the wire format does not leak internal Java class names.
+ * The values ({@code "attachment"}, {@code "exercise"}, {@code "text"}, {@code "online"}) are the ones of the
+ * {@code LectureUnitType} enum used by the client. Response DTOs expose this instead of a
+ * {@code Class<? extends LectureUnit>} so the wire format does not leak internal Java class names.
  */
 public enum LectureUnitType {
 
@@ -21,7 +21,7 @@ public enum LectureUnitType {
     }
 
     /**
-     * @return the stable wire value (matches the {@code @JsonSubTypes} name and the client enum)
+     * @return the stable wire value (matches the client enum)
      */
     @JsonValue
     public String getValue() {
