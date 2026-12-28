@@ -538,7 +538,7 @@
                         }
                     },
                     "basedOn": "basierend auf Commit {{ commit }}",
-                    "explanation": "Ares2 liest deine Einstellungen aus Richtliniendateien (YAML) im Test-Repository, daher bearbeitest du diese Dateien nicht selbst. Der Vergleich unten zeigt genau, was das Speichern darin ändert; YAML anzeigen erklärt die Feldnamen.",
+                    "explanation": "Ares2 liest deine Einstellungen aus Richtliniendateien (YAML) im Test-Repository, daher bearbeitest du diese Dateien nicht selbst. Der Vergleich unten zeigt genau, was das Speichern darin ändert; der Tab YAML einer Richtlinie erklärt die Feldnamen.",
                     "rendering": "Die geänderten Dateien werden erzeugt…",
                     "newFile": "neue Datei",
                     "renamedFrom": "umbenannt von {{ file }}",

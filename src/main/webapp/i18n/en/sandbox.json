@@ -538,7 +538,7 @@
                         }
                     },
                     "basedOn": "based on commit {{ commit }}",
-                    "explanation": "Ares2 reads your settings from policy files (YAML) in the tests repository, so you do not edit these files yourself. The comparison below shows exactly what saving changes in them; View YAML explains the field names.",
+                    "explanation": "Ares2 reads your settings from policy files (YAML) in the tests repository, so you do not edit these files yourself. The comparison below shows exactly what saving changes in them; the YAML tab of a policy explains the field names.",
                     "rendering": "Rendering the changed files…",
                     "newFile": "new file",
                     "renamedFrom": "renamed from {{ file }}",

@@ -22,7 +22,7 @@
                     </tumaet-ui-message>
                 }
                 @case ('conflict') {
-                    <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" role="alert" data-testid="sandbox-banner-conflict">
+                    <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" role="alert" class="[&_.tumaet-ui-message-text]:flex-1" data-testid="sandbox-banner-conflict">
                         <span class="flex w-full flex-wrap items-center gap-3">
                             <span class="min-w-0 flex-1">
                                 <span class="block font-semibold" [jhiTranslate]="prefix + 'banner.conflict'"></span>
@@ -52,7 +52,7 @@
                     </tumaet-ui-message>
                 }
                 @case ('failed') {
-                    <tumaet-ui-message severity="error" [icon]="faCircleXmark" role="alert" data-testid="sandbox-banner-failed">
+                    <tumaet-ui-message severity="error" [icon]="faCircleXmark" role="alert" class="[&_.tumaet-ui-message-text]:flex-1" data-testid="sandbox-banner-failed">
                         <span class="flex w-full flex-wrap items-center gap-3">
                             <span class="min-w-0 flex-1">
                                 <span class="font-semibold block" [jhiTranslate]="prefix + (current.action === 'resume' ? 'banner.processingFailed' : 'banner.failed')"></span>
@@ -81,7 +81,7 @@
             }
         }
         @if (readOnlyPolicies().length) {
-            <tumaet-ui-message severity="secondary" [icon]="faLock" role="alert" data-testid="sandbox-banner-read-only">
+            <tumaet-ui-message severity="secondary" [icon]="faLock" role="alert" class="[&_.tumaet-ui-message-text]:flex-1" data-testid="sandbox-banner-read-only">
                 <span class="flex w-full flex-wrap items-center gap-3">
                     <span class="min-w-0 flex-1">
                         <span class="font-semibold block" [jhiTranslate]="prefix + 'banner.readOnly'"></span>
