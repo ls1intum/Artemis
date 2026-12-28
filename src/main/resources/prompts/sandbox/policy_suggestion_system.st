@@ -34,7 +34,8 @@ RULES
    so also permit a further access of the same test that the code plainly makes afterwards.
    An access found in the compiled code before the test ran fails every test whose policy permits no access of that
    kind, so give each test that failed this way the access that the code makes, the same one that you permit to the
-   test that runs that code. If no test reveals the resource, take it from the code of the solution.
+   test that runs that code. If no test reveals the resource, take it from the code of the solution. Some versions of
+   Ares also scan the imports, so give these tests the package of the access too, e.g. java.nio.file for files.
 2. An access that was blocked only in the build of the TEMPLATE is usually the result of missing code. Do not permit it
    unless the solution needs it too.
 3. Do not permit an access that a test expects to be blocked, e.g. a test that checks that the code cannot read a
