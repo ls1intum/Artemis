@@ -62,7 +62,10 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			}
 			report, parseErr := analysisReport(tool, data)
 			if parseErr == nil {
-				report.Issues = report.Issues[:min(remaining, len(report.Issues))]
+				if len(report.Issues) > remaining {
+					// Copy the rest, so that the others do not stay in memory.
+					report.Issues = append([]model.Issue{}, report.Issues[:remaining]...)
+				}
 				remaining -= len(report.Issues)
 				text -= textLength(report.Issues)
 				result.StaticCodeAnalysisReports = append(result.StaticCodeAnalysisReports, report)

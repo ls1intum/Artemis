@@ -194,3 +194,29 @@ func TestTextLimitIncludesCustomTests(t *testing.T) {
 		t.Fatalf("%d tests, %d bytes left", len(tests.SuccessfulTests), left)
 	}
 }
+
+// Findings behind the limit must not stay in memory with the result.
+func TestIssueLimitDropsFindings(t *testing.T) {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for i, findings := range []int{maxIssues - 1, 3, 3} {
+		data := "<BugCollection><BugInstance>" + strings.Repeat("<SourceLine sourcepath='A.java'/>", findings) + "</BugInstance></BugCollection>"
+		if err := w.WriteHeader(&tar.Header{Name: fmt.Sprintf("%d/spotbugsXml.xml", i), Size: int64(len(data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
+		t.Fatal(err)
+	}
+	reports := result.StaticCodeAnalysisReports
+	if len(reports) != 3 || len(reports[0].Issues) != maxIssues-1 || len(reports[1].Issues) != 1 || cap(reports[1].Issues) != 1 || reports[2].Issues == nil || cap(reports[2].Issues) != 0 {
+		t.Fatal("dropped findings are still part of the result")
+	}
+}
