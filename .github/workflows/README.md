@@ -46,6 +46,7 @@ ci.yml                                                            (single entry 
 ├── e2e             ── uses ci-e2e.yml            (after build; required; known-flaky-only failures are exonerated when history is available)
 │
 │   ADVISORY — runs for signal, never blocks merge:
+├── buildagent-go                   (after build; checks the Go build agent against the packaged Java agent)
 ├── codeql          ── uses ci-codeql.yml         (Java + JS/TS security scan; non-fork; not gated)
 ├── coverage-report                 (internal PRs; posts the coverage table at ~test time; not a check, not gated)
 ├── security        ── uses security-scans.yml    (develop pushes and PRs against develop with changes outside documentation/ or 3000+ changed files; Semgrep, gitleaks, OSV, Trivy)

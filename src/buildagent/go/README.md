@@ -1,0 +1,62 @@
+# Artemis Docker build agent
+
+The Go executable takes jobs from Artemis LocalCI, clones from LocalVC and runs each build in a fresh Docker container. The agent image contains Git, OpenSSH and the Go executable. The exercise image supplies the compiler and test tools.
+
+## Local setup
+
+Run these commands from the Artemis repository root.
+
+```sh
+docker build --build-arg GIT_REVISION="$(git rev-parse --short=7 HEAD)" \
+    -t artemis-buildagent:go src/buildagent/go
+```
+
+Use the image for the standalone agent service. Keep the existing core and its data store. The agent reads environment variables using the names in the Java build agent profile. It does not read Spring YAML. Give each agent its own short name and a writable checkout directory (`ARTEMIS_CHECKEDOUTREPOSPATH`). Before its first job the agent deletes the folder with its short name in there, which holds the checkouts of an interrupted run. The image runs as UID 1337. Add the group that owns the Docker socket to the agent container.
+
+| Setting | Purpose |
+| --- | --- |
+| `ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_SHORTNAME` | Unique lowercase name using letters, numbers and hyphens |
+| `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. The agent always clones from here, also if the core knows another address |
+| `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT` | Standalone Redis or Valkey endpoint used by the core |
+| `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED` | Store authentication and TLS |
+| `ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE` | Image architecture, `amd64` by default. Set `arm64` on native ARM systems |
+| `ARTEMIS_CONTINUOUSINTEGRATION_SPECIFYCONCURRENTBUILDS`, `ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE` | Set the first to `true` and the second to the number of build slots |
+| `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS` | Comma-separated list of permitted build networks. `none` is always permitted |
+| `ARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION` | Set to `false` to enable `no-new-privileges` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` | Docker endpoint, default `unix:///var/run/docker.sock` |
+
+Keep the Docker socket and the data store out of the build containers. Configure the build network on the core and allow the same network on the agents. Give the agent access to the data store and the Git endpoint. Verify the network isolation check in the agent log. When agents share a daemon, give each one its own `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, and never start one prefix with another. The Java agent removes every old container whose name starts with its prefix, so `local-ci-` would also hit `local-ci-go-`.
+
+For a private registry mount the `config.json` of `docker login` to `/home/artemis/.docker/config.json`. As in the Java agent, the credentials have to be in the file. Credential helpers are not supported.
+
+The agent does not start with Spring configuration files, unresolved placeholders, unknown settings under the CI, version control and Redis prefixes, or other spellings of these prefixes that Spring accepts. Remove settings that only the core uses when you reuse an environment file. Indexed Docker flags use pairs such as `ARTEMIS_CONTINUOUSINTEGRATION_BUILD_DEFAULTDOCKERFLAGS_0_FLAG=--memory` and `ARTEMIS_CONTINUOUSINTEGRATION_BUILD_DEFAULTDOCKERFLAGS_0_VALUE=2g`. Each omitted flag retains its profile default. Set all four flags explicitly when replacing a custom Java configuration.
+
+LocalVC supplies a short-lived clone token per job. For SSH set `ARTEMIS_VERSIONCONTROL_BUILDAGENTUSESSH=true`, `ARTEMIS_VERSIONCONTROL_SSHTEMPLATECLONEURL` and `ARTEMIS_VERSIONCONTROL_SSHPRIVATEKEYFOLDERPATH`. Give each process a private key directory. Use `ARTEMIS_VERSIONCONTROL_SSHHOSTKEYVERIFICATION=required` with a core that publishes its fingerprints over HTTPS. The default `if-available` allows a connection with a warning when fingerprints are unavailable.
+
+The agent exposes `/management/health/readiness` on port 8080. Readiness goes down if Docker is unavailable or the agent cannot decode a queued job. An unreadable job stays in the queue. Check the schema and agent version before restarting.
+
+Use a restart policy such as `restart: on-failure`. After a short outage of the data store the agent reconnects and then hands over its finished builds. It exits if the connection breaks while it writes a result, because the result may or may not have arrived. The core then recovers the unfinished work. Send SIGTERM with enough time for the configured pause grace period and container cleanup. A paused agent returns interrupted jobs to the queue after the grace period.
+
+## Compatibility tests
+
+The runtime targets the Docker runner and distributed data schema 3 with standalone Redis or Valkey. Atomic claims touch several keys in different hash slots, so the agent rejects Redis Cluster and Sentinel configurations. It waits for the core to initialize the schema.
+
+Keep the Java agent for builds on Kubernetes. The Go agent also has these limits:
+
+- Git runs without the environment of the agent. It uses no proxy and trusts only the certificate authorities in the image.
+- The LocalVC URL must not redirect, because the agent does not send its credentials to another address.
+
+Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
+
+Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. From the repository root, run
+
+```sh
+./gradlew -Pprod -Pwar bootBuildAgentWar verifyBuildAgentWarResources
+classes="$(mktemp -d)"
+unzip -q build/role-wars/Artemis-buildagent.war 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$classes"
+export ARTEMIS_TEST_CLASSPATH="$classes/WEB-INF/classes:$classes/WEB-INF/lib/*"
+(cd src/buildagent/go && go vet -tags=integration ./... && go test -count=1 -race -tags=integration ./...)
+rm -rf "$classes"
+```
+
+The tests use the Java codec, a real Redisson peer with a disposable Valkey instance, and the repository's JUnit and static analysis reports. The fixtures in `internal/redisson/wire/testdata` are synthetic. When a record, enum or serializer changes, check both message directions before updating the fixtures.

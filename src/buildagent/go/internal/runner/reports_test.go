@@ -1,0 +1,127 @@
+package runner
+
+import (
+	"archive/tar"
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
+)
+
+func TestNestedJUnit(t *testing.T) {
+	var tests model.Tests
+	err := parseJUnit([]byte(`<?xml version="1.0"?><!-- leading comment --><testsuites>
+	 <testsuite name="first"><testsuite name="nested"><testcase name="passes" classname="Outer$Inner"/>
+	 <testcase name="fails"><failure message="🔧abc">detail</failure></testcase></testsuite></testsuite>
+	 <testsuite name="second"><testcase name="skipped"><skipped/></testcase><testcase name="errors"><error>oops</error></testcase></testsuite>
+	 </testsuites>`), &tests, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tests.SuccessfulTests) != 1 || len(tests.FailedTests) != 2 || tests.SuccessfulTests[0].Name != "first.nested.passes" || model.Value(tests.SuccessfulTests[0].TestClass) != "Outer$Inner" || tests.FailedTests[0].Name != "first.nested.fails" || tests.FailedTests[0].TestMessages[0] != "🔧ab" || tests.FailedTests[1].TestMessages[0] != "oops" {
+		t.Fatalf("unexpected tests: %+v", tests)
+	}
+}
+
+func TestEncodings(t *testing.T) {
+	for _, prefix := range []string{"\uFEFF", `<?xml version="1.0" encoding="ISO-8859-1"?>`, "\n<?xml version='1.1' encoding='UTF-16'?>\n"} {
+		var tests model.Tests
+		if err := parseJUnit([]byte(prefix+"<testsuite><testcase name='x'><failure message='caf\xe9'/></testcase></testsuite>"), &tests, 100); err != nil {
+			t.Fatal(err)
+		}
+		if len(tests.FailedTests) != 1 || tests.FailedTests[0].TestMessages[0] != "caf\uFFFD" {
+			t.Fatalf("unexpected tests: %+v", tests)
+		}
+		report, err := analysisReport("CHECKSTYLE", []byte(prefix+"<checkstyle><file name='A.java'><error line='1' message='caf\xe9' source='a.b.C'/></file></checkstyle>"))
+		if err != nil || len(report.Issues) != 1 || model.Value(report.Issues[0].Message) != "caf\uFFFD" {
+			t.Fatalf("unexpected report: %+v, %v", report, err)
+		}
+	}
+}
+
+func TestInvalidXMLDoesNotResolveEntities(t *testing.T) {
+	var tests model.Tests
+	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100) == nil || len(tests.FailedTests) > 0 {
+		t.Fatal("external XML entity accepted")
+	}
+}
+
+func TestMixedArchive(t *testing.T) {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for _, item := range [][2]string{{"pom.xml", "<testsuite><testcase name='pom'/></testsuite>"}, {"x/bad.xml", "<broken>"}, {"x/result.xml", "<testsuites><testsuite name='suite'><testcase name='ok'/></testsuite></testsuites>"}, {"custom.json", `{"name":"custom","successful":false,"message":"oops"}`}, {"invalid.json", `{"name":"invalid"}`}, {"gcc.xml", `<root>src/a.c:31:12: warning: unused field [-Wunused-field]</root>`}} {
+		if err := w.WriteHeader(&tar.Header{Name: item[0], Size: int64(len(item[1]))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(item[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.WriteHeader(&tar.Header{Name: "link.xml", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	logs := &buildLogs{limit: 10, width: 1000}
+	res := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&b, &res, logs, 3); err != nil {
+		t.Fatal(err)
+	}
+	if len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, "bad.xml") {
+		t.Fatal("invalid report did not produce a warning")
+	}
+	tests := res.Jobs[0]
+	if len(tests.FailedTests) != 1 || tests.FailedTests[0].TestMessages[0] != "oop" || len(tests.SuccessfulTests) != 1 || tests.SuccessfulTests[0].Name != "ok" {
+		t.Fatalf("unexpected tests: %+v", tests)
+	}
+	issues := res.StaticCodeAnalysisReports[0].Issues
+	if len(issues) != 1 || model.Value(issues[0].Category) != "BadPractice" || model.Value(issues[0].StartLine) != 31 {
+		t.Fatal("unexpected GCC issue")
+	}
+}
+
+func TestLimits(t *testing.T) {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	if err := w.WriteHeader(&tar.Header{Name: "checkstyle-result.xml", Size: maxFile + 1}); err != nil {
+		t.Fatal(err)
+	}
+	logs := &buildLogs{width: 5, limit: 2}
+	res := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&b, &res, logs, 20000); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatal("oversized SCA report must fail the job")
+	}
+	fmt.Fprint(logs, "123456789\nextra\n")
+	if len(logs.entries) != 2 || logs.entries[1].Log != "12345\n" {
+		t.Fatalf("log cap failed: %+v", logs.entries)
+	}
+	tests := model.Tests{SuccessfulTests: make([]model.Test, maxTests)}
+	addTest(&tests, false, model.Test{Name: "last"})
+	if len(tests.FailedTests) != 1 || len(tests.SuccessfulTests) != maxTests-1 {
+		t.Fatal("failures should take precedence")
+	}
+}
+
+func TestWhitespaceAndLineBreaks(t *testing.T) {
+	var tests model.Tests
+	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100); err != nil {
+		t.Fatal(err)
+	}
+	if len(tests.SuccessfulTests) != 0 || len(tests.FailedTests) != 2 || tests.FailedTests[0].TestMessages[0] != "    " || tests.FailedTests[1].TestMessages[0] != "   " {
+		t.Fatal("failure messages differ from JUnitXmlParser")
+	}
+	logs := &buildLogs{limit: 20, width: 80}
+	fmt.Fprint(logs, "a\rb\r\nc\nd\u0085e\u2028f")
+	want := []string{"a\r", "b\r", "\n", "c\n", "d\u0085", "e\u2028", "f"}
+	if len(logs.entries) != len(want) {
+		t.Fatal("incorrect line count")
+	}
+	for i, line := range want {
+		if logs.entries[i].Log != line {
+			t.Errorf("line %d mismatch", i)
+		}
+	}
+}
