@@ -130,6 +130,9 @@ class PolicySuggestionPromptTest {
         assertThat(PolicySuggestionPrompt.describe(new SecurityViolation(SecurityViolationCategory.OTHER, "use reflection", null, "de.example.Client.run", null)))
                 .isEqualTo("OTHER use reflection (by de.example.Client.run)");
         assertThat(PolicySuggestionPrompt.describe(new SecurityViolation(SecurityViolationCategory.PACKAGE, "import", "java.io", null, null))).isEqualTo("PACKAGE import java.io");
+        assertThat(PolicySuggestionPrompt
+                .describe(new SecurityViolation(SecurityViolationCategory.FILE, "access the file system", null, "de.example.Client.load", "java.nio.file.Files.readString")))
+                .isEqualTo("FILE access the file system, found in the compiled code before the test ran (by de.example.Client.load via java.nio.file.Files.readString)");
     }
 
     @Test
