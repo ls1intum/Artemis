@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topi
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,8 +24,10 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -131,6 +134,7 @@ import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import liquibase.changelog.ChangeLogParameters;
 import liquibase.database.DatabaseFactory;
@@ -595,7 +599,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, ZonedDateTime.now());
 
         // submit quiz more times than the allowed number of attempts
-        request.postWithResponseBody("/api/quiz/exercises/" + invalidExerciseId + "/submissions/live", quizSubmission, Result.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/quiz/exercises/" + invalidExerciseId + "/submissions/live", QuizSubmissionRequests.of(quizSubmission), Result.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -817,7 +822,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizExercise = quizExerciseService.save(quizExercise);
         var quizSubmission = new QuizSubmission();
         quizSubmission.setId(1L);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmission, Result.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", QuizSubmissionRequests.of(quizSubmission), Result.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -943,7 +949,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // check that submission fails
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, null);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live", quizSubmission, Result.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live", QuizSubmissionRequests.of(quizSubmission), Result.class,
+                HttpStatus.BAD_REQUEST);
         assertThat(submissionRepository.countByExerciseIdSubmitted(quizExercise.getId())).isZero();
 
         // reschedule
@@ -1293,7 +1300,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizSubmission.addSubmittedAnswers(submittedAnswer);
         request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
 
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live", quizSubmission, Result.class,
+        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live", QuizSubmissionRequests.of(quizSubmission), Result.class,
                 tooLarge ? HttpStatus.BAD_REQUEST : HttpStatus.OK);
     }
 
@@ -1325,7 +1332,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     private JsonNode withStaleSelection(QuizSubmission submission, SubmittedAnswer answer, String field, Object staleSelection) {
-        JsonNode payload = jsonMapper.valueToTree(submission);
+        JsonNode payload = jsonMapper.valueToTree(QuizSubmissionRequests.of(submission));
         for (JsonNode submittedAnswer : payload.path("submittedAnswers")) {
             if (submittedAnswer.path("quizQuestion").path("id").asLong() == answer.getQuizQuestion().getId()) {
                 // Mutate the wire payload after serialization: entity getters intentionally filter unresolved references.
@@ -1426,8 +1433,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
 
-            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission,
-                    QuizSubmission.class, HttpStatus.OK);
+            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true",
+                    QuizSubmissionRequests.of(quizSubmission), QuizSubmission.class, HttpStatus.OK);
             // check whether submission flag was updated
             assertThat(updatedSubmission.isSubmitted()).isTrue();
             // check whether all answers were submitted properly
@@ -1449,8 +1456,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
 
             var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
-            var payload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
-                    QuizSubmissionFromLiveClientDTO.class);
+            var payload = QuizSubmissionRequests.of(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null));
             long exerciseId = quizExercise.getId();
 
             int requests = 8;
@@ -1515,8 +1521,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(quizSubmissionTestRepository.findByExerciseIdAndStudentLogin(quizExercise.getId(), student.getLogin())).get().extracting(QuizSubmission::getId)
                     .isEqualTo(oldest.getId());
 
-            var payload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
-                    QuizSubmissionFromLiveClientDTO.class);
+            var payload = QuizSubmissionRequests.of(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null));
             quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), payload, student, false);
 
             assertThat(quizSubmissionTestRepository.findWithEagerSubmittedAnswersById(oldest.getId()).getSubmittedAnswers()).hasSameSizeAs(payload.submittedAnswers());
@@ -1751,8 +1756,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             // A participation has at most one open submission, so the second one is stored as a submitted one
             newer.setSubmitted(true);
             quizSubmissionTestRepository.save(newer);
-            var payload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
-                    QuizSubmissionFromLiveClientDTO.class);
+            var payload = QuizSubmissionRequests.of(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null));
             quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), payload, student, false);
 
             quizSubmissionService.calculateAllResults(quizExercise.getId());
@@ -1781,15 +1785,14 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             long exerciseId = quizExercise.getId();
             long unansweredQuestionId = quizExercise.getQuizQuestions().get(2).getId();
 
-            var firstPayload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
-                    QuizSubmissionFromLiveClientDTO.class);
+            var firstPayload = QuizSubmissionRequests.of(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null));
             quizSubmissionService.saveSubmissionForLiveMode(exerciseId, firstPayload, student, false);
             var answerIdsBefore = storedAnswerIdByQuestionId(exerciseId);
 
             // the second save changes the answers and leaves the third question unanswered
             var changedSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 12, false, null);
             changedSubmission.getSubmittedAnswers().removeIf(answer -> answer.getQuizQuestion().getId().equals(unansweredQuestionId));
-            var secondPayload = jsonMapper.readValue(jsonMapper.writeValueAsString(changedSubmission), QuizSubmissionFromLiveClientDTO.class);
+            var secondPayload = QuizSubmissionRequests.of(changedSubmission);
             quizSubmissionService.saveSubmissionForLiveMode(exerciseId, secondPayload, student, false);
             var answerIdsAfter = storedAnswerIdByQuestionId(exerciseId);
 
@@ -1913,8 +1916,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             quizExercise = quizExerciseService.save(quizExercise);
             request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
             var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
-            var payload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
-                    QuizSubmissionFromLiveClientDTO.class);
+            var payload = QuizSubmissionRequests.of(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null));
             quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), payload, student, false);
             var participationId = participationRepository.findByExerciseId(quizExercise.getId()).iterator().next().getId();
             var submission = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participationId).getFirst();
@@ -1950,8 +1952,10 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             // create a submission for the first time
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, ZonedDateTime.now());
             // submit quiz for the second time, expected status = BAD_REQUEST
-            request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission, Result.class, HttpStatus.OK);
-            request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission, Result.class, HttpStatus.BAD_REQUEST);
+            request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", QuizSubmissionRequests.of(quizSubmission), Result.class,
+                    HttpStatus.OK);
+            request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", QuizSubmissionRequests.of(quizSubmission), Result.class,
+                    HttpStatus.BAD_REQUEST);
         }
 
         /**
@@ -2009,8 +2013,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             staleQuestion.setId(Long.MAX_VALUE);
             saAnswer.setQuizQuestion(staleQuestion);
 
-            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission,
-                    QuizSubmission.class, HttpStatus.OK);
+            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true",
+                    QuizSubmissionRequests.of(quizSubmission), QuizSubmission.class, HttpStatus.OK);
 
             assertThat(updatedSubmission.isSubmitted()).isTrue();
             assertThat(updatedSubmission.getSubmittedAnswers()).hasSize(validAnswerCount).noneMatch(answer -> answer instanceof ShortAnswerSubmittedAnswer);
@@ -2038,8 +2042,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             QuizQuestion saQuestion = quizExercise.getQuizQuestions().stream().filter(ShortAnswerQuestion.class::isInstance).findFirst().orElseThrow();
             mcAnswer.setQuizQuestion(saQuestion);
 
-            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission,
-                    QuizSubmission.class, HttpStatus.OK);
+            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true",
+                    QuizSubmissionRequests.of(quizSubmission), QuizSubmission.class, HttpStatus.OK);
 
             assertThat(updatedSubmission.isSubmitted()).isTrue();
             // Specifically the multiple-choice answer must be dropped (the one whose runtime type didn't match its
@@ -2174,8 +2178,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                 var correctAnswer = QuizExerciseFactory.generateSubmittedAnswerFor(question, true);
                 quizSubmission.addSubmittedAnswers(correctAnswer);
             }
-            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission,
-                    QuizSubmission.class, HttpStatus.OK);
+            QuizSubmission updatedSubmission = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true",
+                    QuizSubmissionRequests.of(quizSubmission), QuizSubmission.class, HttpStatus.OK);
 
             assertThat(updatedSubmission.isSubmitted()).as("submitted flag must be flipped server-side").isTrue();
             assertThat(updatedSubmission.getSubmissionDate()).as("submission date must be assigned server-side").isNotNull();
@@ -2285,7 +2289,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             shortAnswerQuestion.getSpots().forEach(spot -> shortAnswer.addSubmittedTexts(submittedText(spot, "text " + spot.getId())));
             QuizSubmission submission = new QuizSubmission().addSubmittedAnswers(dragAndDropAnswer).addSubmittedAnswers(shortAnswer);
             // Serialized once, because serializing the entity again would already change the order. The client sends its answers in the same order every time.
-            String clientJson = jsonMapper.writeValueAsString(submission);
+            String clientJson = jsonMapper.writeValueAsString(QuizSubmissionRequests.of(submission));
             quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), jsonMapper.readValue(clientJson, QuizSubmissionFromLiveClientDTO.class), student, false);
             assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(contentByQuestionId(submission));
 
@@ -2316,6 +2320,50 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(updates).isEqualTo(new RowUpdates(0, 1));
             assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
             await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(2));
+        }
+
+        /**
+         * The exam timeline shows a version in the view of the student, so it needs the chosen elements, but never what would have been correct.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizExamModeSave_versionContainsTheAnswersWithoutTheSolutions() throws Throwable {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            QuizSubmission submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
+            long submissionId = storedSubmission(quizExercise).getId();
+
+            saveForExam(quizExercise, livePayload(submission), submissionId, student);
+
+            await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(1));
+            String content = submissionVersionRepository.findVersionRowsBySubmissionId(submissionId).getFirst().content();
+            assertThat(content).doesNotContain("isCorrect", "correctMappings", "solutions");
+            Map<Long, JsonNode> answers = new HashMap<>();
+            jsonMapper.readTree(content).forEach(answer -> answers.put(answer.at("/quizQuestion/id").asLong(), answer));
+            assertThat(answers).hasSize(3);
+            for (SubmittedAnswer expected : submission.getSubmittedAnswers()) {
+                JsonNode answer = answers.get(expected.getQuizQuestion().getId());
+                switch (expected) {
+                    case MultipleChoiceSubmittedAnswer multipleChoice -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("multiple-choice");
+                        assertThat(answer.path("selectedOptions")).extracting(option -> option.path("id").asLong())
+                                .containsExactlyInAnyOrderElementsOf(multipleChoice.toSelectedIds());
+                    }
+                    case DragAndDropSubmittedAnswer dragAndDrop -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("drag-and-drop");
+                        assertThat(answer.path("mappings"))
+                                .extracting(mapping -> tuple(mapping.at("/dragItem/id").asLong(), mapping.at("/dragItem/text").asString(), mapping.at("/dropLocation/id").asLong()))
+                                .containsExactlyInAnyOrderElementsOf(dragAndDrop.getMappings().stream().map(mapping -> tuple(mapping.getDragItem().getId(),
+                                        Objects.requireNonNullElse(mapping.getDragItem().getText(), ""), mapping.getDropLocation().getId())).toList());
+                    }
+                    case ShortAnswerSubmittedAnswer shortAnswer -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("short-answer");
+                        assertThat(answer.path("submittedTexts")).extracting(text -> tuple(text.at("/spot/id").asLong(), text.path("text").asString()))
+                                .containsExactlyInAnyOrderElementsOf(shortAnswer.getSubmittedTexts().stream().map(text -> tuple(text.getSpot().getId(), text.getText())).toList());
+                    }
+                    default -> throw new AssertionError("Unexpected answer " + expected);
+                }
+            }
         }
 
         /**
@@ -2389,7 +2437,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         }
 
         private QuizSubmissionFromLiveClientDTO livePayload(QuizSubmission submission) {
-            return jsonMapper.readValue(jsonMapper.writeValueAsString(submission), QuizSubmissionFromLiveClientDTO.class);
+            return QuizSubmissionRequests.of(submission);
         }
 
         private QuizSubmissionFromLiveClientDTO withOneBlankShortAnswerText(QuizSubmissionFromLiveClientDTO payload) {

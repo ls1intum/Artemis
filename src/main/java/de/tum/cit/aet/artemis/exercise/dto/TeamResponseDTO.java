@@ -13,8 +13,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 /**
  * A team as the team management pages render it.
  * <p>
- * The auditing fields are part of the contract: {@link Team} re-enables them with {@code @JsonIgnore(false)}, so the
- * entity payload carried them and the team detail header renders them.
+ * The auditing fields are part of the contract: the team detail header renders them.
  *
  * @param id               the id of the team
  * @param name             the team name

@@ -10,7 +10,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import dayjs from 'dayjs/esm';
-import { Participation, getExercise } from 'app/exercise/shared/entities/participation/participation.model';
+import { Participation, ParticipationType, getExercise } from 'app/exercise/shared/entities/participation/participation.model';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { CourseScoreAccuracy } from 'app/foundation/util/utils';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -179,8 +179,8 @@ export class ResultComponent {
      * Whether clicking the badge can open the result details.
      *
      * Details are participation-scoped: the text/modeling deep link routes through `participate/{participationId}` and
-     * the feedback dialog ({@link FeedbackComponent}) requires a participation. A result without one — an example
-     * submission, for instance — has no detail view to open, so the badge must not advertise itself as clickable.
+     * the feedback dialog ({@link FeedbackComponent}) requires a participation. A result without one has no detail view
+     * to open, and the participation of an example has no such page, so the badge must not advertise itself as clickable.
      * Quizzes show their scoring next to the questions instead of in a dialog, and sidebar cards navigate as a whole.
      * Someone else's text or modeling participation has no view either, see {@link isOwnParticipation}.
      */
@@ -189,6 +189,7 @@ export class ResultComponent {
             !this.isInSidebarCard() &&
             this.resolvedExercise()?.type !== ExerciseType.QUIZ &&
             this.resolvedParticipation() !== undefined &&
+            this.resolvedParticipation()?.type !== ParticipationType.EXAMPLE &&
             (this.isOwnParticipation() || !this.opensSubmissionView()),
     );
 

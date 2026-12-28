@@ -289,9 +289,9 @@ public class TextExerciseUtilService {
         StudentParticipation participation = Optional.ofNullable(studentLogin).map(login -> participationUtilService.createAndSaveParticipationForExercise(exercise, login))
                 .orElseGet(() -> participationUtilService.addTeamParticipationForExercise(exercise, teamId));
 
+        participation.addSubmission(submission);
         submissionRepository.save(submission);
 
-        participation.addSubmission(submission);
         Result result = new Result();
         result.setAssessor(userUtilService.getUserByLogin(assessorLogin));
         result.setScore(100D);
@@ -327,9 +327,9 @@ public class TextExerciseUtilService {
         StudentParticipation participation = Optional.ofNullable(studentLogin).map(login -> participationUtilService.createAndSaveParticipationForExercise(exercise, login))
                 .orElseGet(() -> participationUtilService.addTeamParticipationForExercise(exercise, teamId));
 
+        participation.addSubmission(submission);
         submissionRepository.save(submission);
 
-        participation.addSubmission(submission);
         Result result = new Result();
         result.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
         result.setScore(100D);
@@ -451,8 +451,6 @@ public class TextExerciseUtilService {
      */
     public TextSubmission createSubmissionForTextExercise(TextExercise textExercise, Participant participant, String text) {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission(text, Language.ENGLISH, true);
-        textSubmission = textSubmissionRepo.save(textSubmission);
-
         StudentParticipation studentParticipation;
         if (participant instanceof User user) {
             studentParticipation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, textExercise, user);
@@ -463,11 +461,9 @@ public class TextExerciseUtilService {
         else {
             throw new RuntimeException("Unsupported participant!");
         }
+        studentParticipation = studentParticipationRepo.save(studentParticipation);
         studentParticipation.addSubmission(textSubmission);
-
-        studentParticipationRepo.save(studentParticipation);
-        textSubmissionRepo.save(textSubmission);
-        return textSubmission;
+        return textSubmissionRepo.save(textSubmission);
     }
 
     /**

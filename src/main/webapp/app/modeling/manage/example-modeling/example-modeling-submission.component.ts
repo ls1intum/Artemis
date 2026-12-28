@@ -42,6 +42,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
 import { AssessmentWorkspaceComponent } from 'app/assessment/manage/assessment-workspace/assessment-workspace.component';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
@@ -54,6 +55,7 @@ import { ModelingAssessmentLegendComponent, ModelingAssessmentLegendHighlight } 
 
 interface AssessmentSave {
     feedbacks: Feedback[];
+    title: string | undefined;
     assessmentExplanation: string;
     usedForTutorial: boolean;
 }
@@ -63,6 +65,7 @@ interface AssessmentSave {
     templateUrl: './example-modeling-submission.component.html',
     styleUrls: ['./example-modeling-submission.component.css'],
     imports: [
+        TumAetUiFormFieldComponent,
         TranslateDirective,
         FormsModule,
         FaIconComponent,
@@ -115,6 +118,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
     readonly course = signal<Course | undefined>(undefined);
     readonly readOnly = signal<boolean>(undefined!);
     readonly toComplete = signal<boolean>(undefined!);
+    readonly title = signal('');
     readonly assessmentExplanation = signal<string>(undefined!);
     isExamMode = false;
     readonly selectedMode = signal<ExampleSubmissionMode>(undefined!);
@@ -233,6 +237,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
                         this.explanationText.set(this.modelingSubmission.explanationText ?? '');
                     }
 
+                    this.title.set(exampleSubmission.title ?? '');
                     if (exampleSubmission.usedForTutorial) {
                         this.selectedMode.set(ExampleSubmissionMode.ASSESS_CORRECTLY);
                     } else {
@@ -271,6 +276,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
     private captureAssessmentSave(): AssessmentSave {
         return deepClone({
             feedbacks: this.assessments(),
+            title: this.title().trim() || undefined,
             assessmentExplanation: this.assessmentExplanation(),
             usedForTutorial: this.selectedMode() === ExampleSubmissionMode.ASSESS_CORRECTLY,
         });
@@ -306,6 +312,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         const exampleSubmission = deepClone(this.exampleSubmission());
         exampleSubmission.submission = submission;
         exampleSubmission.exercise = this.exercise();
+        exampleSubmission.title = assessment.title;
         exampleSubmission.assessmentExplanation = assessment.assessmentExplanation;
         exampleSubmission.usedForTutorial = assessment.usedForTutorial;
         const request = creating
@@ -396,8 +403,9 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         }
         const current = this.exampleSubmission();
         let metadataSave: Observable<unknown> = of(undefined);
-        if (assessment.assessmentExplanation !== current.assessmentExplanation || assessment.usedForTutorial !== !!current.usedForTutorial) {
+        if (assessment.title !== current.title || assessment.assessmentExplanation !== current.assessmentExplanation || assessment.usedForTutorial !== !!current.usedForTutorial) {
             const updated = deepClone(current);
+            updated.title = assessment.title;
             updated.assessmentExplanation = assessment.assessmentExplanation;
             updated.usedForTutorial = assessment.usedForTutorial;
             metadataSave = this.exampleSubmissionApi

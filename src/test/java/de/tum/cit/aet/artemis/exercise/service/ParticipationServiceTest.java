@@ -411,6 +411,37 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testStartExercise_simultaneousStartOfATeammateKeepsOneParticipation() {
+        Course course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
+        Exercise exercise = course.getExercises().iterator().next();
+        exercise.setMode(ExerciseMode.TEAM);
+        exercise = exerciseRepository.save(exercise);
+        Set<User> members = Set.of(userUtilService.getUserByLogin(TEST_PREFIX + "student1"), userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        Team team = teamUtilService.createTeam(members, userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), exercise, "simultaneous");
+        StudentParticipation firstStart = participationService.startExercise(exercise, team, true);
+
+        // The teammate passed the lookup before the first start was stored, so this start goes on to create a participation as well.
+        ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, team, false, 0);
+
+        // A second participation of the team would make every request for the course dashboard of its members fail.
+        assertThat(studentParticipationRepository.findByExerciseId(exercise.getId())).singleElement()
+                .satisfies(participation -> assertThat(participation.getId()).isEqualTo(firstStart.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testStartExercise_examParticipationIsNotInitializedBeforeItsSubmissionExists() {
+        Exercise exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+
+        // Nothing but the insert has happened yet. The exam preparation repeats a failed start only while the participation is not initialized.
+        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", exercise, student, false, 0);
+
+        assertThat(created.getInitializationState()).isEqualTo(InitializationState.UNINITIALIZED);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testStartExercise_newTestRunParticipationIsStoredOnItsSideFromTheFirstInsert() {
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
@@ -442,7 +473,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         gradedStart.setExercise(exercise);
         gradedStart.setTestRun(false);
         gradedStart.setAttempt(0);
-        gradedStart.setInitializationState(InitializationState.UNINITIALIZED);
+        gradedStart.setInitializationState(InitializationState.INITIALIZED);
         long gradedStartId = studentParticipationRepository.saveAndFlush(gradedStart).getId();
 
         // The test run start read the attempts of the other side before that insert, so it still picks the attempt that the graded start took

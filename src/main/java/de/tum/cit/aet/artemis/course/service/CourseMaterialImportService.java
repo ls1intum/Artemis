@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.modeling.api.ModelingRepositoryApi;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
-import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -294,15 +293,12 @@ public class CourseMaterialImportService {
         copyImportOverrides(originalExercise, newExercise);
         newExercise.setShortName(originalExercise.getShortName());
         newExercise.copyImportSettingsFrom(originalExercise);
-        // A copy, not the managed entity: the import service clears the id of whatever policy the skeleton carries.
-        SubmissionPolicy sourcePolicy = submissionPolicyRepository.findByProgrammingExerciseId(originalExercise.getId());
-        if (sourcePolicy != null) {
-            newExercise.setSubmissionPolicy(SubmissionPolicyDTO.of(sourcePolicy).withoutId().toEntity());
-        }
         newExercise.forceNewProjectKey();
+        // The import stores this policy as a new row for the new exercise.
+        SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(originalExercise.getId());
 
         // Not caught here: importExercises reports the failure to the caller instead of counting a failed import as skipped.
-        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, false, false));
+        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, submissionPolicy, false, false));
     }
 
     private Optional<QuizExercise> importQuizExercise(QuizExercise exercise, Course targetCourse) throws IOException {

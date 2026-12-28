@@ -355,7 +355,8 @@ public class ExerciseVersionService {
         var resolvedCommitHashes = ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService);
         var programmingCommitHashes = overlayCommitHashes(resolvedCommitHashes, repositoryCommitIds);
         var buildConfig = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()) : null;
-        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, programmingCommitHashes);
+        var submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()) : null;
+        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, submissionPolicy, programmingCommitHashes);
         // Normalize through JSON round-trip to ensure consistent null/empty list handling
         // (@JsonInclude(NON_EMPTY) causes empty lists to become null after deserialization)
         ExerciseSnapshotDTO exerciseSnapshot = objectMapper.readValue(objectMapper.writeValueAsString(rawSnapshot), ExerciseSnapshotDTO.class);
@@ -434,13 +435,10 @@ public class ExerciseVersionService {
             case FILE_UPLOAD -> fileUploadApi.flatMap(api -> api.findForVersioningById(exercise.getId())).orElse(null);
         };
         if (fetched != null) {
-            // The snapshot records the team assignment and the plagiarism detection configuration and the submission policy,
-            // which an exercise does not carry by itself; a missing one would be recorded as a change.
+            // The snapshot records the team assignment and the plagiarism detection configuration, which an exercise does not
+            // carry by itself; a missing one would be recorded as a change.
             teamAssignmentConfigRepository.attachTo(fetched);
             plagiarismDetectionConfigRepository.attachTo(fetched);
-            if (fetched instanceof ProgrammingExercise programmingExercise) {
-                submissionPolicyRepository.attachTo(programmingExercise);
-            }
             String channelName = channelRepository.findChannelNameByExerciseId(fetched.getId());
             if (channelName != null) {
                 fetched.setChannelName(channelName);

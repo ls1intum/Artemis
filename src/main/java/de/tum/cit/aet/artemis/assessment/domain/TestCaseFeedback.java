@@ -9,8 +9,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -41,7 +39,6 @@ public class TestCaseFeedback extends DomainObject {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "result_id")
-    @JsonIgnore
     @Parent
     private Result result;
 
@@ -57,7 +54,6 @@ public class TestCaseFeedback extends DomainObject {
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "message_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
-    @JsonIgnore
     private FeedbackMessage message;
 
     @Column(name = "positive")
@@ -97,7 +93,6 @@ public class TestCaseFeedback extends DomainObject {
      * @return the deduplicated message text, or {@code null} for plain pass markers. May trigger lazy
      *         initialization of the message.
      */
-    @JsonIgnore
     public String getMessageText() {
         return message == null ? null : message.getText();
     }
@@ -121,17 +116,14 @@ public class TestCaseFeedback extends DomainObject {
      *
      * @return the visibility of the associated test case
      */
-    @JsonIgnore
     public Visibility getVisibility() {
         return testCase == null ? null : testCase.getVisibility();
     }
 
-    @JsonIgnore
     public boolean isInvisible() {
         return getVisibility() == Visibility.NEVER;
     }
 
-    @JsonIgnore
     public boolean isAfterDueDate() {
         return getVisibility() == Visibility.AFTER_DUE_DATE;
     }

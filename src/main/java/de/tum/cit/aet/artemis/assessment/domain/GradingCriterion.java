@@ -14,10 +14,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -27,12 +23,10 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
  */
 @Entity
 @Table(name = "grading_criterion")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class GradingCriterion extends DomainObject {
 
     @OneToMany(mappedBy = "gradingCriterion", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("sortOrder ASC, id ASC")
-    @JsonIgnoreProperties(value = "gradingCriterion", allowSetters = true)
     private Set<GradingInstruction> structuredGradingInstructions = new LinkedHashSet<>();
 
     @ManyToOne
@@ -46,7 +40,6 @@ public class GradingCriterion extends DomainObject {
     @Column(name = "sort_order", nullable = false)
     private long sortOrder;
 
-    @JsonIgnore
     public long getSortOrder() {
         return sortOrder;
     }

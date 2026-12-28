@@ -378,16 +378,11 @@ public class ParticipationService {
         if (!studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false).isEmpty()) {
             return Optional.empty();
         }
-        var started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, student, false);
+        var started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, student, false, 0);
         var participation = started.participation();
         if (!started.createdHere() || !initializeSubmissionUnlessCreatedConcurrently(participation, exercise)) {
             return Optional.empty();
         }
-
-        // Both inserts have completed. Only the initialization fields still need writing.
-        participation.setInitializationState(InitializationState.INITIALIZED);
-        participation.setInitializationDate(ZonedDateTime.now());
-        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
         return Optional.of(participation);
     }
 
@@ -536,6 +531,11 @@ public class ParticipationService {
         participation.setParticipant(participant);
         participation.setTestRun(testRun);
         participation.setAttempt(attempt);
+        // Programming exercises still need a repository, and the exam preparation repeats a failed start only while the state is not yet final.
+        if (exercise.isCourseExercise() && !(exercise instanceof ProgrammingExercise)) {
+            participation.setInitializationState(InitializationState.INITIALIZED);
+            participation.setInitializationDate(ZonedDateTime.now());
+        }
         return participation;
     }
 

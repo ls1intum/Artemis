@@ -1188,7 +1188,8 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         Channel lectureChannel = lectureUtilService.addLectureChannel(lecture);
 
         queryInterceptor.startQueryCount();
-        Channel returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK, Channel.class);
+        ChannelDTO returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
                 .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
@@ -1206,7 +1207,8 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         Channel exerciseChannel = conversationUtilService.addChannelToExercise(exercise);
 
         queryInterceptor.startQueryCount();
-        Channel returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, Channel.class);
+        ChannelDTO returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
                 .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));

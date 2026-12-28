@@ -12,7 +12,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -46,7 +45,6 @@ class ExampleSolutionFilteringTest {
         assertThat(solution(observed)).isNull();
         assertThat(observed.getGradingInstructions()).isNull();
         assertThat(observed.getGradingCriteria()).isNull();
-        assertThat(JsonObjectMapper.get().valueToTree(observed).has("exampleSolution")).isFalse();
     }
 
     @ParameterizedTest

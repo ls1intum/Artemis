@@ -142,7 +142,7 @@ Request `getExpiringMap(name, ttl)` for entries with a lifetime. For chat and em
 
 If two services need each other, identify the operation they share. Put a lookup in a repository
 `default` method, a decision based solely on one entity in its domain class, or shared business logic
-in a service both can call. Keep computed domain properties out of JSON where appropriate with `@JsonIgnore`.
+in a service both can call.
 
 For example, `CourseRepository` handles a missing course at the lookup site.
 

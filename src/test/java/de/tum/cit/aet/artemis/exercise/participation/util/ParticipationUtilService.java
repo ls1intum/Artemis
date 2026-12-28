@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -46,7 +46,7 @@ import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackMessageService;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -172,7 +172,7 @@ public class ParticipationUtilService {
     private ProgrammingSubmissionTestRepository programmingSubmissionRepo;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepo;
+    private ExampleParticipationTestRepository exampleSubmissionRepo;
 
     @Autowired
     private ParticipationService participationService;
@@ -881,21 +881,19 @@ public class ParticipationUtilService {
     }
 
     /**
-     * Saves the given ExampleSubmission to the corresponding repository.
+     * Saves the given ExampleParticipation to the corresponding repository.
      *
-     * @param exampleSubmission The ExampleSubmission to save
-     * @return The saved ExampleSubmission
+     * @param exampleSubmission The ExampleParticipation to save
+     * @return The saved ExampleParticipation
      */
-    public ExampleSubmission addExampleSubmission(ExampleSubmission exampleSubmission) {
-        Submission submission;
-        if (exampleSubmission.getSubmission() instanceof ModelingSubmission) {
-            submission = modelingSubmissionRepo.save((ModelingSubmission) exampleSubmission.getSubmission());
-        }
-        else {
-            submission = textSubmissionRepo.save((TextSubmission) exampleSubmission.getSubmission());
-        }
-        exampleSubmission.setSubmission(submission);
-        return exampleSubmissionRepo.save(exampleSubmission);
+    public ExampleParticipation addExampleSubmission(ExampleParticipation exampleSubmission) {
+        Submission submission = exampleSubmission.getSubmission();
+        // the submission points to the participation, so the participation is stored first
+        exampleSubmission.setSubmission(null);
+        ExampleParticipation savedExample = exampleSubmissionRepo.save(exampleSubmission);
+        submission.setParticipation(savedExample);
+        savedExample.setSubmission(submissionRepository.save(submission));
+        return savedExample;
     }
 
     /**
@@ -906,7 +904,7 @@ public class ParticipationUtilService {
      * @param credits  the points awarded by the feedback
      * @return the example submission with its result
      */
-    public ExampleSubmission addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
+    public ExampleParticipation addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
         var example = addExampleSubmission(generateExampleSubmission(content, exercise, true));
         addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(example.getSubmission().getId()).orElseThrow();
@@ -931,36 +929,33 @@ public class ParticipationUtilService {
     }
 
     /**
-     * Generates an ExampleSubmission for a given model or Text and the corresponding Modeling- or TextExercise. Creates and saves a TextSubmission for the ExampleSubmission if
-     * the Exercise is a TextExercise.
+     * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model or text for the ExampleSubmission
-     * @param exercise                The Exercise for which the ExampleSubmission is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleSubmission
-     * @return The generated ExampleSubmission
+     * @param modelOrText             The uml model or text for the ExampleParticipation
+     * @param exercise                The Exercise for which the ExampleParticipation is created
+     * @param flagAsExampleSubmission True, if the submission is an ExampleParticipation
+     * @return The generated ExampleParticipation
      */
-    public ExampleSubmission generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission) {
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission) {
         return generateExampleSubmission(modelOrText, exercise, flagAsExampleSubmission, false);
     }
 
     /**
-     * Generates an ExampleSubmission for a given model or Text and the corresponding Modeling- or TextExercise. Creates and saves a TextSubmission for the ExampleSubmission if
-     * the Exercise is a TextExercise.
+     * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model for the ExampleSubmission
-     * @param exercise                The Exercise for which the ExampleSubmission is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleSubmission
-     * @param usedForTutorial         True, if the ExampleSubmission is used for a tutorial
-     * @return The generated ExampleSubmission
+     * @param modelOrText             The uml model for the ExampleParticipation
+     * @param exercise                The Exercise for which the ExampleParticipation is created
+     * @param flagAsExampleSubmission True, if the submission is an ExampleParticipation
+     * @param usedForTutorial         True, if the ExampleParticipation is used for a tutorial
+     * @return The generated ExampleParticipation
      */
-    public ExampleSubmission generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission, boolean usedForTutorial) {
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission, boolean usedForTutorial) {
         Submission submission;
         if (exercise instanceof ModelingExercise) {
             submission = ParticipationFactory.generateModelingSubmission(modelOrText, false);
         }
         else {
             submission = ParticipationFactory.generateTextSubmission(modelOrText, Language.ENGLISH, false);
-            submission = saveSubmissionToRepo(submission);
         }
         submission.setExampleSubmission(flagAsExampleSubmission);
         return ParticipationFactory.generateExampleSubmission(submission, exercise, usedForTutorial);

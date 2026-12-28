@@ -49,7 +49,7 @@ Replace it with the test that covers the change, such as `AsyncMailArchitectureT
 | An entity or an association            | Caching, entity conventions, column mapping         |
 | Anything at all in a large file        | Counted gates                                       |
 | Anything that lowercases or uppercases | Case conversion                                     |
-| Anything that serializes JSON          | Jackson version                                     |
+| Anything that serializes JSON          | Jackson version, no entity in JSON                  |
 | A websocket topic or message handler   | Websocket topics                                    |
 | Anything that calls a language model   | Language models                                     |
 | An endpoint a coding agent should call | Endpoints opted in to access tokens                 |
@@ -164,6 +164,13 @@ Enforced by `WebsocketTopicArchitectureTest` in
 other classes of `tools.jackson.databind.node`, and does not call `readTree`, `valueToTree`, `treeToValue`, `createObjectNode`,
 `createArrayNode` or `readValueAsTree`. Model the JSON as a record and use `readValue` and `writeValueAsString`; there are no
 exceptions. Enforced by `JacksonTreeModelArchitectureTest` in
+`src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
+
+**No entity in a websocket message or in JSON.** Send, write and read a DTO, also inside collections and other records. The
+rule looks at the type of the value at each call of `WebsocketMessagingService`, of Jackson's `writeValue…`, `readValue` and
+`convertValue`, and of `RestClient`'s `body`. "Passes a value of an unknown type" means that the code does not name the type:
+assign the value to a variable that declares it. For the same reason, an entity has no Jackson annotations.
+Enforced by `EntityJsonArchitectureTest` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
 
 **Endpoints opted in to access tokens.** Opting an endpoint in with `@AllowedScopes` makes it reachable by a coding agent that
