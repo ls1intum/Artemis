@@ -22,7 +22,7 @@ class ExerciseSnapshotDTOTest {
         var exercise = new TextExercise();
         exercise.setId(42L);
 
-        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null);
+        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, null);
 
         assertThat(snapshot.gradingCriteria()).isNull();
         assertThat(JsonObjectMapper.get().valueToTree(snapshot).has("gradingCriteria")).isFalse();
@@ -40,7 +40,7 @@ class ExerciseSnapshotDTOTest {
         zulu.setStructuredGradingInstructions(new HashSet<>(List.of(alphaInstruction, zuluInstruction)));
         exercise.setGradingCriteria(new HashSet<>(List.of(alpha, middle, zulu)));
 
-        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null);
+        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, null);
 
         assertThat(snapshot.gradingCriteria()).extracting(GradingCriterionDTO::title).containsExactly("Zulu category", "Alpha category", "Middle category");
         assertThat(snapshot.gradingCriteria().getFirst().structuredGradingInstructions()).extracting(GradingInstructionDTO::instructionDescription)

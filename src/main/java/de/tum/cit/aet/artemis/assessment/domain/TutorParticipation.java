@@ -13,9 +13,6 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  */
 @Entity
 @Table(name = "tutor_participation")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorParticipation extends DomainObject {
 
     @Enumerated(EnumType.STRING)
@@ -43,9 +39,8 @@ public class TutorParticipation extends DomainObject {
     private User tutor;
 
     @ManyToMany
-    @JoinTable(name = "tutor_participation_trained_example_submissions", joinColumns = @JoinColumn(name = "tutor_participation_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "trained_example_submissions_id", referencedColumnName = "id"))
-    @JsonIgnoreProperties({ "tutorParticipations" })
-    private Set<ExampleSubmission> trainedExampleSubmissions = new HashSet<>();
+    @JoinTable(name = "tutor_participation_trained_example", joinColumns = @JoinColumn(name = "tutor_participation_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "example_participation_id", referencedColumnName = "id"))
+    private Set<ExampleParticipation> trainedExampleParticipations = new HashSet<>();
 
     public TutorParticipationStatus getStatus() {
         return status;
@@ -86,18 +81,18 @@ public class TutorParticipation extends DomainObject {
         this.tutor = user;
     }
 
-    public Set<ExampleSubmission> getTrainedExampleSubmissions() {
-        return trainedExampleSubmissions;
+    public Set<ExampleParticipation> getTrainedExampleParticipations() {
+        return trainedExampleParticipations;
     }
 
-    public TutorParticipation addTrainedExampleSubmissions(ExampleSubmission exampleSubmission) {
-        this.trainedExampleSubmissions.add(exampleSubmission);
-        exampleSubmission.getTutorParticipations().add(this);
+    public TutorParticipation addTrainedExampleParticipation(ExampleParticipation exampleParticipation) {
+        this.trainedExampleParticipations.add(exampleParticipation);
+        exampleParticipation.getTutorParticipations().add(this);
         return this;
     }
 
-    public void setTrainedExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        this.trainedExampleSubmissions = exampleSubmissions;
+    public void setTrainedExampleParticipations(Set<ExampleParticipation> exampleParticipations) {
+        this.trainedExampleParticipations = exampleParticipations;
     }
 
     @Override

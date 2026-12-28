@@ -14,10 +14,6 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -28,7 +24,6 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 
 @Entity
 @DiscriminatorValue("C")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Channel extends Conversation {
 
     /**
@@ -86,17 +81,14 @@ public class Channel extends Conversation {
 
     @OneToOne
     @JoinColumn(unique = true, name = "lecture_id")
-    @JsonIgnoreProperties(value = "channel", allowSetters = true)
     private Lecture lecture;
 
     @OneToOne
     @JoinColumn(unique = true, name = "exercise_id")
-    @JsonIgnoreProperties(value = "channel", allowSetters = true)
     private Exercise exercise;
 
     @OneToOne
     @JoinColumn(unique = true, name = "exam_id")
-    @JsonIgnoreProperties(value = "channel", allowSetters = true)
     private Exam exam;
 
     public Channel(Long id, User creator, Set<ConversationParticipant> conversationParticipants, Set<Post> posts, Course course, ZonedDateTime creationDate,
@@ -207,7 +199,6 @@ public class Channel extends Conversation {
      *
      * @return false while the exercise or exam of this channel is not visible to students
      */
-    @JsonIgnore
     public boolean isVisibleToStudents() {
         if (exercise != null) {
             return exercise.isVisibleToStudents();

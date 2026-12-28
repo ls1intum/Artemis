@@ -28,9 +28,6 @@ import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
  * would have no rule to apply. The second rule takes its place: no production class outside Metis depends on any class of
  * the module, its entities included. Deletion reaches the Metis rows through the cascades of the database, and the
  * configuration row of a new exercise is written without a Metis class.
- * <p>
- * The entities never leave the server as JSON: what the module sends or receives is a DTO. A Jackson annotation on an entity
- * would suggest otherwise, so the entities carry none.
  */
 class MetisDomainArchitectureTest extends AbstractArchitectureTest {
 
@@ -53,13 +50,6 @@ class MetisDomainArchitectureTest extends AbstractArchitectureTest {
         noClasses().that().resideOutsideOfPackage(METIS_PACKAGE).should().dependOnClassesThat().resideInAPackage(METIS_PACKAGE)
                 .because("no other module needs Metis: the parent entities must not grow an inverse mapping towards Metis, and the module has no api package "
                         + "that other modules could use; one has to be added before any other module may call Metis")
-                .check(productionClasses);
-    }
-
-    @Test
-    void metisEntitiesAreNeverSerialized() {
-        noClasses().that().resideInAPackage(METIS_DOMAIN_PACKAGE).should().dependOnClassesThat().resideInAnyPackage("com.fasterxml.jackson..", "tools.jackson..")
-                .because("the entities never leave the server as JSON; what the module sends or receives is a DTO, which carries its own Jackson annotations")
                 .check(productionClasses);
     }
 }

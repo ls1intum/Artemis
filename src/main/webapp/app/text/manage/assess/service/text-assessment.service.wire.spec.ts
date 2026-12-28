@@ -465,7 +465,7 @@ describe('TextAssessmentService wire contract', () => {
 
     it.each([
         ['training', '/api/text/exercises/5/submissions/41/example-result'],
-        ['instructor', '/api/text/exercises/5/submissions/41/example-result/for-instructor'],
+        ['editor', '/api/text/exercises/5/submissions/41/example-result/for-editor'],
     ] as const)('should load the example result for %s', (purpose, path) => {
         const serverExample = {
             id: 9,

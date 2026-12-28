@@ -818,6 +818,8 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
     testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
+    // Follows the argument of a call back to its declared type, which ArchUnit does not know; the version matches the resolved asm.
+    testImplementation "org.ow2.asm:asm-analysis:9.11.1"
     // Validates payloads against the committed OpenAPI specification with JSON Schema semantics; the version spring-ai already resolves.
     testImplementation "com.networknt:json-schema-validator:3.0.1"
 

@@ -10,15 +10,12 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 @Entity
 @Table(name = "course_learner_profile")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class CourseLearnerProfile extends DomainObject {
 
     public static final String ENTITY_NAME = "courseLearnerProfile";

@@ -12,9 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
@@ -23,13 +20,10 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 @AggregateRoot("Server-wide catalogue of the administrators. The areas form a tree: a top-level area has no parent, a nested one is deleted together with its parent.")
 public class KnowledgeArea extends DomainObject {
 
-    @JsonIgnore
     public static final int MAX_TITLE_LENGTH = 255;
 
-    @JsonIgnore
     public static final int MAX_SHORT_TITLE_LENGTH = 10;
 
-    @JsonIgnore
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
 
     @Column(name = "title", nullable = false)
@@ -43,15 +37,12 @@ public class KnowledgeArea extends DomainObject {
 
     @ManyToOne
     @JoinColumn(name = "parent_id")
-    @JsonIgnoreProperties({ "parent", "children" })
     private KnowledgeArea parent;
 
     @OneToMany(mappedBy = "parent", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties({ "parent" })
     private Set<KnowledgeArea> children = new HashSet<>();
 
     @OneToMany(mappedBy = "knowledgeArea", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("knowledgeArea")
     private Set<StandardizedCompetency> competencies = new HashSet<>();
 
     public KnowledgeArea() {

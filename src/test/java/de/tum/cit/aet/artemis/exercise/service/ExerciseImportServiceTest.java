@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
@@ -273,7 +273,7 @@ class ExerciseImportServiceTest {
         // empty collections a fresh entity already carries.
         newExercise.setStudentParticipations(new HashSet<>(Set.of(new StudentParticipation())));
         newExercise.setTutorParticipations(new HashSet<>(Set.of(new TutorParticipation())));
-        newExercise.setExampleSubmissions(new HashSet<>(Set.of(new ExampleSubmission())));
+        newExercise.setExampleParticipations(new HashSet<>(Set.of(new ExampleParticipation())));
         newExercise.setPlagiarismCases(new HashSet<>(Set.of(new PlagiarismCase())));
         newExercise.setTeams(new HashSet<>(Set.of(new Team())));
 
@@ -282,7 +282,7 @@ class ExerciseImportServiceTest {
         assertThat(newExercise.getId()).isNull();
         assertThat(newExercise.getStudentParticipations()).isEmpty();
         assertThat(newExercise.getTutorParticipations()).isEmpty();
-        assertThat(newExercise.getExampleSubmissions()).isEmpty();
+        assertThat(newExercise.getExampleParticipations()).isEmpty();
         assertThat(newExercise.getPlagiarismCases()).isEmpty();
         // teams has orphanRemoval enabled, so a carried-over team would fail to persist under the new owner.
         assertThat(newExercise.getTeams()).isEmpty();

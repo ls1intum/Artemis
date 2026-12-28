@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +22,13 @@ import tools.jackson.databind.node.ObjectNode;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.hyperion.service.websocket.HyperionWebsocketService;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
+import de.tum.cit.aet.artemis.quiz.domain.DropLocation;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.domain.ScoringType;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.QuizQuestionFromEditorDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 
@@ -65,7 +70,12 @@ class QuizVariantToolsImageGuardTest {
         question.setTitle("Sort the cargo");
         question.setPoints(1.0);
         question.setBackgroundFilePath("/api/files/drag-and-drop/backgrounds/11/bay.png");
+        question.setScoringType(ScoringType.ALL_OR_NOTHING);
         question.setDragItems(new ArrayList<>(List.of(picturedItem, textItem)));
+        DropLocation dropLocation = new DropLocation().posX(1.0).posY(1.0).width(10.0).height(10.0);
+        dropLocation.setId(3L);
+        question.setDropLocations(new ArrayList<>(List.of(dropLocation)));
+        question.setCorrectMappings(Set.of(new DragAndDropMapping().dragItem(textItem).dropLocation(dropLocation)));
 
         QuizExercise quiz = new QuizExercise();
         quiz.setId(QUIZ_ID);
@@ -77,8 +87,7 @@ class QuizVariantToolsImageGuardTest {
 
     /** Serializes the fixture question and lets the caller mutate the tree the way a model reply would. */
     private String questionJsonWith(Consumer<ObjectNode> mutation) throws Exception {
-        ObjectNode node = objectMapper.valueToTree(question);
-        node.put("type", "drag-and-drop");
+        ObjectNode node = objectMapper.valueToTree(QuizQuestionFromEditorDTO.of(question));
         mutation.accept(node);
         return objectMapper.writeValueAsString(node);
     }
@@ -95,6 +104,16 @@ class QuizVariantToolsImageGuardTest {
 
         assertThat(result).startsWith("Error: ");
         verify(quizExerciseService, never()).save(any());
+    }
+
+    @Test
+    void shouldAcceptANewTextForADragItemThatKeepsItsPicture() throws Exception {
+        String json = questionJsonWith(node -> ((ObjectNode) node.get("dragItems").get(1)).put("text", "Engine room"));
+
+        String result = tools.updateQuestion(0, json);
+
+        assertThat(result).startsWith("Question 0 updated.");
+        verify(quizExerciseService).save(any());
     }
 
     @Test

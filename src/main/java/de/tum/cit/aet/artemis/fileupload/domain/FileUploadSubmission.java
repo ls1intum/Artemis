@@ -15,8 +15,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.PublicFileUrl;
@@ -28,7 +26,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
  */
 @Entity
 @DiscriminatorValue(value = "F")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class FileUploadSubmission extends Submission {
 
     private static final Logger log = LoggerFactory.getLogger(FileUploadSubmission.class);

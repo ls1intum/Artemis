@@ -142,6 +142,13 @@ describe('ResultUtils', () => {
             expect(evaluateTemplateStatus(exercise, participation, result, false)).toBe(ResultTemplateStatus.LATE);
         });
 
+        it('HAS_RESULT for the result of an example submission after the due date', () => {
+            const exercise = textExerciseWith(fixedDay().subtract(1, 'day'));
+            const result = { id: 1, score: 80, assessmentType: AssessmentType.MANUAL } as Result;
+            const participation = { id: 1, type: ParticipationType.EXAMPLE } as Participation;
+            expect(evaluateTemplateStatus(exercise, participation, result, false)).toBe(ResultTemplateStatus.HAS_RESULT);
+        });
+
         it('LATE_NO_FEEDBACK for a late submission with no result', () => {
             const exercise = textExerciseWith(fixedDay().subtract(1, 'day'));
             const participation = textParticipationWith(fixedDay().subtract(2, 'hour'));

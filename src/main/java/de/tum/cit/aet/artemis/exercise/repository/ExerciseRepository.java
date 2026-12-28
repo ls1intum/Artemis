@@ -535,12 +535,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @Query("""
             SELECT DISTINCT e
             FROM Exercise e
-                LEFT JOIN FETCH e.exampleSubmissions examplesub
-                LEFT JOIN FETCH examplesub.submission exsub
+                LEFT JOIN FETCH e.exampleParticipations examplesub
+                LEFT JOIN FETCH examplesub.submissions exsub
                 LEFT JOIN FETCH exsub.results
             WHERE e.id = :exerciseId
             """)
-    Optional<Exercise> findByIdWithEagerExampleSubmissions(@Param("exerciseId") Long exerciseId);
+    Optional<Exercise> findByIdWithEagerExampleParticipations(@Param("exerciseId") Long exerciseId);
 
     @Query("""
             SELECT DISTINCT e
@@ -677,8 +677,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
         return getValueElseThrow(findByIdWithEagerParticipations(exerciseId), exerciseId);
     }
 
-    default Exercise findByIdWithEagerExampleSubmissionsElseThrow(Long exerciseId) {
-        return getValueElseThrow(findByIdWithEagerExampleSubmissions(exerciseId), exerciseId);
+    default Exercise findByIdWithEagerExampleParticipationsElseThrow(Long exerciseId) {
+        return getValueElseThrow(findByIdWithEagerExampleParticipations(exerciseId), exerciseId);
     }
 
     /**
@@ -926,7 +926,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                 ),
                 (SELECT COUNT(cm) FROM Complaint cm WHERE cm.exerciseId = :exerciseId),
                 (SELECT COUNT(pc) FROM PlagiarismComparison pc WHERE pc.plagiarismResult.exercise.id = :exerciseId),
-                (SELECT COUNT(es) FROM ExampleSubmission es WHERE es.exercise.id = :exerciseId),
+                (SELECT COUNT(es) FROM ExampleParticipation es WHERE es.exercise.id = :exerciseId),
                 (SELECT COUNT(b) FROM BuildJob b WHERE b.exerciseId = :exerciseId),
                 (SELECT COUNT(post) FROM Post post WHERE post.conversation.id = c.id),
                 (SELECT COUNT(a) FROM AnswerPost a JOIN a.post p WHERE p.conversation.id = c.id),
