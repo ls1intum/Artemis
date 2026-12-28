@@ -121,10 +121,28 @@ class LearningPathRecommendationServiceTest {
     @Test
     void emptyFinishedPathOnlyOffersRepetitionAndFallsBackToPendingCourseWork() {
         var competency = competency(2L);
-        var empty = state(Map.of(2L, competency), java.util.Arrays.asList((Long) null), Map.of(2L, 0d));
+        var empty = state(Map.of(2L, competency), List.of(), Map.of(2L, 0d));
         assertThat(service.findLearningObject(user, new LearningPreferencesDTO(0, 0, 0), empty, List.of(competency), null)).isNull();
         var pending = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 0d));
         assertThat(service.findLearningObject(user, new LearningPreferencesDTO(0, 0, 0), pending, List.of(competency), null)).isNull();
+    }
+
+    @Test
+    void finishedPathLeadsBackToItsLastObjectAndPathWithoutCompetenciesToNone() {
+        var competency = competency(2L);
+        competency.setMasteryThreshold(100);
+        var exercise = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
+        competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, exercise, 1.0)));
+        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(10L), 10));
+        var path = new LearningPath();
+        path.setUser(user);
+        path.setCompetencies(Set.of(competency));
+        var profile = new LearningPreferencesDTO(0, 0, 0);
+
+        assertThat(service.findPreviousLearningObject(path, profile, state(Map.of(2L, competency), List.of(), Map.of(2L, 1d)), null).id()).isEqualTo(10L);
+
+        path.setCompetencies(Set.of());
+        assertThat(service.findPreviousLearningObject(path, profile, state(Map.of(), List.of(), Map.of()), null)).isNull();
     }
 
     @ParameterizedTest
