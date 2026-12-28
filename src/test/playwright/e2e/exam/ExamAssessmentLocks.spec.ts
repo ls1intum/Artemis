@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor } from '../../support/users';
-import { asAdmin, newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
+import { newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -12,13 +12,13 @@ import { CourseAssessmentDashboardPage } from '../../support/pageobjects/assessm
 import { ExerciseAssessmentDashboardPage } from '../../support/pageobjects/assessment/ExerciseAssessmentDashboardPage';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 
-const course = { id: SEED_COURSES.examAssessment.id } as any;
+const course = SEED_COURSES.examAssessment;
 
 /**
  * Whoever starts to assess a submission locks it, so nobody else assesses it at the same time. The assessment locks page of the exam lists the
  * submissions a person has locked with their exercise, and lets them cancel an assessment, which unlocks the submission again.
  */
-test.describe.serial('Exam assessment locks', { tag: '@slow' }, () => {
+test.describe('Exam assessment locks', { tag: '@slow' }, () => {
     test.describe.configure({ timeout: 240_000 });
 
     let exam: Exam;
@@ -33,9 +33,7 @@ test.describe.serial('Exam assessment locks', { tag: '@slow' }, () => {
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(exam));
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A started assessment locks the submission, the locks page lists it, and cancelling unlocks it', async ({ page, login }) => {
         const locksUrl = `api/exam/courses/${course.id}/exams/${exam.id}/locked-submissions`;

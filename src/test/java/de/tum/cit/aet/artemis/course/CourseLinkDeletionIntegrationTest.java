@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseSeries;
@@ -88,7 +89,8 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
         courseLinkRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         mainCourse.setTestCourse(true);
-        request.putWithMultipartFile("/api/course/courses/" + mainCourse.getId(), mainCourse, "course", null, CourseManagementDTO.class, HttpStatus.BAD_REQUEST, null);
+        request.putWithMultipartFile("/api/course/courses/" + mainCourse.getId(), CourseRequestUtilService.toCourseUpdateDTO(mainCourse), "course", null, CourseManagementDTO.class,
+                HttpStatus.BAD_REQUEST, null);
 
         assertThat(courseRepository.findByIdElseThrow(mainCourse.getId()).isTestCourse()).isFalse();
     }
@@ -101,7 +103,8 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
         courseSeriesRepository.assignCourses(series.getId(), List.of(course.getId()));
 
         course.setTestCourse(true);
-        request.putWithMultipartFile("/api/course/courses/" + course.getId(), course, "course", null, CourseManagementDTO.class, HttpStatus.BAD_REQUEST, null);
+        request.putWithMultipartFile("/api/course/courses/" + course.getId(), CourseRequestUtilService.toCourseUpdateDTO(course), "course", null, CourseManagementDTO.class,
+                HttpStatus.BAD_REQUEST, null);
 
         assertThat(courseRepository.findByIdElseThrow(course.getId()).isTestCourse()).isFalse();
     }
@@ -114,7 +117,8 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
         courseLinkRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         testCourse.setTestCourse(false);
-        request.putWithMultipartFile("/api/course/courses/" + testCourse.getId(), testCourse, "course", null, CourseManagementDTO.class, HttpStatus.OK, null);
+        request.putWithMultipartFile("/api/course/courses/" + testCourse.getId(), CourseRequestUtilService.toCourseUpdateDTO(testCourse), "course", null, CourseManagementDTO.class,
+                HttpStatus.OK, null);
 
         Course reloaded = courseRepository.findByIdElseThrow(testCourse.getId());
         assertThat(reloaded.isTestCourse()).isFalse();

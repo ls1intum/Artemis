@@ -1,43 +1,59 @@
-<tumaet-ui-table-layout [empty]="content().resultsOnPage.length === 0">
+<tumaet-ui-table-layout [loading]="loading()" [empty]="content().resultsOnPage.length === 0 && !loading()" [emptyTitle]="emptyTitle()">
     <table
         tumAetUiTable
         size="small"
-        striped
         [sortField]="search().sortedColumn"
         [sortOrder]="search().sortingOrder === SortingOrder.ASCENDING ? 1 : -1"
         (sortChange)="onSortChange($event)"
     >
         <thead>
             <tr>
-                <th tumAetUiSortableColumn="ID" class="w-16"><span>#</span></th>
+                <th class="w-10">
+                    <tumaet-ui-checkbox
+                        inputId="import-competency-select-page"
+                        [ariaLabel]="'global.importTable.selectPage' | artemisTranslate"
+                        [checked]="allOnPageSelected()"
+                        [indeterminate]="someOnPageSelected()"
+                        [disabled]="selectableOnPage().length === 0"
+                        (checkedChange)="selectionChange.emit({ competencies: selectableOnPage(), selected: $event })"
+                    />
+                </th>
                 <th tumAetUiSortableColumn="TITLE">
                     <span [jhiTranslate]="'artemisApp.competency.import.table.TITLE'"></span>
                 </th>
                 <!-- do not allow sorting by description -->
-                <th>
+                <th class="max-sm:hidden">
                     <span [jhiTranslate]="'artemisApp.competency.import.table.DESCRIPTION'"></span>
                 </th>
-                <th tumAetUiSortableColumn="COURSE_TITLE">
+                <th tumAetUiSortableColumn="COURSE_TITLE" class="max-sm:hidden">
                     <span [jhiTranslate]="'artemisApp.competency.import.table.COURSE_TITLE'"></span>
                 </th>
-                <th tumAetUiSortableColumn="SEMESTER">
+                <th tumAetUiSortableColumn="SEMESTER" class="max-sm:hidden">
                     <span [jhiTranslate]="'artemisApp.competency.import.table.SEMESTER'"></span>
                 </th>
-                <!-- column for buttons -->
-                <th class="w-24"></th>
             </tr>
         </thead>
         <tbody>
             @for (competency of content().resultsOnPage; track competency.id) {
-                <tr>
-                    <td>{{ competency.id }}</td>
-                    <td>{{ competency.title }}</td>
-                    <td class="markdown-preview" [jhiMarkdown]="competency.description"></td>
-                    <td>{{ competency.course?.title }}</td>
-                    <td>{{ competency.course?.semester }}</td>
+                @let disabled = disabledIds().includes(competency.id!);
+                @let selected = selectedIds().has(competency.id!);
+                <tr [class]="selected ? 'bg-(--primary-bg)' : ''">
                     <td>
-                        <ng-container *ngTemplateOutlet="buttonsTemplate(); context: { competency: competency }" />
+                        <tumaet-ui-checkbox
+                            [inputId]="'import-competency-select-' + competency.id"
+                            [ariaLabel]="competency.title"
+                            [checked]="selected"
+                            [disabled]="disabled"
+                            (checkedChange)="selectionChange.emit({ competencies: [competency], selected: $event })"
+                        />
                     </td>
+                    <td [class.text-muted-color]="disabled">
+                        <label [for]="'import-competency-select-' + competency.id" class="mb-0 font-medium">{{ competency.title }}</label>
+                        <jhi-import-row-details [details]="[competency.course?.title, competency.course?.semester]" />
+                    </td>
+                    <td class="markdown-preview max-sm:hidden" [jhiMarkdown]="competency.description"></td>
+                    <td class="max-sm:hidden">{{ competency.course?.title }}</td>
+                    <td class="max-sm:hidden">{{ competency.course?.semester }}</td>
                 </tr>
             }
         </tbody>

@@ -94,6 +94,7 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
     public IOFunction<MultipartFile, ProgrammingExerciseResponseDTO> prepareImport(ImportProgrammingExerciseRequestDTO request, long courseId) {
         var exercise = request.toEntity();
         var buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(request);
+        var submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(request);
         var user = userRepository.getUserWithAuthorities();
         var course = exercise.isExamExercise() ? courseService.retrieveCourseOverExerciseGroupOrCourseId(exercise) : courseRepository.findByIdElseThrow(courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
@@ -104,8 +105,8 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
             }
             competencyExerciseLinkService.updateCompetencyLinks(request, exercise);
             try {
-                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, archive, course, user);
-                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()));
+                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, submissionPolicy, archive, course, user);
+                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()), submissionPolicy);
             }
             catch (GitAPIException e) {
                 throw new IOException("Could not import the repositories of the programming exercise", e);

@@ -269,6 +269,9 @@ export class ResultService implements IResultService {
                 return { severity: 'secondary', text: 'artemisApp.result.practice', tooltip: 'artemisApp.result.practiceTooltip' };
             }
         }
+        if (isAthenaAIResult(result)) {
+            return { severity: 'secondary', text: 'artemisApp.result.preliminary', tooltip: 'artemisApp.result.preliminaryTooltipAthena' };
+        }
         return result.rated
             ? { severity: 'success', text: 'artemisApp.result.graded', tooltip: 'artemisApp.result.gradedTooltip' }
             : { severity: 'info', text: 'artemisApp.result.notGraded', tooltip: 'artemisApp.result.notGradedTooltip' };

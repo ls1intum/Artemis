@@ -97,7 +97,7 @@ public class RepositoryAccessService {
      *
      * @param programmingParticipation The participation for which the repository should be accessed.
      * @param user                     The user who wants to access the repository.
-     * @param programmingExercise      The programming exercise of the participation with the submission policy set.
+     * @param programmingExercise      The programming exercise of the participation.
      * @param repositoryActionType     The type of action that the user wants to perform on the repository (i.e. WRITE, READ or RESET).
      * @throws AccessForbiddenException If the user is not allowed to access the repository.
      */

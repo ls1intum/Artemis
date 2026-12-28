@@ -9,8 +9,6 @@ import jakarta.persistence.Transient;
 
 import org.springframework.data.domain.Persistable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 /**
  * Tracks whether an assigned-key notification row needs an insert rather than a merge. This avoids loading each
  * recipient status or parameter before its first insert, while loaded rows still follow the update path.
@@ -24,7 +22,6 @@ public abstract class AssignedIdNotificationEntity<ID> implements Serializable, 
     private boolean isNew = true;
 
     @Override
-    @JsonIgnore
     public boolean isNew() {
         return isNew;
     }

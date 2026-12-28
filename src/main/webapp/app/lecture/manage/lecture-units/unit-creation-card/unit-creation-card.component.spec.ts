@@ -33,11 +33,16 @@ describe('UnitCreationCardComponent', () => {
 
     const buttonIds = ['createTextUnitButton', 'createExerciseUnitButton', 'createOnlineUnitButton', 'createAttachmentVideoUnitButton'];
 
-    it('should link each kind of content to its creation page', () => {
+    it('should link each kind of content to the page with its form', () => {
         fixture.detectChanges();
 
         const links = buttonIds.map((id) => fixture.nativeElement.querySelector(`a#${id}`) as HTMLAnchorElement | null);
-        expect(links.map((link) => link?.getAttribute('href'))).toEqual(['/text-units/create', '/exercise-units/create', '/online-units/create', '/attachment-video-units/create']);
+        expect(links.map((link) => link?.getAttribute('href'))).toEqual([
+            '/edit?createUnit=text',
+            '/edit?createUnit=exercise',
+            '/edit?createUnit=online',
+            '/attachment-video-units/create',
+        ]);
     });
 
     it.each([

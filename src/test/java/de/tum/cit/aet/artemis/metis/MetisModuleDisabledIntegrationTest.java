@@ -108,7 +108,7 @@ class MetisModuleDisabledIntegrationTest extends AbstractProgrammingIntegrationJ
         ProgrammingExercise toBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("Imported", "IMPORTED", exercise, targetCourse);
 
         ProgrammingExercise imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(exercise, programmingExerciseUtilService.buildConfigOf(exercise),
-                toBeImported, null);
+                toBeImported, null, null);
 
         assertThat(imported.getId()).isNotEqualTo(exercise.getId());
         assertThat(storedConfiguration(imported.getId())).usingRecursiveComparison().isEqualTo(defaultsOf(imported.getId()));

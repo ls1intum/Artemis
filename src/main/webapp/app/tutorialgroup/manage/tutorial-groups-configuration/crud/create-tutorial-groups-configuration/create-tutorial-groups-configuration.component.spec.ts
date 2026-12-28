@@ -34,8 +34,8 @@ describe('CreateTutorialGroupsConfigurationComponent', () => {
     const router = new MockRouter();
     let getCourseSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 MockProvider(TutorialGroupsConfigurationService),

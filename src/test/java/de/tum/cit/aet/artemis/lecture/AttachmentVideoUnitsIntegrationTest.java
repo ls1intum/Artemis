@@ -136,7 +136,7 @@ class AttachmentVideoUnitsIntegrationTest extends AbstractSpringIntegrationIndep
                 LectureUnitSplitInformationDTO.class, params);
         request.postListWithResponseBody("/api/lecture/lectures/" + lecture1.getId() + "/attachment-video-units/split/" + filename, lectureUnitSplits, AttachmentVideoUnitDTO.class,
                 HttpStatus.NOT_FOUND);
-        assertThat(Files.exists(filePath)).isTrue();
+        assertThat(filePath).exists();
     }
 
     @Test

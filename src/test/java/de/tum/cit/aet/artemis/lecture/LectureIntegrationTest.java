@@ -55,9 +55,11 @@ import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.lecture.web.LectureResource;
+import de.tum.cit.aet.artemis.lecture.web.LectureResource.SimpleLectureDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -96,6 +98,9 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
 
     @Autowired
     private CompetencyUtilService competencyUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
     private LectureUnitRepository lectureUnitRepository;
@@ -148,18 +153,16 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         lectureRepository.deleteLectureUnitsByLectureTitle(lectureTitle);
         lectureRepository.deleteLecturesByTitle(lectureTitle);
 
-        int numberOfTutors = 2;
-        userUtilService.addUsers(TEST_PREFIX, 2, numberOfTutors, 0, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, numberOfTutors);
-        this.course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-
-        var lectures = this.course1.getLectures().stream().sorted(Comparator.comparing(Lecture::getStartDate)).toList();
-        createChannelsForLectures(lectures);
+        userUtilService.addUsers(TEST_PREFIX, 2, 2, 0, 1);
+        this.course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        ZonedDateTime firstStart = ZonedDateTime.now().minusDays(1);
+        createChannelsForLectures(List.of(LectureFactory.generateLecture(firstStart, firstStart.plusHours(2), course1),
+                LectureFactory.generateLecture(firstStart.plusWeeks(1), firstStart.plusWeeks(1).plusHours(2), course1)));
 
         lecture2.setIsTutorialLecture(true);
         lectureRepository.save(lecture2);
 
-        textExercise = textExerciseRepository.findByCourseIdWithCategories(course1.getId()).stream().findFirst().orElseThrow();
+        textExercise = textExerciseUtilService.createSampleTextExercise(course1);
 
         // Add users that are not in the course
         userUtilService.createAndSaveUser(OTHER_PREFIX + "student42");
@@ -283,7 +286,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     void createLecture_alreadyId_shouldReturnBadRequest() throws Exception {
         Lecture lecture = new Lecture();
         lecture.setId(1L);
-        request.postWithResponseBody("/api/lecture/lectures", lecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(lecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -388,7 +391,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         Lecture originalLecture = lectureRepository.findByIdWithLectureUnits(lecture1.getId()).orElseThrow();
         originalLecture.setId(null);
 
-        request.putWithResponseBody("/api/lecture/lectures", originalLecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(originalLecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -441,12 +444,19 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         attachmentOfAttachmentVideoUnit.setDisplayPageNumbers(List.of(75, 76, 77));
         attachmentRepository.save(attachmentOfAttachmentVideoUnit);
 
+        queryInterceptor.startQueryCount();
         LectureDetailsDTO receivedLectureWithDetails = request.get("/api/lecture/lectures/" + lecture1.getId() + "/details", HttpStatus.OK, LectureDetailsDTO.class);
         assertThat(receivedLectureWithDetails.id()).isEqualTo(lecture1.getId());
         assertThat(receivedLectureWithDetails.lectureUnits()).hasSize(4);
         LectureDetailsDTO.ExerciseUnitDTO exerciseUnitDTO = (LectureDetailsDTO.ExerciseUnitDTO) receivedLectureWithDetails.lectureUnits().stream()
                 .filter(unit -> unit instanceof LectureDetailsDTO.ExerciseUnitDTO).toList().getFirst();
-        assertThat(exerciseUnitDTO.competencyLinks()).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("problem_statement")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_exercise ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join course "));
+        assertThat(exerciseUnitDTO.competencyLinks()).singleElement().satisfies(link -> {
+            assertThat(link.competency()).isEqualTo(new LectureDetailsDTO.CompetencyDTO(competency.getId(), competency.getTitle(), competency.getTaxonomy()));
+            assertThat(link.generatedByAi()).isFalse();
+        });
         // the exercise is projected as on the course overview; the lecture page renders it with the same exercise row
         assertThat(exerciseUnitDTO.exercise().id()).isEqualTo(textExercise.getId());
         assertThat(exerciseUnitDTO.exercise().type()).isEqualTo(textExercise.getExerciseType());
@@ -482,7 +492,10 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         Lecture lecture = LectureFactory.generateLecture(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1);
         lecture = lectureRepository.save(lecture);
         AttachmentVideoUnit unit = lectureUtilService.createAttachmentVideoUnitWithSlides(lecture, 4);
-        lectureUtilService.addLectureUnitsToLecture(lecture, List.of(unit));
+        AttachmentVideoUnit second = lectureUtilService.createAttachmentVideoUnitWithSlides(lecture, 2);
+        second.getAttachment().setDisplayPageNumbers(List.of(1, 2));
+        attachmentRepository.save(second.getAttachment());
+        lectureUtilService.addLectureUnitsToLecture(lecture, List.of(unit, second));
 
         // Full-deck display page numbers, indexed by slide number (index 0 = slide 1).
         unit.getAttachment().setDisplayPageNumbers(List.of(10, 5, 12, 7));
@@ -493,7 +506,11 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         hiddenSlide.setHidden(ZonedDateTime.now().plusDays(1));
         slideRepository.save(hiddenSlide);
 
+        queryInterceptor.startQueryCount();
         LectureDetailsDTO receivedLectureWithDetails = request.get("/api/lecture/lectures/" + lecture.getId() + "/details", HttpStatus.OK, LectureDetailsDTO.class);
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from slide ")).hasSize(1);
+        assertThat(((LectureDetailsDTO.AttachmentUnitDTO) receivedLectureWithDetails.lectureUnits().getLast()).attachment().displayPageNumbers()).containsExactly(1, 2);
 
         LectureDetailsDTO.AttachmentUnitDTO attachmentUnitDTO = receivedLectureWithDetails.lectureUnits().stream().filter(LectureDetailsDTO.AttachmentUnitDTO.class::isInstance)
                 .map(LectureDetailsDTO.AttachmentUnitDTO.class::cast).filter(candidate -> candidate.id().equals(unit.getId())).findFirst().orElseThrow();

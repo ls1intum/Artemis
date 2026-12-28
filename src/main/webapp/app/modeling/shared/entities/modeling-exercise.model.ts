@@ -9,7 +9,7 @@ export class ModelingExercise extends Exercise {
     public exampleSolutionModel?: string;
     public exampleSolutionExplanation?: string;
 
-    constructor(diagramType: UMLDiagramType, course: Course | undefined, exerciseGroup: ExerciseGroup | undefined) {
+    constructor(diagramType: UMLDiagramType | undefined, course: Course | undefined, exerciseGroup: ExerciseGroup | undefined) {
         super(ExerciseType.MODELING);
         this.course = course;
         this.exerciseGroup = exerciseGroup;

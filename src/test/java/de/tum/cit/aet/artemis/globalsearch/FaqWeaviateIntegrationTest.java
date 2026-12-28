@@ -22,8 +22,8 @@ import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.FaqSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for FAQ Weaviate indexing, including cleanup during course deletion.
@@ -31,7 +31,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class FaqWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class FaqWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "faqweaviateint";
 

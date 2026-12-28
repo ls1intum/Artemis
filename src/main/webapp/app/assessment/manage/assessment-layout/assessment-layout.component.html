@@ -26,7 +26,7 @@
     [hasMoreFeedbackRequest]="complaint?.complaintType === MORE_FEEDBACK"
     [complaintHandled]="!!complaint ? complaint.accepted !== undefined : false"
     [complaintType]="complaint?.complaintType"
-    (useAsExampleSubmission)="useAsExampleSubmission.emit()"
+    (useAsExampleSubmission)="useAsExampleSubmission.emit($event)"
 >
     <ng-content select="[jhiBannerSlot]" ngProjectAs="[jhiBannerSlot]" />
 </jhi-assessment-header>

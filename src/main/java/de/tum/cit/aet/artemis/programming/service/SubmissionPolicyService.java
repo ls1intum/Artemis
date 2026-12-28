@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import org.apache.commons.lang3.NotImplementedException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.web.SubmissionPolicyResource;
@@ -28,24 +28,21 @@ import de.tum.cit.aet.artemis.programming.web.SubmissionPolicyResource;
 @Service
 public class SubmissionPolicyService {
 
-    private final ProgrammingExerciseRepository programmingExerciseRepository;
-
     private final SubmissionPolicyRepository submissionPolicyRepository;
 
     private final ProgrammingSubmissionRepository programmingSubmissionRepository;
 
     private final ParticipationRepository participationRepository;
 
-    public SubmissionPolicyService(ProgrammingExerciseRepository programmingExerciseRepository, SubmissionPolicyRepository submissionPolicyRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, ParticipationRepository participationRepository) {
-        this.programmingExerciseRepository = programmingExerciseRepository;
+    public SubmissionPolicyService(SubmissionPolicyRepository submissionPolicyRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
+            ParticipationRepository participationRepository) {
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.participationRepository = participationRepository;
     }
 
     /**
-     * Adds the submission policy to the programming exercise and saves both entities.
+     * Adds the submission policy to the programming exercise and stores it.
      * The submission policy must be set as either active or inactive by the client.
      * Currently, the client always sends inactive policies to prevent unwanted effects
      * on participations.
@@ -55,30 +52,23 @@ public class SubmissionPolicyService {
      * @return the persisted submission policy object that is associated with the programming exercise
      */
     public SubmissionPolicy addSubmissionPolicyToProgrammingExercise(SubmissionPolicy submissionPolicy, ProgrammingExercise programmingExercise) {
-        SubmissionPolicy addedSubmissionPolicy = submissionPolicyRepository.save(submissionPolicy);
-        programmingExercise.setSubmissionPolicy(addedSubmissionPolicy);
-        programmingExerciseRepository.save(programmingExercise);
-        return addedSubmissionPolicy;
+        return submissionPolicyRepository.createFor(programmingExercise, submissionPolicy);
     }
 
     /**
      * Validates the submission policy of a newly created exercise if it exists.
-     * This is only called, when the client posts a new programming exercise either to
-     * the regular programming exercise creation endpoint.
-     * In this case, the submission policy is activated by default.
+     * This is only called when a programming exercise is created or imported.
+     * In this case, the submission policy is activated by default. It is stored once the exercise exists, because it
+     * holds the key to the exercise.
      *
-     * @param programmingExercise that contains the submission policy that is to be checked
+     * @param submissionPolicy the submission policy that is to be checked, or null if the exercise has none
      */
-    public void validateSubmissionPolicyCreation(ProgrammingExercise programmingExercise) {
-        SubmissionPolicy submissionPolicy = programmingExercise.getSubmissionPolicy();
+    public void validateSubmissionPolicyCreation(@Nullable SubmissionPolicy submissionPolicy) {
         if (submissionPolicy == null) {
             return;
         }
         submissionPolicy.setActive(true);
         validateSubmissionPolicy(submissionPolicy);
-        submissionPolicy = submissionPolicyRepository.save(submissionPolicy);
-        submissionPolicy.setProgrammingExercise(programmingExercise);
-        programmingExercise.setSubmissionPolicy(submissionPolicy);
     }
 
     /**
@@ -119,15 +109,12 @@ public class SubmissionPolicyService {
     }
 
     /**
-     * Removes the submission policy of a programming exercise. Before the policy is removed,
-     * the effect on participations is removed.
+     * Removes the submission policy of a programming exercise. With the policy, its effect on participations ends.
      *
      * @param programmingExercise for which the submission policy should be removed
      */
     public void removeSubmissionPolicyFromProgrammingExercise(ProgrammingExercise programmingExercise) {
-        disableSubmissionPolicy(programmingExercise.getSubmissionPolicy());
-        programmingExercise.setSubmissionPolicy(null);
-        programmingExerciseRepository.save(programmingExercise);
+        submissionPolicyRepository.deleteByProgrammingExerciseId(programmingExercise.getId());
     }
 
     /**
@@ -195,12 +182,11 @@ public class SubmissionPolicyService {
      * every participation repository with 5 submissions is unlocked.
      *
      * @param programmingExercise for which the submission policy should be changed
+     * @param originalPolicy      the stored submission policy of the exercise
      * @param newPolicy           with updates attribute values
      * @return the updated submission policy
      */
-    public SubmissionPolicy updateSubmissionPolicy(ProgrammingExercise programmingExercise, SubmissionPolicy newPolicy) {
-        SubmissionPolicy originalPolicy = programmingExercise.getSubmissionPolicy();
-
+    public SubmissionPolicy updateSubmissionPolicy(ProgrammingExercise programmingExercise, SubmissionPolicy originalPolicy, SubmissionPolicy newPolicy) {
         // Case 1: The original and new submission policies are both lock repository policies. Nothing to do
         if (originalPolicy instanceof LockRepositoryPolicy && newPolicy instanceof LockRepositoryPolicy) {
             originalPolicy.setSubmissionLimit(newPolicy.getSubmissionLimit());
@@ -212,12 +198,10 @@ public class SubmissionPolicyService {
             updateSubmissionPenaltyPolicy((SubmissionPenaltyPolicy) originalPolicy, (SubmissionPenaltyPolicy) newPolicy);
         }
 
-        // Case 3: A policy type change replaces the @OneToOne entity. Clearing the old id makes JPA insert the
-        // replacement instead of merging the previous policy.
+        // Case 3: A policy of another type is another row, which takes the place of the previous one.
         else {
-            newPolicy.setId(null);
-            newPolicy = addSubmissionPolicyToProgrammingExercise(newPolicy, programmingExercise);
-            return enableSubmissionPolicy(newPolicy);
+            newPolicy.setActive(true);
+            return submissionPolicyRepository.replaceFor(programmingExercise, newPolicy);
         }
         return submissionPolicyRepository.save(originalPolicy);
     }

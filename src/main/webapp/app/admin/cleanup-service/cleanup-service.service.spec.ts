@@ -25,11 +25,6 @@ describe('DataCleanupService', () => {
     const mockDate = dayjs();
     const mockExecutionRecord: CleanupServiceExecutionRecordDTO = { executionDate: mockDate, jobType: 'deleteOrphans' };
     const mockOrphanCount: OrphanCleanupCountDTO = {
-        orphanFeedbackForOrphanResults: 0,
-        orphanLongFeedbackTextForOrphanResults: 0,
-        orphanTextBlockForOrphanResults: 0,
-        orphanRating: 2,
-        orphanResultsWithoutParticipation: 0,
         orphanFeedbackMessage: 0,
     };
 

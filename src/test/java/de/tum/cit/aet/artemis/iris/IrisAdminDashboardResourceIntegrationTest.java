@@ -193,10 +193,10 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void timeSeries_emptyWindow_keepsUtcBucketAndZeroMap(String span) throws Exception {
         JsonNode body = request.get(dashboardUrl("time-series&span=" + span + "&metric=SESSIONS"), HttpStatus.OK, JsonNode.class);
         assertThat(body.get("metric").asString()).isEqualTo("SESSIONS");
-        assertThat(body.get("entries").size()).isEqualTo(1);
+        assertThat(body.get("entries")).hasSize(1);
         JsonNode bucket = body.get("entries").get(0);
         assertThat(bucket.get("bucketStart").asString()).isEqualTo("2023-02-03T00:00:00Z");
-        assertThat(bucket.get("series").size()).isEqualTo(2);
+        assertThat(bucket.get("series")).hasSize(2);
         assertThat(bucket.get("series").get("total").asDouble()).isZero();
         assertThat(bucket.get("series").get("active").asDouble()).isZero();
     }
@@ -208,10 +208,10 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void timeSeries_allMetrics_keepCompleteNumericMaps(String metric, String expectedKeys) throws Exception {
         JsonNode body = request.get(dashboardUrl("time-series&span=DAY&metric=" + metric), HttpStatus.OK, JsonNode.class);
         assertThat(body.get("metric").asString()).isEqualTo(metric);
-        assertThat(body.get("entries").size()).isEqualTo(1);
+        assertThat(body.get("entries")).hasSize(1);
         JsonNode series = body.get("entries").get(0).get("series");
         String[] keys = expectedKeys.split(" ");
-        assertThat(series.size()).isEqualTo(keys.length);
+        assertThat(series).hasSize(keys.length);
         for (String key : keys) {
             assertThat(series.has(key)).as(key).isTrue();
             assertThat(series.get(key).isNumber()).isTrue();
@@ -223,7 +223,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     @WithMockUser(username = "admin", roles = "ADMIN")
     void overview_emptyWindow_serializesAllZeroMetrics() throws Exception {
         JsonNode body = request.get(dashboardUrl("overview"), HttpStatus.OK, JsonNode.class);
-        assertThat(body.size()).isEqualTo(IrisDashboardOverviewDTO.class.getRecordComponents().length);
+        assertThat(body).hasSize(IrisDashboardOverviewDTO.class.getRecordComponents().length);
         for (var component : IrisDashboardOverviewDTO.class.getRecordComponents()) {
             assertThat(body.has(component.getName())).as(component.getName()).isTrue();
             assertThat(body.get(component.getName()).isNumber()).isTrue();
@@ -236,7 +236,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void dashboardSerialization_preservesFalseZeroAndNonEmptyOmissions() {
         var config = new IrisDashboardConfigDTO(90, 5, false, "", false, 0, 0, 0, 0, 0, 0);
         JsonNode body = jsonMapper.valueToTree(config);
-        assertThat(body.size()).isEqualTo(10);
+        assertThat(body).hasSize(10);
         assertThat(body.has("digestCron")).isFalse();
         for (var component : IrisDashboardConfigDTO.class.getRecordComponents()) {
             if (!component.getName().equals("digestCron")) {
@@ -300,8 +300,9 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
         assertThat(byModel.getFirst()[0]).isEqualTo(model);
         assertThat(((Number) byModel.getFirst()[2]).doubleValue()).isCloseTo(expectedCost, within(0.001));
         assertThat(((Number) byModel.getFirst()[3]).longValue()).isEqualTo(1);
-        assertThat(llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(expectedCost, within(0.001));
-        assertThat(llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId())).isEqualTo(1);
+        var cost = llmTokenUsageTraceRepository.findCourseCost(course.getId());
+        assertThat(cost.totalCostUsd()).isCloseTo(expectedCost, within(0.001));
+        assertThat(cost.unpricedRequests()).isEqualTo(1);
         var courseStats = courseStatsService.getStatsForDetailView(course, null);
         assertThat(courseStats.currentTotalLlmCostInUsd()).isCloseTo(expectedCost, within(0.001));
         assertThat(courseStats.unpricedLlmRequestCount()).isEqualTo(1);

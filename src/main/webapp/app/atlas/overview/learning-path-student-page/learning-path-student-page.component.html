@@ -6,9 +6,9 @@
     } @else if (learningPath() && learningPath()!.startedByStudent) {
         <jhi-learning-path-student-nav [learningPathId]="learningPath()!.id" />
         <div class="overflow-auto">
-            @if (currentLearningObject()?.type === LearningObjectType.LECTURE) {
+            @if (currentLearningObject()?.type === LearningObjectType.Lecture) {
                 <jhi-learning-path-lecture-unit [courseId]="courseId()" [lectureUnitId]="currentLearningObject()!.id" />
-            } @else if (currentLearningObject()?.type === LearningObjectType.EXERCISE) {
+            } @else if (currentLearningObject()?.type === LearningObjectType.Exercise) {
                 <jhi-learning-path-exercise [courseId]="courseId()" [exerciseId]="currentLearningObject()!.id" />
             } @else if (!isLearningPathNavigationLoading()) {
                 <div class="flex h-full w-full items-center justify-center">

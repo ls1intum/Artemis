@@ -25,4 +25,14 @@ public final class MultipleChoiceSubmittedAnswerSelection implements SubmittedAn
     public void setSelectedOptionIds(List<Long> selectedOptionIds) {
         this.selectedOptionIds = selectedOptionIds != null ? selectedOptionIds : new ArrayList<>();
     }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof MultipleChoiceSubmittedAnswerSelection that && selectedOptionIds.equals(that.selectedOptionIds);
+    }
+
+    @Override
+    public int hashCode() {
+        return selectedOptionIds.hashCode();
+    }
 }

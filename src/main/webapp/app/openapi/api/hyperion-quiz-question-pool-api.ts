@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizQuestionPoolDeletion } from '../model/quiz-question-pool-deletion';
 import { QuizQuestionPoolEdit } from '../model/quiz-question-pool-edit';
@@ -36,7 +36,7 @@ import { QuizQuestionPoolReviewed } from '../model/quiz-question-pool-reviewed';
 import { QuizQuestionPoolStudentPractice } from '../model/quiz-question-pool-student-practice';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class HyperionQuizQuestionPoolApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -77,7 +77,8 @@ export class HyperionQuizQuestionPoolApi {
         appendQueryParam(queryParams, 'competencyIds', competencyIds);
         appendQueryParam(queryParams, 'lectureUnitIds', lectureUnitIds);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${query}`;
         return this.http.delete<QuizQuestionPoolDeletion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -144,7 +145,8 @@ export class HyperionQuizQuestionPoolApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${query}`;
         return this.http.get<QuizQuestionPoolPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

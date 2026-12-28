@@ -162,7 +162,6 @@ export class ProfileInfo {
     public sshCloneURLTemplate!: string;
     public studentExamStoreSessionData!: boolean;
     public testServer!: boolean;
-    public textAssessmentAnalyticsEnabled!: boolean;
     public theiaPortalURL?: string;
     public useExternal!: boolean;
     public versionControlName!: string;
@@ -175,6 +174,8 @@ export class ProfileInfo {
     public allowedCustomDockerNetworks!: string[];
     /** Comma separated hosts that images of rendered markdown may come from. Empty or absent allows every host. */
     public allowedImageHosts?: string;
+    /** The beginning of the package name that is proposed for new Java and Kotlin exercises. Empty or absent proposes names without a prefix. */
+    public packageNamePrefix?: string;
     /** Whether seasonal decorations such as the Christmas logo are shown. An `INFO_*` environment variable delivers it as a string. */
     public seasonalFeaturesEnabled?: boolean | string;
 }

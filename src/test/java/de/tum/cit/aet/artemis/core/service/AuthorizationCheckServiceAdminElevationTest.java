@@ -319,7 +319,8 @@ class AuthorizationCheckServiceAdminElevationTest {
     @Test
     void unreadMessagesRequireElevationAndAnActiveAdministratorWhenMembershipIsMissing() {
         when(userRepository.getCurrentUserLogin()).thenReturn("admin");
-        when(userRepository.findCourseViewer("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))).thenReturn(Optional.of(new CourseViewerDTO(1L, false, false)));
+        when(userRepository.findCourseViewer("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)))
+                .thenReturn(Optional.of(new CourseViewerDTO(1L, false, false, false)));
 
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
         verify(userRepository, never()).isAdmin("admin");
@@ -327,6 +328,6 @@ class AuthorizationCheckServiceAdminElevationTest {
         authenticate("admin", Role.ADMIN);
         when(userRepository.isAdmin("admin")).thenReturn(false, true);
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
-        assertThat(authorizationCheckService.getCurrentCourseViewerElseThrow(2L)).isEqualTo(new CourseViewerDTO(1L, false, true));
+        assertThat(authorizationCheckService.getCurrentCourseViewerElseThrow(2L)).isEqualTo(new CourseViewerDTO(1L, false, true, true));
     }
 }

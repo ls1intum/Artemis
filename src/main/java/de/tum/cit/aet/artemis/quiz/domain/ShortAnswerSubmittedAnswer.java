@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz.domain;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -12,8 +13,6 @@ import jakarta.persistence.Entity;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
 
@@ -29,7 +28,6 @@ import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
  */
 @Entity
 @DiscriminatorValue(value = "SA")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
 
     private ShortAnswerSubmittedAnswerSelection saSelection() {
@@ -71,7 +69,8 @@ public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
      * @return the resolved submitted texts
      */
     public Set<ShortAnswerSubmittedText> getSubmittedTexts() {
-        Set<ShortAnswerSubmittedText> result = new HashSet<>();
+        // Keeps the stored order: the client sends it back, and texts in another order would count as a changed answer.
+        Set<ShortAnswerSubmittedText> result = new LinkedHashSet<>();
         if (!(getSelection() instanceof ShortAnswerSubmittedAnswerSelection selection)) {
             return result;
         }

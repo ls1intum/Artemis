@@ -140,12 +140,12 @@ public class ProgrammingExerciseReEvaluationService {
             else {
                 exerciseVersionService.createExerciseVersion(savedExercise, user);
             }
-            // The policy is a lazy relation that the update does not load, so the response would show none. The update leaves it as it is, and the response carries the stored one.
+            // The update leaves the submission policy as it is, and the response carries the stored one.
             // It is read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening, which a
             // retry would not repeat, as it would take the saved due date for the original one.
-            savedExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId()));
+            var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId());
 
-            return ProgrammingExerciseResponseDTO.of(savedExercise, buildConfig);
+            return ProgrammingExerciseResponseDTO.of(savedExercise, buildConfig, submissionPolicy);
         }
     }
 }

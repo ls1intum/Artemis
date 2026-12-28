@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.text.api.TextRepositoryApi;
 
@@ -99,6 +100,8 @@ public class ExerciseVersionService {
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final GitService gitService;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
@@ -137,7 +140,9 @@ public class ExerciseVersionService {
             UserRepository userRepository, ExerciseEditorSyncService exerciseEditorSyncService, ChannelRepository channelRepository,
             ExerciseReviewVersionChangeService exerciseReviewVersionChangeService, ApplicationEventPublisher eventPublisher, JsonMapper objectMapper,
             @Qualifier("exerciseVersionTaskExecutor") Executor exerciseVersionExecutor, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
+            SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.liveSaveApi = liveSaveApi;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
@@ -350,7 +355,8 @@ public class ExerciseVersionService {
         var resolvedCommitHashes = ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService);
         var programmingCommitHashes = overlayCommitHashes(resolvedCommitHashes, repositoryCommitIds);
         var buildConfig = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()) : null;
-        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, programmingCommitHashes);
+        var submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()) : null;
+        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, submissionPolicy, programmingCommitHashes);
         // Normalize through JSON round-trip to ensure consistent null/empty list handling
         // (@JsonInclude(NON_EMPTY) causes empty lists to become null after deserialization)
         ExerciseSnapshotDTO exerciseSnapshot = objectMapper.readValue(objectMapper.writeValueAsString(rawSnapshot), ExerciseSnapshotDTO.class);

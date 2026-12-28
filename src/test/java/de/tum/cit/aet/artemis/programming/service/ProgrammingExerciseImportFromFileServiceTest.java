@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -91,8 +92,8 @@ class ProgrammingExerciseImportFromFileServiceTest {
         var importedExercise = importFixture("valid-import.zip");
 
         InOrder importOrder = inOrder(programmingExerciseImportRepositoryService, programmingExerciseCreationUpdateService);
-        importOrder.verify(programmingExerciseCreationUpdateService).createProgrammingExercise(any(ProgrammingExercise.class), any(ProgrammingExerciseBuildConfig.class), eq(false),
-                eq(true));
+        importOrder.verify(programmingExerciseCreationUpdateService).createProgrammingExercise(any(ProgrammingExercise.class), any(ProgrammingExerciseBuildConfig.class), isNull(),
+                eq(false), eq(true));
         importOrder.verify(programmingExerciseImportRepositoryService).importRepositoriesFromFile(eq(importedExercise), any(Path.class), any(User.class));
         importOrder.verify(programmingExerciseCreationUpdateService).setupBuildPlansAndTriggerInitialBuilds(importedExercise);
     }
@@ -135,7 +136,7 @@ class ProgrammingExerciseImportFromFileServiceTest {
         importedExercise.setTemplateRepositoryUri("http://artemis.example/git/ABC/abc-exercise.git");
         importedExercise.setSolutionRepositoryUri("http://artemis.example/git/ABC/abc-solution.git");
         importedExercise.setTestRepositoryUri("http://artemis.example/git/ABC/abc-tests.git");
-        when(programmingExerciseCreationUpdateService.createProgrammingExercise(eq(originalExercise), any(ProgrammingExerciseBuildConfig.class), eq(false), eq(true)))
+        when(programmingExerciseCreationUpdateService.createProgrammingExercise(eq(originalExercise), any(ProgrammingExerciseBuildConfig.class), isNull(), eq(false), eq(true)))
                 .thenReturn(importedExercise);
         when(programmingExerciseCreationUpdateService.setupBuildPlansAndTriggerInitialBuilds(importedExercise)).thenReturn(importedExercise);
 
@@ -163,7 +164,7 @@ class ProgrammingExerciseImportFromFileServiceTest {
         }
         MockMultipartFile zipFile = new MockMultipartFile("file", fixtureName, "application/zip", bytes);
 
-        programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(originalExercise, new ProgrammingExerciseBuildConfig(), zipFile, new Course(), new User());
+        programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(originalExercise, new ProgrammingExerciseBuildConfig(), null, zipFile, new Course(), new User());
         return importedExercise;
     }
 

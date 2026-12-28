@@ -10,7 +10,7 @@ import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPag
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * An exam supervisor (a tutor or above) can trigger the attendance check of a single student who is taking the exam. The student is
@@ -27,13 +27,12 @@ test.describe('Exam attendance check', { tag: '@slow' }, () => {
         return page;
     }
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', async ({ cleanup }) => {
         for (const openedPage of openedPages) {
             await openedPage.context().close();
         }
         openedPages = [];
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('A tutor triggers the attendance check of one student, who is shown the check', async ({ browser, login, examAPIRequests, exerciseAPIRequests }) => {

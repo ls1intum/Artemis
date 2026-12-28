@@ -21,8 +21,8 @@ describe('ReEvaluateDragAndDropQuestionComponent', () => {
     const fileName3 = 'test3.png';
     const file3 = new File([], fileName3);
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -30,12 +30,10 @@ describe('ReEvaluateDragAndDropQuestionComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ReEvaluateDragAndDropQuestionComponent);
-                component = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(ReEvaluateDragAndDropQuestionComponent);
+        component = fixture.componentInstance;
     });
 
     afterEach(() => {

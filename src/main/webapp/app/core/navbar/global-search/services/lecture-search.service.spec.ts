@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LectureSearchService } from './lecture-search.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { LectureSearchResult } from 'app/core/navbar/global-search/models/lecture-search-result.model';
+import { PyrisLectureSearchResult } from 'app/openapi/model/pyris-lecture-search-result';
 
 describe('LectureSearchService', () => {
     let service: LectureSearchService;
@@ -26,10 +26,10 @@ describe('LectureSearchService', () => {
         expect(service).toBeTruthy();
     });
 
-    it('should POST to api/iris/lecture-search with query and default limit of 10', () => {
+    it('should POST to /api/iris/lecture-search with query and default limit of 10', () => {
         service.search('angular signals').subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.method).toBe('POST');
         expect(req.request.body).toEqual({ query: 'angular signals', limit: 10 });
 
@@ -40,7 +40,7 @@ describe('LectureSearchService', () => {
         service.search('signals').subscribe();
         service.search('signals', 10, undefined, undefined, true).subscribe();
 
-        const [loud, silent] = httpTesting.match('api/iris/lecture-search');
+        const [loud, silent] = httpTesting.match('/api/iris/lecture-search');
         expect(loud.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(false);
         expect(silent.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
 
@@ -51,7 +51,7 @@ describe('LectureSearchService', () => {
     it('should accept a custom limit', () => {
         service.search('spring boot', 25).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).toEqual({ query: 'spring boot', limit: 25 });
 
         req.flush([]);
@@ -60,7 +60,7 @@ describe('LectureSearchService', () => {
     it('should include courseIds in the body when a non-empty array is passed', () => {
         service.search('signals', 10, [3, 7]).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).toEqual({ query: 'signals', limit: 10, courseIds: [3, 7] });
 
         req.flush([]);
@@ -69,7 +69,7 @@ describe('LectureSearchService', () => {
     it('should include excludeCourseIds in the body when a non-empty array is passed', () => {
         service.search('signals', 10, undefined, [5]).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).toEqual({ query: 'signals', limit: 10, excludeCourseIds: [5] });
 
         req.flush([]);
@@ -78,7 +78,7 @@ describe('LectureSearchService', () => {
     it('should omit excludeCourseIds from the body when an empty array is passed', () => {
         service.search('signals', 10, undefined, []).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).toEqual({ query: 'signals', limit: 10 });
 
         req.flush([]);
@@ -87,7 +87,7 @@ describe('LectureSearchService', () => {
     it('should omit courseIds from the body when an empty array is passed', () => {
         service.search('signals', 10, []).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).not.toHaveProperty('courseIds');
         expect(req.request.body).toEqual({ query: 'signals', limit: 10 });
 
@@ -97,14 +97,14 @@ describe('LectureSearchService', () => {
     it('should omit courseIds from the body when the argument is omitted', () => {
         service.search('signals').subscribe();
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         expect(req.request.body).not.toHaveProperty('courseIds');
 
         req.flush([]);
     });
 
     it('should return the results from the server', () => {
-        const mockResults: LectureSearchResult[] = [
+        const mockResults: PyrisLectureSearchResult[] = [
             {
                 course: { id: 1, name: 'Advanced Web Development' },
                 lecture: { id: 1, name: 'Angular Basics' },
@@ -120,12 +120,12 @@ describe('LectureSearchService', () => {
             },
         ];
 
-        let actualResults: LectureSearchResult[] | undefined;
+        let actualResults: PyrisLectureSearchResult[] | undefined;
         service.search('signals').subscribe((results) => {
             actualResults = results;
         });
 
-        const req = httpTesting.expectOne('api/iris/lecture-search');
+        const req = httpTesting.expectOne('/api/iris/lecture-search');
         req.flush(mockResults);
 
         expect(actualResults).toEqual(mockResults);

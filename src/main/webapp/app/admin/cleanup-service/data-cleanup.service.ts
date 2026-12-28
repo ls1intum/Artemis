@@ -20,11 +20,6 @@ export interface CleanupServiceExecutionRecordDTO {
 export type CleanupCount = Record<string, number>;
 
 export type OrphanCleanupCountDTO = {
-    orphanFeedbackForOrphanResults: number;
-    orphanLongFeedbackTextForOrphanResults: number;
-    orphanTextBlockForOrphanResults: number;
-    orphanRating: number;
-    orphanResultsWithoutParticipation: number;
     orphanFeedbackMessage: number;
 };
 

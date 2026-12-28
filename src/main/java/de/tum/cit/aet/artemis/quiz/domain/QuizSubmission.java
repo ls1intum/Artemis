@@ -14,9 +14,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.validation.Valid;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
@@ -25,7 +22,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
  */
 @Entity
 @DiscriminatorValue(value = "Q")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class QuizSubmission extends Submission {
 
     @Column(name = "score_in_points")
@@ -188,16 +184,7 @@ public class QuizSubmission extends Submission {
      * @param quizQuestions the quiz questions of the {@link QuizExercise} this submission belongs to. These questions are needed to calculate the score for each submitted answer.
      */
     public void calculateAndUpdateScores(List<QuizQuestion> quizQuestions) {
-        // set scores for all questions
-        for (QuizQuestion quizQuestion : quizQuestions) {
-            // search for submitted answer for this quizQuestion
-            SubmittedAnswer submittedAnswer = getSubmittedAnswerForQuestion(quizQuestion);
-            if (submittedAnswer != null) {
-                submittedAnswer.setScoreInPoints(quizQuestion.scoreForAnswer(submittedAnswer));
-            }
-        }
-        // set total score
-        setScoreInPoints(getScoreInPoints(quizQuestions));
+        setScoreInPoints(calculateScore(quizQuestions, true));
     }
 
     /**
@@ -207,20 +194,27 @@ public class QuizSubmission extends Submission {
      * @return the resulting score
      */
     public Double getScoreInPoints(List<QuizQuestion> quizQuestions) {
+        return calculateScore(quizQuestions, false);
+    }
+
+    private double calculateScore(List<QuizQuestion> quizQuestions, boolean updateAnswers) {
         double score = 0.0;
         // iterate through all quizQuestions of this quiz
         for (QuizQuestion quizQuestion : quizQuestions) {
             // search for submitted answer for this quizQuestion
             SubmittedAnswer submittedAnswer = getSubmittedAnswerForQuestion(quizQuestion);
             if (submittedAnswer != null) {
-                score += quizQuestion.scoreForAnswer(submittedAnswer);
+                double points = quizQuestion.scoreForAnswer(submittedAnswer);
+                if (updateAnswers) {
+                    submittedAnswer.setScoreInPoints(points);
+                }
+                score += points;
             }
         }
         return score;
     }
 
     @Override
-    @JsonIgnore
     public boolean isEmpty() {
         return submittedAnswers == null || submittedAnswers.isEmpty();
     }

@@ -78,7 +78,14 @@ describe('FAQ import dialog', () => {
         expect(row?.textContent).toContain('Where are the slides?');
         expect(row?.textContent).toContain('Previous course');
         expect(row?.textContent).toContain('WS25');
-        expect(row?.querySelector('details')).not.toBeNull();
+        const preview = row?.querySelector<HTMLButtonElement>('[data-testid="faq-import-preview-10"] button');
+        expect(document.body.querySelector('#faq-import-answer-10')).toBeNull();
+        preview?.click();
+        fixture.detectChanges();
+        expect(document.body.querySelector('#faq-import-answer-10')).not.toBeNull();
+        preview?.click();
+        fixture.detectChanges();
+        expect(document.body.querySelector('#faq-import-answer-10')).toBeNull();
         expect(document.body.querySelector<HTMLButtonElement>('[data-testid="faq-import-submit"] button')?.disabled).toBe(true);
         select(10);
         expect(document.body.querySelector<HTMLButtonElement>('[data-testid="faq-import-submit"] button')?.disabled).toBe(false);

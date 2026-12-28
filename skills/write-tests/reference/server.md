@@ -40,6 +40,43 @@ assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toIn
 
 Comparing the `ZonedDateTime` values directly passes locally in one timezone and fails in another.
 
+## Test duration
+
+The integration tests of a base class run one after the other, and most of their time is setup and database access. Before you add
+to a `@BeforeEach`, check how many of the test methods need it, and create the rest in the tests that do.
+
+- Create only the records that the test compares or counts. To reach a limit, request a small page or let a mocked repository return a full
+  one instead of storing more records than the page size. `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type;
+  use `addEnrolledEmptyCourse` if the test does not look at them.
+- Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
+  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each. `addUsers` resets the existing users
+  of the prefix and removes all course roles. Give people outside the course their own prefix, and create them with `addFurtherUsers`,
+  which keeps the roles of the first group.
+- Set all values of a course or an exercise first, then store it once with `testEntityStore.store(...)`. It creates the configuration rows as
+  well. Several repository calls of a helper can share a transaction with `testEntityStore.inOneTransaction(...)`, but never the operation
+  under test.
+- A new programming exercise with its template and solution participations takes one call of
+  `ProgrammingExerciseParticipationUtilService.storeWithParticipations`.
+- `ProgrammingExerciseTestService.setup` creates a course, an exam and Git repositories. Use `connect` if the test only calls helpers of
+  the service with its own exercises.
+- The `@ResourceLock` of the base class already runs its tests one after the other. Do not add `@Execution(SAME_THREAD)`, which queues
+  the class behind the tests of all other contexts. `@Isolated` stops everything else in the JVM while the class runs. Use it only for state
+  of the whole JVM, for example the locale or a log level, and give the reason in the annotation.
+- Tests without a base class run one after the other. Add `@Execution(CONCURRENT)` only to a class that mostly waits, for example for a
+  container, and shares no static state.
+- To check that something did not happen, call `awaitAsyncWork()` and then `verify(mock, never())`. A fixed time such as
+  `after(1000).never()` always costs that time, and it can end too early on a busy machine. The fixed time remains necessary if the work
+  starts on a scheduler or thread that `awaitAsyncWork()` does not cover.
+- Do not wait with `Thread.sleep`. Pass a `MutableClock` to a class that takes a clock, or set one with `TimeUtil.setClock`. The latter affects
+  only code that calls `TimeUtil.now()` on the thread of the test, and needs `TimeUtil.resetClock()` in `@AfterEach`. Use a latch in the mock if
+  the test has to observe an intermediate state, such as a running build.
+- A LocalCI test that needs a build calls `startIdleBuildAgent()` of `AbstractProgrammingIntegrationLocalCILocalVCTest` in its setup, because
+  other classes of the context stop the shared agent.
+- `@Disabled` needs a reason that says what has to happen before the test can run (`ArchitectureTest.testDisabledTestsStateTheReason`). Fix the
+  test, or delete it if another test covers the behavior.
+- Migration tests share two database containers through `MigrationTestDatabases`. Do not write another `jdbc:tc:` URL.
+- An architecture test takes its classes from `AbstractArchitectureTest`. Importing them again takes more than ten seconds.
+
 ## Shared spies and background threads
 
 For `UnfinishedStubbingException`, check for an incomplete stub first. If it only fails in the suite,

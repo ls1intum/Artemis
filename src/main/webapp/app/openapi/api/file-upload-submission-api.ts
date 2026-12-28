@@ -13,14 +13,14 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FileUploadSubmission } from '../model/file-upload-submission';
 import { FileUploadSubmissionInput } from '../model/file-upload-submission-input';
 import { appendQueryParam } from './query-params';
 import { appendFile, appendJson } from './multipart';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class FileUploadSubmissionApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -56,7 +56,8 @@ export class FileUploadSubmissionApi {
         appendQueryParam(queryParams, 'assessedByMe', assessedByMe);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submissions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submissions${query}`;
         return this.http.get<Array<FileUploadSubmission>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -95,7 +96,8 @@ export class FileUploadSubmissionApi {
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}${query}`;
         return this.http.get<FileUploadSubmission>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -112,7 +114,8 @@ export class FileUploadSubmissionApi {
         appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submission-without-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submission-without-assessment${query}`;
         return this.http.get<(FileUploadSubmission) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -127,7 +130,8 @@ export class FileUploadSubmissionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submissions/assessed-by-me${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submissions/assessed-by-me${query}`;
         return this.http.get<Array<FileUploadSubmission>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

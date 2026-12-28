@@ -58,8 +58,8 @@ describe('CourseTrainingQuizComponent', () => {
     ];
     const loadedQuestions = mockQuestions.map(({ quizQuestionWithSolutionDTO, isRated }) => ({ question: toQuizQuestion(quizQuestionWithSolutionDTO), isRated }));
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CourseTrainingQuizComponent],
             providers: [
                 provideHttpClient(),
@@ -81,24 +81,23 @@ describe('CourseTrainingQuizComponent', () => {
             ],
         })
             .overrideTemplate(CourseTrainingQuizComponent, '')
-            .compileComponents()
-            .then(() => {
-                quizTrainingApi = TestBed.inject(QuizTrainingApi);
-                vi.spyOn(quizTrainingApi, 'getQuizQuestionsForPractice').mockReturnValue(
-                    of(
-                        new HttpResponse<QuizQuestionTraining[]>({
-                            body: mockQuestions,
-                            headers: { get: (key: string) => (key === 'X-Has-Next' ? 'false' : '3') } as any,
-                        }),
-                    ),
-                );
-                vi.spyOn(TestBed.inject(CourseManagementService), 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+            .compileComponents();
 
-                vi.spyOn(TestBed.inject(Router), 'navigate').mockReturnValue(Promise.resolve(true));
-                fixture = TestBed.createComponent(CourseTrainingQuizComponent);
-                component = fixture.componentInstance;
-                fixture.detectChanges();
-            });
+        quizTrainingApi = TestBed.inject(QuizTrainingApi);
+        vi.spyOn(quizTrainingApi, 'getQuizQuestionsForPractice').mockReturnValue(
+            of(
+                new HttpResponse<QuizQuestionTraining[]>({
+                    body: mockQuestions,
+                    headers: { get: (key: string) => (key === 'X-Has-Next' ? 'false' : '3') } as any,
+                }),
+            ),
+        );
+        vi.spyOn(TestBed.inject(CourseManagementService), 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+
+        vi.spyOn(TestBed.inject(Router), 'navigate').mockReturnValue(Promise.resolve(true));
+        fixture = TestBed.createComponent(CourseTrainingQuizComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
     });
 
     afterEach(() => {

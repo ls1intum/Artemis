@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /**
@@ -77,7 +78,8 @@ class ProgrammingExerciseExportServiceCourseTest {
     void setUp() {
         exportService = new ProgrammingExerciseExportService(programmingExerciseRepository, programmingExerciseTaskService, studentParticipationRepository, fileService, gitService,
                 gitRepositoryExportService, repositoryExportGitService, zipFileService, JsonMapper.builder().build(), auxiliaryRepositoryRepository, buildPlanRepository,
-                programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class));
+                programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
+                mock(SubmissionPolicyRepository.class));
     }
 
     @Test

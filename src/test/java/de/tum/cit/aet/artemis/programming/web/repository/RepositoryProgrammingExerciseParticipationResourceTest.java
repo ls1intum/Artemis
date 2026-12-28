@@ -53,7 +53,6 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -110,9 +109,6 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     private ProgrammingSubmissionTestRepository programmingSubmissionRepository;
 
     @Mock
-    private SubmissionPolicyRepository submissionPolicyRepository;
-
-    @Mock
     private RepositoryAccessService repositoryAccessService;
 
     @Mock
@@ -135,8 +131,8 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     @BeforeEach
     void setUp() {
         resource = new RepositoryProgrammingExerciseParticipationResource(userRepository, authCheckService, participationAuthCheckService, gitService, repositoryService,
-                participationService, programmingExerciseRepository, participationRepository, buildLogService, programmingSubmissionRepository, submissionPolicyRepository,
-                repositoryAccessService, Optional.of(localVCPushProcessingService), repositoryParticipationService,
+                participationService, programmingExerciseRepository, participationRepository, buildLogService, programmingSubmissionRepository, repositoryAccessService,
+                Optional.of(localVCPushProcessingService), repositoryParticipationService,
                 org.mockito.Mockito.mock(de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.class));
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
@@ -162,16 +158,12 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     }
 
     @Test
-    void getRepository_attachesTheSubmissionPolicyBeforeTheAccessIsChecked() throws Exception {
-        // The number of allowed submissions is part of the access decision, so it has to be on the exercise before the check.
+    void getRepository_checksTheAccess() throws Exception {
         withAccessibleParticipation();
-        var policy = new de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy();
-        when(submissionPolicyRepository.findByProgrammingExerciseId(EXERCISE_ID)).thenReturn(policy);
 
         var found = resource.getRepository(PARTICIPATION_ID, RepositoryActionType.READ, true, false);
 
         assertThat(found).isSameAs(repository);
-        assertThat(exercise.getSubmissionPolicy()).isSameAs(policy);
         verify(repositoryAccessService).checkAccessRepositoryElseThrow(participation, user, exercise, RepositoryActionType.READ);
     }
 

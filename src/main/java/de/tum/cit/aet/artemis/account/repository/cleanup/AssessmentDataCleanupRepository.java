@@ -236,7 +236,7 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
      * participations themselves can be removed. The example submissions stay: they belong to the exercise.
      *
      * <p>
-     * Addressed natively because {@code tutor_participation_trained_example_submissions} is a join table and has no
+     * Addressed natively because {@code tutor_participation_trained_example} is a join table and has no
      * entity of its own.
      *
      * @param userId the account being deleted
@@ -245,7 +245,7 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
     @Modifying
     @Transactional // ok because of delete
     @Query(nativeQuery = true, value = """
-            DELETE FROM tutor_participation_trained_example_submissions
+            DELETE FROM tutor_participation_trained_example
             WHERE tutor_participation_id IN (SELECT id FROM tutor_participation WHERE tutor_id = :userId)
             """)
     int deleteTrainedExampleSubmissionLinks(@Param("userId") long userId);

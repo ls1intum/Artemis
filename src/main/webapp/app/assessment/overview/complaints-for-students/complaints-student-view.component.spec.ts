@@ -39,6 +39,7 @@ describe('ComplaintsStudentViewComponent', () => {
         id: 1,
         complaintsEnabled: true,
         maxComplaintTimeDays: complaintTimeLimitDays,
+        maxComplaints: 3,
         requestMoreFeedbackEnabled: true,
         maxRequestMoreFeedbackTimeDays: complaintTimeLimitDays,
     };
@@ -152,7 +153,7 @@ describe('ComplaintsStudentViewComponent', () => {
             expectExamDefault();
             expect(component.complaint()).toBeUndefined();
             expect(complaintBySubmissionMock).toHaveBeenCalledTimes(1);
-            expect(numberOfAllowedComplaintsMock).toHaveBeenCalledTimes(1);
+            expect(numberOfAllowedComplaintsMock).not.toHaveBeenCalled();
             expect(userMock).toHaveBeenCalledTimes(1);
         });
 
@@ -171,7 +172,7 @@ describe('ComplaintsStudentViewComponent', () => {
             expectExamDefault();
             expect(component.complaint()).toStrictEqual(complaintService.convertComplaintFromServer(complaint, component.result()!));
             expect(complaintBySubmissionMock).toHaveBeenCalledTimes(1);
-            expect(numberOfAllowedComplaintsMock).toHaveBeenCalledTimes(1);
+            expect(numberOfAllowedComplaintsMock).not.toHaveBeenCalled();
             expect(userMock).toHaveBeenCalledTimes(1);
         });
 
@@ -318,7 +319,11 @@ describe('ComplaintsStudentViewComponent', () => {
 
             fixture.detectChanges();
 
-            expect(numberOfAllowedComplaintsStub).toHaveBeenCalledWith(course.id, teamMode);
+            if (limit > 0) {
+                expect(numberOfAllowedComplaintsStub).toHaveBeenCalledWith(course.id, teamMode);
+            } else {
+                expect(numberOfAllowedComplaintsStub).not.toHaveBeenCalled();
+            }
             const description = fixture.debugElement.query(By.directive(TranslateDirective)).injector.get(TranslateDirective);
             const button = fixture.nativeElement.querySelector('[data-testid="complain"]');
             if (limit === 0) {
@@ -735,7 +740,7 @@ describe('ComplaintsStudentViewComponent', () => {
         expect(component.course()).toStrictEqual(course);
         expect(component.showSection()).toBe(true);
         expect(component.formComplaintType()).toBeUndefined();
-        expect(component.remainingNumberOfComplaints()).toStrictEqual(numberOfComplaints);
+        expect(component.remainingNumberOfComplaints()).toStrictEqual(component.isExamMode() ? 0 : numberOfComplaints);
         expect(component.isCorrectUserToFileAction()).toBe(true);
         expect(result.submission?.participation).toStrictEqual(participation);
     }

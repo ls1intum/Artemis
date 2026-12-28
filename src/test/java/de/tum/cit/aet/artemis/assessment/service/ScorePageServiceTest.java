@@ -1,10 +1,9 @@
 package de.tum.cit.aet.artemis.assessment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,8 +11,9 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreSummaryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 
 class ScorePageServiceTest {
 
-    private final UserTestRepository users = mock();
+    private long viewerId = 1L;
 
     private final AtomicInteger loads = new AtomicInteger();
 
@@ -34,8 +34,7 @@ class ScorePageServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ScorePageService(new LocalDataProviderService(), JsonObjectMapper.get(), users);
-        when(users.getUserIdElseThrow()).thenReturn(1L);
+        service = new ScorePageService(new LocalDataProviderService(), JsonObjectMapper.get());
     }
 
     private CourseScoreRowDTO student(int id) {
@@ -46,7 +45,7 @@ class ScorePageServiceTest {
 
     private ScorePageDTO<CourseScoreRowDTO, CourseScoreSummaryDTO> query(String scope, int page, String search, UUID snapshot, int count) {
         var request = new ScorePageRequestDTO(page, 25, "sumPointsPerExerciseType.text", false, search, 80.0, 81.0, null, snapshot);
-        return service.page(scope, request, CourseScoreRowDTO.class, () -> {
+        return service.page(viewerId, scope, request, CourseScoreRowDTO.class, () -> {
             loads.incrementAndGet();
             return CourseScoreTable.table(IntStream.rangeClosed(1, count).mapToObj(this::student).toList());
         }, row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id()));
@@ -71,6 +70,29 @@ class ScorePageServiceTest {
         assertThat(loads.get()).isOne();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 17, 50, 75, 100 })
+    void cachedPagesMatchTheFullTableAcrossBlockBoundaries(int size) {
+        var rows = IntStream.rangeClosed(1, 137).mapToObj(this::student).toList();
+        var byId = Comparator.comparingLong((CourseScoreRowDTO row) -> row.student().id());
+        var first = service.page(viewerId, "course:2", new ScorePageRequestDTO(0, size, "overallPoints", true, null, null, null, null, null), CourseScoreRowDTO.class,
+                () -> CourseScoreTable.table(rows), row -> true, CourseScoreTable.order("overallPoints"), byId);
+        for (boolean ascending : List.of(true, false)) {
+            var order = CourseScoreTable.order("overallPoints");
+            var expected = rows.stream().sorted((ascending ? order : order.reversed()).thenComparing(byId)).toList();
+            for (int page = 0; page <= 1 + (rows.size() - 1) / size; page++) {
+                var request = new ScorePageRequestDTO(page, size, "overallPoints", ascending, null, null, null, null, first.snapshot());
+                var next = service.page(viewerId, "course:2", request, CourseScoreRowDTO.class, () -> {
+                    throw new AssertionError("Recalculated a cached score table");
+                }, row -> CourseScoreTable.matches(request, row), order, byId);
+                int from = Math.min(page, (rows.size() - 1) / size) * size;
+                assertThat(next.rows()).isEqualTo(expected.subList(from, Math.min(from + size, rows.size())));
+                assertThat(next.total()).isEqualTo(rows.size());
+                assertThat(next.summary()).isNull();
+            }
+        }
+    }
+
     @Test
     void sortsActivityAndUncappedPointsIndependentlyOfOverallPoints() {
         var first = student(1);
@@ -91,12 +113,12 @@ class ScorePageServiceTest {
         var first = query("course:1", 0, null, null, 2);
         var otherCourse = query("course:2", 0, null, first.snapshot(), 3);
         assertThat(otherCourse.total()).isEqualTo(3);
-        when(users.getUserIdElseThrow()).thenReturn(2L);
+        viewerId = 2L;
         var otherUser = query("course:1", 0, null, first.snapshot(), 4);
         assertThat(otherUser.total()).isEqualTo(4);
         assertThat(otherUser.snapshot()).isNotEqualTo(first.snapshot());
 
-        when(users.getUserIdElseThrow()).thenReturn(1L);
+        viewerId = 1L;
         assertThat(query("course:1", 0, null, first.snapshot(), 0).total()).isEqualTo(2);
         assertThat(query("course:1", 0, null, null, 0).rows()).isEmpty();
         var reloaded = query("course:1", 0, null, first.snapshot(), 1);

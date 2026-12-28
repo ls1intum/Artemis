@@ -488,7 +488,7 @@ public class ExamImportService {
                         copyProgrammingExerciseInformationForExamImport(originalProgrammingExercise, newProgrammingExercise);
                         prepareProgrammingExerciseForExamImport(newProgrammingExercise);
 
-                        yield Optional.of(programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, newProgrammingExercise, false, false));
+                        yield Optional.of(programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, newProgrammingExercise, null, false, false));
                     }
 
                     case FILE_UPLOAD -> {
@@ -582,9 +582,8 @@ public class ExamImportService {
      */
     private void prepareProgrammingExerciseForExamImport(final ProgrammingExercise newExercise) {
 
-        // we do not support the following values as part of exam exercises
+        // we do not support the following values as part of exam exercises, nor a submission policy, which the import is therefore not given
         newExercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
-        newExercise.setSubmissionPolicy(null);
         newExercise.setStartDate(null);
         newExercise.setReleaseDate(null);
         newExercise.setDueDate(null);

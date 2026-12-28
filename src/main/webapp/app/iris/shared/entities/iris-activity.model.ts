@@ -1,12 +1,9 @@
+import { PyrisActivity } from 'app/openapi/model/pyris-activity';
+
 export enum IrisRunState {
     RUNNING = 'RUNNING',
     FINISHED = 'FINISHED',
     FAILED = 'FAILED',
-}
-
-export enum IrisActivityKind {
-    TOOL = 'TOOL',
-    COMMAND = 'COMMAND',
 }
 
 export enum IrisActivityState {
@@ -15,15 +12,7 @@ export enum IrisActivityState {
     FAILED = 'FAILED',
 }
 
-export interface IrisActivityItem {
-    id: string;
-    kind: IrisActivityKind;
-    name: string;
-    state: IrisActivityState;
-    detail?: string;
-    result?: string;
-    durationMillis?: number;
-}
+export type IrisActivityItem = PyrisActivity;
 
 export interface IrisStatusError {
     message?: string;

@@ -192,9 +192,9 @@ describe('ProgrammingExerciseConfigureGradingComponent', () => {
     const course = { id: 1, accuracyOfScores: 3 } as Course;
     let courseResponse: Observable<HttpResponse<Course>>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         courseResponse = of(new HttpResponse({ body: course }));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FaIconComponent,
                 ProgrammingExerciseConfigureGradingComponent,

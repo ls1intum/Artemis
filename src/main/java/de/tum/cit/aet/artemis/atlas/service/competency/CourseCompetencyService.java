@@ -198,16 +198,11 @@ public class CourseCompetencyService {
         Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
         Set<Long> exerciseIdsUserIsAllowedToSee = exerciseService.filterOutExercisesThatUserShouldNotSee(exercises, currentUser).stream().map(Exercise::getId)
                 .collect(Collectors.toSet());
-        Set<Exercise> exercisesWithAllInformationNeeded = exerciseService.loadExercisesWithInformationForDashboard(exerciseIdsUserIsAllowedToSee, currentUser);
-
-        Set<CompetencyExerciseLink> exerciseLinksWithAllInformation = competency.getExerciseLinks().stream()
-                .filter(exerciseLink -> exerciseIdsUserIsAllowedToSee.contains(exerciseLink.getExercise().getId())).peek(exerciseLink -> {
-                    Optional<Exercise> exerciseWithAllInformationNeeded = exercisesWithAllInformationNeeded.stream()
-                            .filter(exercise -> exercise.getId().equals(exerciseLink.getExercise().getId())).findFirst();
-                    exerciseWithAllInformationNeeded.ifPresent(exerciseLink::setExercise);
-                }).collect(Collectors.toSet());
-
-        competency.setExerciseLinks(exerciseLinksWithAllInformation);
+        var details = exerciseService.loadExercisesWithInformationForDashboard(exerciseIdsUserIsAllowedToSee, currentUser).stream()
+                .collect(Collectors.toMap(Exercise::getId, exercise -> exercise));
+        var visibleLinks = competency.getExerciseLinks().stream().filter(link -> exerciseIdsUserIsAllowedToSee.contains(link.getExercise().getId())).collect(Collectors.toSet());
+        visibleLinks.forEach(link -> link.setExercise(details.getOrDefault(link.getExercise().getId(), link.getExercise())));
+        competency.setExerciseLinks(visibleLinks);
     }
 
     /**
@@ -375,9 +370,13 @@ public class CourseCompetencyService {
      * @return The found competency
      */
     public <C extends CourseCompetency> C findProgressAndLectureUnitCompletionsForUser(C competency, Long userId) {
-        competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId).ifPresent(progress -> competency.setUserProgress(Set.of(progress)));
+        var progress = competencyProgressRepository.findForDisplayByCompetencyIdInAndUserId(Set.of(competency.getId()), userId);
+        progress.forEach(entry -> entry.setCompetency(competency));
+        competency.setUserProgress(progress);
         Set<LectureUnit> lectureUnits = competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
-        // collect to map lecture unit id -> this
+        if (lectureUnits.isEmpty()) {
+            return competency;
+        }
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
         var completions = api.findByLectureUnitsAndUserId(lectureUnits, userId).stream()
                 .collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), completion -> completion));
@@ -475,21 +474,21 @@ public class CourseCompetencyService {
      * Get the competency contributions for a user in an exercise.
      *
      * @param exerciseId The id of the exercise
-     * @param userId     The id of the user
+     * @param login      The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, String login) {
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, login);
     }
 
     /**
      * Get the competency contributions for a user in a lecture unit.
      *
      * @param lectureUnitId The id of the lecture unit
-     * @param userId        The id of the user
+     * @param login         The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, String login) {
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, login);
     }
 }

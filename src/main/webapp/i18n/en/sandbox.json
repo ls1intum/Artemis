@@ -39,7 +39,7 @@
             },
             "unsupportedReason": {
                 "UNEVALUABLE_ARGUMENTS": "{{ location }}: A @Policy annotation uses an expression instead of a literal value.",
-                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: A @Policy annotation is placed on a method, a field or a nested type instead of the test class.",
+                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: A @Policy annotation is placed on a method that is not a test, on one of several test methods with the same name, including an inherited one, on a field or on a nested type.",
                 "POLICY_ON_ANNOTATION_TYPE": "{{ location }}: A @Policy annotation is placed on an annotation type.",
                 "MULTIPLE_TOP_LEVEL_TYPES": "{{ location }}: The file declares more than one top-level type that is a test class or carries a @Policy annotation.",
                 "TESTS_IN_NESTED_TYPE": "{{ location }}: Tests or Ares annotations are inside a nested type.",
@@ -49,8 +49,12 @@
                 "NO_ARES_2": "{{ location }}: The tests do not use Ares 2.",
                 "NO_ARES_VERSION_PINNED": "{{ location }}: The build file does not pin an Ares version.",
                 "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: A Maven profile pins the Ares version, so the version the build uses depends on the active profiles.",
+                "ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS": "{{ location }}: A test method, possibly one inherited from another test class, uses the Ares sandbox through its own @Policy annotation, although the annotation of the test class deactivates the sandbox.",
+                "TEST_INTERFACE": "{{ location }}: An interface declares tests or Ares annotations, which Artemis cannot manage.",
+                "INHERITED_METHOD_POLICY": "{{ location }}: The test class inherits a test method with its own @Policy annotation from another test class, so that test keeps that policy whatever the class is assigned to.",
                 "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.",
-                "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054 or with an invisible character that Java ignores in names, so Java reads it differently than it is written. Write the characters themselves and remove invisible ones."
+                "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054 or with an invisible character that Java ignores in names, so Java reads it differently than it is written. Write the characters themselves and remove invisible ones.",
+                "NESTED_SUPERCLASS": "{{ location }}: The class extends a nested class of the test repository, so Artemis cannot tell which tests it inherits through it. Move the nested class to its own file."
             },
             "sync": {
                 "loading": "Loading the state of the tests repository…",
@@ -72,16 +76,16 @@
             },
             "activateConfirmation": {
                 "header": "Activate the Security Framework?",
-                "message": "Activating adds one commit to the tests repository that creates the default policy SecurityPolicy.yaml and switches the @Policy annotations on. The template and solution builds then run again.",
+                "message": "Activating adds one commit to the tests repository that restores the policy files and switches the @Policy annotations on. The template and solution builds then run again.",
                 "switchedOn": "Switched on",
-                "restore": "Artemis restores the last SecurityPolicy.yaml from the repository history, or generates a default one. Other policy files stayed in the repository and are used again as they are. Afterwards, check that the template and solution builds still succeed.",
+                "restore": "Artemis restores the last policy files from the repository history, or generates a default one. Afterwards, check that the template and solution builds still succeed.",
                 "confirm": "Activate"
             },
             "deactivateConfirmation": {
                 "header": "Deactivate the Security Framework?",
-                "message": "Deactivating adds one commit to the tests repository that deletes the default policy SecurityPolicy.yaml and switches every @Policy annotation off. Other policy files stay in the repository. The template and solution builds then run again.",
+                "message": "Deactivating adds one commit to the tests repository that deletes SecurityPolicy.yaml and every other policy file an active @Policy annotation points to, and switches every @Policy annotation off. The template and solution builds then run again.",
                 "switchedOff": "Switched off",
-                "reactivate": "Activating again restores the last SecurityPolicy.yaml from the repository history, or generates a default one, and uses the other policy files again as they are.",
+                "reactivate": "Activating again restores the last policy files from the repository history, or generates a default one.",
                 "confirm": "Deactivate"
             },
             "upgradeConfirmation": {

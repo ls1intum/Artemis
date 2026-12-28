@@ -19,53 +19,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 
 /**
- * Spring Data JPA repository for cleaning up old and orphaned long feedback text entries.
+ * Spring Data JPA repository for cleaning up old long feedback text entries.
  * THE FOLLOWING METHODS ARE USED FOR CLEANUP PURPOSES AND SHOULD NOT BE USED IN OTHER CASES
  */
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface LongFeedbackTextCleanupRepository extends ArtemisJpaRepository<LongFeedbackText, Long> {
-
-    /**
-     * Deletes {@link LongFeedbackText} entries linked to {@link Feedback} where the associated
-     * {@link Result} has no submission or its submission has no participation.
-     *
-     * @return the number of deleted entities
-     */
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM LongFeedbackText lft
-            WHERE lft.feedback.id IN (
-                SELECT f.id
-                FROM Feedback f
-                    LEFT JOIN f.result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
-                WHERE s IS NULL
-                    OR p IS NULL
-            )
-            """)
-    int deleteLongFeedbackTextForOrphanResult();
-
-    /**
-     * Counts {@link LongFeedbackText} entries linked to {@link Feedback} where the associated
-     * {@link Result} has no submission or its submission has no participation.
-     *
-     * @return the number of entities that would be deleted
-     */
-    @Query("""
-            SELECT COUNT(lft)
-            FROM LongFeedbackText lft
-                JOIN lft.feedback f
-                LEFT JOIN f.result r
-                LEFT JOIN r.submission s
-                LEFT JOIN s.participation p
-            WHERE s IS NULL
-                OR p IS NULL
-            """)
-    int countLongFeedbackTextForOrphanResult();
 
     /**
      * Deletes {@link LongFeedbackText} entries associated with rated {@link Result} (accessed via its submission)

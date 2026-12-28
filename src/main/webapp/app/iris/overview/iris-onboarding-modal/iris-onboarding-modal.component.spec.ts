@@ -415,13 +415,15 @@ describe('IrisOnboardingModalComponent', () => {
     describe('component destroy', () => {
         it('should clean up timers on destroy', () => {
             vi.useFakeTimers();
-            vi.spyOn(document, 'querySelectorAll').mockReturnValue([] as unknown as NodeListOf<Element>);
+            const querySpy = vi.spyOn(document, 'querySelectorAll').mockReturnValue([] as unknown as NodeListOf<Element>);
 
             component.onStartTour();
             fixture.destroy();
-
-            // Should not throw after destroy
+            querySpy.mockClear();
             vi.advanceTimersByTime(20 * 200);
+
+            // The tour no longer looks for the element of its step
+            expect(querySpy).not.toHaveBeenCalled();
             vi.useRealTimers();
         });
 

@@ -175,7 +175,7 @@
                             class="m-1"
                             tumAetUiButton
                             severity="success"
-                            (click)="onSubmit.emit(); sendSubmitAssessmentEventToAnalytics()"
+                            (click)="onSubmit.emit()"
                             [disabled]="submitDisabled"
                             [attr.aria-hidden]="submitDisabled || null"
                         >
@@ -220,13 +220,14 @@
                         <span jhiTranslate="artemisApp.assessment.button.overrideAssessment"></span>
                     </button>
                 }
-                @if (result()?.completionDate && exercise()?.isAtLeastInstructor && (exercise()!.type === ExerciseType.MODELING || exercise()!.type === ExerciseType.TEXT)) {
-                    <button type="button" class="m-1" id="useAsExampleSubmission" (click)="onUseAsExampleSolutionClicked()" tumAetUiButton severity="secondary">
+                @if (result()?.completionDate && exercise()?.isAtLeastEditor && (exercise()!.type === ExerciseType.MODELING || exercise()!.type === ExerciseType.TEXT)) {
+                    <button type="button" class="m-1" data-testid="use-for-assessment-training" (click)="trainingDialogVisible.set(true)" tumAetUiButton severity="secondary">
                         @if (submitBusy()) {
                             <fa-icon [icon]="faSpinner" animation="spin" />
                         }
-                        <span jhiTranslate="artemisApp.assessment.button.useAsExampleSubmission"></span>
+                        <span jhiTranslate="artemisApp.assessment.button.useForAssessmentTraining"></span>
                     </button>
+                    <jhi-assessment-training-dialog [(visible)]="trainingDialogVisible" (confirmed)="useAsExampleSubmission.emit($event)" />
                 }
                 <ng-template #nextSubmissionShortcut>
                     {{ 'artemisApp.assessment.button.control' | artemisTranslate }} + Shift + <fa-icon [icon]="faSquareCaretRight" />
@@ -237,7 +238,7 @@
                         class="m-1"
                         data-testid="assessNextButton"
                         [disabled]="assessNextDisabled"
-                        (click)="nextSubmission.emit(); sendAssessNextEventToAnalytics()"
+                        (click)="nextSubmission.emit()"
                         [tumAetUiTooltip]="nextSubmissionShortcut"
                         tumAetUiButton
                         severity="primary"

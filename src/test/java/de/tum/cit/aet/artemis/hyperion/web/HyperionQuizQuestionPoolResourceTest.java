@@ -21,6 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -35,6 +37,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.apache.commons.io.FileUtils;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +79,7 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
@@ -282,7 +288,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     private LectureUnit firstTextUnit;
 
-    private LectureUnit slideDeckUnit;
+    private AttachmentVideoUnit slideDeckUnit;
 
     private final AtomicInteger questionCounter = new AtomicInteger();
 
@@ -1399,15 +1405,16 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldDescribeEveryPageOfTheSlidesAndMarkTheQuestionsOnADescriptionWhenTheCourseUsesVisualAnalysis() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         putSettings(new HyperionCourseSettingsDTO(null, QUESTIONS_PER_TEN_SLIDES, false, 10, 1, 4, 20, 50, 30, null, null, true, null, null, null));
+        int pages = 3; // the build renders every page, which is slow
+        shortenSlideDeckTo(pages);
 
         build();
 
-        assertThat(figureCalls.get()).as("every page of the deck is described once, and no text unit").isEqualTo(SLIDE_DECK_PAGES);
+        assertThat(figureCalls.get()).as("every page of the deck is described once, and no text unit").isEqualTo(pages);
         assertThat(figureCallsWithoutImage.get()).as("every description call carries the rendered page as a JPEG image").isZero();
         // every page is stored as its own row on the fingerprint of the material the build read, which the unit's record names
         List<QuizQuestionPoolFigureDescription> descriptions = figureDescriptionRepository.findAllByMaterial(courseId, slideDeckUnit.getId(), fingerprintOf(slideDeckUnit));
-        assertThat(descriptions).extracting(QuizQuestionPoolFigureDescription::getPageNumber)
-                .containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, SLIDE_DECK_PAGES).boxed().toList());
+        assertThat(descriptions).extracting(QuizQuestionPoolFigureDescription::getPageNumber).containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, pages).boxed().toList());
         assertThat(descriptions).filteredOn(description -> description.getPageNumber() == 1).singleElement()
                 .satisfies(description -> assertThat(description.getSentences()).containsExactly(FIGURE_SENTENCE));
         assertThat(descriptions).filteredOn(description -> description.getPageNumber() > 1).allSatisfy(description -> assertThat(description.getSentences()).isEmpty());
@@ -2936,8 +2943,19 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         return Integer.parseInt(page.group(1));
     }
 
+    private void shortenSlideDeckTo(int pages) throws IOException {
+        String filename = FileSystemLocation.storedFilename(slideDeckUnit.getAttachment().getLink());
+        File deck = new FileSystemLocation.AttachmentVideoUnitFile(slideDeckUnit.getId(), filename).path().toFile();
+        try (PDDocument document = Loader.loadPDF(FileUtils.readFileToByteArray(deck))) {
+            while (document.getNumberOfPages() > pages) {
+                document.removePage(pages);
+            }
+            document.save(deck);
+        }
+    }
+
     private void awaitBuild() {
-        await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(200)).until(() -> !poolService.getProgress(courseId).running());
+        await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(20)).until(() -> !poolService.getProgress(courseId).running());
     }
 
     private static String text(Prompt prompt, Class<? extends Message> type) {

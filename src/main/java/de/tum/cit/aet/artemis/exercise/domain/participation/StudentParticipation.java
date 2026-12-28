@@ -8,16 +8,12 @@ import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ManyToOne;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 
 @Entity
 @DiscriminatorValue(value = "SP")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class StudentParticipation extends Participation {
 
     @Column(name = "presentation_score")
@@ -45,12 +41,10 @@ public class StudentParticipation extends Participation {
         return Optional.ofNullable(team);
     }
 
-    @JsonIgnore
     public Set<User> getStudents() {
         return getStudent().map(Set::of).orElseGet(() -> team != null ? team.getStudents() : Set.of());
     }
 
-    @JsonIgnore
     public Participant getParticipant() {
         return Optional.ofNullable((Participant) student).orElse(team);
     }
@@ -100,12 +94,10 @@ public class StudentParticipation extends Participation {
         }
     }
 
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public String getParticipantIdentifier() {
         return Optional.ofNullable(getParticipant()).map(Participant::getParticipantIdentifier).orElse(null);
     }
 
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public String getParticipantName() {
         return Optional.ofNullable(getParticipant()).map(Participant::getName).orElse(null);
     }

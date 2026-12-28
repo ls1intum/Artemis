@@ -330,9 +330,9 @@ public class ExerciseDeletionService {
 
         // clean up the many-to-many relationship to avoid problems when deleting the entities but not the relationship table
         progressListener.stepStarted(EntityDeletionWeights.STEP_EXAMPLE_SUBMISSIONS);
-        exercise = exerciseRepository.findByIdWithEagerExampleSubmissionsElseThrow(exerciseId);
-        exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmissionService.deleteById(exampleSubmission.getId()));
-        exercise.setExampleSubmissions(new HashSet<>());
+        exercise = exerciseRepository.findByIdWithEagerExampleParticipationsElseThrow(exerciseId);
+        exercise.getExampleParticipations().forEach(exampleParticipation -> exampleSubmissionService.deleteById(exampleParticipation.getId()));
+        exercise.setExampleParticipations(new HashSet<>());
 
         // make sure tutor participations are deleted before the exercise is deleted
         tutorParticipationRepository.deleteAllByAssessedExerciseId(exercise.getId());
@@ -388,7 +388,7 @@ public class ExerciseDeletionService {
     }
 
     /**
-     * Resets an Exercise by deleting all its participations and plagiarism results.
+     * Resets an Exercise by deleting all its student participations, tutor participations and plagiarism results.
      * This overload fetches the exercise by ID, avoiding the need to load the full entity beforehand.
      * Prefer this method when only the exercise ID is available to avoid unnecessary database queries.
      *
@@ -407,6 +407,9 @@ public class ExerciseDeletionService {
         // For exam exercises, we don't need to recalculate competency progress since exam reset handles cleanup
         boolean isExamExercise = exercise.isExamExercise();
         participationDeletionService.deleteAllByExercise(exercise, !isExamExercise);
+
+        // Tutors have to read the instructions and train with the example submissions again
+        tutorParticipationRepository.deleteAllByAssessedExerciseId(exerciseId);
 
         // Quiz-specific reset is only needed for course exercises
         if (exercise instanceof QuizExercise && exercise.isCourseExercise()) {

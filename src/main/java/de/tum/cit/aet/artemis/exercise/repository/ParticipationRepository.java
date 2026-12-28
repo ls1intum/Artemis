@@ -36,7 +36,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
      */
     @Query("""
             SELECT COUNT(p)
-            FROM Participation p
+            FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
             """)
     long countByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
@@ -49,7 +49,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationCountDTO(p.exercise.id, COUNT(p))
-            FROM Participation p
+            FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
             GROUP BY p.exercise.id
             """)
@@ -63,7 +63,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
      */
     @Query("""
             SELECT COUNT(p)
-            FROM Participation p
+            FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
             """)
     long countByExerciseId(@Param("exerciseId") long exerciseId);

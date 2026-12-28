@@ -2,13 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
+import { activeModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne, studentTwo } from '../../support/users';
 import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { downloadArchive, readArchiveEntries, readArchiveEntry } from '../../support/ArchiveInspector';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum.txt';
 
 /**
@@ -22,8 +23,7 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
         'Create an exam that the student hands in',
         async ({ page, login, examAPIRequests, examExerciseGroupCreation, examParticipation, examNavigation, examStartEnd }) => {
             await login(admin);
-            const info = await (await page.request.get('management/info')).json();
-            expect(info.activeModuleFeatures, 'the test environment runs the exam PDF renderer').toContain('examPdf');
+            expect(await activeModuleFeatures(page.request), 'the test environment runs the exam PDF renderer').toContain('examPdf');
 
             exam = await examAPIRequests.createRunningExam({ course, examMaxPoints: 10, numberOfExercisesInExam: 1 });
             const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
@@ -35,17 +35,16 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
             await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
         },
     );
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', ({ cleanup }) => {
         if (archiveDirectory) {
             fs.rmSync(archiveDirectory, { recursive: true, force: true });
             archiveDirectory = undefined;
         }
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('The student downloads the summary, an instructor gets a copy, and another student gets nothing', async ({ page, login, examAPIRequests }) => {
@@ -82,10 +81,9 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
         await page.locator('[data-testid="archiveButton"][data-mode="Exam"]').click();
         await page.getByTestId('archive-confirm-button').click();
         const downloadButton = page.locator('[data-testid="archive-download-button"][data-mode="Exam"]');
-        await expect(async () => {
-            await page.reload();
-            await expect(downloadButton).toBeVisible({ timeout: 5000 });
-        }).toPass({ timeout: 120_000 });
+        await examAPIRequests.waitForExamArchive(exam);
+        await page.reload();
+        await expect(downloadButton).toBeVisible();
         const { filePath } = await downloadArchive(page, () => downloadButton.click());
         archiveDirectory = path.dirname(filePath);
 

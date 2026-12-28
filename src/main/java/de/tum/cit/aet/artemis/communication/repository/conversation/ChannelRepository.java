@@ -24,6 +24,25 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
 
+    /** Single exercise or lecture channel. Keep the course and visibility checks ahead of any disclosure. */
+    record LinkedChannel(long courseId, boolean visible, ChannelListEntryDTO details) {
+    }
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository$LinkedChannel(c.course.id,
+                (e.exerciseGroup IS NULL AND (e.releaseDate IS NULL OR e.releaseDate < :now) AND (exam.id IS NULL OR exam.visibleDate < :now)),
+                new de.tum.cit.aet.artemis.communication.dto.ChannelListEntryDTO(
+                    c.id, c.creationDate, c.lastMessageDate, creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                    c.name, c.description, c.topic, c.isPublic, c.isAnnouncementChannel, c.isArchived, c.isCourseWide, e.id, l.id, exam.id, null, null))
+            FROM Channel c
+                LEFT JOIN c.creator creator
+                LEFT JOIN c.exercise e
+                LEFT JOIN c.lecture l
+                LEFT JOIN c.exam exam
+            WHERE e.id = :exerciseId OR l.id = :lectureId
+            """)
+    LinkedChannel findLinkedChannel(Long exerciseId, Long lectureId, ZonedDateTime now);
+
     record Overview(long channelId, long userId, Long participantId, Boolean moderator, Boolean favorite, Boolean hidden, Boolean muted, ZonedDateTime lastRead, Long unread,
             long members) {
     }

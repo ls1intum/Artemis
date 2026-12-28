@@ -13,22 +13,20 @@ describe('StudentExamWorkingTimeComponent', () => {
     let studentExam: StudentExam;
     const regularWorkingTime = 7200;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(StudentExamWorkingTimeComponent);
-                comp = fixture.componentInstance;
+        }).compileComponents();
 
-                exam = new Exam();
-                exam.startDate = dayjs('2022-01-06T13:00:00Z');
-                exam.endDate = dayjs('2022-01-06T15:00:00Z');
+        fixture = TestBed.createComponent(StudentExamWorkingTimeComponent);
+        comp = fixture.componentInstance;
 
-                studentExam = new StudentExam();
-                studentExam.exam = exam;
-            });
+        exam = new Exam();
+        exam.startDate = dayjs('2022-01-06T13:00:00Z');
+        exam.endDate = dayjs('2022-01-06T15:00:00Z');
+
+        studentExam = new StudentExam();
+        studentExam.exam = exam;
     });
 
     afterEach(() => {

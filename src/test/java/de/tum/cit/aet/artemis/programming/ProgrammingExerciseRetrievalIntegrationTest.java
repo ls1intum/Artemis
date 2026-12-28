@@ -335,8 +335,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getProgrammingExercisesForCourse_keepsAnExerciseWithoutATemplate() throws Exception {
-        exercise.setTemplateParticipation(null);
-        programmingExerciseRepository.save(exercise);
+        templateProgrammingExerciseParticipationRepository.deleteById(exercise.getTemplateParticipation().getId());
         var items = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
         assertThat(items).singleElement().satisfies(item -> {
             assertThat(item.id()).isEqualTo(exercise.getId());
@@ -370,8 +369,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         assertThat(templateResultIdsBefore).containsExactly(templateResult.getId());
 
         String path = "/api/programming/courses/" + course.getId() + "/programming-exercises";
-        List<ProgrammingExerciseListItemDTO> exercises = assertThatDb(() -> request.getList(path, HttpStatus.OK, ProgrammingExerciseListItemDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        List<ProgrammingExerciseListItemDTO> exercises = assertThatDb(() -> request.getList(path, HttpStatus.OK, ProgrammingExerciseListItemDTO.class)).hasBeenCalledAtMostTimes(5);
 
         assertThat(exercises).hasSize(4).filteredOn(item -> !exercise.getId().equals(item.id())).allSatisfy(item -> {
             assertThat(item.templateParticipation().submissions()).singleElement().satisfies(submission -> {

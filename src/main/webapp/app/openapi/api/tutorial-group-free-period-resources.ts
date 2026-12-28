@@ -75,8 +75,9 @@ export function getOverlappingSessionCountResource(courseId: Signal<number | und
         appendQueryParam(searchParams, 'from', queryParams.from);
         appendQueryParam(searchParams, 'to', queryParams.to);
         appendQueryParam(searchParams, 'editedFreePeriodId', queryParams.editedFreePeriodId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-free-periods/overlapping-session-count${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-free-periods/overlapping-session-count${query}`;
     });
 }
 
@@ -105,8 +106,9 @@ export function getSessionCountsResource(courseId: Signal<number | undefined> | 
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'from', queryParams.from);
         appendQueryParam(searchParams, 'to', queryParams.to);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-free-periods/session-counts${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/tutorialgroup/courses/${courseIdValue}/tutorial-free-periods/session-counts${query}`;
     });
 }
 

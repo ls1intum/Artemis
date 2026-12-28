@@ -53,12 +53,15 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepository
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseImportTestService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 
 /**
  * Integration tests for exercise versioning on ProgrammingExercise operations.
@@ -142,7 +145,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
                 ExerciseType.PROGRAMMING);
         ProgrammingExerciseSnapshotDTO originalSnapshot = originalVersion.getExerciseSnapshot().programmingData();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests";
-        request.putWithResponseBody(path, programmingExercise, String.class, HttpStatus.OK);
+        request.putWithResponseBody(path, null, String.class, HttpStatus.OK);
 
         await().untilAsserted(() -> {
             ExerciseVersion newExerciseVerion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -200,8 +203,8 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         params.add("recreateBuildPlans", String.valueOf(true));
 
         // Import the exercise and load all referenced entities
-        var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, params, HttpStatus.OK);
+        var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExercise.class, params, HttpStatus.OK);
 
         exerciseVersionUtilService.verifyExerciseVersionCreated(importedExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
 
@@ -238,7 +241,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, programmingExercise, ProgrammingExercise.class, HttpStatus.OK, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExercise.class, HttpStatus.OK, params);
 
         await().untilAsserted(() -> {
             ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -427,7 +430,7 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         policy.setActive(true);
         policy.setSubmissionLimit(5);
 
-        request.post(endpoint, policy, HttpStatus.CREATED);
+        request.post(endpoint, SubmissionPolicyDTO.of(policy), HttpStatus.CREATED);
 
         ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.PROGRAMMING);
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());

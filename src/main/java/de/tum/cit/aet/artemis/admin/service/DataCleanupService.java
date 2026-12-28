@@ -44,8 +44,6 @@ import de.tum.cit.aet.artemis.assessment.repository.cleanup.FeedbackCleanupRepos
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.FeedbackMessageCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.LongFeedbackTextCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.PlagiarismComparisonCleanupRepository;
-import de.tum.cit.aet.artemis.assessment.repository.cleanup.RatingCleanupRepository;
-import de.tum.cit.aet.artemis.assessment.repository.cleanup.ResultCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.ScaFeedbackCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.SubmissionVersionCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.TestCaseFeedbackCleanupRepository;
@@ -66,10 +64,6 @@ public class DataCleanupService {
     private final CleanupJobExecutionRepository cleanupJobExecutionRepository;
 
     private final PlagiarismComparisonCleanupRepository plagiarismComparisonCleanupRepository;
-
-    private final ResultCleanupRepository resultCleanupRepository;
-
-    private final RatingCleanupRepository ratingCleanupRepository;
 
     private final FeedbackCleanupRepository feedbackCleanupRepository;
 
@@ -117,16 +111,13 @@ public class DataCleanupService {
     private static final ZonedDateTime FAR_PAST = ZonedDateTime.of(1900, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
 
     public DataCleanupService(CleanupJobExecutionRepository cleanupJobExecutionRepository, PlagiarismComparisonCleanupRepository plagiarismComparisonCleanupRepository,
-            ResultCleanupRepository resultCleanupRepository, RatingCleanupRepository ratingCleanupRepository, FeedbackCleanupRepository feedbackCleanupRepository,
-            TextBlockCleanupRepository textBlockCleanupRepository, LongFeedbackTextCleanupRepository longFeedbackTextCleanupRepository,
-            SubmissionVersionCleanupRepository submissionVersionCleanupRepository, DataCleanupProperties dataCleanupProperties,
-            CourseDataRetentionService courseDataRetentionService, PermanentUserDeletionService permanentUserDeletionService, UserDeletionPlanService userDeletionPlanService,
-            UserRepository userRepository, MailSendingService mailSendingService, Optional<PlagiarismCaseApi> plagiarismCaseApi, UserActivityService userActivityService,
-            TestCaseFeedbackCleanupRepository testCaseFeedbackCleanupRepository, ScaFeedbackCleanupRepository scaFeedbackCleanupRepository,
+            FeedbackCleanupRepository feedbackCleanupRepository, TextBlockCleanupRepository textBlockCleanupRepository,
+            LongFeedbackTextCleanupRepository longFeedbackTextCleanupRepository, SubmissionVersionCleanupRepository submissionVersionCleanupRepository,
+            DataCleanupProperties dataCleanupProperties, CourseDataRetentionService courseDataRetentionService, PermanentUserDeletionService permanentUserDeletionService,
+            UserDeletionPlanService userDeletionPlanService, UserRepository userRepository, MailSendingService mailSendingService, Optional<PlagiarismCaseApi> plagiarismCaseApi,
+            UserActivityService userActivityService, TestCaseFeedbackCleanupRepository testCaseFeedbackCleanupRepository, ScaFeedbackCleanupRepository scaFeedbackCleanupRepository,
             FeedbackMessageCleanupRepository feedbackMessageCleanupRepository) {
         this.userActivityService = userActivityService;
-        this.resultCleanupRepository = resultCleanupRepository;
-        this.ratingCleanupRepository = ratingCleanupRepository;
         this.feedbackCleanupRepository = feedbackCleanupRepository;
         this.textBlockCleanupRepository = textBlockCleanupRepository;
         this.longFeedbackTextCleanupRepository = longFeedbackTextCleanupRepository;
@@ -146,38 +137,16 @@ public class DataCleanupService {
     }
 
     /**
-     * Deletes orphaned entities that are no longer associated with valid results or participations.
-     * This is everything hanging off a result that has lost its submission or participation, plus ratings whose result went the same way, and unreferenced feedback messages.
+     * Deletes orphaned entities. These are the feedback messages that no feedback references anymore; the database rejects every other orphan of an assessment.
      *
      * @return a {@link CleanupServiceExecutionRecordDTO} representing the execution record of the cleanup job
      */
     public CleanupServiceExecutionRecordDTO deleteOrphans() {
-        int deletedLongFeedbackTextsForOrphanResult = longFeedbackTextCleanupRepository.deleteLongFeedbackTextForOrphanResult();
-        log.info("Deleted {} long feedback texts for orphan results", deletedLongFeedbackTextsForOrphanResult);
-
-        int deletedTextBlocksForOrphanResults = textBlockCleanupRepository.deleteTextBlockForOrphanResults();
-        log.info("Deleted {} text blocks for orphan results", deletedTextBlocksForOrphanResults);
-
-        int deletedFeedbackForOrphanResults = feedbackCleanupRepository.deleteFeedbackForOrphanResults();
-        log.info("Deleted {} feedback entries for orphan results", deletedFeedbackForOrphanResults);
-
-        int deletedTestCaseFeedbackForOrphanResults = testCaseFeedbackCleanupRepository.deleteTestCaseFeedbackForOrphanResults();
-        log.info("Deleted {} test case feedback entries for orphan results", deletedTestCaseFeedbackForOrphanResults);
-
-        int deletedScaFeedbackForOrphanResults = scaFeedbackCleanupRepository.deleteScaFeedbackForOrphanResults();
-        log.info("Deleted {} SCA feedback entries for orphan results", deletedScaFeedbackForOrphanResults);
-
         // the one-day grace period protects messages created by an in-flight build-result transaction
         // whose referencing feedback rows are not committed yet (the columns carry no foreign key)
         int deletedUnreferencedFeedbackMessages = feedbackMessageCleanupRepository
                 .deleteUnreferencedFeedbackMessages(ZonedDateTime.now().minusDays(FEEDBACK_MESSAGE_GRACE_PERIOD_DAYS));
         log.info("Deleted {} unreferenced feedback messages", deletedUnreferencedFeedbackMessages);
-
-        int deletedOrphanRatings = ratingCleanupRepository.deleteOrphanRating();
-        log.info("Deleted {} orphan ratings", deletedOrphanRatings);
-
-        int deletedResultsWithoutParticipation = resultCleanupRepository.deleteResultWithoutParticipationAndSubmission();
-        log.info("Deleted {} results without participation and submission", deletedResultsWithoutParticipation);
 
         return CleanupServiceExecutionRecordDTO.of(createCleanupJobExecution(CleanupJobType.ORPHANS, null, null));
     }
@@ -272,22 +241,14 @@ public class DataCleanupService {
     }
 
     /**
-     * Counts orphaned entities that are no longer associated with valid results or participations.
-     * This is everything hanging off a result that has lost its submission or participation, plus ratings whose result went the same way, and unreferenced feedback messages.
+     * Counts orphaned entities. These are the feedback messages that no feedback references anymore; the database rejects every other orphan of an assessment.
      *
      * @return an {@link OrphanCleanupCountDTO} representing the counts of orphaned entities that would be deleted
      */
     public OrphanCleanupCountDTO countOrphans() {
-        int orphanLongFeedbackTextForOrphanResultsCount = longFeedbackTextCleanupRepository.countLongFeedbackTextForOrphanResult();
-        int orphanTextBlockForOrphanResultsCount = textBlockCleanupRepository.countTextBlockForOrphanResults();
-        int orphanFeedbackForOrphanResultsCount = feedbackCleanupRepository.countFeedbackForOrphanResults()
-                + testCaseFeedbackCleanupRepository.countTestCaseFeedbackForOrphanResults() + scaFeedbackCleanupRepository.countScaFeedbackForOrphanResults();
-        int orphanRatingCount = ratingCleanupRepository.countOrphanRating();
-        int orphanResultsWithoutParticipationCount = resultCleanupRepository.countResultWithoutParticipationAndSubmission();
         int orphanFeedbackMessageCount = feedbackMessageCleanupRepository.countUnreferencedFeedbackMessages(ZonedDateTime.now().minusDays(FEEDBACK_MESSAGE_GRACE_PERIOD_DAYS));
 
-        return new OrphanCleanupCountDTO(orphanFeedbackForOrphanResultsCount, orphanLongFeedbackTextForOrphanResultsCount, orphanTextBlockForOrphanResultsCount, orphanRatingCount,
-                orphanResultsWithoutParticipationCount, orphanFeedbackMessageCount);
+        return new OrphanCleanupCountDTO(orphanFeedbackMessageCount);
     }
 
     /**

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_START_WAIT_TIME_
 import static java.time.ZonedDateTime.now;
 
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -24,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamAccessService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 
 /** Owner conduction reads and their start/session preparation. */
@@ -170,7 +171,7 @@ public class StudentExamConductionResource {
         }
 
         boolean newlyStarted = !Boolean.TRUE.equals(studentExam.isStarted());
-        prepareStudentExamForConduction(request, studentExam, audience);
+        var submissionPolicies = prepareStudentExamForConduction(request, studentExam, audience);
 
         // Preparation commits the started state through the repository before observers refresh their counts.
         if (newlyStarted && !studentExam.isTestRun()) {
@@ -179,7 +180,7 @@ public class StudentExamConductionResource {
 
         log.info("getStudentExamForConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(),
                 currentUser.getLogin());
-        return ResponseEntity.ok(StudentExamForConductionDTO.of(studentExam));
+        return ResponseEntity.ok(StudentExamForConductionDTO.of(studentExam, submissionPolicies));
     }
 
     /**
@@ -219,10 +220,10 @@ public class StudentExamConductionResource {
 
         studentExamAccessService.validateExamRequestParametersElseThrow(testRun, examId, courseId);
         studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, true, false);
-        prepareStudentExamForConduction(request, testRun, ExamReadAudience.INSTRUCTOR);
+        var submissionPolicies = prepareStudentExamForConduction(request, testRun, ExamReadAudience.INSTRUCTOR);
 
         log.info("getTestRunForConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, testRun.getExercises().size(), currentUser.getLogin());
-        return ResponseEntity.ok(StudentExamForConductionDTO.of(testRun));
+        return ResponseEntity.ok(StudentExamForConductionDTO.of(testRun, submissionPolicies));
     }
 
     /**
@@ -234,8 +235,9 @@ public class StudentExamConductionResource {
      * @param request     the http request for the conduction
      * @param currentUser the current user
      * @param studentExam the student exam to be prepared
+     * @return the submission policies of its programming exercises by exercise id, which the client shows
      */
-    private void prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience) {
+    private Map<Long, SubmissionPolicy> prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience) {
 
         // In case the studentExam is not yet started, a new participation with a specific initialization date should be created - isStarted uses Boolean
         // Test runs are already prepared when they are created.
@@ -270,18 +272,6 @@ public class StudentExamConductionResource {
 
         var programmingExercises = studentExam.getExercises().stream().filter(exercise -> exercise instanceof ProgrammingExercise).map(exercise -> (ProgrammingExercise) exercise)
                 .collect(Collectors.toSet());
-        if (!programmingExercises.isEmpty()) {
-            // Load all potential submission policies from the database
-            var submissionPolicies = submissionPolicyRepository.findAllByProgrammingExerciseIds(programmingExercises.stream().map(DomainObject::getId).collect(Collectors.toSet()));
-            // Add the policy to their respective programming exercise
-            if (!submissionPolicies.isEmpty()) {
-                for (var programmingExercise : programmingExercises) {
-                    programmingExercise.setSubmissionPolicy(
-                            submissionPolicies.stream().filter(policy -> policy.getProgrammingExercise().getId().equals(programmingExercise.getId())).findFirst().orElse(null));
-                }
-            }
-        }
-
         // remove build script and config information from the student exam
         for (var programmingExercise : programmingExercises) {
             programmingExercise.filterSensitiveInformation();
@@ -293,8 +283,10 @@ public class StudentExamConductionResource {
         // Fetch participations, submissions and results and connect them to the studentExam
         examService.fetchParticipationsSubmissionsAndResultsForExam(studentExam, audience);
 
-        // Create new exam session
+        // The session is created last, so that a failed request does not leave one behind.
+        var submissionPolicies = submissionPolicyRepository.findAllByExerciseId(programmingExercises);
         createNewExamSession(request, studentExam);
+        return submissionPolicies;
     }
 
     /**
