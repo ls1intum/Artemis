@@ -58,7 +58,7 @@ public record LectureDetailsDTO(Long id, String title, String description, Zoned
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record AttachmentUnitDTO(Long id, LectureReferenceDTO lecture, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents,
             List<CompetencyLinkDTO> competencyLinks, AttachmentDTO attachment, String description, String videoSource, @Nullable VideoSourceType videoSourceType,
-            @Nullable String youtubeVideoId, @JsonProperty("type") String type) implements LectureUnitDetailsDTO {
+            @Nullable String youtubeVideoId, @JsonProperty("type") @Schema(allowableValues = "attachment") String type) implements LectureUnitDetailsDTO {
 
         public AttachmentUnitDTO {
             type = "attachment";
@@ -74,7 +74,8 @@ public record LectureDetailsDTO(Long id, String title, String description, Zoned
     @Schema(name = "LectureDetailsExerciseUnitDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseUnitDTO(Long id, LectureReferenceDTO lecture, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents,
-            List<CompetencyLinkDTO> competencyLinks, ExerciseOverviewDTO exercise, @JsonProperty("type") String type) implements LectureUnitDetailsDTO {
+            List<CompetencyLinkDTO> competencyLinks, ExerciseOverviewDTO exercise, @JsonProperty("type") @Schema(allowableValues = "exercise") String type)
+            implements LectureUnitDetailsDTO {
 
         public ExerciseUnitDTO {
             type = "exercise";
@@ -84,7 +85,8 @@ public record LectureDetailsDTO(Long id, String title, String description, Zoned
     @Schema(name = "LectureDetailsOnlineUnitDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record OnlineUnitDTO(Long id, LectureReferenceDTO lecture, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents,
-            List<CompetencyLinkDTO> competencyLinks, String description, String source, @JsonProperty("type") String type) implements LectureUnitDetailsDTO {
+            List<CompetencyLinkDTO> competencyLinks, String description, String source, @JsonProperty("type") @Schema(allowableValues = "online") String type)
+            implements LectureUnitDetailsDTO {
 
         public OnlineUnitDTO {
             type = "online";
@@ -94,7 +96,7 @@ public record LectureDetailsDTO(Long id, String title, String description, Zoned
     @Schema(name = "LectureDetailsTextUnitDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TextUnitDTO(Long id, LectureReferenceDTO lecture, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents,
-            List<CompetencyLinkDTO> competencyLinks, String content, @JsonProperty("type") String type) implements LectureUnitDetailsDTO {
+            List<CompetencyLinkDTO> competencyLinks, String content, @JsonProperty("type") @Schema(allowableValues = "text") String type) implements LectureUnitDetailsDTO {
 
         public TextUnitDTO {
             type = "text";

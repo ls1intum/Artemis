@@ -21,7 +21,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 
 import org.hibernate.annotations.ConcreteProxy;
@@ -88,21 +87,6 @@ public abstract class Participation extends DomainObject implements Participatio
      */
     @Column(name = "attempt")
     private int attempt = 0;
-
-    /**
-     * This property stores the total number of submissions in this participation. Not stored in the database, computed dynamically and used in showing statistics to the user in
-     * the exercise view.
-     */
-    @Transient
-    private Integer submissionCountTransient;
-
-    public Integer getSubmissionCount() {
-        return submissionCountTransient;
-    }
-
-    public void setSubmissionCount(Integer submissionCount) {
-        this.submissionCountTransient = submissionCount;
-    }
 
     @Override
     public InitializationState getInitializationState() {
@@ -256,7 +240,7 @@ public abstract class Participation extends DomainObject implements Participatio
     @Override
     public String toString() {
         return getClass().getSimpleName() + "{" + "id=" + getId() + ", initializationState=" + initializationState + ", initializationDate=" + initializationDate + ", submissions="
-                + submissions + ", submissionCount=" + submissionCountTransient + "}";
+                + submissions + "}";
     }
 
     public abstract void filterSensitiveInformation();

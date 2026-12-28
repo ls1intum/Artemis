@@ -105,8 +105,7 @@ public class TextExercisePlagiarismResource {
 
         long start = System.nanoTime();
         log.info("Started manual plagiarism checks for text exercise: exerciseId={}.", exerciseId);
-        PlagiarismDetectionConfigHelper.updateWithTemporaryParameters(textExercise, similarityThreshold, minimumScore, minimumSize);
-        var plagiarismResult = api.checkTextExercise(textExercise);
+        var plagiarismResult = api.checkTextExercise(textExercise, similarityThreshold, minimumScore, minimumSize);
         log.info("Finished manual plagiarism checks for text exercise: exerciseId={}, elapsed={}.", exerciseId, TimeLogUtil.formatDurationFrom(start));
         return buildPlagiarismResultResponse(plagiarismResult);
     }

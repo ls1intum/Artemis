@@ -522,12 +522,9 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
      * <p>
      * The account endpoint loads the user with {@code @EntityGraph({"groups", "authorities"})}
      * — organizations remain an uninitialized Hibernate proxy. The UserDTO constructor must
-     * guard against this (via {@code Hibernate.isInitialized}) so that serialization succeeds
-     * even when the Jackson Hibernate module is not active (e.g. when Jackson 3 is the
-     * preferred JSON mapper in Spring Boot 4).
+     * guard against this (via {@code Hibernate.isInitialized}), because the JSON mapper does not know Hibernate.
      * <p>
-     * This test serializes the DTO with a plain ObjectMapper (no Hibernate module) to
-     * simulate the Jackson 3 path. Without the guard, serialization triggers lazy loading
+     * Without the guard, serialization triggers lazy loading
      * on the closed session and fails.
      */
     @Test
@@ -544,8 +541,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         UserDTO dto = new UserDTO(lazyUser);
         assertThat(dto.getOrganizations()).isNull();
 
-        // Serialize with a bare mapper that has no Hibernate module, so nothing papers over an uninitialized
-        // proxy. If the DTO still holds an uninitialized PersistentSet, this throws LazyInitializationException.
+        // If the DTO still holds an uninitialized PersistentSet, this throws LazyInitializationException.
         var plainMapper = new JsonMapper();
         assertThatCode(() -> plainMapper.writeValueAsString(dto)).doesNotThrowAnyException();
     }
@@ -553,7 +549,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     /**
      * Verifies that the full account endpoint returns 200 (not 500) when the user has
      * organizations. This tests the complete HTTP serialization stack including the
-     * configured Jackson message converter and Hibernate module.
+     * configured Jackson message converter.
      */
     @Test
     @WithMockUser(AUTHENTICATEDUSER)

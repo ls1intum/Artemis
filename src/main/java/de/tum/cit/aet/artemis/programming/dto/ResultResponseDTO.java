@@ -2,27 +2,26 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import java.io.Serializable;
 import java.time.ZonedDateTime;
-import java.util.Collection;
 import java.util.List;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackSeverity;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 
 /**
  * Client response containing {@link Result} information, including feedback severity.
@@ -45,15 +44,15 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
         /**
          * Maps feedback for the result view, including the student comment of a linked grading instruction.
          *
-         * @param feedback the feedback to display
+         * @param item the feedback item to display
          * @return the feedback without the private grading instructions
          */
-        public static FeedbackDTO of(Feedback feedback) {
-            var instruction = feedback.getGradingInstruction();
-            var gradingInstruction = instruction == null ? null : new GradingInstructionFeedbackDTO(instruction.getId(), instruction.getFeedback(), instruction.getUsageCount());
-            return new FeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                    feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), TestCaseDTO.of(feedback.getTestCase()), feedback.getSeverity(),
-                    gradingInstruction);
+        public static FeedbackDTO of(FeedbackItemDTO item) {
+            var instruction = item.gradingInstruction();
+            var gradingInstruction = instruction == null ? null : new GradingInstructionFeedbackDTO(instruction.id(), instruction.feedback(), instruction.usageCount());
+            var testCase = item.testCase() == null ? null : new TestCaseDTO(item.testCase().testName(), item.testCase().id());
+            return new FeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(), item.type(),
+                    item.visibility(), testCase, item.severity(), gradingInstruction);
         }
     }
 
@@ -64,33 +63,22 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TestCaseDTO(String testName, Long id) implements Serializable {
-
-        public static TestCaseDTO of(ProgrammingExerciseTestCase testCase) {
-            if (testCase == null) {
-                return null;
-            }
-            return new TestCaseDTO(testCase.getTestName(), testCase.getId());
-        }
-    }
-
-    public static ResultResponseDTO of(Result result) {
-        return of(result, result.getFeedbacks());
     }
 
     /**
      * Converts a Result into a ResultResponseDTO
      *
-     * @param result           to convert
-     * @param filteredFeedback feedback that should get send to the client, will get converted into {@link FeedbackDTO} objects.
+     * @param result   to convert
+     * @param feedback the feedback items that the receiver may see
      * @return the converted DTO
      */
-    public static ResultResponseDTO of(Result result, Collection<Feedback> filteredFeedback) {
+    public static ResultResponseDTO of(Result result, List<FeedbackItemDTO> feedback) {
         SubmissionDTO submissionDTO = null;
         // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
         if (result.getSubmission() != null && Hibernate.isInitialized(result.getSubmission())) {
             submissionDTO = SubmissionMapper.of(result.getSubmission(), false, null, null);
         }
-        return fromResult(result, submissionDTO, ParticipationMapper.of(result.getSubmission().getParticipation()), filteredFeedback);
+        return fromResult(result, submissionDTO, ParticipationMapper.of(result.getSubmission().getParticipation()), feedback);
     }
 
     /**
@@ -99,35 +87,33 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
      * Both {@code submission} and {@code participation} are left {@code null}: the entity wire suppresses them via
      * {@code @JsonIgnoreProperties({"submission", "participation"})} on {@code Submission.results}, and re-emitting
      * them would repeat the whole submission/participation/exercise/course subtree once per result. Unlike
-     * {@link #of(Result, Collection)} this never dereferences {@code result.getSubmission()}, so a result with a
+     * {@link #of(Result, List)} this never dereferences {@code result.getSubmission()}, so a result with a
      * {@code null} submission maps without a {@link NullPointerException}.
      * <p>
-     * The feedback collection is only mapped when it is already initialized, so this never triggers a lazy load.
+     * The feedback collection is only mapped when it is already initialized, so this never triggers a lazy load. The response only carries the stored feedback: endpoints
+     * that send the automatic feedback of a programming result as well, or filter feedback, use {@link #ofNested(Result, List)}.
      *
      * @param result the result to convert
      * @return the converted DTO
      */
     public static ResultResponseDTO ofNested(Result result) {
-        var feedbacks = result.getFeedbacks();
-        return ofNested(result, feedbacks != null && Hibernate.isInitialized(feedbacks) ? feedbacks : null);
+        return ofNested(result, Hibernate.isInitialized(result.getFeedbacks()) ? FeedbackItemDTO.ofStored(result) : null);
     }
 
     /**
      * Converts a Result that is serialized <em>nested under its own submission</em> into a ResultResponseDTO, with an
-     * explicit feedback list. Callers that filter feedback (sensitive-information filtering) use this overload so
-     * they never have to mutate the managed result to shape the JSON; callers that just want whatever is loaded use
-     * {@link #ofNested(Result)}.
+     * explicit feedback list.
      *
-     * @param result           the result to convert
-     * @param filteredFeedback the feedback that should be sent to the client; {@code null} maps to no feedback list
+     * @param result   the result to convert
+     * @param feedback the feedback items that the receiver may see; {@code null} maps to no feedback list
      * @return the converted DTO
      */
-    public static ResultResponseDTO ofNested(Result result, Collection<Feedback> filteredFeedback) {
-        return fromResult(result, null, null, filteredFeedback);
+    public static ResultResponseDTO ofNested(Result result, @Nullable List<FeedbackItemDTO> feedback) {
+        return fromResult(result, null, null, feedback);
     }
 
-    private static ResultResponseDTO fromResult(Result result, SubmissionDTO submission, ParticipationDTO participation, Collection<Feedback> feedbacks) {
-        List<FeedbackDTO> feedbackDTOs = feedbacks == null ? null : feedbacks.stream().map(FeedbackDTO::of).toList();
+    private static ResultResponseDTO fromResult(Result result, SubmissionDTO submission, ParticipationDTO participation, @Nullable List<FeedbackItemDTO> feedback) {
+        List<FeedbackDTO> feedbackDTOs = feedback == null ? null : feedback.stream().map(FeedbackDTO::of).toList();
         return new ResultResponseDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), submission, participation,
                 feedbackDTOs, result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), result.getTestCaseCount(),
                 result.getPassedTestCaseCount(), result.getCodeIssueCount());

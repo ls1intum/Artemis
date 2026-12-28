@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
-import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -127,9 +126,6 @@ public class ProgrammingExerciseUtilService {
 
     @Autowired
     private ProgrammingExerciseTestRepository programmingExerciseTestRepository;
-
-    @Autowired
-    private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     @Autowired
     private ExamUtilService examUtilService;
@@ -1097,22 +1093,16 @@ public class ProgrammingExerciseUtilService {
      * @return The programming exercise with references.
      */
     public ProgrammingExercise loadProgrammingExerciseWithEagerReferences(ProgrammingExercise lazyExercise) {
-        ProgrammingExercise exercise = programmingExerciseTestRepository.findOneWithEagerEverything(lazyExercise.getId());
-        // The plagiarism detection configuration is not part of the exercise, so it is read explicitly.
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-        return exercise;
+        return programmingExerciseTestRepository.findOneWithEagerEverything(lazyExercise.getId());
     }
 
     /**
-     * Loads a programming exercise with its grading criteria and the stored plagiarism detection configuration, which an
-     * exercise does not carry by itself.
+     * Loads a programming exercise with its grading criteria.
      *
      * @param exerciseId the id of the exercise
-     * @return the exercise, whose slot carries the stored plagiarism detection configuration
+     * @return the exercise
      */
-    public Optional<ProgrammingExercise> findWithPlagiarismDetectionConfigAndGradingCriteriaById(long exerciseId) {
-        Optional<ProgrammingExercise> exercise = programmingExerciseRepository.findByIdWithGradingCriteria(exerciseId);
-        exercise.ifPresent(plagiarismDetectionConfigRepository::attachTo);
-        return exercise;
+    public Optional<ProgrammingExercise> findWithGradingCriteriaById(long exerciseId) {
+        return programmingExerciseRepository.findByIdWithGradingCriteria(exerciseId);
     }
 }

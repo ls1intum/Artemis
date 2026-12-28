@@ -1,5 +1,5 @@
-import { QuestionStatisticsChartComponent } from '../question-statistics-chart/question-statistics-chart.component';
-import { Component, ViewEncapsulation, inject } from '@angular/core';
+import { QuestionStatisticRow, QuestionStatisticsChartComponent } from '../question-statistics-chart/question-statistics-chart.component';
+import { Component, ViewEncapsulation, inject, signal } from '@angular/core';
 import { DragItemComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-item/drag-item.component';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
@@ -8,7 +8,7 @@ import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-ques
 import { DragAndDropQuestionStatistic } from 'app/quiz/shared/entities/drag-and-drop-question-statistic.model';
 import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { QuizQuestionStatisticResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
-import { QuestionStatisticComponent, blueColor, greenColor } from 'app/quiz/manage/statistics/question-statistic.component';
+import { QuestionStatisticComponent } from 'app/quiz/manage/statistics/question-statistic.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ImageComponent } from 'app/shared-ui/image/image.component';
 import { QuizStatisticsFooterComponent } from '../quiz-statistics-footer/quiz-statistics-footer.component';
@@ -30,40 +30,37 @@ export class DragAndDropQuestionStatisticComponent extends QuestionStatisticComp
 
     declare question: DragAndDropQuestion;
 
+    readonly rows = signal<QuestionStatisticRow[]>([]);
+
     loadQuiz(quiz: QuizQuestionStatisticResponse, refresh: boolean) {
         const updatedQuestion = super.loadQuizCommon(quiz);
         if (!updatedQuestion) {
             return;
         }
-        // load Layout only at the opening (not if the websocket refreshed the data)
+        // render the text only at the opening (not if the websocket refreshed the data)
         if (!refresh) {
             this.questionTextRendered = this.artemisMarkdown.safeHtmlForMarkdown(this.question.text);
-            this.loadLayout();
         }
+        this.loadLayout();
         this.loadData();
     }
 
     /**
-     * build the Chart-Layout based on the Json-entity (questionStatistic)
+     * build the rows, one for each drop location
      */
     loadLayout() {
         this.orderDropLocationByPos();
-        this.resetLabelsColors();
-
-        // set label and background color based on the dropLocations
-        this.question.dropLocations!.forEach((_dropLocation, i) => {
-            this.labels.push(this.getLetter(i) + '.');
-            this.solutionLabels.push(this.getLetter(i) + '.');
-            this.backgroundColors.push(blueColor);
-            this.backgroundSolutionColors.push(greenColor);
-        });
-
-        this.addLastBarLayout(this.question.dropLocations!.length);
-        this.loadInvalidLayout(this.question.dropLocations!);
+        this.rows.set(
+            this.question.dropLocations!.map((dropLocation, i) => ({
+                letter: this.getLetter(i),
+                solution: this.correctDragItemForDropLocation(dropLocation)?.text,
+                invalid: dropLocation.invalid,
+            })),
+        );
     }
 
     /**
-     * load the Data from the Json-entity to the chart: myChart
+     * load the Data from the Json-entity
      */
     loadData() {
         this.resetData();
@@ -76,7 +73,7 @@ export class DragAndDropQuestionStatisticComponent extends QuestionStatisticComp
             )!;
             this.addData(dropLocationCounter.ratedCounter!, dropLocationCounter.unRatedCounter!);
         });
-        this.updateData();
+        this.loadDataInDiagram();
     }
 
     /**
@@ -108,6 +105,6 @@ export class DragAndDropQuestionStatisticComponent extends QuestionStatisticComp
      */
     correctDragItemForDropLocation(dropLocation: DropLocation) {
         const currMapping = this.dragAndDropQuestionUtil.solve(this.question, undefined).filter((mapping) => mapping.dropLocation!.id === dropLocation.id)[0];
-        return currMapping.dragItem;
+        return currMapping?.dragItem;
     }
 }

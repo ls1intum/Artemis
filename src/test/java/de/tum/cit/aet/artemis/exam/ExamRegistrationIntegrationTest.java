@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionsAnalysisOptions;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -771,7 +772,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         String url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + legacy.getId();
         userUtilService.changeUser(student1.getLogin());
-        request.get(url + "/summary", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(url + "/summary", HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
         request.put(url + "/toggle-to-submitted", null, HttpStatus.FORBIDDEN);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         request.put(url + "/toggle-to-unsubmitted", null, HttpStatus.BAD_REQUEST);

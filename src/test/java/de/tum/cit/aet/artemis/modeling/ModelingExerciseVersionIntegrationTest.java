@@ -17,6 +17,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
@@ -67,10 +68,10 @@ class ModelingExerciseVersionIntegrationTest extends AbstractSpringIntegrationLo
         var now = ZonedDateTime.now();
         ModelingExercise newExercise = ModelingExerciseFactory.generateModelingExercise(now.minusDays(1), now.plusDays(7), now.plusDays(14), DiagramType.ClassDiagram, course);
         newExercise.setTitle("New Modeling Exercise");
-        newExercise.setChannelName("exercise-" + UUID.randomUUID().toString().substring(0, 8));
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("exercise-" + UUID.randomUUID().toString().substring(0, 8));
 
         // Act: Create the exercise
-        ModelingExerciseResponseDTO createdExercise = request.postWithResponseBody("/api/modeling/modeling-exercises", UpdateModelingExerciseDTO.of(newExercise),
+        ModelingExerciseResponseDTO createdExercise = request.postWithResponseBody("/api/modeling/modeling-exercises", UpdateModelingExerciseDTO.of(newExercise, settings),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
@@ -130,11 +131,11 @@ class ModelingExerciseVersionIntegrationTest extends AbstractSpringIntegrationLo
         ModelingExercise exerciseToImport = ModelingExerciseFactory.generateModelingExercise(now.minusDays(1), now.plusDays(7), now.plusDays(14), DiagramType.ClassDiagram,
                 targetCourse);
         exerciseToImport.setTitle("Imported Modeling Exercise");
-        exerciseToImport.setChannelName("imported-" + UUID.randomUUID().toString().substring(0, 8));
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("imported-" + UUID.randomUUID().toString().substring(0, 8));
 
         // Act: Import the exercise
         ModelingExerciseResponseDTO importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
-                UpdateModelingExerciseDTO.of(exerciseToImport), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(exerciseToImport, settings), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
         assertThat(importedExercise).isNotNull();

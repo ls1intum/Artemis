@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.iris.web.IrisWebsocketTopics.STRUGGLE_INTER
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,20 @@ public class IrisChatWebsocketService {
         this.websocketService = websocketService;
         this.rateLimitService = rateLimitService;
         this.userRepository = userRepository;
+    }
+
+    /**
+     * Sends a message that the user wrote over the websocket to this user.
+     *
+     * @param session               the session to send the message to
+     * @param irisMessage           the stored message of the user
+     * @param messageDifferentiator the value from the request with which the client recognizes its own message
+     */
+    public void sendUserMessage(IrisSession session, IrisMessage irisMessage, @Nullable Integer messageDifferentiator) {
+        var user = userRepository.findByIdElseThrow(session.getUserId());
+        var rateLimitInfo = rateLimitService.getRateLimitInformation(session, user);
+        var payload = new IrisChatWebsocketDTO(IrisMessageResponseDTO.of(irisMessage, messageDifferentiator), rateLimitInfo, null, null, null, null, null, null);
+        websocketService.send(user.getLogin(), SESSION.at(session.getId()), payload);
     }
 
     /**

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.core.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -75,8 +74,8 @@ public class AuthorizationCheckService {
     }
 
     // Adaptive: if the caller pre-loaded course roles (e.g. dashboard endpoints that call
-    // getUserWithCourseRolesAndAuthorities()), we use the O(1) in-memory index built by
-    // getCourseRolesByCourseId(). Otherwise we fall back to a single indexed EXISTS query
+    // getUserWithCourseRolesAndAuthorities()), we read them from the user.
+    // Otherwise we fall back to a single indexed EXISTS query
     // so that endpoints that only load authorities do not pay the cost of fetching all
     // course memberships (which would be a heavy JOIN for users in many courses).
     private boolean hasCourseRole(User user, Course course, CourseRole role) {
@@ -95,8 +94,7 @@ public class AuthorizationCheckService {
      */
     private boolean hasCourseRole(User user, long courseId, CourseRole role) {
         if (user.isCourseRolesLoaded()) {
-            EnumSet<CourseRole> roles = user.getCourseRolesByCourseId().get(courseId);
-            return roles != null && roles.contains(role);
+            return user.getRolesInCourse(courseId).contains(role);
         }
         return userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(user.getId(), courseId, role);
     }
@@ -209,16 +207,7 @@ public class AuthorizationCheckService {
      */
     private boolean hasCourseRoleAtLeast(User user, long courseId, CourseRole minimum) {
         if (user.isCourseRolesLoaded()) {
-            EnumSet<CourseRole> roles = user.getCourseRolesByCourseId().get(courseId);
-            if (roles == null) {
-                return false;
-            }
-            for (CourseRole role : roles) {
-                if (role.isAtLeast(minimum)) {
-                    return true;
-                }
-            }
-            return false;
+            return user.getRolesInCourse(courseId).stream().anyMatch(role -> role.isAtLeast(minimum));
         }
         return userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRoleIn(user.getId(), courseId, CourseRole.valuesAtLeast(minimum));
     }

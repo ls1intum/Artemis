@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -103,7 +104,7 @@ public class AthenaResource {
          * Method to apply the (graded) feedback provider. Examples: AthenaFeedbackSuggestionsService::getTextFeedbackSuggestions,
          * AthenaFeedbackSuggestionsService::getProgrammingFeedbackSuggestions
          */
-        List<OutputType> apply(ExerciseType exercise, SubmissionType submission, boolean isGraded, User user) throws NetworkingException;
+        List<OutputType> apply(ExerciseType exercise, CourseAthenaConfigDTO athenaConfig, SubmissionType submission, boolean isGraded, User user) throws NetworkingException;
     }
 
     private <ExerciseT extends Exercise, SubmissionT extends Submission, OutputT> ResponseEntity<List<OutputT>> getFeedbackSuggestions(long exerciseId, long submissionId,
@@ -114,9 +115,8 @@ public class AthenaResource {
         final var exercise = exerciseFetcher.apply(exerciseId);
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, null);
 
-        // Athena's own entry point, so this is where its configuration is read; the layers below keep asking the exercise
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (!exercise.areFeedbackSuggestionsEnabled()) {
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
             throw new BadRequestAlertException("Athena grading feedback is not enabled for this course", "Course", "athenaGradingFeedbackNotEnabled");
         }
 
@@ -129,7 +129,7 @@ public class AthenaResource {
         final var user = userRepository.getUser();
 
         try {
-            return ResponseEntity.ok(feedbackProvider.apply(exercise, submission, true, user));
+            return ResponseEntity.ok(feedbackProvider.apply(exercise, athenaConfig, submission, true, user));
         }
         catch (NetworkingException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

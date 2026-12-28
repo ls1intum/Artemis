@@ -108,6 +108,8 @@ export class CourseNotificationService implements OnDestroy {
 
     private courseNotificationMap: Record<number, CourseNotification[]> = {};
     private courseNotificationPageMap: Record<number, boolean> = {};
+    // Entries the server could not rebuild. They are not shown, but they take up a place on the pages of the server.
+    private unreadableNotificationCountMap: Record<number, number> = {};
     private notificationSubject = new BehaviorSubject<Record<number, CourseNotification[]>>({});
     private courseNotificationCountMap: Record<number, number> = {};
     private notificationCountSubject = new BehaviorSubject<Record<number, number>>({});
@@ -146,6 +148,7 @@ export class CourseNotificationService implements OnDestroy {
         this.stateGeneration++;
         this.courseNotificationMap = {};
         this.courseNotificationPageMap = {};
+        this.unreadableNotificationCountMap = {};
         this.courseNotificationCountMap = {};
         this.cachedNotificationInfo = null;
         this.notificationSubject.next(this.courseNotificationMap);
@@ -192,7 +195,7 @@ export class CourseNotificationService implements OnDestroy {
             this.courseNotificationMap[courseId] = [];
         }
 
-        const page = Math.floor(this.courseNotificationMap[courseId].length / this.pageSize);
+        const page = Math.floor((this.courseNotificationMap[courseId].length + (this.unreadableNotificationCountMap[courseId] ?? 0)) / this.pageSize);
         const generation = this.stateGeneration;
         this.api.getCourseNotifications(courseId, page, this.pageSize).subscribe((pageResponse) => {
             if (this.stateGeneration !== generation) return;
@@ -211,6 +214,9 @@ export class CourseNotificationService implements OnDestroy {
             for (const notification of response.content) {
                 this.addNotificationIfNotDuplicate(courseId, notification, false);
             }
+            // Not a sum over the responses: after a notification was dismissed, the same page can be fetched again.
+            const loadedEntryCount = page * this.pageSize + pageResponse.content!.length;
+            this.unreadableNotificationCountMap[courseId] = loadedEntryCount - this.courseNotificationMap[courseId].length;
             this.notifyNotificationSubscribers();
         });
 
@@ -262,6 +268,7 @@ export class CourseNotificationService implements OnDestroy {
      */
     public archiveAllInMap(courseId: number): void {
         this.courseNotificationMap[courseId] = [];
+        this.unreadableNotificationCountMap[courseId] = 0;
         this.updateNotificationCountMap(courseId, 0);
         this.notifyNotificationSubscribers();
     }
@@ -528,14 +535,9 @@ export class CourseNotificationService implements OnDestroy {
         return notificationDuplicate;
     }
 
-    /** Converts the entire page before any state write; reconstruction failures do not change totals or skip rows. */
+    /** Converts the page and leaves out the entries that the server could not rebuild, which it sends as null. */
     private convertPageFromServer(page: CourseNotificationPage) {
-        const content = page.content?.map((notification) => {
-            if (notification === null) {
-                throw new Error('Cannot reconstruct course notification page: null entry');
-            }
-            return CourseNotification.fromServer(notification);
-        });
+        const content = page.content?.filter((notification) => notification !== null).map((notification) => CourseNotification.fromServer(notification));
         return { content, totalPages: page.totalPages };
     }
 }

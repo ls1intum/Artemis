@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Competency, CompetencyLearningObjectLink, CompetencyTaxonomy, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { Subject, of, throwError } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
@@ -46,7 +46,7 @@ describe('CompetencySelection', () => {
                     getCourse: () => ({ id: 1, competencies: [] }),
                 }),
                 MockProvider(CourseCompetencyService, {
-                    getAllForCourse: () => of(new HttpResponse({ body: [] })),
+                    getAllForCourse: () => of([]),
                 }),
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -211,14 +211,14 @@ describe('CompetencySelection', () => {
 
         it('rechecks a partial cache before accepting or removing saved links', () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [competencies[0]] });
-            const loaded = new Subject<HttpResponse<CourseCompetency[]>>();
+            const loaded = new Subject<CourseCompetency[]>();
             const request = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(loaded);
             const saved = new CompetencyLearningObjectLink(competencies[20], 1);
             const foreign = new CompetencyLearningObjectLink({ id: 99 }, 0.25);
             component.writeValue([saved, foreign]);
             fixture.detectChanges();
             expect(request).toHaveBeenCalledExactlyOnceWith(1);
-            loaded.next(new HttpResponse({ body: competencies }));
+            loaded.next(competencies);
             fixture.detectChanges();
             component.setRelevance(component.competencyLinks()![0], 1);
             expect(component.selectedCompetencyLinks()?.map((link) => link.competency?.id)).toEqual([21, 1]);
@@ -240,7 +240,7 @@ describe('CompetencySelection', () => {
         const nonOptional = { id: 1, optional: false } as Competency;
         const optional = { id: 2, optional: true } as Competency;
         const getCourseSpy = vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: undefined });
-        const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [nonOptional, optional] })));
+        const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of([nonOptional, optional]));
 
         fixture.detectChanges();
 
@@ -267,7 +267,7 @@ describe('CompetencySelection', () => {
 
     it('omits the picker and its deferred controls when the course has no competencies', async () => {
         const getCourseSpy = vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [] });
-        const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [] })));
+        const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of([]));
 
         fixture.detectChanges();
 
@@ -456,14 +456,14 @@ describe('CompetencySelection', () => {
         });
 
         it('should apply links that arrived while loading without emitting valueChange (regression: infinite valueChange loop)', () => {
-            const competenciesLoaded = new Subject<HttpResponse<CourseCompetency[]>>();
+            const competenciesLoaded = new Subject<CourseCompetency[]>();
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: undefined });
             vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(competenciesLoaded.asObservable());
             fixture.detectChanges();
             const emitSpy = vi.spyOn(component.valueChange, 'emit');
 
             component.refreshWithLinks([new CompetencyLearningObjectLink(competency1, 0.5)]);
-            competenciesLoaded.next(new HttpResponse({ body: [competency1, competency2] }));
+            competenciesLoaded.next([competency1, competency2]);
 
             expect(component.selectedCompetencyLinks()).toHaveLength(1);
 

@@ -87,6 +87,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
@@ -112,6 +113,7 @@ import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
@@ -119,7 +121,6 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
-import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
@@ -127,7 +128,10 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedText;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.QuizBatchJoinDTO;
+import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
+import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
@@ -415,7 +419,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         textExercise.setDueDate(ZonedDateTime.now().minusHours(2));
         exerciseRepository.save(textExercise);
 
-        request.postWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     private StudentExam addExerciseToOwnStudentExam(TextExercise examExercise, String studentLogin) {
@@ -498,7 +502,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         examTextExercise.getExam().setEndDate(ZonedDateTime.now().plusHours(2));
         examTestRepository.save(examTextExercise.getExam());
 
-        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -590,7 +594,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         prepareMocksForProgrammingExercise();
         mockConnectorRequestsForStartParticipation(programmingExercise, TEST_PREFIX + "student1", Set.of(user), true);
 
-        request.postWithResponseBody("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -602,7 +606,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         prepareMocksForProgrammingExercise();
         mockConnectorRequestsForStartParticipation(programmingExercise, TEST_PREFIX + "editor1", Set.of(user), true);
 
-        request.postWithResponseBody("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1247,8 +1251,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1290,8 +1293,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1319,8 +1321,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1392,8 +1393,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var textAthenaConfig = new CourseAthenaConfig();
         textAthenaConfig.setCourse(textCourse);
         textAthenaConfig.setFormativeFeedbackEnabled(true);
-        textCourse.setAthenaConfig(textAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(textCourse);
+        this.courseUtilService.saveWithAthenaConfig(textCourse, textAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
@@ -1441,8 +1441,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise = exerciseRepository.save(teamExercise);
 
@@ -1488,8 +1487,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, teamExercise);
@@ -1534,8 +1532,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var modelingAthenaConfig = new CourseAthenaConfig();
         modelingAthenaConfig.setCourse(modelingCourse);
         modelingAthenaConfig.setFormativeFeedbackEnabled(true);
-        modelingCourse.setAthenaConfig(modelingAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(modelingCourse);
+        this.courseUtilService.saveWithAthenaConfig(modelingCourse, modelingAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling");
 
@@ -1581,8 +1578,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise = exerciseRepository.save(teamExercise);
 
@@ -1622,8 +1618,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1661,8 +1656,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var textAthenaConfig = new CourseAthenaConfig();
         textAthenaConfig.setCourse(textCourse);
         textAthenaConfig.setFormativeFeedbackEnabled(true);
-        textCourse.setAthenaConfig(textAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(textCourse);
+        this.courseUtilService.saveWithAthenaConfig(textCourse, textAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsWithFailure("text");
 
@@ -1699,8 +1693,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var modelingAthenaConfig = new CourseAthenaConfig();
         modelingAthenaConfig.setCourse(modelingCourse);
         modelingAthenaConfig.setFormativeFeedbackEnabled(true);
-        modelingCourse.setAthenaConfig(modelingAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(modelingCourse);
+        this.courseUtilService.saveWithAthenaConfig(modelingCourse, modelingAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsWithFailure("modeling");
 
@@ -1818,7 +1811,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         participationRepo.save(participation);
         request.putWithResponseBody("/api/exercise/exercises/10000/participations/" + participation.getId() + "/resume-programming-participation", null,
-                ProgrammingExerciseStudentParticipation.class, HttpStatus.NOT_FOUND);
+                StudentParticipationDTO.class, HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -1830,7 +1823,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         participationRepo.save(participation);
         request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/" + participation.getId() + "/resume-programming-participation", null,
-                ProgrammingExerciseStudentParticipation.class, HttpStatus.FORBIDDEN);
+                StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1851,7 +1844,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void updateParticipation_notStored() throws Exception {
         var dto = new ParticipationUpdateDTO(-1L, textExercise.getId(), null);
-        request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto, StudentParticipation.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto, StudentParticipationDTO.class, HttpStatus.NOT_FOUND);
     }
 
     @ParameterizedTest
@@ -1896,8 +1889,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var dto = new ParticipationUpdateDTO(participation.getId(), textExercise.getId(), input);
 
         if (isBadRequest) {
-            StudentParticipation actualParticipation = request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto,
-                    StudentParticipation.class, HttpStatus.BAD_REQUEST);
+            StudentParticipationDTO actualParticipation = request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto,
+                    StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
             assertThat(actualParticipation).as("The participation was not updated").isNull();
         }
         else {
@@ -1946,7 +1939,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         var dto2 = new ParticipationUpdateDTO(participation2.getId(), modelingExercise.getId(), 100.0);
 
-        request.putWithResponseBody("/api/exercise/exercises/" + modelingExercise.getId() + "/participations", dto2, StudentParticipation.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/exercise/exercises/" + modelingExercise.getId() + "/participations", dto2, StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -1961,7 +1954,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         participation = participationRepo.save(participation);
         long requestedExerciseId = mismatchedExercise ? modelingExercise.getId() : textExercise.getId();
         var dto = new ParticipationUpdateDTO(participation.getId(), requestedExerciseId, null);
-        request.putWithResponseBody("/api/exercise/exercises/" + requestedExerciseId + "/participations", dto, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/exercise/exercises/" + requestedExerciseId + "/participations", dto, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
 
         var unchanged = participationRepo.findByIdElseThrow(participation.getId());
         assertThat(unchanged.getExercise().getId()).isEqualTo(textExercise.getId());
@@ -2265,14 +2258,15 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         submission.addResult(result);
 
         String url = "/api/programming/programming-exercise-participations/" + participation.getId() + "/latest-result-with-feedbacks";
-        assertThat(request.get(url, HttpStatus.OK, Result.class)).as("An unpublished text exam result must not leak via latest-result-with-feedbacks").isNull();
+        assertThat(request.get(url, HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class))
+                .as("An unpublished text exam result must not leak via latest-result-with-feedbacks").isNull();
 
         // Once the exam results are published, the result becomes visible through the same endpoint.
         exam.setPublishResultsDate(ZonedDateTime.now().minusMinutes(1));
         examTestRepository.save(exam);
-        var publishedResult = request.get(url, HttpStatus.OK, Result.class);
+        var publishedResult = request.get(url, HttpStatus.OK, ProgrammingParticipationLatestResultDTO.class);
         assertThat(publishedResult).isNotNull();
-        assertThat(publishedResult.getId()).isEqualTo(result.getId());
+        assertThat(publishedResult.id()).isEqualTo(result.getId());
     }
 
     @Test
@@ -2281,8 +2275,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + "student1");
         var submission1 = participationUtilService.addSubmission(participation, ParticipationFactory.generateTextSubmission("text", Language.ENGLISH, true));
         var submission2 = participationUtilService.addSubmission(participation, ParticipationFactory.generateTextSubmission("text2", Language.ENGLISH, true));
-        var submissions = request.getList("/api/exercise/participations/" + participation.getId() + "/submissions", HttpStatus.OK, Submission.class);
-        assertThat(submissions).contains(submission1, submission2);
+        var submissions = request.getList("/api/exercise/participations/" + participation.getId() + "/submissions", HttpStatus.OK, DetailedSubmissionDTO.class);
+        assertThat(submissions).extracting(DetailedSubmissionDTO::id).contains(submission1.getId(), submission2.getId());
     }
 
     @ParameterizedTest
@@ -2656,8 +2650,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setDueDate(ZonedDateTime.now().plusDays(100));
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
@@ -2696,7 +2689,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         participationRepo.save(textParticipation);
 
         request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + textParticipation.getId() + "/request-feedback", null,
-                StudentParticipation.class, HttpStatus.BAD_REQUEST);
+                StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -2711,7 +2704,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         submissionRepository.save(submission);
 
         request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + textParticipation.getId() + "/request-feedback", null,
-                StudentParticipation.class, HttpStatus.BAD_REQUEST);
+                StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -2729,7 +2722,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         submissionRepository.save(submission);
 
         request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + textParticipation.getId() + "/request-feedback", null,
-                StudentParticipation.class, HttpStatus.BAD_REQUEST);
+                StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -2747,7 +2740,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         submissionRepository.save(submission);
 
         request.putWithResponseBody("/api/exercise/exercises/" + modelingExercise.getId() + "/participations/" + modelingParticipation.getId() + "/request-feedback", null,
-                StudentParticipation.class, HttpStatus.BAD_REQUEST);
+                StudentParticipationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -2797,8 +2790,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         textExercise.setDueDate(ZonedDateTime.now().minusHours(1));
         exerciseRepository.save(textExercise);
@@ -2823,7 +2815,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         participationRepo.save(participation);
 
         request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + participation.getId() + "/request-feedback", null,
-                StudentParticipation.class, HttpStatus.FORBIDDEN);
+                StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -2840,7 +2832,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void whenFeedbackRequestedForNonExistentParticipation_thenFail() throws Exception {
-        request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + 999999L + "/request-feedback", null, StudentParticipation.class,
+        request.putWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations/" + 999999L + "/request-feedback", null, StudentParticipationDTO.class,
                 HttpStatus.NOT_FOUND);
     }
 
@@ -2877,8 +2869,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var exerciseAthenaConfig = new CourseAthenaConfig();
         exerciseAthenaConfig.setCourse(exerciseCourse);
         exerciseAthenaConfig.setFormativeFeedbackEnabled(true);
-        exerciseCourse.setAthenaConfig(exerciseAthenaConfig);
-        courseUtilService.saveWithConfigurations(exerciseCourse);
+        courseUtilService.saveWithAthenaConfig(exerciseCourse, exerciseAthenaConfig);
     }
 
     /**
@@ -2893,11 +2884,11 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         examTestRepository.save(examTextExercise.getExam());
 
         // no student exam at all
-        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
 
         // a student exam that does not contain the exercise
         examUtilService.addStudentExamWithUser(examTextExercise.getExam(), TEST_PREFIX + "student1");
-        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -2915,7 +2906,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(5));
         studentExamRepository.save(studentExam);
 
-        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -2931,7 +2922,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         String url = "/api/exercise/exercises/" + examTextExercise.getId() + "/participations";
 
         // no test run yet
-        request.postWithResponseBody(url, null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(url, null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
 
         StudentExam testRun = ExamFactory.generateExamTestRun(examTextExercise.getExam());
         testRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
@@ -2957,7 +2948,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         testRun.addExercise(examTextExercise);
         studentExamRepository.save(testRun);
 
-        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -2983,7 +2974,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         studentExamRepository.save(firstAttempt);
 
         // the only attempt was handed in already
-        request.postWithResponseBody(url, null, StudentParticipation.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(url, null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
 
         StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         secondAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
@@ -3176,17 +3167,18 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var quizEx = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusMinutes(5), quizMode, course).duration(360);
         quizEx = exerciseRepository.save(quizEx);
 
-        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentQuizParticipationDTO.class, HttpStatus.OK);
 
         if (quizMode != QuizMode.SYNCHRONIZED) {
             var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizEx, ZonedDateTime.now().minusSeconds(10)));
-            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatchDTO.class, HttpStatus.OK);
         }
-        var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
-        assertThat(participation.getExercise()).as("Participation contains exercise").isEqualTo(quizEx);
+        var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null,
+                StudentQuizParticipationWithQuestionsDTO.class, HttpStatus.OK);
+        assertThat(participation.exercise().quizExerciseWithoutQuestionsDTO().id()).as("Participation contains exercise").isEqualTo(quizEx.getId());
         var participationFromServer = participationUtilService.findOneByExerciseAndStudentWithEagerResultsElseThrow(quizEx,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        assertThat(participationUtilService.getResultsForParticipation(participation)).as("No result was added to the participation").hasSize(0);
+        assertThat(participationUtilService.getResultsForParticipation(participationFromServer)).as("No result was added to the participation").hasSize(0);
         assertThat(participationFromServer.getInitializationState()).as("Participation was initialized").isEqualTo(InitializationState.INITIALIZED);
     }
 

@@ -47,11 +47,11 @@ describe('Plagiarism Cases Service', () => {
             examTitle: undefined,
             continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: undefined,
         },
-        student: { id: 7, login: 'studentA', name: 'Student A', visibleRegistrationNumber: undefined },
+        student: { id: 7, login: 'studentA', name: 'Student A' },
         post: { id: 9, creationDate: '2026-11-02T10:00:00Z' },
         verdict: PlagiarismVerdict.POINT_DEDUCTION,
         verdictDate: '2026-11-03T10:00:00Z',
-        verdictBy: { id: 8, login: 'instructor', name: 'Instructor', visibleRegistrationNumber: undefined },
+        verdictBy: { id: 8, login: 'instructor', name: 'Instructor' },
         plagiarismSubmissionCount: 2,
         createdByContinuousPlagiarismControl: false,
         hasStudentAnswer: true,
@@ -151,7 +151,7 @@ describe('Plagiarism Cases Service', () => {
             verdict: PlagiarismVerdict.PLAGIARISM,
             verdictMessage: undefined,
             verdictPointDeduction: 0,
-            verdictBy: { id: 8, login: 'instructor', name: undefined, visibleRegistrationNumber: undefined },
+            verdictBy: { id: 8, login: 'instructor', name: undefined },
             verdictDate: '2026-11-03T10:00:00Z',
         });
     });

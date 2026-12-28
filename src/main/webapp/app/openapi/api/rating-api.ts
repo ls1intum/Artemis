@@ -61,9 +61,9 @@ export class RatingApi {
      * @param resultId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getRatingForResult(resultId: number, options?: import('./request-options').RequestOptions): Observable<number> {
+    getRatingForResult(resultId: number, options?: import('./request-options').RequestOptions): Observable<(number) | null> {
         const url = `${this.basePath}/api/assessment/results/${resultId}/rating`;
-        return this.http.get<number>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(number) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

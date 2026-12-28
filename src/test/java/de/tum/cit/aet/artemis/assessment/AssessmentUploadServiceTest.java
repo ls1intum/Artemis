@@ -605,7 +605,7 @@ class AssessmentUploadServiceTest extends AbstractProgrammingIntegrationIndepend
 
         final Result created = getManualResults(participation1.getId()).getFirst();
         assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(created.getId()))).hasSize(1);
-        assertThat(created.getFeedbacks()).anyMatch(Feedback::isSubmissionPolicyFeedback);
+        assertThat(created.getFeedbacks()).anyMatch(AssessmentUploadServiceTest::isSubmissionPolicyDeduction);
         assertThat(created.getFeedbacks()).noneMatch(feedback -> "an Athena suggestion".equals(feedback.getDetailText()));
         assertThat(created.getPassedTestCaseCount()).isEqualTo(1);
     }
@@ -646,7 +646,7 @@ class AssessmentUploadServiceTest extends AbstractProgrammingIntegrationIndepend
                 buildZip("Identifier,Manual points\n%s,5\n".formatted(identifier1), Map.of(identifier1 + ".txt", "five on top")));
 
         final Result overwritten = getManualResults(participation1.getId()).getFirst();
-        assertThat(overwritten.getFeedbacks()).anyMatch(Feedback::isSubmissionPolicyFeedback);
+        assertThat(overwritten.getFeedbacks()).anyMatch(AssessmentUploadServiceTest::isSubmissionPolicyDeduction);
         assertThat(overwritten.getScore()).isCloseTo(automaticPoints - 10 + 5, within(0.01));
     }
 
@@ -662,7 +662,7 @@ class AssessmentUploadServiceTest extends AbstractProgrammingIntegrationIndepend
                 buildZip("Identifier,Manual points\n%s,5\n".formatted(identifier1), Map.of(identifier1 + ".txt", "five on top")));
 
         final Result created = getManualResults(participation1.getId()).getFirst();
-        assertThat(created.getFeedbacks()).anyMatch(Feedback::isSubmissionPolicyFeedback);
+        assertThat(created.getFeedbacks()).anyMatch(AssessmentUploadServiceTest::isSubmissionPolicyDeduction);
         assertThat(created.getScore()).isCloseTo(0.0, within(0.01));
     }
 
@@ -688,6 +688,10 @@ class AssessmentUploadServiceTest extends AbstractProgrammingIntegrationIndepend
             final Result buildResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
             participationUtilService.addTestCaseFeedbackToResult(buildResult, testCase, true, null);
         }
+    }
+
+    private static boolean isSubmissionPolicyDeduction(Feedback feedback) {
+        return feedback.getType() == FeedbackType.AUTOMATIC && feedback.getText() != null && feedback.getText().startsWith(Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER);
     }
 
     private Feedback submissionPolicyDeduction() {

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.artemis.exam;
 
+import static de.tum.cit.aet.artemis.core.util.OpenApiSpecification.SPECIFICATION;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.GET_EXAM_RESPONSE;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.LIVE_EVENTS_RESPONSE;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.QUIZ_QUESTION;
-import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SPECIFICATION;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUBMISSION;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +33,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification;
+import de.tum.cit.aet.artemis.core.util.OpenApiSpecification;
 
 /**
  * Checks the polymorphic exam schemas of the committed OpenAPI specification. The integration tests validate the real exam payloads
@@ -53,7 +53,7 @@ class ExamOpenApiSpecificationTest {
      */
     @Test
     void acceptsProgrammingSubmission() {
-        assertThat(ExamOpenApiSpecification.validate(SUBMISSION, JSON.readTree("{\"id\":4,\"submissionExerciseType\":\"programming\"}"))).isEmpty();
+        assertThat(OpenApiSpecification.validate(SUBMISSION, JSON.readTree("{\"id\":4,\"submissionExerciseType\":\"programming\"}"))).isEmpty();
     }
 
     private static Stream<Arguments> invalidPayloads() {
@@ -67,7 +67,7 @@ class ExamOpenApiSpecificationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidPayloads")
     void rejectsInvalidPayload(String description, String schemaPointer, String payload) {
-        assertThat(ExamOpenApiSpecification.validate(schemaPointer, JSON.readTree(payload))).as(description).isNotEmpty();
+        assertThat(OpenApiSpecification.validate(schemaPointer, JSON.readTree(payload))).as(description).isNotEmpty();
     }
 
     private static Stream<Arguments> overlappingProjections() {

@@ -12,7 +12,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
@@ -36,9 +35,6 @@ public class AnswerPost extends Posting {
     @JoinColumn(nullable = false)
     @Parent
     private Post post;
-
-    @Transient
-    private boolean isSaved = false;
 
     public Boolean doesResolvePost() {
         return resolvesPost;
@@ -88,14 +84,6 @@ public class AnswerPost extends Posting {
 
     public void setPost(Post post) {
         this.post = post;
-    }
-
-    public boolean getIsSaved() {
-        return isSaved;
-    }
-
-    public void setIsSaved(boolean isSaved) {
-        this.isSaved = isSaved;
     }
 
     public Conversation getConversation() {
