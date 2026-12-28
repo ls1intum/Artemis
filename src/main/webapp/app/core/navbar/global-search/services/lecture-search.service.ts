@@ -1,12 +1,14 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { Observable } from 'rxjs';
-import { LectureSearchResult } from 'app/core/navbar/global-search/models/lecture-search-result.model';
+import { IrisGlobalSearchApi } from 'app/openapi/api/iris-global-search-api';
+import { GlobalSearchLectureRequest } from 'app/openapi/model/global-search-lecture-request';
+import { PyrisLectureSearchResult } from 'app/openapi/model/pyris-lecture-search-result';
 
 @Service()
 export class LectureSearchService {
-    private readonly http = inject(HttpClient);
+    private readonly irisGlobalSearchApi = inject(IrisGlobalSearchApi);
 
     /**
      * Searches lecture content (slides and video transcripts) through Iris.
@@ -18,14 +20,14 @@ export class LectureSearchService {
      * @param silent           true when the caller hides a failure itself, so no global error alert is shown for it
      * @return the matching content hits
      */
-    search(query: string, limit = 10, courseIds?: number[], excludeCourseIds?: number[], silent = false): Observable<LectureSearchResult[]> {
-        const body: { query: string; limit: number; courseIds?: number[]; excludeCourseIds?: number[] } = { query, limit };
+    search(query: string, limit = 10, courseIds?: number[], excludeCourseIds?: number[], silent = false): Observable<PyrisLectureSearchResult[]> {
+        const body: GlobalSearchLectureRequest = { query, limit };
         if (courseIds?.length) {
             body.courseIds = courseIds;
         }
         if (excludeCourseIds?.length) {
             body.excludeCourseIds = excludeCourseIds;
         }
-        return this.http.post<LectureSearchResult[]>('api/iris/lecture-search', body, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, silent) });
+        return this.irisGlobalSearchApi.search(body, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, silent) });
     }
 }

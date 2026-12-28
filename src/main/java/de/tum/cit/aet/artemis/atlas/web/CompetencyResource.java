@@ -175,6 +175,7 @@ public class CompetencyResource {
     @FeatureUsage(UserFeature.HYPERION_CHECKLIST)
     @PostMapping("courses/{courseId}/competencies/generated-from-hyperion-checklist")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The competency was created.")
     public ResponseEntity<CourseCompetencyResponseDTO> createCompetencyGeneratedFromHyperionChecklist(@PathVariable long courseId,
             @Valid @RequestBody CourseCompetencyRequestDTO competencyRequest) throws URISyntaxException {
         return createCompetency(courseId, competencyRequest, true);
@@ -224,6 +225,7 @@ public class CompetencyResource {
     @FeatureUsage(UserFeature.AI_COMPETENCY_GENERATION)
     @PostMapping("courses/{courseId}/competencies/bulk/generated-from-description")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The competencies were created.")
     public ResponseEntity<List<CourseCompetencyResponseDTO>> createCompetenciesGeneratedFromDescription(@PathVariable Long courseId,
             @Valid @RequestBody List<@NotNull @Valid CourseCompetencyRequestDTO> competencies) throws URISyntaxException {
         return createCompetencies(courseId, competencies, true);
@@ -265,6 +267,10 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import one competency", description = """
+            Copies a competency from another course into this one. competencyIds must hold exactly one id. The caller must be \
+            at least an editor in the course it comes from. sourceCourseId is not used.""")
+    @ApiResponse(responseCode = "201", description = "The competency was imported.")
     public ResponseEntity<CourseCompetencyResponseDTO> importCompetency(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import a competency: {}", importOptions.competencyIds());
@@ -299,6 +305,11 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import/bulk")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import several competencies", description = """
+            Copies the given competencies from other courses into this one. competencyIds must hold at least one id. Ids that no \
+            longer exist are skipped. The caller must be at least an editor in every course they come from. sourceCourseId is \
+            not used.""")
+    @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importCompetencies(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import competencies: {}", importOptions.competencyIds());
@@ -337,6 +348,10 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import-all")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import all competencies of a course", description = """
+            Copies all competencies of another course into this one. sourceCourseId is required and must not be this course. \
+            The caller must be at least an editor in the source course. competencyIds is not used.""")
+    @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importAllCompetenciesFromCourse(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to all competencies from course {} into course {}", importOptions.sourceCourseId(), courseId);

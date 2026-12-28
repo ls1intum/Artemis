@@ -891,13 +891,7 @@ export class ChecklistPanelComponent {
                 return of(cached);
             }
         }
-        return this.competencyService.getAllForCourse(this.courseId()).pipe(
-            map((res) => {
-                const competencies = res.body ?? [];
-                this.courseCompetencies.set(competencies);
-                return competencies;
-            }),
-        );
+        return this.competencyService.getAllForCourse(this.courseId()).pipe(tap((competencies) => this.courseCompetencies.set(competencies)));
     }
 
     /**
@@ -933,8 +927,8 @@ export class ChecklistPanelComponent {
                     }
                     const create$ = toCreate.map((comp) =>
                         this.competencyService.createFromHyperionChecklist(comp, courseId).pipe(
-                            map((response) => ({ success: true as const, response })),
-                            catchError(() => of({ success: false as const, response: undefined })),
+                            map((created) => ({ success: true as const, created })),
+                            catchError(() => of({ success: false as const })),
                         ),
                     );
                     return from(create$).pipe(
@@ -949,8 +943,8 @@ export class ChecklistPanelComponent {
                                     failureCount++;
                                     continue;
                                 }
-                                const created = result.response?.body;
-                                if (created?.id && !linkedIds.has(created.id)) {
+                                const created = result.created;
+                                if (created.id && !linkedIds.has(created.id)) {
                                     allLinks.push(new CompetencyExerciseLink(created, exercise, this.computeRelevanceWeight(toCreateInferred[i]), true));
                                     linkedIds.add(created.id);
                                     newlyCreated.add((created.title ?? '').toLowerCase());

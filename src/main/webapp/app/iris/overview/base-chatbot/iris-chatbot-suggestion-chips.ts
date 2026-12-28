@@ -4,6 +4,7 @@ import { faBrain } from '@fortawesome/free-solid-svg-icons/faBrain';
 import { faCompass } from '@fortawesome/free-solid-svg-icons/faCompass';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { ChatServiceMode } from 'app/iris/overview/services/iris-chat.service';
+import { IrisSessionMode } from 'app/iris/shared/entities/iris-session-context.model';
 
 export interface IrisSuggestionChip {
     icon: IconDefinition;
@@ -63,7 +64,7 @@ export const LECTURE_SUGGESTION_CHIPS = [
     },
 ] as const satisfies readonly IrisSuggestionChip[];
 
-export function getActiveSuggestionChips(mode: ChatServiceMode | undefined): readonly IrisSuggestionChip[] {
+export function getActiveSuggestionChips(mode: IrisSessionMode | undefined): readonly IrisSuggestionChip[] {
     switch (mode) {
         case ChatServiceMode.COURSE:
             return COURSE_SUGGESTION_CHIPS;
@@ -77,6 +78,6 @@ export function getActiveSuggestionChips(mode: ChatServiceMode | undefined): rea
     }
 }
 
-export function createActiveSuggestionChips(currentChatMode: Signal<ChatServiceMode | undefined>) {
+export function createActiveSuggestionChips(currentChatMode: Signal<IrisSessionMode | undefined>) {
     return computed(() => getActiveSuggestionChips(currentChatMode()));
 }

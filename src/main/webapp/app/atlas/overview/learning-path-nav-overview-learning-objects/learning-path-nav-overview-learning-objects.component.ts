@@ -3,15 +3,16 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getErrorMessage } from 'app/foundation/util/global.utils';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
-import { LearningPathNavigationObjectDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathNavigationObject } from 'app/openapi/model/learning-path-navigation-object';
 import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { NgClass } from '@angular/common';
+import { lastValueFrom } from 'rxjs';
 
 @Component({
     selector: 'jhi-learning-path-nav-overview-learning-objects',
@@ -21,7 +22,7 @@ import { NgClass } from '@angular/common';
 })
 export class LearningPathNavOverviewLearningObjectsComponent {
     private readonly alertService = inject(AlertService);
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly learningPathNavigationService = inject(LearningPathNavigationService);
 
     protected readonly faCheckCircle = faCheckCircle;
@@ -34,7 +35,7 @@ export class LearningPathNavOverviewLearningObjectsComponent {
     readonly currentLearningObject = this.learningPathNavigationService.currentLearningObject;
 
     readonly isLoading = signal<boolean>(false);
-    readonly learningObjects = signal<LearningPathNavigationObjectDTO[] | undefined>(undefined);
+    readonly learningObjects = signal<LearningPathNavigationObject[] | undefined>(undefined);
 
     readonly nextLearningObjectOnPath = computed(() =>
         this.competencyId() === this.currentCompetencyIdOnPath() ? this.learningObjects()?.find((learningObject) => !learningObject.completed) : undefined,
@@ -54,7 +55,7 @@ export class LearningPathNavOverviewLearningObjectsComponent {
         }
         try {
             this.isLoading.set(true);
-            const learningObjects = await this.learningPathApiService.getLearningPathCompetencyLearningObjects(this.learningPathId(), this.competencyId());
+            const learningObjects = await lastValueFrom(this.learningPathApi.getLearningObjectsForCompetency(this.learningPathId(), this.competencyId()));
             this.learningObjects.set(learningObjects);
         } catch (error) {
             this.alertService.error(getErrorMessage(error));
@@ -63,7 +64,7 @@ export class LearningPathNavOverviewLearningObjectsComponent {
         }
     }
 
-    async selectLearningObject(learningObject: LearningPathNavigationObjectDTO): Promise<void> {
+    async selectLearningObject(learningObject: LearningPathNavigationObject): Promise<void> {
         if (!learningObject.unreleased) {
             await this.learningPathNavigationService.loadRelativeLearningPathNavigation(this.learningPathId(), learningObject);
             this.onLearningObjectSelected.emit();

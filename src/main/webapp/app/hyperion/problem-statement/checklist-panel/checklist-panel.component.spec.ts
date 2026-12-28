@@ -16,12 +16,10 @@ import { QualityIssue } from 'app/openapi/model/quality-issue';
 import { By } from '@angular/platform-browser';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
-import { HttpResponse } from '@angular/common/http';
 import {
     Competency,
     CompetencyExerciseLink,
     CompetencyTaxonomy,
-    CourseCompetency,
     HIGH_COMPETENCY_LINK_WEIGHT,
     LOW_COMPETENCY_LINK_WEIGHT,
     MEDIUM_COMPETENCY_LINK_WEIGHT,
@@ -306,7 +304,7 @@ describe('ChecklistPanelComponent', () => {
     });
 
     describe('Apply Competencies (unified link + create)', () => {
-        const mockCourseCompetency: CourseCompetency = Object.assign(new Competency(), {
+        const mockCourseCompetency = Object.assign(new Competency(), {
             id: 1,
             title: 'Loops',
             taxonomy: CompetencyTaxonomy.APPLY,
@@ -337,10 +335,10 @@ describe('ChecklistPanelComponent', () => {
 
         it('should link matched competencies and create unmatched ones in a single call', async () => {
             component.analysisResult.set(mockResponseWithCompetencies);
-            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mockCourseCompetency] })) as any);
+            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of([mockCourseCompetency]));
 
             const createdCompetency = Object.assign(new Competency(), { id: 99, title: 'Recursion', taxonomy: CompetencyTaxonomy.ANALYZE });
-            vi.spyOn(competencyService, 'createFromHyperionChecklist').mockReturnValue(of(new HttpResponse({ body: createdCompetency })) as any);
+            vi.spyOn(competencyService, 'createFromHyperionChecklist').mockReturnValue(of(createdCompetency));
 
             const emitSpy = vi.spyOn(component.competencyLinksChange, 'emit');
             const successSpy = vi.spyOn(alertService, 'success');
@@ -385,9 +383,9 @@ describe('ChecklistPanelComponent', () => {
             };
             component.analysisResult.set(responseNoMatches);
             // No course competency matches 'Recursion'
-            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mockCourseCompetency] })) as any);
+            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of([mockCourseCompetency]));
             const createdCompetency = Object.assign(new Competency(), { id: 99, title: 'Recursion', taxonomy: CompetencyTaxonomy.ANALYZE });
-            vi.spyOn(competencyService, 'createFromHyperionChecklist').mockReturnValue(of(new HttpResponse({ body: createdCompetency })) as any);
+            vi.spyOn(competencyService, 'createFromHyperionChecklist').mockReturnValue(of(createdCompetency));
             const emitSpy = vi.spyOn(component.competencyLinksChange, 'emit');
 
             component.applyCompetencies();
@@ -416,7 +414,7 @@ describe('ChecklistPanelComponent', () => {
                 qualityIssues: [],
             };
             component.analysisResult.set(lowConfidenceResponse);
-            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mockCourseCompetency] })) as any);
+            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of([mockCourseCompetency]));
             const emitSpy = vi.spyOn(component.competencyLinksChange, 'emit');
 
             component.applyCompetencies();
@@ -447,7 +445,7 @@ describe('ChecklistPanelComponent', () => {
                 qualityIssues: [],
             };
             component.analysisResult.set(allMatchedResponse);
-            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mockCourseCompetency] })) as any);
+            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of([mockCourseCompetency]));
             const warningSpy = vi.spyOn(alertService, 'warning');
 
             component.applyCompetencies();
@@ -1151,15 +1149,15 @@ describe('ChecklistPanelComponent', () => {
         });
 
         it('should apply only selected competencies', async () => {
-            const mockCourseCompetency: CourseCompetency = Object.assign(new Competency(), {
+            const mockCourseCompetency = Object.assign(new Competency(), {
                 id: 1,
                 title: 'Loops',
                 taxonomy: CompetencyTaxonomy.APPLY,
             });
-            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mockCourseCompetency] })) as any);
+            vi.spyOn(competencyService, 'getAllForCourse').mockReturnValue(of([mockCourseCompetency]));
 
             const createSpy = vi.spyOn(competencyService, 'createFromHyperionChecklist').mockImplementation((comp: Competency) => {
-                return of(new HttpResponse({ body: Object.assign(new Competency(), { ...comp, id: 99 }) })) as any;
+                return of(Object.assign(new Competency(), { ...comp, id: 99 }));
             });
 
             const emitSpy = vi.spyOn(component.competencyLinksChange, 'emit');
