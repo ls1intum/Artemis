@@ -85,14 +85,24 @@ public record ExerciseSnapshotDTO(
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CompetencyExerciseLinkSnapshotDTO(CompetencyExerciseLink.CompetencyExerciseId competencyId, double weight) implements Serializable {
+    public record CompetencyExerciseLinkSnapshotDTO(CompetencyIdSnapshotDTO competencyId, double weight) implements Serializable {
 
         private static CompetencyExerciseLinkSnapshotDTO of(@Nullable CompetencyExerciseLink link) {
             if (link == null) {
                 return null;
             }
-            return new CompetencyExerciseLinkSnapshotDTO(link.getId(), link.getWeight());
+            return new CompetencyExerciseLinkSnapshotDTO(new CompetencyIdSnapshotDTO(link.getCompetency().getId()), link.getWeight());
         }
+    }
+
+    /**
+     * The competency of a link. The id has its own object, because the stored versions already have this shape.
+     *
+     * @param competencyId the id of the competency, or {@code null} in versions stored before Artemis 10.11, which contain an empty object
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CompetencyIdSnapshotDTO(@Nullable Long competencyId) implements Serializable {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)

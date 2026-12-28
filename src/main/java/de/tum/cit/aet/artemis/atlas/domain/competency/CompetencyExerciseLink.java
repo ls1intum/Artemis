@@ -11,8 +11,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -45,17 +43,11 @@ public class CompetencyExerciseLink extends CompetencyLearningObjectLink {
         this.exercise = exercise;
     }
 
-    public CompetencyExerciseId getId() {
-        return id;
-    }
-
     @Override
     public String toString() {
         return "CompetencyExerciseLink{" + "exercise=" + exercise + ", id=" + id + ", competency=" + competency + ", weight=" + weight + '}';
     }
 
-    // the exercise version snapshot stores this id in a JSON column
-    @JsonIgnoreProperties(ignoreUnknown = true)
     @Embeddable
     public static class CompetencyExerciseId implements Serializable {
 

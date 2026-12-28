@@ -29,7 +29,6 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink.CompetencyExerciseId;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
@@ -58,15 +57,14 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
             "PublicProgrammingExerciseResultResource", "converts the request body that the build server sent");
 
     /**
-     * Two classes keep an annotation, because JSON columns need it: the values inside these columns, such as an {@link AnswerOption}, inherit
-     * {@code @JsonInclude} from {@link DomainObject}, and the snapshot of an exercise version contains a {@link CompetencyExerciseId}.
+     * Only {@link DomainObject} keeps an annotation, because JSON columns need it: the values inside these columns, such as an {@link AnswerOption}, inherit
+     * {@code @JsonInclude} from it.
      */
     @Test
     void entitiesHaveNoJsonAnnotations() {
         Set<String> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect()) || type.isAnnotatedWith(Embeddable.class))
                 .filter(EntityJsonArchitectureTest::hasJsonAnnotations).map(JavaClass::getSimpleName).collect(Collectors.toSet());
-        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.").containsExactlyInAnyOrder("DomainObject",
-                "CompetencyExerciseId");
+        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.").containsExactly("DomainObject");
     }
 
     @Test
