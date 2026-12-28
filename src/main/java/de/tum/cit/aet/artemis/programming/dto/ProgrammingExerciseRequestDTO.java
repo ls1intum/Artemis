@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 
 /**
  * The fields {@link CreateProgrammingExerciseDTO} and {@link ImportProgrammingExerciseRequestDTO} bind identically,
@@ -119,6 +120,18 @@ public interface ProgrammingExerciseRequestDTO {
     }
 
     /**
+     * Reads the submission policy out of a request body. Like the build configuration, it is a row of its own that names
+     * the exercise, so it is bound next to the exercise rather than onto it.
+     *
+     * @param request the parsed request body
+     * @return the submission policy the request carries, or {@code null} when it carries none
+     */
+    @Nullable
+    static SubmissionPolicy submissionPolicyOf(ProgrammingExerciseRequestDTO request) {
+        return request.submissionPolicy() == null ? null : request.submissionPolicy().toEntity();
+    }
+
+    /**
      * Copies every field both request bodies bind the same way onto the transient exercise, reproducing the binding
      * the entity request body produced before these DTOs existed.
      *
@@ -175,7 +188,6 @@ public interface ProgrammingExerciseRequestDTO {
         exercise.setReleaseTestsWithExampleSolution(Boolean.TRUE.equals(request.releaseTestsWithExampleSolution()));
         exercise.setProgrammingLanguage(request.programmingLanguage());
         exercise.setProjectType(request.projectType());
-        exercise.setSubmissionPolicy(request.submissionPolicy() == null ? null : request.submissionPolicy().toEntity());
         // Both callers build a brand new exercise, so the config must never adopt the id the request carries: an
         // exported archive carries the source exercise's config id, and persisting it would write onto that row.
         exercise.setPlagiarismDetectionConfig(request.plagiarismDetectionConfig() == null ? null : request.plagiarismDetectionConfig().toEntity());

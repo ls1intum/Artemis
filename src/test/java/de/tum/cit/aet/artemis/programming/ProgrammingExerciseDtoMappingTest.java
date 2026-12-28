@@ -57,6 +57,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
@@ -208,8 +209,9 @@ class ProgrammingExerciseDtoMappingTest {
         exercise.setTitle("Course exercise");
         exercise.setCategories(Set.of("[\"easy\"]"));
         exercise.setCourse(course);
+        exercise.setGradingInstructionFeedbackUsed(true);
 
-        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.of(exercise, null, true);
+        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.of(exercise);
 
         assertThat(dto.exerciseGroup()).isNull();
         assertThat(dto.course()).isNotNull();
@@ -443,7 +445,12 @@ class ProgrammingExerciseDtoMappingTest {
         buildConfig.setId(4L);
         buildConfig.setBuildScript("build.sh");
 
-        ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig);
+        LockRepositoryPolicy submissionPolicy = new LockRepositoryPolicy();
+        submissionPolicy.setId(3L);
+        submissionPolicy.setSubmissionLimit(5);
+        submissionPolicy.setActive(true);
+
+        ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig, submissionPolicy);
         ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig);
 
         // the response keeps the ids: the client edits a stored exercise through them
@@ -459,7 +466,6 @@ class ProgrammingExerciseDtoMappingTest {
 
         assertThat(exported.teamAssignmentConfig().id()).isNull();
         assertThat(exported.plagiarismDetectionConfig().id()).isNull();
-        assertThat(exported.submissionPolicy().id()).isNull();
         assertThat(exported.buildConfig().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().id()).isNull();
@@ -470,7 +476,6 @@ class ProgrammingExerciseDtoMappingTest {
         // only the identities go: the settings the import recreates have to survive
         assertThat(exported.id()).as("the exercise's own id stays, the import drops it").isEqualTo(42L);
         assertThat(exported.teamAssignmentConfig().maxTeamSize()).isEqualTo(4);
-        assertThat(exported.submissionPolicy().submissionLimit()).isEqualTo(5);
         assertThat(exported.buildConfig().buildScript()).isEqualTo("build.sh");
         assertThat(exported.gradingCriteria().getFirst().title()).isEqualTo("criterion");
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().feedback()).isEqualTo("well done");
@@ -511,12 +516,6 @@ class ProgrammingExerciseDtoMappingTest {
         PlagiarismDetectionConfig plagiarismDetectionConfig = PlagiarismDetectionConfig.createDefault();
         plagiarismDetectionConfig.setId(2L);
         exercise.setPlagiarismDetectionConfig(plagiarismDetectionConfig);
-
-        LockRepositoryPolicy submissionPolicy = new LockRepositoryPolicy();
-        submissionPolicy.setId(3L);
-        submissionPolicy.setSubmissionLimit(5);
-        submissionPolicy.setActive(true);
-        exercise.setSubmissionPolicy(submissionPolicy);
 
         GradingCriterion criterion = new GradingCriterion();
         criterion.setId(5L);
@@ -573,7 +572,7 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(exercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
         assertThat(exercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(4);
         assertThat(exercise.getCategories()).containsExactly("[\"cat\"]");
-        assertThat(exercise.getSubmissionPolicy()).isNull();
+        assertThat(ProgrammingExerciseRequestDTO.submissionPolicyOf(dto)).isNull();
     }
 
     @Test

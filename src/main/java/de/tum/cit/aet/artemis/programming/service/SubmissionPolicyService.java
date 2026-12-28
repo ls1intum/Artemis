@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import org.apache.commons.lang3.NotImplementedException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -56,15 +57,13 @@ public class SubmissionPolicyService {
 
     /**
      * Validates the submission policy of a newly created exercise if it exists.
-     * This is only called, when the client posts a new programming exercise either to
-     * the regular programming exercise creation endpoint.
+     * This is only called when a programming exercise is created or imported.
      * In this case, the submission policy is activated by default. It is stored once the exercise exists, because it
      * holds the key to the exercise.
      *
-     * @param programmingExercise that contains the submission policy that is to be checked
+     * @param submissionPolicy the submission policy that is to be checked, or null if the exercise has none
      */
-    public void validateSubmissionPolicyCreation(ProgrammingExercise programmingExercise) {
-        SubmissionPolicy submissionPolicy = programmingExercise.getSubmissionPolicy();
+    public void validateSubmissionPolicyCreation(@Nullable SubmissionPolicy submissionPolicy) {
         if (submissionPolicy == null) {
             return;
         }
@@ -116,7 +115,6 @@ public class SubmissionPolicyService {
      */
     public void removeSubmissionPolicyFromProgrammingExercise(ProgrammingExercise programmingExercise) {
         submissionPolicyRepository.deleteByProgrammingExerciseId(programmingExercise.getId());
-        programmingExercise.setSubmissionPolicy(null);
     }
 
     /**
@@ -184,12 +182,11 @@ public class SubmissionPolicyService {
      * every participation repository with 5 submissions is unlocked.
      *
      * @param programmingExercise for which the submission policy should be changed
+     * @param originalPolicy      the stored submission policy of the exercise
      * @param newPolicy           with updates attribute values
      * @return the updated submission policy
      */
-    public SubmissionPolicy updateSubmissionPolicy(ProgrammingExercise programmingExercise, SubmissionPolicy newPolicy) {
-        SubmissionPolicy originalPolicy = programmingExercise.getSubmissionPolicy();
-
+    public SubmissionPolicy updateSubmissionPolicy(ProgrammingExercise programmingExercise, SubmissionPolicy originalPolicy, SubmissionPolicy newPolicy) {
         // Case 1: The original and new submission policies are both lock repository policies. Nothing to do
         if (originalPolicy instanceof LockRepositoryPolicy && newPolicy instanceof LockRepositoryPolicy) {
             originalPolicy.setSubmissionLimit(newPolicy.getSubmissionLimit());
@@ -204,9 +201,7 @@ public class SubmissionPolicyService {
         // Case 3: A policy of another type is another row, which takes the place of the previous one.
         else {
             newPolicy.setActive(true);
-            SubmissionPolicy replacement = submissionPolicyRepository.replaceFor(programmingExercise, newPolicy);
-            programmingExercise.setSubmissionPolicy(replacement);
-            return replacement;
+            return submissionPolicyRepository.replaceFor(programmingExercise, newPolicy);
         }
         return submissionPolicyRepository.save(originalPolicy);
     }

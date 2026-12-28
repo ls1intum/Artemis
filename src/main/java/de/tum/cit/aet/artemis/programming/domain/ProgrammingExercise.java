@@ -28,7 +28,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.SecondaryTable;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.TimeZoneStorage;
@@ -55,7 +54,6 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType;
-import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
 
 /**
@@ -166,12 +164,6 @@ public class ProgrammingExercise extends Exercise {
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnoreProperties("exercise")
     private Set<StaticCodeAnalysisCategory> staticCodeAnalysisCategories = new HashSet<>();
-
-    // Not mapped: the submission policy holds the key to its exercise and nothing ever fills this slot by itself, so
-    // reading an exercise never reads the policy. Attach it with SubmissionPolicyRepository.attachTo where a flow needs
-    // it; an empty slot reads as "no submission policy".
-    @Transient
-    private SubmissionPolicy submissionPolicy;
 
     @Nullable
     @Enumerated(EnumType.ORDINAL)
@@ -529,15 +521,6 @@ public class ProgrammingExercise extends Exercise {
             solutionParticipation.setProgrammingExercise(this);
             this.solutionParticipations.add(solutionParticipation);
         }
-    }
-
-    @JsonProperty("submissionPolicy") // named, because Jackson leaves out a field that is not mapped
-    public SubmissionPolicy getSubmissionPolicy() {
-        return this.submissionPolicy;
-    }
-
-    public void setSubmissionPolicy(SubmissionPolicy submissionPolicy) {
-        this.submissionPolicy = submissionPolicy;
     }
 
     /**

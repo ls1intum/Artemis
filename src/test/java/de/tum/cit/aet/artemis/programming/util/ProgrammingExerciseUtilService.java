@@ -897,25 +897,13 @@ public class ProgrammingExerciseUtilService {
     }
 
     /**
-     * Stores a submission policy for a programming exercise and leaves it on the exercise.
+     * Stores a submission policy for a programming exercise.
      *
      * @param policy              The submission policy which should be added to the exercise.
      * @param programmingExercise The exercise to which the submission policy should be added.
      */
     public void addSubmissionPolicyToExercise(SubmissionPolicy policy, ProgrammingExercise programmingExercise) {
         submissionPolicyRepository.createFor(programmingExercise, policy);
-    }
-
-    /**
-     * Loads a programming exercise together with its submission policy, which an exercise does not carry by itself.
-     *
-     * @param exerciseId The id of the stored exercise.
-     * @return The exercise with its policy, if it has one.
-     */
-    public ProgrammingExercise findWithSubmissionPolicy(long exerciseId) {
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-        submissionPolicyRepository.attachTo(programmingExercise);
-        return programmingExercise;
     }
 
     /**

@@ -57,8 +57,6 @@ class ProgrammingExerciseImportSettingsTest {
             Map.entry("exerciseGroup", "The target of the import, which each caller names"),
             Map.entry("exerciseVariantGroup", "A new exercise is always stored outside any group, a variant joins its group after the import"),
             Map.entry("competencyLinks", "They point at competencies of the source course, so a caller supplies links to competencies of the target"),
-            Map.entry("submissionPolicy",
-                    "A separate entity that no import fetch loads: the course material import copies it itself, and the import service only saves the one a skeleton carries"),
             Map.entry("channelNameTransient", "The name of the channel the import creates, which the caller chooses"),
             Map.entry("createdDate", "Assigned by the server when the imported exercise is first persisted, never inherited from the source"), Map.entry("releaseDate", DATE_RESET),
             Map.entry("startDate", DATE_RESET), Map.entry("dueDate", DATE_RESET), Map.entry("assessmentDueDate", DATE_RESET),

@@ -241,9 +241,11 @@ Pass them to the DTO mapper only for responses that need them. When querying fro
 to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
 course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-Some existing parents have `@Transient` fields for callers that expect attached settings. Hibernate leaves
-them empty. Use `attachTo` on the relevant repository and prefer the collection overload for a list,
-as in `CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
+Do not add a `@Transient` field for the settings to the parent. Read them from their repository and pass them
+to the methods that need them, as the grading, creation and import of a programming exercise do with its
+`SubmissionPolicy`. Some existing parents still have such fields. Hibernate leaves them empty. Use `attachTo`
+on the relevant repository and prefer the collection overload for a list, as in
+`CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
 A second save can return a merged instance without those fields. Reattach the settings or use
 `ExerciseConfigurationService.carryOver` when passing them to that instance.
 

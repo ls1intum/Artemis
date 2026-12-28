@@ -132,6 +132,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepository
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
@@ -1066,25 +1067,25 @@ public class ProgrammingExerciseTestService {
 
         var submissionPolicy = new LockRepositoryPolicy();
         submissionPolicy.setSubmissionLimit(5);
-        exerciseToBeImported.setSubmissionPolicy(submissionPolicy);
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null, submissionPolicy), false,
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        assertThat(exerciseToBeImported.getSubmissionPolicy().getClass()).isEqualTo(LockRepositoryPolicy.class);
-        assertThat(exerciseToBeImported.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(5);
+        assertThat(importedExercise.submissionPolicy().type()).isEqualTo("lock_repository");
+        assertThat(importedExercise.submissionPolicy().submissionLimit()).isEqualTo(5);
 
         // The request carries a policy without an id and the import saves it once: the new exercise must own exactly
         // one row. A duplicate insert stays invisible to every assertion on the response. The count is scoped to this
         // exercise, because the policy table is shared with every test running in parallel.
-        assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(exerciseToBeImported.getId()))).hasSize(1);
-        var persistedPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseToBeImported.getId());
+        assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(importedExercise.id()))).hasSize(1);
+        var persistedPolicy = submissionPolicyRepository.findByProgrammingExerciseId(importedExercise.id());
         assertThat(persistedPolicy).isNotNull();
-        assertThat(persistedPolicy.getId()).isEqualTo(exerciseToBeImported.getSubmissionPolicy().getId());
+        assertThat(persistedPolicy.getId()).isEqualTo(importedExercise.submissionPolicy().id());
         assertThat(persistedPolicy.getSubmissionLimit()).isEqualTo(5);
         assertThat(persistedPolicy.isActive()).isTrue();
 
@@ -1104,16 +1105,17 @@ public class ProgrammingExerciseTestService {
 
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportTitle", "imported", sourceExercise,
                 courseUtilService.addEnrolledEmptyCourse(userPrefix));
-        exerciseToBeImported.setSubmissionPolicy(null);
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), false, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
-        assertThat(exerciseToBeImported.getSubmissionPolicy()).isNull();
+        assertThat(importedExercise.submissionPolicy()).isNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(importedExercise.id())).isNull();
 
         assertThat(submissionPolicyRepository.findByProgrammingExerciseId(sourceExercise.getId())).isNotNull();
     }
@@ -2531,9 +2533,14 @@ public class ProgrammingExerciseTestService {
 
     private ProgrammingExercise postImport(ProgrammingExercise sourceExercise, ProgrammingExercise exerciseToBeImported, boolean recreateBuildPlans, HttpStatus expectedStatus)
             throws Exception {
+        return postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), recreateBuildPlans, ProgrammingExercise.class, expectedStatus);
+    }
+
+    private <T> T postImport(ProgrammingExercise sourceExercise, ImportProgrammingExerciseRequestDTO importRequest, boolean recreateBuildPlans, Class<T> responseType,
+            HttpStatus expectedStatus) throws Exception {
         return request.postWithResponseBody(
-                "/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId() + "&recreateBuildPlans=" + recreateBuildPlans,
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExercise.class, expectedStatus);
+                "/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId() + "&recreateBuildPlans=" + recreateBuildPlans, importRequest,
+                responseType, expectedStatus);
     }
 
     private void setupMocksForConsistencyChecksOnImport(ProgrammingExercise sourceExercise) throws Exception {
