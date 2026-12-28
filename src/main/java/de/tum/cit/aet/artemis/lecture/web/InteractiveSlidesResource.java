@@ -33,6 +33,8 @@ import de.tum.cit.aet.artemis.lecture.dto.InteractiveSlidesDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.service.InteractiveSlidesService;
 import de.tum.cit.aet.artemis.lecture.service.InteractiveSlidesTokenService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * Manages the interactive HTML slides of attachment video units and hands students the address they run at.
@@ -81,6 +83,8 @@ public class InteractiveSlidesResource {
      * @return 200 with the slides, or 204 if the unit has none
      */
     @FeatureUsage(UserFeature.LECTURE_UNITS)
+    @ApiResponse(responseCode = "200", description = "The slides and their access URL")
+    @ApiResponse(responseCode = "204", description = "The unit has no interactive slides.", content = @Content)
     @GetMapping("lectures/{lectureId}/attachment-video-units/{attachmentVideoUnitId}/interactive-slides")
     @EnforceAtLeastStudentInLectureUnit(resourceIdFieldName = "attachmentVideoUnitId")
     public ResponseEntity<InteractiveSlidesDTO> getInteractiveSlides(@PathVariable long lectureId, @PathVariable long attachmentVideoUnitId) {
@@ -120,6 +124,7 @@ public class InteractiveSlidesResource {
      * @param attachmentVideoUnitId the unit
      * @return 204, also if the unit had no slides
      */
+    @ApiResponse(responseCode = "204", description = "The unit has no interactive slides.", content = @Content)
     @DeleteMapping("lectures/{lectureId}/attachment-video-units/{attachmentVideoUnitId}/interactive-slides")
     @EnforceAtLeastEditorInLectureUnit(resourceIdFieldName = "attachmentVideoUnitId")
     public ResponseEntity<Void> deleteInteractiveSlides(@PathVariable long lectureId, @PathVariable long attachmentVideoUnitId) {

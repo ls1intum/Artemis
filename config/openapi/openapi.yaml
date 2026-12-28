@@ -3818,10 +3818,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The slides and their access URL
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InteractiveSlides'}
+        '204': {description: The unit has no interactive slides.}
     post:
       tags: [interactive-slides]
       operationId: InteractiveSlides_uploadInteractiveSlides
@@ -3865,7 +3866,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '204': {description: The unit has no interactive slides.}
   /api/lecture/lectures/{lectureId}/attachment-video-units/upload:
     post:
       tags: [attachment-video-unit]

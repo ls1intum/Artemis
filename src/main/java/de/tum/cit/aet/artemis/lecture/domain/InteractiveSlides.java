@@ -11,8 +11,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -30,7 +28,6 @@ public class InteractiveSlides extends DomainObject {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "attachment_video_unit_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private AttachmentVideoUnit attachmentVideoUnit;
 
