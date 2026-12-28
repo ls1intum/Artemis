@@ -72,7 +72,7 @@ describe('OnboardingGeneralSettingsComponent', () => {
                     provide: IrisSettingsService,
                     useValue: {
                         getCourseSettingsWithRateLimit: () => of({ settings: { enabled: true } }),
-                        updateCourseSettings: () => of({ body: { settings: { enabled: false } } }),
+                        updateCourseSettings: () => of({ settings: { enabled: false } }),
                     },
                 },
                 provideHttpClient(),
@@ -127,7 +127,7 @@ describe('OnboardingGeneralSettingsComponent', () => {
             activeModuleFeatures = [MODULE_FEATURE_IRIS];
             createComponent();
             const original = comp.irisSettings();
-            const response = new Subject<HttpResponse<IrisCourseSettingsWithRateLimitDTO>>();
+            const response = new Subject<IrisCourseSettingsWithRateLimitDTO>();
             const update = vi.spyOn(TestBed.inject(IrisSettingsService), 'updateCourseSettings').mockReturnValue(response);
 
             comp.setIrisEnabled(false);
@@ -135,7 +135,7 @@ describe('OnboardingGeneralSettingsComponent', () => {
             expect(original?.enabled).toBe(true);
             expect(update).toHaveBeenCalledWith(course.id, expect.objectContaining({ enabled: false }));
 
-            response.next(new HttpResponse({ body: { courseId: 1, settings: { enabled: true, variant: 'default' }, effectiveRateLimit: {}, applicationRateLimitDefaults: {} } }));
+            response.next({ courseId: 1, settings: { enabled: true, variant: 'default' }, effectiveRateLimit: {}, applicationRateLimitDefaults: {} });
             expect(comp.isIrisEnabled()).toBe(true);
         });
 

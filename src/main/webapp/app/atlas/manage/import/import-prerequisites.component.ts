@@ -18,8 +18,8 @@ export class ImportPrerequisitesComponent extends ImportCourseCompetenciesCompon
 
     onSubmit() {
         this.prerequisiteService.importBulk(this.selectedCourseCompetencies(), this.courseId, false).subscribe({
-            next: (res) => {
-                this.alertService.success('artemisApp.prerequisite.import.success', { numPrerequisites: res.body?.length ?? 0 });
+            next: (imported) => {
+                this.alertService.success('artemisApp.prerequisite.import.success', { numPrerequisites: imported.length });
                 this.isSubmitted = true;
                 void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
             },
