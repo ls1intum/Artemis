@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faTrashCan } from '@fortawesome/free-regular-svg-icons/faTrashCan';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -53,6 +54,7 @@ const PREFIX = 'artemisApp.sandbox.editor.policy';
     ],
 })
 export class SandboxPolicyPanelComponent {
+    protected readonly faCode = faCode;
     protected readonly faLock = faLock;
     protected readonly faTrashCan = faTrashCan;
 
@@ -77,6 +79,8 @@ export class SandboxPolicyPanelComponent {
     readonly disabled = input(false);
 
     readonly policyChange = output<EditorPolicy>();
+    /** Emits when the instructor opens the YAML file of the policy. */
+    readonly viewYaml = output<void>();
     readonly deleteRequested = output<void>();
     readonly structureRequested = output<void>();
 
