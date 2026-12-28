@@ -32,6 +32,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface LearningPathRepository extends ArtemisJpaRepository<LearningPath, Long> {
 
+    @Query("""
+            SELECT lp.user.id
+            FROM LearningPath lp
+            WHERE lp.course.id = :courseId
+            """)
+    Set<Long> findPathUserIds(long courseId);
+
     /**
      * Count both competencies and prerequisites. An unattempted competency still contributes to the denominator.
      *

@@ -167,7 +167,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         // The reported USD amount supersedes the historical unit-rate estimate.
-        assertThat(irisLLMTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(0.9, Offset.offset(0.001));
+        assertThat(irisLLMTokenUsageTraceRepository.findCourseCost(course.getId()).totalCostUsd()).isCloseTo(0.9, Offset.offset(0.001));
     }
 
     @Test

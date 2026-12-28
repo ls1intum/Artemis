@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintsDTO
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardMoreFeedbackRequestsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.TutorLeaderboardDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -115,9 +113,7 @@ public class TutorLeaderboardService {
             List<TutorLeaderboardMoreFeedbackRequestsDTO> feedbackRequests, List<TutorLeaderboardComplaintResponsesDTO> complaintResponses,
             List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> answeredFeedbackRequests, boolean isExam) {
 
-        var tutors = userRepository.getTutors(course);
-        var staff = new HashSet<>(tutors);
-        staff.addAll(userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR)));
+        var staff = userRepository.findLeaderboardStaff(course.getId());
 
         var assessmentsMap = assessments.stream().collect(Collectors.toMap(TutorLeaderboardAssessmentsDTO::userId, value -> value));
         var complaintsMap = complaints.stream().collect(Collectors.toMap(TutorLeaderboardComplaintsDTO::userId, value -> value));
@@ -127,7 +123,7 @@ public class TutorLeaderboardService {
 
         List<TutorLeaderboardDTO> tutorLeaderBoardEntries = new ArrayList<>();
 
-        for (User tutor : staff) {
+        for (var tutor : staff) {
             long numberOfAssessments = 0L;
             long numberOfAcceptedComplaints = 0L;
             long numberOfTutorComplaints = 0L;
@@ -137,42 +133,42 @@ public class TutorLeaderboardService {
             long numberOfTutorMoreFeedbackRequests = 0L;
             double points = 0.0;
 
-            var assessmentsOfTutor = assessmentsMap.getOrDefault(tutor.getId(), new TutorLeaderboardAssessmentsDTO());
+            var assessmentsOfTutor = assessmentsMap.getOrDefault(tutor.id(), new TutorLeaderboardAssessmentsDTO());
             numberOfAssessments += assessmentsOfTutor.assessments();
             points += assessmentsOfTutor.points();
 
-            var complaintsAboutTutor = complaintsMap.getOrDefault(tutor.getId(), new TutorLeaderboardComplaintsDTO());
+            var complaintsAboutTutor = complaintsMap.getOrDefault(tutor.id(), new TutorLeaderboardComplaintsDTO());
             numberOfTutorComplaints += complaintsAboutTutor.allComplaints();
             numberOfAcceptedComplaints += complaintsAboutTutor.acceptedComplaints();
             // accepted complaints count 2x negatively
             points -= 2.0 * complaintsAboutTutor.points();
 
-            var complaintResponsesOfTutor = complaintResponsesMap.getOrDefault(tutor.getId(), new TutorLeaderboardComplaintResponsesDTO());
+            var complaintResponsesOfTutor = complaintResponsesMap.getOrDefault(tutor.id(), new TutorLeaderboardComplaintResponsesDTO());
             numberOfComplaintResponses += complaintResponsesOfTutor.complaintResponses();
             // resolved complaints count 2x
             points += 2.0 * complaintResponsesOfTutor.points();
 
             if (!isExam) {
-                var feedbackRequestsAboutTutor = feedbackRequestsMap.getOrDefault(tutor.getId(), new TutorLeaderboardMoreFeedbackRequestsDTO());
+                var feedbackRequestsAboutTutor = feedbackRequestsMap.getOrDefault(tutor.id(), new TutorLeaderboardMoreFeedbackRequestsDTO());
                 numberOfNotAnsweredMoreFeedbackRequests += feedbackRequestsAboutTutor.notAnsweredRequests();
                 numberOfTutorMoreFeedbackRequests += feedbackRequestsAboutTutor.allRequests();
                 // not answered requests count only 1x negatively
                 points -= feedbackRequestsAboutTutor.points();
 
-                var answeredFeedbackRequestsOfTutor = answeredFeedbackRequestsMap.getOrDefault(tutor.getId(), new TutorLeaderboardAnsweredMoreFeedbackRequestsDTO());
+                var answeredFeedbackRequestsOfTutor = answeredFeedbackRequestsMap.getOrDefault(tutor.id(), new TutorLeaderboardAnsweredMoreFeedbackRequestsDTO());
                 numberOfAnsweredMoreFeedbackRequests += answeredFeedbackRequestsOfTutor.answeredRequests();
                 // answered requests doesn't count, because it only means that the tutor repaired the negative points
             }
 
             // Keep every tutor, including those who have not assessed yet. Higher staff only appear when
             // their work contributes points to this leaderboard's exercise, course or exam scope.
-            if (!tutors.contains(tutor) && points == 0.0) {
+            if (!tutor.tutor() && points == 0.0) {
                 continue;
             }
 
-            var leaderboardEntry = new TutorLeaderboardDTO(tutor.getId(), tutor.getName(), numberOfAssessments, numberOfAcceptedComplaints, numberOfTutorComplaints,
-                    numberOfNotAnsweredMoreFeedbackRequests, numberOfComplaintResponses, numberOfAnsweredMoreFeedbackRequests, numberOfTutorMoreFeedbackRequests, points,
-                    assessmentsOfTutor.averageScore(), assessmentsOfTutor.averageRating(), assessmentsOfTutor.numberOfRatings());
+            var leaderboardEntry = new TutorLeaderboardDTO(tutor.id(), User.displayName(tutor.firstName(), tutor.lastName(), tutor.login()), numberOfAssessments,
+                    numberOfAcceptedComplaints, numberOfTutorComplaints, numberOfNotAnsweredMoreFeedbackRequests, numberOfComplaintResponses, numberOfAnsweredMoreFeedbackRequests,
+                    numberOfTutorMoreFeedbackRequests, points, assessmentsOfTutor.averageScore(), assessmentsOfTutor.averageRating(), assessmentsOfTutor.numberOfRatings());
             tutorLeaderBoardEntries.add(leaderboardEntry);
         }
         return tutorLeaderBoardEntries;

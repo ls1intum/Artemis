@@ -761,10 +761,15 @@ public class SubmissionService {
      * @throws AccessForbiddenAlertException if assessment is not possible yet, carrying the date from which on it is
      */
     public void checkThatAssessmentIsPossibleElseThrow(Exercise exercise, @Nullable Participation participation) {
-        if (!exercise.isExamExercise()) {
-            return;
-        }
-        if (participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun()) {
+        checkAssessmentWindowElseThrow(exercise, participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun());
+    }
+
+    /**
+     * @param exercise the exercise whose assessment window is checked
+     * @param testRun  whether the assessment is for an instructor test run
+     */
+    public void checkAssessmentWindowElseThrow(Exercise exercise, boolean testRun) {
+        if (!exercise.isExamExercise() || testRun) {
             return;
         }
 
@@ -842,12 +847,7 @@ public class SubmissionService {
      * @return a list of DTOs containing a complaint and its submission
      */
     public List<SubmissionWithComplaintDTO> getSubmissionsWithMoreFeedbackRequestsForExercise(Long exerciseId) {
-        // get all requests which belong to the exercise
-        List<Complaint> requests = complaintRepository.getAllComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.MORE_FEEDBACK);
-
-        requests = requests.stream().filter(complaint -> complaint.getResult().getAssessor() == null || complaint.getResult().getAssessor().equals(userRepository.getUser()))
-                .toList();
-
+        var requests = complaintRepository.findFeedbackRequestsForTutor(exerciseId, userRepository.getCurrentUserLogin());
         return getSubmissionsWithComplaintsFromComplaints(requests);
     }
 

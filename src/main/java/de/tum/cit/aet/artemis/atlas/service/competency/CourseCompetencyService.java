@@ -474,21 +474,21 @@ public class CourseCompetencyService {
      * Get the competency contributions for a user in an exercise.
      *
      * @param exerciseId The id of the exercise
-     * @param userId     The id of the user
+     * @param login      The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, String login) {
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, login);
     }
 
     /**
      * Get the competency contributions for a user in a lecture unit.
      *
      * @param lectureUnitId The id of the lecture unit
-     * @param userId        The id of the user
+     * @param login         The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, String login) {
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, login);
     }
 }

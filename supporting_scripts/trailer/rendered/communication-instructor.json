@@ -1,0 +1,16 @@
+{
+    "video": "documentation/docs/instructor/communication-support/assets/communication/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/communication-support/assets/communication/channel-creation.png": "4c1ab6bac02f81ac098150d5e743eb410adf0522556eda952b6567a89bb760a2",
+        "documentation/docs/instructor/communication-support/assets/communication/channel-settings.png": "426151e24167385cf52f818b4daefc69513856be45921a8e6b4b1f0b3f019223",
+        "documentation/docs/instructor/communication-support/assets/faq/import-desktop-light.png": "0bc53d8ebca4118cb9f6dfc0bae862f46bd9d079470ae0f65c5666ca8eb710ba",
+        "documentation/docs/instructor/communication-support/assets/faq/instructor-view.png": "4b4fb320078a7f6af73925578f03a92331932dd73b6e8a8fe981c6d59fe0452f",
+        "documentation/docs/instructor/communication-support/assets/iris/support-level-high.png": "7ca9f214884684f4ca1911d6c6b1da6cbbb2e4256f2749e3a9a9063357ae2880",
+        "documentation/docs/instructor/communication-support/assets/iris/support-level-low.png": "3caa0a19be1579e6ed2cd6c60f2c6e6e9d0b7a0a59abebdc689207d4ffb583ed",
+        "documentation/docs/instructor/communication-support/assets/tutorial-groups/instructors-checklist.png": "fa5f1edd52b062e4e0427a97e2bb493059afcc06473d0ba28a999b3337ca11a0",
+        "documentation/docs/instructor/communication-support/assets/tutorial-groups/instructors-csv-import.png": "de2a519561d5ebda14336fc276e7e2bd093c977c64155f22b3794dbc7d576167",
+        "documentation/docs/instructor/communication-support/assets/tutorial-groups/instructors-holidays.png": "760ffdf1eeb243ad4ae7329fb8c30f8e6f3647fe8552356f311b6be5f29fe344",
+        "documentation/docs/instructor/communication-support/assets/tutorial-groups/tutor-sessions.png": "ae68835fafb9e58e576b1d30ad3158ab4d3ba1104ea6078d114c5aa8bcf5f958",
+        "documentation/docs/student/assets/communication/pinned-button.png": "af184cba52a065a03d6fbe8a8d76831f67310b6bf7b7415b4c98ae0e92ee0d4b"
+    }
+}

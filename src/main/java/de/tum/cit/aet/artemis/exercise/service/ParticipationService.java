@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -308,6 +309,31 @@ public class ParticipationService {
     }
 
     /**
+     * Creates both rows for a first visit to the waiting room. Returning students and overlapping starts use
+     * the regular start flow, which restores existing submissions, answers and results.
+     *
+     * @param exercise the synchronized course quiz before its start
+     * @param student  the student joining it
+     * @return the new participation with its empty submission, or empty if either row already existed
+     */
+    public Optional<StudentParticipation> tryStartWaitingQuiz(QuizExercise exercise, User student) {
+        if (!studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false).isEmpty()) {
+            return Optional.empty();
+        }
+        var started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, student, false);
+        var participation = started.participation();
+        if (!started.createdHere() || !initializeSubmissionUnlessCreatedConcurrently(participation, exercise)) {
+            return Optional.empty();
+        }
+
+        // Both inserts have completed. Only the initialization fields still need writing.
+        participation.setInitializationState(InitializationState.INITIALIZED);
+        participation.setInitializationDate(ZonedDateTime.now());
+        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
+        return Optional.of(participation);
+    }
+
+    /**
      * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
      * <p>
      * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
@@ -318,10 +344,12 @@ public class ParticipationService {
      *
      * @param participation the participation that needs an initial submission
      * @param exercise      the exercise of the participation
+     * @return whether this call inserted the submission
      */
-    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+    private boolean initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
         try {
             submissionRepository.initializeSubmission(participation, exercise, null);
+            return true;
         }
         catch (DataIntegrityViolationException concurrentStart) {
             // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
@@ -331,6 +359,7 @@ public class ParticipationService {
             }
             // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
             submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+            return false;
         }
     }
 
@@ -771,7 +800,8 @@ public class ParticipationService {
                 // NOTE: we have to get the repository slug of the template participation here, because not all exercises (in particular old ones) follow the naming conventions
                 final var templateRepoName = uriService.getRepositorySlugFromRepositoryUri(sourceUri);
                 VersionControlService vcs = versionControlService.orElseThrow();
-                String templateBranch = templateBranchSupplier.get();
+                // old exercises may have no stored branch, their repositories use the default branch
+                String templateBranch = StringUtils.defaultIfBlank(templateBranchSupplier.get(), defaultBranch);
                 // the next action includes recovery, which means if the repository has already been copied, we simply retrieve the repository uri and do not copy it again
                 // The course decides who authors the setup commit. Without a choice the author of the template's first commit is kept.
                 PersonIdent setupCommitAuthor = courseConfigurationRepository.findInitialCommitAuthorByExerciseId(programmingExercise.getId())

@@ -9,6 +9,9 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -44,9 +47,14 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
         programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource // exercises that never stored a branch use the default branch
+    @ValueSource(strings = "main")
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testStartParticipation() throws Exception {
+    void testStartParticipation(String storedBranch) throws Exception {
+        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
+        buildConfig.setBranch(storedBranch);
+        programmingExerciseBuildConfigRepository.save(buildConfig);
         String projectKey = programmingExercise.getProjectKey();
         programmingExercise.setStartDate(ZonedDateTime.now().minusHours(1));
         programmingExerciseRepository.save(programmingExercise);
