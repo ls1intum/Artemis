@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -950,6 +952,61 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
         var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, textUnit, thirdTextUnit, fifthTextUnit);
+    }
+
+    private void masterAllCompetencies(User student) {
+        for (Competency competency : competencies) {
+            competencyProgressUtilService.createCompetencyProgress(competency, student, 100, 1);
+        }
+    }
+
+    private LearningPathNavigationDTO getRelativeNavigation(LearningPath learningPath, TextUnit lectureUnit, Competency competency) throws Exception {
+        return request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/relative-navigation?learningObjectId=" + lectureUnit.getId() + "&learningObjectType="
+                + LearningPathNavigationObjectDTO.LearningObjectType.LECTURE + "&competencyId=" + competency.getId(), HttpStatus.OK, LearningPathNavigationDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void testGetLearningPathNavigationAllCompetenciesMastered() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        textExercise.setCompetencyLinks(Set.of());
+        textExercise = exerciseRepository.save(textExercise);
+        masterAllCompetencies(student);
+
+        var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
+        verifyNavigationResult(result, textUnit, null, null);
+
+        result = getRelativeNavigation(learningPath, textUnit, competencies[0]);
+        verifyNavigationResult(result, null, textUnit, null);
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void testGetLearningPathNavigationAllCompetenciesMasteredOffersRepetition() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        masterAllCompetencies(student);
+        competencyProgressRepository.setLastModifiedDateForUser(student.getId(), Instant.now().minus(8, ChronoUnit.DAYS));
+
+        final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
+
+        verifyNavigationObjectResult(textExercise, result.currentLearningObject());
+        assertThat(result.currentLearningObject().repeatedTest()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void testGetLearningPathNavigationWithoutCompetencies() throws Exception {
+        final var emptyCourse = learningPathUtilService.enableAndGenerateLearningPathsForCourse(courseUtilService.createEnrolledCourse(TEST_PREFIX));
+        final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(emptyCourse.getId(), student.getId());
+
+        final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
+
+        verifyNavigationResult(result, (LearningObject) null, null, null);
     }
 
     private LearningPathNavigationObjectDTO.LearningObjectType getLearningObjectType(LearningObject learningObject) {

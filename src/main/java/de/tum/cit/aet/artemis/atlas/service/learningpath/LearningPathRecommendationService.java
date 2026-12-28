@@ -194,7 +194,8 @@ public class LearningPathRecommendationService {
      */
     public LearningPathNavigationObjectDTO findLearningObject(User user, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
             List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
-        Long firstCompetencyId = recommendationState.recommendedOrderOfCompetencies().getFirst();
+        List<Long> pendingCompetencyIds = recommendationState.recommendedOrderOfCompetencies();
+        Long firstCompetencyId = pendingCompetencyIds.isEmpty() ? null : pendingCompetencyIds.getFirst();
 
         // We only need the completed learning objects if we look for the next learning object after a completed learning object
         Function<CourseCompetency, List<RecommendedObject>> getLearningObjects;
@@ -304,6 +305,10 @@ public class LearningPathRecommendationService {
     private int getCompetencyIndexOfCurrentLearningObject(RecommendationState recommendationState, LearningPathNavigationObjectDTO currentLearningObject,
             RecommendationState recommendationStateWithAllCompetencies) {
         if (currentLearningObject == null || currentLearningObject.repeatedTest()) {
+            // Nothing is pending: the learning path is finished or has no competencies
+            if (recommendationState.recommendedOrderOfCompetencies().isEmpty()) {
+                return recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().size() - 1;
+            }
             Optional<CourseCompetency> firstNonMasteredCompetency = recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
                     .map(recommendationState.competencyIdMap::get)
                     .filter(competency -> recommendationState.competencyMastery().get(competency.getId()) >= competency.getMasteryThreshold()).findFirst();
