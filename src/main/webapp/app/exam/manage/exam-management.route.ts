@@ -2,6 +2,7 @@ import {
     programmingExerciseBuildPlanRoute,
     programmingExerciseDetailRoute,
     programmingExerciseGradingRoute,
+    programmingExerciseSecurityPoliciesRoute,
     programmingExerciseUpdateRoute,
     programmingExerciseVersionHistoryRoute,
 } from 'app/programming/manage/programming-exercise-shared.route';
@@ -481,7 +482,7 @@ export const examManagementRoutes: Routes = [
             // Import programming exercise from file
             programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
             // Edit Programming Exercise
-            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
+            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit'),
             {
                 path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId',
                 loadComponent: () => import('app/text/manage/detail/text-exercise-detail.component').then((m) => m.TextExerciseDetailComponent),
@@ -511,6 +512,7 @@ export const examManagementRoutes: Routes = [
             },
             programmingExerciseDetailRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId'),
             programmingExerciseVersionHistoryRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/version-history'),
+            programmingExerciseSecurityPoliciesRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/security-policies'),
             {
                 path: ':examId/exercise-groups/:exerciseGroupId/quiz-exercises/:exerciseId',
                 loadComponent: () => import('app/quiz/manage/detail/quiz-exercise-detail.component').then((m) => m.QuizExerciseDetailComponent),

@@ -30,8 +30,9 @@ import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxStatus } from 'app/openapi/model/sandbox-status';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxVersionCompatibility } from 'app/openapi/model/sandbox-version-compatibility';
-import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
 import {
     SandboxCardState,
     SandboxCardStatus,
@@ -99,17 +100,8 @@ export class SandboxConfigurationCardComponent {
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
 
-    /**
-     * Whether the edit form shows the card. The simple mode hides the card instead of removing it, so a change that is still running settles in it. The
-     * tests repository can change while the card is hidden, so it loads the configuration again when it is shown again, as a new card would.
-     */
-    readonly visible = input(true);
-
     /** Only Java templates integrate Ares, and the black-box template runs its tests without it, so the card is shown for the other Java exercises only. */
-    readonly isAvailable = computed(() => {
-        const exercise = this.programmingExercise();
-        return exercise.id !== undefined && exercise.programmingLanguage === ProgrammingLanguage.JAVA && exercise.projectType !== ProjectType.MAVEN_BLACKBOX;
-    });
+    readonly isAvailable = computed(() => supportsSandbox(this.programmingExercise()));
 
     /** The versions the server offers, or undefined while they load (or if loading failed). */
     readonly versions = signal<SandboxFrameworkVersions | undefined>(undefined);
@@ -228,7 +220,7 @@ export class SandboxConfigurationCardComponent {
      */
     readonly showPolicyEditor = computed(() => this.mayEditPolicies() && this.configuration()?.status === SandboxStatus.Configured);
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
-    /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
+    /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the page asks before it is left. */
     readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
     readonly isUnsupported = computed(() => this.status() === SandboxCardStatus.UNSUPPORTED);
     readonly isMisconfigured = computed(() => this.status() === SandboxCardStatus.MISCONFIGURED);
@@ -320,8 +312,6 @@ export class SandboxConfigurationCardComponent {
      * state the change committed.
      */
     private operationCount = 0;
-    /** Whether the card was visible when {@link visible} last changed, so it reloads only when it is shown again. */
-    private wasVisible = true;
     /**
      * Whether the failed change was committed and only its processing failed, e.g. because the builds could not start. Reading the repository then shows
      * the change but does not start the builds, so a load keeps the failure and its Retry.
@@ -361,30 +351,6 @@ export class SandboxConfigurationCardComponent {
                 }
             });
         });
-        effect(() => {
-            const visible = this.visible();
-            untracked(() => {
-                if (visible && !this.wasVisible) {
-                    this.reloadWhenVisibleAgain();
-                }
-                this.wasVisible = visible;
-            });
-        });
-    }
-
-    /**
-     * Loads the configuration of the shown exercise again, and the versions if loading them failed. A change that is still running keeps the card as it
-     * is: it settles the card when it completes.
-     */
-    private reloadWhenVisibleAgain(): void {
-        const exerciseId = this.loadedExerciseId;
-        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id || this.isOperationRunning()) {
-            return;
-        }
-        this.loadConfiguration(exerciseId);
-        if (this.versionsLoadFailed()) {
-            this.loadVersions(exerciseId);
-        }
     }
 
     private switchToExercise(exerciseId: number): void {

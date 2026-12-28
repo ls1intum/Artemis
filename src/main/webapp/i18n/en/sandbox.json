@@ -3,6 +3,15 @@
         "sandbox": {
             "title": "Security",
             "description": "Ares 2 sandboxes the student code while the tests run. Java exercises start with it activated; deactivating it switches off the sandbox and everything the security policy configures for the tests.",
+            "page": {
+                "title": "Security Policies",
+                "back": "Back to exercise"
+            },
+            "summary": {
+                "policy": "{{ count }} policy protects the tests.",
+                "policies": "{{ count }} policies protect the tests.",
+                "manage": "Manage Security Policies"
+            },
             "activateLabel": "Activate Security Framework",
             "subtitle": "Programming Exercise Security Framework",
             "frameworkVersion": "Framework version",
