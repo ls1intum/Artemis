@@ -1,22 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
-import { AccountService } from 'app/core/auth/account.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { LoginService } from 'app/core/login/login.service';
-import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
-import { PENDING_SAVE_KEY } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 import {
     POLL_INTERVAL,
     POLL_REQUEST_TIMEOUT,
@@ -100,7 +96,6 @@ const refused = (status: number, body: object = {}) => throwError(() => new Http
 /** The change as the review sends it. */
 const SENT: SandboxPolicyChange = { ...CHANGE, commitMessage: 'Allow reading the input' };
 const STARTED_AT = '2026-12-08T10:00:00Z';
-const LOGIN = 'instructor1';
 const PROCESSING_FAILED = { message: 'error.sandboxProcessingFailed' };
 
 /** The protected members the template calls. */
@@ -109,7 +104,7 @@ type Handlers = {
     start(): void;
     review(): void;
     save(commitMessage: string): void;
-    retrySave(): void;
+    resumeProcessing(): void;
 };
 
 describe('SandboxPolicySuggestionDialogComponent', () => {
@@ -123,19 +118,14 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         saveSuggestedPolicies: ReturnType<typeof vi.fn>;
     };
 
-    /** The account that is signed in. */
-    const account = signal<{ login: string } | undefined>({ login: LOGIN });
-    /** The latest sign-out of the client, as its login service reports it. */
-    const lastSignOut = signal<{ forceful: boolean } | undefined>(undefined);
-    const signOutRequested = signal<object | undefined>(undefined);
+    let sandboxApi: { resumeProcessing: ReturnType<typeof vi.fn> };
 
     function configure(): void {
         TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicySuggestionApi, useValue: suggestionApi },
-                { provide: AccountService, useValue: { userIdentity: account } },
-                { provide: LoginService, useValue: { lastLogout: lastSignOut, signOutRequested } },
+                { provide: SandboxApi, useValue: sandboxApi },
             ],
         });
     }
@@ -149,8 +139,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
     beforeEach(() => {
         vi.useFakeTimers();
-        account.set({ login: LOGIN });
-        lastSignOut.set(undefined);
         suggestionApi = {
             // The server answers without content while no suggestion was made.
             getPolicySuggestion: vi.fn().mockReturnValue(of(null)),
@@ -159,13 +147,13 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             previewSuggestedPolicies: vi.fn().mockReturnValue(of(PREVIEW)),
             saveSuggestedPolicies: vi.fn().mockReturnValue(of({ commitHash: 'd'.repeat(40) })),
         };
+        sandboxApi = { resumeProcessing: vi.fn().mockReturnValue(of({})) };
         configure();
         create();
     });
 
     afterEach(() => {
         fixture.destroy();
-        sessionStorage.clear();
         vi.useRealTimers();
     });
 
@@ -189,50 +177,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
     function button(testId: string): HTMLButtonElement {
         return element(testId) as HTMLButtonElement;
-    }
-
-    function pendingSaveInStorage(): string | null {
-        return sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID);
-    }
-
-    /** Creates the dialog anew, as after the page was left and opened again. */
-    function recreate(): void {
-        fixture.destroy();
-        create();
-    }
-
-    /** Creates everything anew, as after the page was loaded again: only the session storage is as it was. */
-    function reload(): void {
-        fixture.destroy();
-        TestBed.resetTestingModule();
-        lastSignOut.set(undefined);
-        configure();
-        create();
-    }
-
-    /** What the client does at once when a session ends: no account is signed in any more, the session storage is emptied, and the sign-out is reported. */
-    function endSession(byServer: boolean): void {
-        account.set(undefined);
-        sessionStorage.clear();
-        lastSignOut.set({ forceful: byServer });
-    }
-
-    function signOut(byServer: boolean): void {
-        endSession(byServer);
-        TestBed.tick();
-    }
-
-    function signIn(login: string): void {
-        account.set({ login });
-        TestBed.tick();
-    }
-
-    /** A save that the server refuses because the session ended, which signs the account out before the dialog learns of the refusal. */
-    function refusedForEndedSession(): Observable<never> {
-        return throwError(() => {
-            endSession(true);
-            return new HttpErrorResponse({ status: 401 });
-        });
     }
 
     /** Reviews the suggestion that is shown and saves its change. */
@@ -500,69 +444,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.failure()).toBe(`${PREFIX}.previewFailed`);
     });
 
-    it('keeps that the server saved the change although the client reads the account again when the answer arrives', () => {
-        const answer = new Subject<never>();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(answer);
-        openWith(succeeded());
-        reviewAndSave();
-
-        // The client reads the identity again, so no account is signed in for a moment.
-        account.set(undefined);
-        fixture.detectChanges();
-        answer.error(new HttpErrorResponse({ status: 500, error: PROCESSING_FAILED }));
-        account.set({ login: LOGIN });
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-    });
-
-    it('keeps a save whose answer did not arrive in time and offers to send it again', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(NEVER);
-        openWith(succeeded());
-        reviewAndSave();
-        expect(comp.saving()).toBe(true);
-
-        vi.advanceTimersByTime(SAVE_REQUEST_TIMEOUT);
-        fixture.detectChanges();
-
-        expect(comp.saving()).toBe(false);
-        // The server may have committed the change, so the very request is kept, not settled.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
-    });
-
-    it('keeps a timed-out save if its retry is refused because the tests repository moved while it was prepared, until the server says the change is absent', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(NEVER);
-        openWith(succeeded());
-        reviewAndSave();
-        vi.advanceTimersByTime(SAVE_REQUEST_TIMEOUT);
-
-        // The earlier send may have pushed the change while the retry was prepared, so this refusal does not say the change is absent.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxConcurrentChange' }));
-        handlers.retrySave();
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        expect(comp.suggestion()?.outdated).toBeUndefined();
-        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
-
-        // The server read the repository again and found another head without the change.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxRepositoryChanged' }));
-        handlers.retrySave();
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.suggestion()?.outdated).toBe(true);
-    });
-
-    it('drops a first save that the server refused because the tests repository moved while it was prepared', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxConcurrentChange' }));
-        openWith(succeeded());
-        reviewAndSave();
-
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
     it('shows the diff of the suggested change in the review and saves it with the commit message', () => {
         openWith(succeeded());
 
@@ -595,14 +476,12 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         button('sandbox-review-save').click();
         fixture.detectChanges();
 
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, { ...CHANGE, commitMessage: 'Allow reading the input' }, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, { ...CHANGE, commitMessage: 'Allow reading the input' }, OWN_ERRORS);
         // The suggestion keeps the change as the server built it.
         expect(comp.suggestion()?.change?.commitMessage).toBeUndefined();
         expect(comp.reviewOpen()).toBe(false);
         expect(comp.saved()).toBe('ddddddd');
         expect(element('sandbox-suggestion-saved')?.textContent).toContain(`${PREFIX}.saved.text`);
-        // The server confirmed the save, so nothing is left to send again.
-        expect(pendingSaveInStorage()).toBeNull();
         // A saved change is not saved again.
         expect(button('sandbox-suggestion-review').disabled).toBe(true);
         handlers.save('Again');
@@ -655,21 +534,58 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         handlers.save('Allow reading the input');
         fixture.detectChanges();
         expect(element('sandbox-suggestion-failure')?.textContent).toContain('The policy has no test.');
-        // The server refused the change, so nothing is left to send again, and the change can be reviewed once more.
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
+        // The dialog reads the suggestion again, which can be reviewed and saved once more.
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
         expect(comp.canReview()).toBe(true);
-
-        // A save that another account sends is refused with 403; the account that reviewed the change keeps it to send it again.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(403));
-        reviewAndSave();
-        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
+        reviewAndSave();
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
         expect(comp.saved()).toBe('eeeeeee');
+    });
+
+    it('reads the suggestion again after a save without an answer, which shows it as outdated once the commit arrived', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(NEVER);
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+        expect(comp.saving()).toBe(true);
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded({ outdated: true })));
+
+        vi.advanceTimersByTime(SAVE_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.saving()).toBe(false);
+        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
+        expect(comp.suggestion()?.outdated).toBe(true);
+        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
+        expect(comp.canReview()).toBe(false);
+    });
+
+    it('starts the builds of a saved change whose builds did not start, without saving it again', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+        openWith(succeeded());
+        reviewAndSave();
+
+        expect(comp.unprocessed()).toBe(true);
+        expect(comp.saved()).toBe('');
+        expect(comp.canStart()).toBe(false);
+        expect(element('sandbox-suggestion-unprocessed')).not.toBeNull();
+
+        sandboxApi.resumeProcessing.mockReturnValueOnce(refused(500));
+        button('sandbox-suggestion-resume-processing').click();
+        fixture.detectChanges();
+        expect(comp.unprocessed()).toBe(true);
+        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
+
+        button('sandbox-suggestion-resume-processing').click();
+        fixture.detectChanges();
+
+        expect(sandboxApi.resumeProcessing).toHaveBeenCalledTimes(2);
+        expect(sandboxApi.resumeProcessing).toHaveBeenLastCalledWith(EXERCISE_ID, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
+        expect(comp.unprocessed()).toBe(false);
+        expect(element('sandbox-suggestion-unprocessed')).toBeNull();
+        expect(comp.canStart()).toBe(true);
     });
 
     it('counts a change as saved if only reading the new commit failed', () => {
@@ -683,484 +599,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.saved()).toBe('');
         expect(element('sandbox-suggestion-saved')?.textContent).toContain(`${PREFIX}.saved.textUnknown`);
         expect(comp.failure()).toBeUndefined();
-    });
-
-    it('sends a saved change again to start the builds that did not start', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        expect(comp.reviewOpen()).toBe(false);
-        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
-        // Until the builds started, nothing else is saved, and no suggestion is made that would read the results of the builds before.
-        expect(button('sandbox-suggestion-review').disabled).toBe(true);
-        expect(button('sandbox-suggestion-again').disabled).toBe(true);
-        handlers.start();
-        expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
-
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.saved()).toBe('eeeeeee');
-        expect(element('sandbox-suggestion-pending-save')).toBeNull();
-        expect(button('sandbox-suggestion-again').disabled).toBe(false);
-    });
-
-    it('keeps a save the server did not confirm and sends the very same request again, without another preview', () => {
-        // The answer is lost. If the change was committed, a new preview would refuse the policy file it created as existing.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
-        openWith(succeeded());
-        reviewAndSave();
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
-        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
-        expect(comp.suggestion()?.outdated).toBeUndefined();
-        expect(button('sandbox-suggestion-review').disabled).toBe(true);
-        handlers.review();
-        expect(suggestionApi.previewSuggestedPolicies).toHaveBeenCalledOnce();
-
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(suggestionApi.previewSuggestedPolicies).toHaveBeenCalledOnce();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.saved()).toBe('eeeeeee');
-        expect(comp.failure()).toBeUndefined();
-    });
-
-    it('keeps the open save while the dialog is closed, and for its exercise only', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        comp.visible.set(false);
-        fixture.detectChanges();
-        // The change is pushed, so the server reports the suggestion as outdated from now on.
-        openWith(succeeded({ outdated: true }));
-
-        expect(comp.pendingSave()?.change).toEqual(SENT);
-        expect(element('sandbox-suggestion-pending-save')).not.toBeNull();
-        expect(element('sandbox-suggestion-outdated')).toBeNull();
-
-        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-pending-save')).toBeNull();
-        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
-        fixture.detectChanges();
-
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-saved')).not.toBeNull();
-    });
-
-    it('offers the open save again after the page was loaded again', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        reload();
-        openWith(succeeded({ outdated: true }));
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
-    });
-
-    it('offers a save again whose answer had not arrived when the page was left', () => {
-        const saving = new Subject<object>();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
-        openWith(succeeded());
-        reviewAndSave();
-        // While the answer is under way, the save is not offered again, but it is kept for the case that the answer never reaches this dialog.
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).not.toBeNull();
-
-        reload();
-        saving.next({ commitHash: 'd'.repeat(40) });
-        openWith(succeeded());
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
-        expect(comp.saved()).toBeUndefined();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.saved()).toBe('ddddddd');
-        expect(pendingSaveInStorage()).toBeNull();
-    });
-
-    it('offers the open save to the account that sent it and to no other one in the same browser tab', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-        expect(pendingSaveInStorage()).toContain(LOGIN);
-
-        // Another instructor is signed in when the page is loaded again, and the session storage still holds the save.
-        account.set({ login: 'instructor2' });
-        reload();
-        openWith(succeeded({ outdated: true }));
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-pending-save')).toBeNull();
-        handlers.retrySave();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
-        // It is not left behind for that account either.
-        expect(pendingSaveInStorage()).toBeNull();
-
-        account.set(undefined);
-        recreate();
-        open();
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
-    it('does not keep a first save that the server refused because the session had ended', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refusedForEndedSession());
-        openWith(succeeded());
-        reviewAndSave();
-        TestBed.tick();
-
-        // The server did not look at the request, so nothing is saved and nothing is open.
-        expect(pendingSaveInStorage()).toBeNull();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
-
-        signIn(LOGIN);
-        recreate();
-        openWith(succeeded());
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
-    });
-
-    it('keeps a save that was sent before for its account if the session ends when it is sent again', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        // The refusal says nothing about the save from before, which the server committed.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refusedForEndedSession());
-        handlers.retrySave();
-        TestBed.tick();
-        expect(pendingSaveInStorage()).toContain(LOGIN);
-
-        // The instructor signs in again, for which the page may be loaded again.
-        signIn(LOGIN);
-        reload();
-        openWith(succeeded({ outdated: true }));
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
-    });
-
-    it('offers the open save again after the server ended the session, to the account that sent it only', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        // Any request can learn that the session ended, which signs the account out and empties the session storage.
-        signOut(true);
-        expect(pendingSaveInStorage()).toContain(LOGIN);
-        signIn(LOGIN);
-        recreate();
-        openWith(succeeded({ outdated: true }));
-        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
-
-        // If another instructor signs in instead, the save is dropped, also for the instructor that sent it.
-        signOut(true);
-        signIn('instructor2');
-        expect(pendingSaveInStorage()).toBeNull();
-        recreate();
-        openWith(succeeded({ outdated: true }));
-        expect(comp.pendingSave()).toBeUndefined();
-        signOut(true);
-        signIn(LOGIN);
-        recreate();
-        openWith(succeeded({ outdated: true }));
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
-    it('offers the open save again although the page was loaded again while signed out and signing in failed first', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-        signOut(true);
-
-        reload();
-        TestBed.tick();
-        // A failed attempt to sign in makes the client clear what it kept once more, which it reports like a sign-out the account did not ask for.
-        signOut(true);
-        signIn(LOGIN);
-        recreate();
-        openWith(succeeded({ outdated: true }));
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
-        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
-    });
-
-    it('keeps no open save of an account that signed out itself', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        signOut(false);
-        expect(pendingSaveInStorage()).toBeNull();
-        signIn(LOGIN);
-        recreate();
-        openWith(succeeded({ outdated: true }));
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
-    });
-
-    it('does not send a save that the browser cannot keep, and says so', () => {
-        const store = vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => {
-            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-        });
-        openWith(succeeded());
-        reviewAndSave();
-
-        // Had the answer got lost and the page been loaded again, nothing could have sent that request again.
-        expect(suggestionApi.saveSuggestedPolicies).not.toHaveBeenCalled();
-        expect(comp.failure()).toBe(`${PREFIX}.saveNotKept`);
-        expect(element('sandbox-suggestion-failure')?.textContent).toContain(`${PREFIX}.saveNotKept`);
-        expect(comp.reviewOpen()).toBe(false);
-        expect(comp.saving()).toBe(false);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(button('sandbox-suggestion-review').disabled).toBe(false);
-
-        store.mockRestore();
-        reviewAndSave();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.failure()).toBeUndefined();
-        expect(comp.saved()).toBe('ddddddd');
-    });
-
-    it('sends a saved change again although the browser could not keep that the server saved it', () => {
-        suggestionApi.saveSuggestedPolicies.mockImplementation(() => {
-            // The session storage took the request before it was sent, and refuses everything from now on.
-            vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => {
-                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-            });
-            return refused(500, PROCESSING_FAILED);
-        });
-        openWith(succeeded());
-        reviewAndSave();
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        expect(pendingSaveInStorage()).toContain('"saved":false');
-
-        // The storage still holds the request itself, which is all that sending it again needs.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.failure()).toBeUndefined();
-        expect(comp.saved()).toBe('eeeeeee');
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
-    it('does not open the review while the client reads no account, and opens it once it read one', () => {
-        openWith(succeeded());
-        // The client reads the identity again, e.g. because a change of the email address was confirmed; it has no account until the answer arrives.
-        account.set(undefined);
-        fixture.detectChanges();
-
-        expect(comp.canReview()).toBe(false);
-        expect(button('sandbox-suggestion-review').disabled).toBe(true);
-        handlers.review();
-        fixture.detectChanges();
-        expect(suggestionApi.previewSuggestedPolicies).not.toHaveBeenCalled();
-
-        account.set({ login: LOGIN });
-        fixture.detectChanges();
-        expect(comp.canReview()).toBe(true);
-        reviewAndSave();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-    });
-
-    it('does not send a first save under another account than the one that reviewed the change', () => {
-        openWith(succeeded());
-        handlers.review();
-
-        // The client reads another account while the review is open, e.g. because a confirmation of an email change came back late.
-        account.set({ login: 'instructor2' });
-        handlers.save('Allow reading the input');
-        fixture.detectChanges();
-
-        expect(suggestionApi.saveSuggestedPolicies).not.toHaveBeenCalled();
-        expect(pendingSaveInStorage()).toBeNull();
-        expect(comp.failure()).toBe('error.sandboxReviewedByAnotherUser');
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
-    it('offers no save again when another account is read while its answer is under way', () => {
-        const saving = new Subject<object>();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
-        openWith(succeeded());
-        reviewAndSave();
-
-        // The client reads another account before the answer arrives, so the save of the account that reviewed the change is gone by then.
-        account.set({ login: 'instructor2' });
-        fixture.detectChanges();
-        saving.error(new HttpErrorResponse({ status: 0 }));
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-retry-save')).toBeNull();
-        expect(pendingSaveInStorage()).toBeNull();
-        expect(comp.canStart()).toBe(true);
-    });
-
-    it('offers a save again whose answer arrived while the client read no account', () => {
-        const saving = new Subject<object>();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
-        openWith(succeeded());
-        reviewAndSave();
-
-        // The client reads the identity again, so no account is signed in for a moment, and the answer arrives in that moment.
-        account.set(undefined);
-        fixture.detectChanges();
-        saving.error(new HttpErrorResponse({ status: 0 }));
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toBeUndefined();
-
-        // The same account is read again, which the save waited for.
-        account.set({ login: LOGIN });
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(comp.saved()).toBe('ddddddd');
-    });
-
-    it('offers an open save no more once another account is read, and offers it again while none is', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
-        openWith(succeeded());
-        reviewAndSave();
-        expect(comp.pendingSave()?.login).toBe(LOGIN);
-
-        // The client reads no account for a moment, as it does whenever it reads the identity again; the save waits for its account.
-        account.set(undefined);
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-retry-save')).toBeNull();
-        account.set({ login: LOGIN });
-        fixture.detectChanges();
-        expect(comp.pendingSave()?.login).toBe(LOGIN);
-
-        // The client reads another account in this tab, without the dialog being created anew. Nothing of the save reaches that account.
-        account.set({ login: 'instructor2' });
-        fixture.detectChanges();
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(element('sandbox-suggestion-retry-save')).toBeNull();
-        expect(pendingSaveInStorage()).toBeNull();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
-        // The other account can start a suggestion of its own, which an open save would stand in the way of.
-        expect(comp.canStart()).toBe(true);
-    });
-
-    it('does not send an open save again that the browser no longer keeps and cannot keep', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
-        openWith(succeeded());
-        reviewAndSave();
-        sessionStorage.clear();
-        const store = vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => {
-            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-        });
-
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
-        expect(comp.failure()).toBe(`${PREFIX}.saveNotKept`);
-        // The save stays open, so that it is sent once the browser keeps it.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
-
-        store.mockRestore();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.saved()).toBe('eeeeeee');
-        expect(comp.pendingSave()).toBeUndefined();
-    });
-
-    it.each(['no JSON', '{ "saved": true }', '"a text"'])('takes what the session storage holds for a save only if it is one: %s', (stored) => {
-        sessionStorage.setItem(PENDING_SAVE_KEY + EXERCISE_ID, stored);
-
-        openWith(succeeded());
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(button('sandbox-suggestion-review').disabled).toBe(false);
-    });
-
-    it('offers the open save again after a retry without a verdict, and no longer once the server refuses the change for good', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        openWith(succeeded());
-        reviewAndSave();
-
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
-        handlers.retrySave();
-        fixture.detectChanges();
-        // The server said before that the change is saved, which a lost answer does not take back.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
-        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
-
-        // Another save of the exercise holds it for a moment. That conflict passes, so it does not make the suggestion outdated.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.exerciseSaveRunning' }));
-        handlers.retrySave();
-        fixture.detectChanges();
-        expect(comp.pendingSave()?.saved).toBe(true);
-        expect(comp.suggestion()?.outdated).toBeUndefined();
-        expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.exerciseSaveRunning');
-
-        // The tests repository changed since, so the server can no longer start the builds of this change.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxPolicyChanged' }));
-        handlers.retrySave();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(4);
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.suggestion()?.outdated).toBe(true);
-        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
-    });
-
-    it('lets a change be reviewed again if the server was busy with another save of the exercise and saved nothing', () => {
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.exerciseSaveRunning' }));
-        openWith(succeeded());
-        reviewAndSave();
-
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(pendingSaveInStorage()).toBeNull();
-        expect(comp.suggestion()?.outdated).toBeUndefined();
-        expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.exerciseSaveRunning');
-        expect(button('sandbox-suggestion-review').disabled).toBe(false);
     });
 
     it('does not offer the review while another suggestion is started, and closes the review over a suggestion that is replaced', () => {
@@ -1246,43 +684,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-saved')).not.toBeNull();
         expect(element('sandbox-suggestion-outdated')).toBeNull();
         expect(button('sandbox-suggestion-review').disabled).toBe(true);
-    });
-
-    it('settles an open save without marking the suggestion of someone else as saved or outdated', () => {
-        const saving = new Subject<object>();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
-        openWith(succeeded());
-        reviewAndSave();
-        comp.visible.set(false);
-        fixture.detectChanges();
-        openWith(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
-
-        // The save of the first suggestion is kept, although the dialog shows another suggestion by now.
-        saving.error(new HttpErrorResponse({ status: 500, error: PROCESSING_FAILED }));
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
-        expect(element('sandbox-suggestion-pending-save')).not.toBeNull();
-        expect(comp.failure()).toBeUndefined();
-
-        // The retry starts the builds of the first suggestion. The one that is shown was not saved, so it can still be reviewed.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        handlers.retrySave();
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.saved()).toBeUndefined();
-        expect(comp.canReview()).toBe(true);
-
-        // A conflict of a suggestion that was saved says nothing about the one that is shown either.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        comp.suggestion.set(succeeded({ startedAt: '2026-12-08T12:00:00Z' }));
-        reviewAndSave();
-        comp.suggestion.set(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxPolicyChanged' }));
-        handlers.retrySave();
-        fixture.detectChanges();
-        expect(comp.pendingSave()).toBeUndefined();
-        expect(comp.suggestion()?.outdated).toBeUndefined();
-        expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxPolicyChanged');
     });
 
     it('does not send a second save while one is under way', () => {
