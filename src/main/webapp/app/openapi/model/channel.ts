@@ -9,16 +9,20 @@
  */
 
 import type { ChannelSubType } from './channel-sub-type';
-import type { ChannelSubTypeReferenceDates } from './channel-sub-type-reference-dates';
 import type { ConversationUser } from './conversation-user';
 
 export interface Channel {
-    type?: string;
+    /** Kind of conversation: channel, groupChat or oneToOneChat. The server refuses a request without it. */
+    type: string;
     id?: number;
     creationDate?: string;
+    /** Time of the last message, if one exists */
     lastMessageDate?: string;
+    /** User who created the conversation, if it has a creator */
     creator?: ConversationUser;
+    /** Last read time, when set for the requesting participant */
     lastReadDate?: string;
+    /** Unread message count for the requesting participant, when available */
     unreadMessagesCount?: number;
     isFavorite?: boolean;
     isHidden?: boolean;
@@ -35,11 +39,15 @@ export interface Channel {
     isCourseWide?: boolean;
     hasChannelModerationRights?: boolean;
     isChannelModerator?: boolean;
+    /** ID of the associated tutorial group, if any */
     tutorialGroupId?: number;
+    /** Title of the associated tutorial group, if any */
     tutorialGroupTitle?: string;
     subType?: ChannelSubType;
+    /** ID of the referenced exercise, lecture or exam, if any */
     subTypeReferenceId?: number;
+    /** Exercise release, lecture start or exam start. Present in channel overviews when the referenced date exists. */
     subTypeReferenceStartDate?: string;
+    /** Exercise due, lecture end or exam end. Present in channel overviews when the referenced date exists. */
     subTypeReferenceEndDate?: string;
-    subTypeReferenceDates?: ChannelSubTypeReferenceDates;
 }

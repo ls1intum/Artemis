@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTOService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -67,6 +68,9 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.ChannelDe
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RemovedFromChannelNotification;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupChannelManagementApi;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -76,6 +80,20 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupChannelManagementAp
 public class ChannelResource extends ConversationManagementResource {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelResource.class);
+
+    private static final String NO_ACCESS = "The caller lacks the required role in the course, communication is disabled in the course, or the course does not exist.";
+
+    private static final String NOT_ALLOWED = "The caller lacks the required rights, communication is disabled in the course, or the course does not exist.";
+
+    private static final String NOT_READABLE = "The caller is not a member of the course or the channel, the channel is not visible to students yet, or communication is disabled in the course.";
+
+    private static final String COURSE_NOT_FOUND = "The course does not exist.";
+
+    private static final String CHANNEL_NOT_FOUND = "The channel does not exist.";
+
+    private static final String OTHER_COURSE = "The channel belongs to another course.";
+
+    private static final String INVALID_CHANNEL = "The request has no type, or the name is invalid or taken.";
 
     private final ChannelService channelService;
 
@@ -124,6 +142,9 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (OK) and with body containing the list of channels the user is authorized to see
      */
+    @Operation(summary = "Get the channels a student can see", description = "Released channels of the course that are public or that the caller has joined, sorted by name.")
+    @ApiResponse(responseCode = "200", description = "The channels")
+    @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/overview")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<ChannelDTO>> getCourseChannelsOverview(@PathVariable Long courseId) {
@@ -136,6 +157,9 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the course to inspect
      * @return the sorted staff overview
      */
+    @Operation(summary = "Get the channels a staff member can see", description = "Requires at least the tutor role in the course. Includes unreleased channels that are public or that the caller has joined.")
+    @ApiResponse(responseCode = "200", description = "The channels")
+    @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/overview/for-staff")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<ChannelDTO>> getCourseChannelsOverviewForStaff(@PathVariable Long courseId) {
@@ -148,6 +172,9 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the course to inspect
      * @return the sorted instructor overview
      */
+    @Operation(summary = "Get all channels of a course", description = "Requires the instructor role in the course. Includes private channels the caller has not joined.")
+    @ApiResponse(responseCode = "200", description = "The channels")
+    @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/overview/for-instructor")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<List<ChannelDTO>> getCourseChannelsOverviewForInstructor(@PathVariable Long courseId) {
@@ -172,6 +199,9 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (OK) and with body containing the list of channels visible to all course members
      */
+    @Operation(summary = "Get the names of the public channels of a course")
+    @ApiResponse(responseCode = "200", description = "The channels, sorted by name")
+    @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/public-overview")
     @EnforceAtLeastStudent
     public ResponseEntity<List<ChannelIdAndNameDTO>> getCoursePublicChannelsOverview(@PathVariable Long courseId) {
@@ -191,6 +221,12 @@ public class ChannelResource extends ConversationManagementResource {
      * @param exerciseId the id of the channel
      * @return ResponseEntity with status 200 (OK) and with body containing the channel
      */
+    @Operation(summary = "Get the channel of an exercise")
+    @ApiResponse(responseCode = "200", description = "The channel, or an empty body if the exercise has none")
+    @ApiResponse(responseCode = "400", description = "The channel of the exercise belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_READABLE, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
+    @NullableSuccessBody
     @GetMapping("{courseId}/exercises/{exerciseId}/channel")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> getExerciseChannel(@PathVariable Long courseId, @PathVariable Long exerciseId) {
@@ -204,6 +240,12 @@ public class ChannelResource extends ConversationManagementResource {
      * @param lectureId the id of the channel
      * @return ResponseEntity with status 200 (OK) and with body containing the channel
      */
+    @Operation(summary = "Get the channel of a lecture")
+    @ApiResponse(responseCode = "200", description = "The channel, or an empty body if the lecture has none")
+    @ApiResponse(responseCode = "400", description = "The channel of the lecture belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_READABLE, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
+    @NullableSuccessBody
     @GetMapping("{courseId}/lectures/{lectureId}/channel")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> getLectureChannel(@PathVariable Long courseId, @PathVariable Long lectureId) {
@@ -238,6 +280,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelDTO the dto containing the properties of the channel to be created
      * @return ResponseEntity with status 201 (Created) and with body containing the created channel
      */
+    @Operation(summary = "Create a channel", description = "Requires at least the tutor role in the course, and the instructor role for an announcement channel.")
+    @ApiResponse(responseCode = "201", description = "The created channel")
+    @ApiResponse(responseCode = "400", description = INVALID_CHANNEL, content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller lacks the required role in the course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> createChannel(@PathVariable Long courseId, @RequestBody ChannelDTO channelDTO) throws URISyntaxException {
@@ -279,6 +326,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelDTO the dto containing the properties of the channel to be updated
      * @return ResponseEntity with status 200 (Ok) and with body containing the updated channel
      */
+    @Operation(summary = "Update the name, description or topic of a channel", description = "Fields that are left out keep their value. The server ignores all other fields. Requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The updated channel")
+    @ApiResponse(responseCode = "400", description = "The request has no type, the name is invalid or taken, or the channel belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PutMapping("{courseId}/channels/{channelId}")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> updateChannel(@PathVariable Long courseId, @PathVariable Long channelId, @RequestBody ChannelDTO channelDTO) {
@@ -307,6 +359,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelId the id of the channel to be deleted
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Delete a channel", description = "Requires the instructor role in the course, or being the creator and a moderator of the channel.")
+    @ApiResponse(responseCode = "200", description = "The channel was deleted. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The channel belongs to another course or to a tutorial group.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @DeleteMapping("{courseId}/channels/{channelId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteChannel(@PathVariable Long courseId, @PathVariable Long channelId) {
@@ -342,6 +399,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelId the id of the channel to be archived
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Archive a channel", description = "Requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The channel is archived. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/archive")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> archiveChannel(@PathVariable Long courseId, @PathVariable Long channelId) {
@@ -361,6 +423,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelId the id of the archived channel to be unarchived
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Unarchive a channel", description = "Requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The channel is no longer archived. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/unarchive")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> unArchiveChannel(@PathVariable Long courseId, @PathVariable Long channelId) {
@@ -381,6 +448,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param userLogins the logins of the channel members to be granted the channel moderator role
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Make users moderators of a channel", description = "The body lists the logins. The server ignores logins of users outside the course. Requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The users are moderators. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/grant-channel-moderator")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> grantChannelModeratorRole(@PathVariable Long courseId, @PathVariable Long channelId, @RequestBody List<String> userLogins) {
@@ -404,6 +476,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param userLogins the logins of the channel members to be revoked the channel moderator role
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Take the moderator role of a channel from users", description = "The body lists the logins. Requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The users are no longer moderators. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The channel belongs to another course, or the logins contain its creator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/revoke-channel-moderator")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> revokeChannelModeratorRole(@PathVariable Long courseId, @PathVariable Long channelId, @RequestBody List<String> userLogins) {
@@ -434,6 +511,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param addAllInstructors true if all course instructors should be added
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Add users to a channel", description = "The body lists the logins. The server ignores logins of users outside the course. A student may join a public channel with their own login; everything else requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The users are members. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/register")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> registerUsersToChannel(@PathVariable Long courseId, @PathVariable Long channelId, @RequestBody(required = false) List<String> userLogins,
@@ -477,6 +559,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param userLogins the logins of the course users to be deregistered from a channel
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Remove users from a channel", description = "The body lists the logins. A member may leave with their own login; removing others requires moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The users are no longer members. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The channel belongs to another course, or the logins are empty or contain its creator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/deregister")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deregisterUsers(@PathVariable Long courseId, @PathVariable Long channelId, @RequestBody List<String> userLogins) {
@@ -523,6 +610,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @throws URISyntaxException       if the URI for the created resource cannot be constructed.
      * @throws BadRequestAlertException if the channel name starts with an invalid prefix (e.g., "$").
      */
+    @Operation(summary = "Create a channel about feedback on an exercise", description = "Adds the students whose submissions received the feedback. Requires at least the editor role in the course, and the instructor role for an announcement channel.")
+    @ApiResponse(responseCode = "201", description = "The created channel")
+    @ApiResponse(responseCode = "400", description = INVALID_CHANNEL, content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller lacks the required role in the course, communication is disabled, or the course does not exist.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist. Only an administrator gets this answer.", content = @Content)
     @FeatureUsage(UserFeature.RESULTS_AND_FEEDBACK_ANALYSIS)
     @PostMapping("{courseId}/exercises/{exerciseId}/feedback-channel")
     @EnforceAtLeastEditorInCourse
@@ -548,6 +640,10 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the id of the course.
      * @return ResponseEntity with status 200 (Ok).
      */
+    @Operation(summary = "Mark all conversations of a course as read")
+    @ApiResponse(responseCode = "200", description = "The conversations of the caller are marked as read. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     @FeatureUsage(UserFeature.CONVERSATION_ORGANIZATION)
     @PostMapping("{courseId}/channels/mark-as-read")
     @EnforceAtLeastStudent
@@ -571,6 +667,11 @@ public class ChannelResource extends ConversationManagementResource {
      * @param channelId The ID of the channel whose privacy status will be changed
      * @return The updated channel's DTO
      */
+    @Operation(summary = "Make a public channel private or a private channel public", description = "Requires at least the tutor role in the course and moderation rights for the channel.")
+    @ApiResponse(responseCode = "200", description = "The updated channel")
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content)
+    @ApiResponse(responseCode = "404", description = CHANNEL_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/channels/{channelId}/toggle-privacy")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<ChannelDTO> toggleChannelPrivacy(@PathVariable Long courseId, @PathVariable Long channelId) {

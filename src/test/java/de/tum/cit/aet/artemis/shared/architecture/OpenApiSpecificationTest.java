@@ -143,17 +143,31 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs.
+     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs, the channels and
+     * the group chats.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheFaqOperationsOfCommunication() {
+    void applicationSpecificationExposesExactlyTheOperationsOfFaqsChannelsAndGroupChats() {
         assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
                 "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
                 "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
                 "get /api/communication/courses/{courseId}/faqs/{faqId}", "put /api/communication/courses/{courseId}/faqs/{faqId}",
                 "delete /api/communication/courses/{courseId}/faqs/{faqId}", "get /api/communication/courses/{courseId}/faqs/{faqId}/for-management",
                 "get /api/communication/courses/{courseId}/faq-state/{faqState}", "get /api/communication/courses/{courseId}/faq-categories",
-                "get /api/communication/courses/{courseId}/faq-categories/for-management", "get /api/communication/courses/{courseId}/faq-categories/{faqState}");
+                "get /api/communication/courses/{courseId}/faq-categories/for-management", "get /api/communication/courses/{courseId}/faq-categories/{faqState}",
+                "get /api/communication/courses/{courseId}/channels/overview", "get /api/communication/courses/{courseId}/channels/overview/for-staff",
+                "get /api/communication/courses/{courseId}/channels/overview/for-instructor", "get /api/communication/courses/{courseId}/channels/public-overview",
+                "get /api/communication/courses/{courseId}/exercises/{exerciseId}/channel", "get /api/communication/courses/{courseId}/lectures/{lectureId}/channel",
+                "post /api/communication/courses/{courseId}/channels", "put /api/communication/courses/{courseId}/channels/{channelId}",
+                "delete /api/communication/courses/{courseId}/channels/{channelId}", "post /api/communication/courses/{courseId}/channels/{channelId}/archive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/unarchive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/grant-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/revoke-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/register", "post /api/communication/courses/{courseId}/channels/{channelId}/deregister",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/toggle-privacy", "post /api/communication/courses/{courseId}/channels/mark-as-read",
+                "post /api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel", "post /api/communication/courses/{courseId}/group-chats",
+                "put /api/communication/courses/{courseId}/group-chats/{groupChatId}", "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/register",
+                "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister");
     }
 
     /**
