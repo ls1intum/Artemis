@@ -509,7 +509,6 @@
         "sandboxSuggestionLoopRunning": "An automatic application of policy suggestions is running for this exercise. Wait until it ends or stop it.",
         "sandboxSuggestionLoopRounds": "An automatic application saves from 1 to 5 changes.",
         "sandboxSuggestionLoopBusy": "Too many automatic applications of policy suggestions are running at the moment. Try again later.",
-        "sandboxSuggestionLoopChanged": "The automatic application changed while it was asked to stop. Try again.",
         "sandboxPolicyChanged": "The security policies in the tests repository no longer match this change. Check the policies as they are now before you try again.",
         "sandboxRepositoryChanged": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest the policies again.",
         "exerciseSaveRunning": "Another change of this exercise is being saved at the moment. Try again in a moment.",

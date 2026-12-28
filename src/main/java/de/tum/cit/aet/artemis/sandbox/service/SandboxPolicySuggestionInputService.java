@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
-import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -99,18 +97,6 @@ public class SandboxPolicySuggestionInputService {
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.buildLogEntryService = buildLogEntryService;
         this.programmingExerciseRepository = programmingExerciseRepository;
-    }
-
-    /**
-     * Reads the end date of the course of the exercise anew, as stored now, e.g. for an automatic save long after the exercise was read. The course of an exam
-     * exercise is the course of its exam.
-     *
-     * @param exercise the programming exercise
-     * @return whether its course has ended, so that its repositories take no more changes; also if the exercise no longer exists
-     */
-    public boolean courseEnded(ProgrammingExercise exercise) {
-        List<GitRepositoryAccessDTO> stored = programmingExerciseRepository.findAccessProjectionByProjectKey(exercise.getProjectKey());
-        return stored.size() != 1 || ExerciseDateService.isCourseEnded(stored.getFirst().courseEndDate());
     }
 
     /**
@@ -297,22 +283,11 @@ public class SandboxPolicySuggestionInputService {
         String logTail = tests.isEmpty() ? submission.map(failed -> logTail(failed, result.getId())).orElse(null) : null;
         boolean buildFailed = tests.isEmpty() && (submissionFailed || logTail != null);
         // Checked after the status and the log were read, so that a build that changed them before has a newer result by now.
-        if (submission.isPresent() && hasNewerResult(submission.get(), result)) {
+        if (submission.isPresent() && programmingSubmissionRepository.existsNewerResultForSubmission(submission.get().getId(), result.getId())) {
             return Optional.empty();
         }
         return Optional.of(new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed,
                 List.copyOf(tests), logTail));
-    }
-
-    /**
-     * Whether the submission has a result that completed after the given one, or at the same time with a higher id: the order in which the latest build is
-     * selected, see {@link ProgrammingSubmissionRepository#findResultsForParticipationAndCommitHash}. Results may get their ids in another order than they
-     * complete, so an order by id alone would reject the selected result on every read.
-     */
-    private boolean hasNewerResult(ProgrammingSubmission submission, Result result) {
-        Comparator<Result> completion = Comparator.comparing(Result::getCompletionDate).thenComparing(Result::getId);
-        return result.getCompletionDate() != null && programmingSubmissionRepository.findCompletedResultsOfSubmission(submission.getId()).stream()
-                .anyMatch(other -> !other.getId().equals(result.getId()) && completion.compare(other, result) > 0);
     }
 
     private @Nullable String logTail(ProgrammingSubmission submission, long resultId) {

@@ -442,8 +442,7 @@ It also stops without saving a suggestion that carries a warning, for example be
 then shows that suggestion, and you review and save it yourself if the tests need these accesses.
 It also ends if a suggestion fails, if a save is refused, if the builds of a saved change have not finished within
 30 minutes, or if the tests repository changes in a way it did not make. If the language model does not answer, for
-example because its provider limits the requests per minute, a round waits two minutes and asks again, at most three
-times in all.
+example because its provider limits the requests per minute, a round waits two minutes and asks once more.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -458,8 +457,8 @@ the rounds so far, also to other instructors of the exercise. While it runs, nob
 suggestion for the exercise. **Stop** ends it before its next step: a suggestion that is under way still finishes,
 and a save that is under way may still push its commit, which the round then names, but no new save starts. The
 changes saved so far stay in the tests repository. If the server restarts, the application stops reporting and the
-dialog shows it as interrupted after 10 minutes. Artemis keeps the last application of an exercise for about a day
-after its last update, longer than an application can run. The server runs only a
+dialog shows it as interrupted after 10 minutes. Artemis keeps the last application of an exercise for two hours
+after its last update. The server runs only a
 few applications at a time; if all of them are busy, Artemis refuses the start and you can try again later.
 
 ## Edit the Policy by Hand

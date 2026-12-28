@@ -6,13 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,10 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.stubbing.Answer;
 import org.springframework.core.task.TaskRejectedException;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -48,7 +41,6 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
-import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -246,64 +238,6 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void keepsReportingWhileASaveTakesLongerThanAnApplicationMayBeSilent() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        service.useReportCheckInterval(Duration.ofMillis(5));
-        AtomicReference<Optional<SandboxPolicySuggestionLoopDTO>> seenDuringTheSave = new AtomicReference<>();
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
-            // The save waits, e.g. for a repository copy of the exercise, for longer than an application may stay silent.
-            ZonedDateTime until = ZonedDateTime.now(clock).plus(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER).plusMinutes(2);
-            while (ZonedDateTime.now(clock).isBefore(until)) {
-                clock.advance(Duration.ofSeconds(30));
-                Thread.sleep(20);
-            }
-            // Another request reads the application meanwhile.
-            seenDuringTheSave.set(service.find(exercise));
-            return SAVED;
-        });
-        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(seenDuringTheSave.get()).hasValueSatisfying(running -> assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-    }
-
-    @Test
-    void keepsItsSlotWhileALongSaveRunsAfterTheInstructorAskedItToStopAndRecordsTheSavedCommit() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        service.useReportCheckInterval(Duration.ofMillis(5));
-        AtomicReference<Optional<SandboxPolicySuggestionLoopDTO>> seenDuringTheSave = new AtomicReference<>();
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
-            ZonedDateTime until = ZonedDateTime.now(clock).plus(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER).plusMinutes(2);
-            boolean stopped = false;
-            while (ZonedDateTime.now(clock).isBefore(until)) {
-                clock.advance(Duration.ofSeconds(30));
-                Thread.sleep(20);
-                // The instructor asks it to stop while the save still runs.
-                if (!stopped) {
-                    service.stop(exercise, null);
-                    stopped = true;
-                }
-            }
-            seenDuringTheSave.set(service.find(exercise));
-            return SAVED;
-        });
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        // It still had its slot, with the request to stop, when the save returned.
-        assertThat(seenDuringTheSave.get()).hasValueSatisfying(running -> {
-            assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING);
-            assertThat(running.stopRequested()).isTrue();
-        });
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-    }
-
-    @Test
     void savesEachChangeWaitsForItsBuildsAndRepeatsUntilNothingIsLeftToAllow() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
@@ -396,17 +330,16 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void waitsForAnotherSaveOfTheExerciseInsteadOfFailing() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+    void failsInsteadOfWaitingWhenAnotherSaveOfTheExerciseRuns() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
-        // The builds of the saved commit show no blocked access.
-        when(inputService.solutionBlocksNothingAt(exercise, "c".repeat(40))).thenReturn(true);
+                .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning"));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-        verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FAILED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
     @Test
@@ -522,24 +455,6 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void endsWhenSomeonePushedWhileItWaitedForTheBuilds() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
-        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-        // Another instructor pushed after the saved change was processed, while its builds ran, so its clean builds say nothing about the head.
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED), Optional.of("d".repeat(40)));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> {
-            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
-            assertThat(round.buildsFinishedAt()).isNotNull();
-        });
-    }
-
-    @Test
     void stopsWhenTheInstructorAskedItToWhileTheSuggestionRan() {
         theSuggestionsAre(suggestion(PolicySuggestionState.ASKING_MODEL, 0, null));
         SandboxPolicySuggestionLoopService service = service(Runnable::run);
@@ -596,57 +511,6 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void aBuildResultThatTheLookupFoundOnlyAfterTheDeadlineDoesNotCount() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
-        // The lookup that starts right before the deadline takes until after it.
-        when(inputService.buildsRanFor(exercise, SAVED)).thenAnswer(_ -> {
-            boolean late = clock.elapsed().plus(SandboxPolicySuggestionLoopService.POLL_INTERVAL).compareTo(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT) > 0;
-            if (late) {
-                clock.advance(SandboxPolicySuggestionLoopService.POLL_INTERVAL.multipliedBy(2));
-            }
-            return late;
-        });
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT);
-    }
-
-    @Test
-    void aSaveThatTakesLongerThanTheLifetimeOfTheEntryDoesNotEndTheApplication() {
-        // The map of the applications, whose entries expire after the lifetime unless the application renews them.
-        DistributedMap<String, String> loops = spy(
-                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
-        distributedDataProvider = spy(distributedDataProvider);
-        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        // The save takes longer than the whole lifetime of an entry.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
-            clock.advance(SandboxPolicySuggestionLoopService.TIME_TO_LIVE.plusHours(1));
-            return SAVED;
-        });
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
-        // Every report after the save renewed the lifetime of the entry, so it lives on from then.
-        ArgumentCaptor<Duration> renewed = ArgumentCaptor.forClass(Duration.class);
-        verify(loops, atLeast(3)).refreshTimeToLive(eq(String.valueOf(EXERCISE_ID)), renewed.capture());
-        assertThat(renewed.getAllValues()).containsOnly(SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
-    }
-
-    @Test
-    void aRunningApplicationOutlivesItsLongestAdmittedRun() {
-        Duration longest = SandboxPolicySuggestionLoopService.LONGEST_ROUND.multipliedBy(SandboxPolicySuggestionLoopService.MAX_ROUNDS + 1L);
-        assertThat(SandboxPolicySuggestionLoopService.TIME_TO_LIVE).isGreaterThan(longest);
-        // A round that asks the model three times, each until its suggestion counts as interrupted, and waits for its builds as long as it may.
-        assertThat(SandboxPolicySuggestionLoopService.LONGEST_ROUND).isGreaterThan(SandboxPolicySuggestionLoopService.SUGGESTION_TIMEOUT
-                .multipliedBy(SandboxPolicySuggestionLoopService.MODEL_ATTEMPTS).plus(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT));
-    }
-
-    @Test
     void refusesASecondApplicationWhileOneRunsAndReportsOneThatStoppedReportingAsInterrupted() {
         SandboxPolicySuggestionLoopService service = service(queued::add);
         SandboxPolicySuggestionLoopDTO first = service.start(exercise, COURSE_ID, user, 3);
@@ -666,22 +530,6 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void aQueuedApplicationThatCountsAsInterruptedSavesNothingWhenItsWorkerStartsLate() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(queued::add);
-        service.start(exercise, COURSE_ID, user, 3);
-        clock.advance(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER.plusMinutes(1));
-        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED));
-
-        // Both workers were busy for long; the queued application starts only now.
-        queued.remove().run();
-
-        verify(suggestionService, never()).start(any(), anyLong(), anyLong(), anyBoolean());
-        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
-        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED));
-    }
-
-    @Test
     void savesNothingOnceTheSolutionBuildShowsNoBlockedAccessWhateverTheSuggestionWouldChange() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, change()));
 
@@ -690,21 +538,6 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
         verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
-    }
-
-    @Test
-    void savesNothingWhenTheInstructorAsksItToStopWhileItWaitsForAnotherSave() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
-        // The instructor asks it to stop while it waits for the other save; the lease is free again before its next report.
-        whileWaiting = () -> service.stop(exercise, null);
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
-        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
     @Test
@@ -738,7 +571,7 @@ class SandboxPolicySuggestionLoopServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "sandboxProcessingFailed", "sandboxPushFailed" })
-    void saysThatTheChangeMayBeSavedInsteadOfSavingItAgainWhenItsSaveFails(String errorKey) {
+    void endsWithoutSavingAgainWhenItsSaveFails(String errorKey) {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
                 .thenThrow(new InternalServerErrorAlertException("The sandbox change could not be completed.", "sandboxConfiguration", errorKey));
@@ -746,23 +579,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> {
-            assertThat(round.savedCommitHash()).isNull();
-            assertThat(round.saveUnconfirmed()).isTrue();
-        });
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
         verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void savesNothingOnceTheCourseEndedWhileItWaited() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The exercise the application was started with still has an open course, but its end date was moved into the past since.
-        when(inputService.courseEnded(exercise)).thenReturn(true);
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
     }
 
     @Test
@@ -772,7 +590,6 @@ class SandboxPolicySuggestionLoopServiceTest {
         ProgrammingExercise extended = mock(ProgrammingExercise.class);
         when(extended.getId()).thenReturn(EXERCISE_ID);
         when(inputService.current(exercise)).thenReturn(extended);
-        when(inputService.courseEnded(exercise)).thenReturn(true);
         when(policyService.saveAtUnchangedHead(eq(extended), any(), eq(user))).thenReturn(SAVED);
         when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
 
@@ -831,7 +648,7 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void aStartThatFindsNoFreeWorkerPutsTheEndedApplicationBack() {
+    void aStartThatFindsNoFreeWorkerLeavesNoRunningApplication() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
         SandboxPolicySuggestionLoopService service = service(Runnable::run);
         SandboxPolicySuggestionLoopDTO ended = service.start(exercise, COURSE_ID, user, 3);
@@ -841,235 +658,8 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, user, 3));
 
-        assertThat(busy.find(exercise)).contains(ended);
-    }
-
-    @Test
-    void aStartThatFindsNoFreeWorkerGivesBackItsSlotAlsoAfterARequestToStopChangedIt() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        SandboxPolicySuggestionLoopDTO ended = service.start(exercise, COURSE_ID, user, 3);
-        SandboxPolicySuggestionLoopService[] busy = new SandboxPolicySuggestionLoopService[1];
-        // The instructor asks the new application to stop before the executor refuses it, which changes its stored state.
-        busy[0] = service(_ -> {
-            assertThat(busy[0].stop(exercise, null)).hasValueSatisfying(loop -> assertThat(loop.stopRequested()).isTrue());
-            throw new TaskRejectedException("The queue is full");
-        });
-
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy[0].start(exercise, COURSE_ID, user, 3));
-
-        // No worker ends the refused application, so it does not keep the slot; the application before it is back.
-        assertThat(busy[0].find(exercise)).contains(ended);
-        assertThat(busy[0].isRunning(exercise)).isFalse();
-    }
-
-    @Test
-    void twoStartsThatFindNoFreeWorkerKeepTheEndedApplicationAlsoIfTheyInterleave() throws Exception {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        SandboxPolicySuggestionLoopDTO ended = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-        DistributedMap<String, String> loops = spy(
-                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
-        distributedDataProvider = spy(distributedDataProvider);
-        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
-        CountDownLatch firstChangesTheSlot = new CountDownLatch(1);
-        CountDownLatch secondClaimed = new CountDownLatch(1);
-        CountDownLatch firstEnded = new CountDownLatch(1);
-        SandboxPolicySuggestionLoopService first = service(_ -> {
-            throw new TaskRejectedException("The queue is full");
-        });
-        // The second start takes the slot and then waits for a worker until the first start has ended, which the executor then refuses.
-        SandboxPolicySuggestionLoopService second = service(_ -> {
-            secondClaimed.countDown();
-            awaitLatch(firstEnded);
-            throw new TaskRejectedException("The queue is full");
-        });
-        Thread[] firstThread = new Thread[1];
-        // The first start pauses where it changes the slot of the ended application, until the second start has taken the slot, or for a while if the second
-        // start waits for the lock under which slots are taken.
-        Answer<Object> pauseFirst = invocation -> {
-            if (Thread.currentThread() != firstThread[0] || firstChangesTheSlot.getCount() == 0) {
-                return invocation.callRealMethod();
-            }
-            boolean removal = "remove".equals(invocation.getMethod().getName());
-            Object changed = removal ? invocation.callRealMethod() : null;
-            firstChangesTheSlot.countDown();
-            secondClaimed.await(1, TimeUnit.SECONDS);
-            return removal ? changed : invocation.callRealMethod();
-        };
-        doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
-        doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
-        AtomicReference<Throwable> firstFailure = new AtomicReference<>();
-        // The reference is set before the thread starts, so that its first step already finds it.
-        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
-            try {
-                first.start(exercise, COURSE_ID, user, 3);
-            }
-            catch (RuntimeException e) {
-                firstFailure.set(e);
-            }
-            finally {
-                firstEnded.countDown();
-            }
-        });
-        firstThread[0].start();
-        assertThat(firstChangesTheSlot.await(10, TimeUnit.SECONDS)).isTrue();
-
-        assertThatExceptionOfType(RuntimeException.class).isThrownBy(() -> second.start(exercise, COURSE_ID, user, 3));
-        firstThread[0].join(Duration.ofSeconds(10));
-
-        // Neither start got a worker, so the rounds and saved commits of the ended application stay.
-        assertThat(firstFailure.get()).isNotNull();
-        assertThat(first.find(exercise)).contains(ended);
-    }
-
-    @Test
-    void aStartThatTakesTheSlotWhileARefusedStartGivesItBackKeepsTheEndedApplication() throws Exception {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        SandboxPolicySuggestionLoopDTO ended = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-        DistributedMap<String, String> loops = spy(
-                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
-        distributedDataProvider = spy(distributedDataProvider);
-        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
-        CountDownLatch firstGivesBack = new CountDownLatch(1);
-        CountDownLatch secondReady = new CountDownLatch(1);
-        CountDownLatch firstEnded = new CountDownLatch(1);
-        SandboxPolicySuggestionLoopService first = service(_ -> {
-            throw new TaskRejectedException("The queue is full");
-        });
-        // The second start, if it takes the slot, waits for a worker until the first start has ended, which the executor then refuses.
-        SandboxPolicySuggestionLoopService second = service(_ -> {
-            secondReady.countDown();
-            awaitLatch(firstEnded);
-            throw new TaskRejectedException("The queue is full");
-        });
-        Thread[] firstThread = new Thread[1];
-        int[] firstReplacements = { 0 };
-        // The first start pauses while it gives the slot back, after it took the slot by its first replacement, until the second start has tried to take it, or
-        // for a while if the second start waits for the lock under which slots are taken.
-        Answer<Object> pauseFirst = invocation -> {
-            boolean removal = "remove".equals(invocation.getMethod().getName());
-            boolean givingBack = Thread.currentThread() == firstThread[0] && firstGivesBack.getCount() > 0 && (removal || ++firstReplacements[0] > 1);
-            if (!givingBack) {
-                return invocation.callRealMethod();
-            }
-            Object changed = removal ? invocation.callRealMethod() : null;
-            firstGivesBack.countDown();
-            secondReady.await(1, TimeUnit.SECONDS);
-            return removal ? changed : invocation.callRealMethod();
-        };
-        doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
-        doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
-        // The reference is set before the thread starts, so that its first step already finds it.
-        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
-            try {
-                first.start(exercise, COURSE_ID, user, 3);
-            }
-            catch (RuntimeException e) {
-                // Refused, as expected.
-            }
-            finally {
-                firstEnded.countDown();
-            }
-        });
-        firstThread[0].start();
-        assertThat(firstGivesBack.await(10, TimeUnit.SECONDS)).isTrue();
-        Thread secondThread = Thread.ofPlatform().start(() -> {
-            try {
-                second.start(exercise, COURSE_ID, user, 3);
-            }
-            catch (RuntimeException e) {
-                // Refused, either because the slot was taken or because no worker was free.
-            }
-            finally {
-                secondReady.countDown();
-            }
-        });
-        firstThread[0].join(Duration.ofSeconds(10));
-        secondThread.join(Duration.ofSeconds(10));
-
-        // Neither start got a worker, so the rounds and saved commits of the ended application stay.
-        assertThat(first.find(exercise)).contains(ended);
-    }
-
-    @Test
-    void anAdmittedStartDoesNotKeepTheExpiryOfTheEndedApplicationItReplaces() throws Exception {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-        // The ended application has almost no time left, less than the worker of the next start needs to store its state for the first time.
-        DistributedMap<String, String> loops = distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
-        String key = String.valueOf(EXERCISE_ID);
-        loops.put(key, loops.get(key), Duration.ofMillis(300));
-        SandboxPolicySuggestionLoopService service = service(queued::add);
-
-        service.start(exercise, COURSE_ID, user, 3);
-        Thread.sleep(700);
-
-        // The queued application still has its slot when its worker starts.
-        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
-    }
-
-    @Test
-    void aStartThatTakesTheSlotWhileARefusedStartGivesItBackKeepsItsOwnLifetime() throws Exception {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-        // The ended application has almost no time left, which the refused start puts back for it.
-        clock.advance(SandboxPolicySuggestionLoopService.TIME_TO_LIVE.minusMillis(300));
-        DistributedMap<String, String> loops = spy(
-                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
-        distributedDataProvider = spy(distributedDataProvider);
-        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
-        CountDownLatch firstRestored = new CountDownLatch(1);
-        CountDownLatch secondStarted = new CountDownLatch(1);
-        SandboxPolicySuggestionLoopService first = service(_ -> {
-            throw new TaskRejectedException("The queue is full");
-        });
-        SandboxPolicySuggestionLoopService second = service(queued::add);
-        Thread[] firstThread = new Thread[1];
-        int[] firstRefreshes = { 0 };
-        // The first start pauses after it put the ended application back, before it sets that application's lifetime, until the second start is done or has
-        // waited a while for the slot.
-        doAnswer(invocation -> {
-            if (Thread.currentThread() == firstThread[0] && ++firstRefreshes[0] == 2) {
-                firstRestored.countDown();
-                secondStarted.await(1, TimeUnit.SECONDS);
-            }
-            return invocation.callRealMethod();
-        }).when(loops).refreshTimeToLive(eq(String.valueOf(EXERCISE_ID)), any());
-        // The reference is set before the thread starts, so that its first step already finds it.
-        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
-            try {
-                first.start(exercise, COURSE_ID, user, 3);
-            }
-            catch (RuntimeException e) {
-                // Refused, as expected.
-            }
-        });
-        firstThread[0].start();
-        assertThat(firstRestored.await(10, TimeUnit.SECONDS)).isTrue();
-        Thread secondThread = Thread.ofPlatform().start(() -> {
-            try {
-                second.start(exercise, COURSE_ID, user, 3);
-            }
-            finally {
-                secondStarted.countDown();
-            }
-        });
-        firstThread[0].join(Duration.ofSeconds(10));
-        secondThread.join(Duration.ofSeconds(10));
-        Thread.sleep(700);
-
-        // The queued application still has its slot when its worker starts.
-        assertThat(second.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
-    }
-
-    private static void awaitLatch(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
-        }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
+        assertThat(busy.isRunning(exercise)).isFalse();
+        assertThat(service.start(exercise, COURSE_ID, user, 3).startedAt()).isAfterOrEqualTo(ended.startedAt());
     }
 
     @Test
@@ -1098,8 +688,7 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         private final Instant start;
 
-        // A report thread reads it while the thread of a save advances it.
-        private volatile Instant now;
+        private Instant now;
 
         private MutableClock(Instant start) {
             this.start = start;

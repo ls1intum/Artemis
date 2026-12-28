@@ -100,8 +100,7 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     private static SandboxPolicyService.Snapshot snapshot(BuildFiles buildFiles) {
-        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(),
-                Set.of());
+        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(), Set.of());
     }
 
     /** @return a bare repository without a commit, as a repository is right after its creation */
@@ -264,38 +263,16 @@ class SandboxPolicySuggestionInputServiceTest {
     @Test
     void readsTheBuildAgainIfItsSubmissionWasBuiltAgainMeanwhile() {
         theSolutionHasAFailedBuild();
-        Result rebuilt = completedResult(RESULT_ID + 1, ZonedDateTime.now().plusMinutes(1));
         // The first read races a rebuild of the submission, whose status and log the submission then keeps.
-        when(programmingSubmissionRepository.findCompletedResultsOfSubmission(SUBMISSION_ID)).thenReturn(List.of(rebuilt), List.of());
+        when(programmingSubmissionRepository.existsNewerResultForSubmission(SUBMISSION_ID, RESULT_ID)).thenReturn(true, false);
 
         BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();
 
         assertThat(solution.available()).isTrue();
         verify(programmingSubmissionRepository, times(2)).findByResultId(RESULT_ID);
         // A submission that keeps being built again leaves no build whose status and log belong together.
-        when(programmingSubmissionRepository.findCompletedResultsOfSubmission(SUBMISSION_ID)).thenReturn(List.of(rebuilt));
+        when(programmingSubmissionRepository.existsNewerResultForSubmission(SUBMISSION_ID, RESULT_ID)).thenReturn(true);
         assertThat(service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
-    }
-
-    @Test
-    void ordersTheResultsOfASubmissionByTheirCompletionLikeTheSelectionOfTheLatestBuild() {
-        theSolutionHasAFailedBuild();
-        // A result with a higher id that completed earlier is older: the selected result stays the latest one, also on every further read.
-        when(programmingSubmissionRepository.findCompletedResultsOfSubmission(SUBMISSION_ID))
-                .thenReturn(List.of(completedResult(RESULT_ID + 1, ZonedDateTime.now().minusMinutes(5))));
-        assertThat(service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast().available()).isTrue();
-
-        // A result with a lower id that completed later is newer, so the build status of the submission may be its own.
-        when(programmingSubmissionRepository.findCompletedResultsOfSubmission(SUBMISSION_ID))
-                .thenReturn(List.of(completedResult(RESULT_ID - 1, ZonedDateTime.now().plusMinutes(5))));
-        assertThat(service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
-    }
-
-    private static Result completedResult(long id, ZonedDateTime completionDate) {
-        Result result = new Result();
-        result.setId(id);
-        result.setCompletionDate(completionDate);
-        return result;
     }
 
     @Test

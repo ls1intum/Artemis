@@ -44,17 +44,8 @@ final class PolicySuggestionLoopRun {
 
     PolicySuggestionLoopStep step = PolicySuggestionLoopStep.SUGGESTING;
 
-    /** The state this application stored last. As long as it is the stored state of the exercise, the application has the slot of the exercise. */
-    String stored = "";
-
     /** When this application stored its state last. */
     ZonedDateTime reportedAt;
-
-    /**
-     * Whether the reports during a step found that the instructor asked the application to stop, so that its stored state, which they keep renewing,
-     * carries that request; see the reports of a step of SandboxPolicySuggestionLoopService.
-     */
-    boolean stopRequested;
 
     PolicySuggestionLoopRun(String key, ProgrammingExercise exercise, long courseId, User user, int maxRounds, ZonedDateTime startedAt) {
         this.key = key;
