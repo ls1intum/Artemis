@@ -14,7 +14,7 @@ import { Component, DestroyRef, OnDestroy, OnInit, afterRenderEffect, computed, 
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, defer, of, throwError } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -325,6 +325,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly generationRefreshPending = signal(false);
     private readonly generationReloading = signal(false);
     private generationRefreshSequence = 0;
+    /** What the server stored although some results could not be re-evaluated. {@link backupExercise} stays as it was, so that the re-evaluation is offered again. */
+    private settingsOfIncompleteReEvaluation?: ProgrammingExercise;
     readonly generationEditingLocked = computed(
         () => this.generationExerciseId() !== undefined && (this.generationActivity.running() || this.generationActivity.statusLoading() || this.generationReloading()),
     );
@@ -921,9 +923,22 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 const requestOptions = { deleteFeedback: reference.componentInstance.deleteFeedback() };
                 if (this.saveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
-                    if (valid && !this.saveBlocked()) this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                    if (!valid || this.saveBlocked()) return;
+                    const update = this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions);
+                    this.updateStoredExercise(update.pipe(catchError((error: HttpErrorResponse) => this.rememberSettingsOfIncompleteReEvaluation(error))));
                 });
             },
+        );
+    }
+
+    /** Without this, {@link revalidateGenerationContents} takes the settings of the incomplete save for a change of somebody else and blocks the next attempt. */
+    private rememberSettingsOfIncompleteReEvaluation(error: HttpErrorResponse): Observable<never> {
+        const exerciseId = this.generationExerciseId();
+        if (exerciseId === undefined || error.error?.errorKey !== 'reEvaluationIncomplete') return throwError(() => error);
+        return this.programmingExerciseService.find(exerciseId, true).pipe(
+            tap((response) => (this.settingsOfIncompleteReEvaluation = response.body ?? undefined)),
+            catchError(() => of(undefined)),
+            switchMap(() => throwError(() => error)),
         );
     }
 
@@ -1031,7 +1046,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                     if (sequence !== this.generationRefreshSequence || this.generationExerciseId() !== exerciseId) return false;
                     if (!response.body) throw new Error('The saved exercise could not be loaded');
                     this.generationRefreshPending.set(false);
-                    if (!this.editableSettingsDiffer(response.body, this.backupExercise)) {
+                    const ownIncompleteSave = this.settingsOfIncompleteReEvaluation?.id === exerciseId ? this.settingsOfIncompleteReEvaluation : undefined;
+                    if (!this.editableSettingsDiffer(response.body, ownIncompleteSave ?? this.backupExercise)) {
                         this.generationRefreshRequired.set(false);
                         return !this.generationSaveBlocked();
                     }
