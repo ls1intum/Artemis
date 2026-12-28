@@ -111,15 +111,15 @@ describe('exercise management route composition', () => {
             textExerciseUpdateRoute(prefix + 'text-exercises/:exerciseId/edit'),
             fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/new'),
             fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/:exerciseId/edit'),
-            fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/import/:exerciseId', 'artemisApp.fileUploadExercise.home.importLabel'),
+            fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/import/:exerciseId', { pageTitle: 'artemisApp.fileUploadExercise.home.importLabel' }),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/new'),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/import/:exerciseId'),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/:exerciseId/edit'),
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/new'),
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import/:exerciseId', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import-from-file', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
             // The security policies of an existing exercise are saved apart from it, so its edit page asks before their unsaved changes are lost.
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
         ];
         const first = children.findIndex((route) => route.path === expected[0].path);
         expect(first).toBeGreaterThan(-1);
