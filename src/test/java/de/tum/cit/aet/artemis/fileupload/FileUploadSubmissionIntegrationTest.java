@@ -49,7 +49,6 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionInputDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 
 class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationTest {
 
@@ -290,7 +289,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     void getAllSubmissionsOfExerciseAsStudent() throws Exception {
         fileUploadExerciseUtilService.addFileUploadSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
 
-        request.getList("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submissions", HttpStatus.FORBIDDEN, ModelingSubmission.class);
+        request.getList("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submissions", HttpStatus.FORBIDDEN, FileUploadSubmissionDTO.class);
     }
 
     @Test

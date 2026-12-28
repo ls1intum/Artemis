@@ -98,10 +98,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     // avoids the @OrderColumn null-index race (Hibernate "Illegal null value for list index" under
     // concurrent multi-node assessment writes) and avoids the MultipleBagFetchException that an unordered
     // List would trigger together with the assessmentNote bag.
-    // HashSet is intentional — Hibernate7Module's REPLACE_PERSISTENT_COLLECTIONS only swaps the standard
-    // PersistentSet (HashSet-backed) for uninitialized collections; using LinkedHashSet would keep the
-    // persistent wrapper around and fail with LazyInitializationException once the Hibernate session
-    // closes (open-in-view is disabled). Insertion order is not meaningful here anyway.
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Feedback> feedbacks = new HashSet<>();
 

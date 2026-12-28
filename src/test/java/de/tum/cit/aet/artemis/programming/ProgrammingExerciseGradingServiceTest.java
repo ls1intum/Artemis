@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisticsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
@@ -628,7 +629,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         // nothing about the grading configuration changed, so every score has to come out the same
@@ -660,7 +661,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         programmingExercise.setGradingCriteria(gradingCriteria);
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         assertThat(feedbackOfTheResults()).as("without the parameter, the feedback is not deleted").isNotEmpty();
@@ -691,7 +692,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
     }
 

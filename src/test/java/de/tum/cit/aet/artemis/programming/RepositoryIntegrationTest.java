@@ -72,6 +72,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTOType;
@@ -1365,7 +1366,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.SEMI_AUTOMATIC);
         var storedLogs = buildLogEntryService.saveBuildLogs(logs, submission, submission.getLatestResult());
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
         assertThat(receivedLogs).hasSize(2);
         assertLogsContent(receivedLogs, storedLogs);
     }
@@ -1376,7 +1377,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var storedLogs = buildLogEntryService.saveBuildLogs(logs, submission, submission.getLatestResult());
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
         assertThat(receivedLogs).hasSize(2);
         assertLogsContent(receivedLogs, storedLogs);
     }
@@ -1398,14 +1399,15 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
         String firstResponse = request.get(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + firstResult.getId(), HttpStatus.OK, String.class);
         assertThat(firstResponse).doesNotContain("containerName", "first_private_checks");
-        List<BuildLogEntry> firstReceivedLogs = objectMapper.readValue(firstResponse, new TypeReference<>() {
+        List<BuildLogEntryDTO> firstReceivedLogs = objectMapper.readValue(firstResponse, new TypeReference<>() {
         });
-        var secondReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + secondResult.getId(), HttpStatus.OK, BuildLogEntry.class);
-        var latestReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var secondReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + secondResult.getId(), HttpStatus.OK,
+                BuildLogEntryDTO.class);
+        var latestReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
 
-        assertThat(firstReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("first failed result");
-        assertThat(secondReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
-        assertThat(latestReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
+        assertThat(firstReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("first failed result");
+        assertThat(secondReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("second failed result");
+        assertThat(latestReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("second failed result");
     }
 
     @Test
@@ -1462,22 +1464,27 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetBuildLogs_cannotAccessParticipation() throws Exception {
         // student2 should not have access to student1's participation.
-        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntry.class);
+        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntryDTO.class);
     }
 
     /**
      * Asserts against what the store actually wrote rather than against the fixtures: a stored entry is truncated, and a multi-line one is written as several entries, so the
      * fixtures are no longer what a read returns.
      */
-    private void assertLogsContent(List<BuildLogEntry> receivedLogs, List<BuildLogEntry> expectedLogs) {
+    private void assertLogsContent(List<BuildLogEntryDTO> receivedLogs, List<BuildLogEntry> expectedLogs) {
         for (int i = 0; i < receivedLogs.size(); i++) {
-            assertThat(receivedLogs.get(i).getLog()).isEqualTo(expectedLogs.get(i).getLog());
+            assertThat(receivedLogs.get(i).log()).isEqualTo(expectedLogs.get(i).getLog());
             // When serializing and deserializing the logs, the time of each BuildLogEntry is converted to UTC.
             // Convert the time in the logs set up above to UTC and round it to milliseconds for comparison.
             ZonedDateTime expectedTime = ZonedDateTime.ofInstant(expectedLogs.get(i).getTime().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC"));
-            ZonedDateTime actualTime = receivedLogs.get(i).getTime().truncatedTo(ChronoUnit.MILLIS);
+            ZonedDateTime actualTime = receivedLogs.get(i).time().truncatedTo(ChronoUnit.MILLIS);
             assertThat(actualTime).isCloseTo(expectedTime, within(1, ChronoUnit.MILLIS));
         }
+    }
+
+    private void assertStoredLogs(List<BuildLogEntryDTO> receivedLogs, List<BuildLogEntry> storedLogs) {
+        assertThat(receivedLogs).extracting(BuildLogEntryDTO::id).containsExactlyElementsOf(storedLogs.stream().map(BuildLogEntry::getId).toList());
+        assertLogsContent(receivedLogs, storedLogs);
     }
 
     @Test
@@ -1497,8 +1504,9 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         submission.setBuildLogEntries(new java.util.LinkedHashSet<>(buildLogEntries));
         programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
 
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
-        assertThat(receivedLogs).hasSize(3).isEqualTo(buildLogEntries);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
+        assertThat(receivedLogs).hasSize(3);
+        assertStoredLogs(receivedLogs, buildLogEntries);
     }
 
     @Test
@@ -1537,18 +1545,18 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var result2 = participationUtilService.addResultToSubmission(submission2, AssessmentType.AUTOMATIC).getFirstResult();
 
         // Specify to use result1
-        var receivedLogs1 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class,
+        var receivedLogs1 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class,
                 parameters(Map.of("resultId", result1.getId())));
-        assertThat(receivedLogs1).isEqualTo(submission1Logs);
+        assertStoredLogs(receivedLogs1, submission1Logs);
 
         // Specify to use result2
-        var receivedLogs2 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class,
+        var receivedLogs2 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class,
                 parameters(Map.of("resultId", result2.getId())));
-        assertThat(receivedLogs2).isEqualTo(submission2Logs);
+        assertStoredLogs(receivedLogs2, submission2Logs);
 
         // Without parameters, the latest submission must be used
-        var receivedLogsLatest = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
-        assertThat(receivedLogsLatest).isEqualTo(submission2Logs);
+        var receivedLogsLatest = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
+        assertStoredLogs(receivedLogsLatest, submission2Logs);
     }
 
     @Test
@@ -1557,7 +1565,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var result = participationUtilService.addProgrammingParticipationWithResultForExercise(programmingExercise, TEST_PREFIX + "tutor1");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(result, (StudentParticipation) result.getSubmission().getParticipation(), "xyz");
 
-        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntry.class, parameters(Map.of("resultId", result.getId())));
+        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntryDTO.class, parameters(Map.of("resultId", result.getId())));
     }
 
     @Test

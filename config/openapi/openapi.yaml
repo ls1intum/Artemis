@@ -10737,10 +10737,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The rating, or null if the result has none.
           content:
             application/json:
-              schema: {type: integer, format: int32}
+              schema:
+                type: [integer, 'null']
+                format: int32
   /api/assessment/participations/{participationId}/results/{resultId}/details:
     get:
       tags: [result]
@@ -13402,7 +13404,7 @@ components:
         verdictPointDeduction: {type: integer, format: int32}
         verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
         verdictDate: {type: string, format: date-time}
-      required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
+      required: [verdict, verdictDate, verdictPointDeduction]
     GlobalNotificationType:
       type: string
       enum: [NEW_LOGIN, NEW_PASSKEY_ADDED, VCS_TOKEN_EXPIRED, SSH_KEY_EXPIRED, MAINTENANCE,
@@ -13831,7 +13833,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-        type: {type: string}
+        type:
+          type: string
+          enum: [text]
     OnlineUnit:
       type: object
       properties:
@@ -13844,7 +13848,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-        type: {type: string}
+        type:
+          type: string
+          enum: [online]
     Attachment:
       type: object
       properties:
@@ -13884,7 +13890,9 @@ components:
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReference'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
-        type: {type: string}
+        type:
+          type: string
+          enum: [attachment]
     AttachmentVideoUnitLectureReference:
       type: object
       properties:
@@ -13902,7 +13910,9 @@ components:
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
         exercise: {$ref: '#/components/schemas/ExerciseUnitExerciseReference'}
-        type: {type: string}
+        type:
+          type: string
+          enum: [exercise]
     ExerciseUnitExerciseReference:
       type: object
       properties:
@@ -16357,7 +16367,6 @@ components:
           type: array
           items: {type: string}
         improvement: {type: string}
-      required: [improvement, inconsistencies, rewrittenText, suggestions]
     ChecklistAnalysisRequest:
       type: object
       description: Request to analyze a problem statement for quality, competencies,
@@ -16640,7 +16649,7 @@ components:
       type: object
       properties:
         login: {type: string, maxLength: 50, minLength: 0}
-        name: {type: string, maxLength: 50, minLength: 0}
+        name: {type: string, maxLength: 101, minLength: 0}
         visibleRegistrationNumber: {type: string, maxLength: 10, minLength: 0}
         id: {type: integer, format: int64}
     ExamRegistrationResult:
@@ -17415,7 +17424,7 @@ components:
           items: {$ref: '#/components/schemas/TutorialGroupSession'}
         averageAttendance: {type: number, format: double}
         attendancePercentage: {type: integer, format: int32}
-      required: [id, isOnline, language, sessions, title, tutorId, tutorLogin, tutorName]
+      required: [id, isOnline, title, tutorId, tutorLogin, tutorName]
     TutorialGroupStudent:
       type: object
       properties:
@@ -18595,7 +18604,9 @@ components:
           videoSource: {type: string}
           videoSourceType: {$ref: '#/components/schemas/VideoSourceType'}
           youtubeVideoId: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [attachment]
     LectureDetailsCompetency:
       type: object
       properties:
@@ -18649,7 +18660,9 @@ components:
             type: array
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           exercise: {$ref: '#/components/schemas/ExerciseOverview'}
-          type: {type: string}
+          type:
+            type: string
+            enum: [exercise]
     LectureDetailsLectureReference:
       type: object
       properties:
@@ -18672,7 +18685,9 @@ components:
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           description: {type: string}
           source: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [online]
     LectureDetailsTextUnit:
       allOf:
       - {$ref: '#/components/schemas/LectureUnitDetails'}
@@ -18688,7 +18703,9 @@ components:
             type: array
             items: {$ref: '#/components/schemas/LectureDetailsCompetencyLink'}
           content: {type: string}
-          type: {type: string}
+          type:
+            type: string
+            enum: [text]
     LectureUnitDetails:
       discriminator: {propertyName: type}
       properties:
@@ -19330,7 +19347,7 @@ components:
           description: Every competency that questions of the pool assess, absent
             when the pool is empty
           items: {$ref: '#/components/schemas/QuizQuestionPoolCompetency'}
-      required: [competencies, items, totalCount]
+      required: [totalCount]
     QuizQuestionPoolBuild:
       type: object
       description: One build of a course's quiz question pool
@@ -20462,7 +20479,7 @@ components:
           items: {$ref: '#/components/schemas/ExamUserWithExamRoomAndSeat'}
           minItems: 1
           uniqueItems: true
-      required: [courseTitle, endDate, examMode, examRoomsUsedInExam, examTitle, examUsersWithExamRoomAndSeat,
+      required: [courseTitle, endDate, examMode, examTitle, examUsersWithExamRoomAndSeat,
         startDate]
     ExamRoomForAttendanceChecker:
       type: object
@@ -20507,7 +20524,7 @@ components:
         signingImagePath: {type: string}
         plannedLocation: {$ref: '#/components/schemas/ExamUserLocation'}
         actualLocation: {$ref: '#/components/schemas/ExamUserLocation'}
-      required: [login, plannedLocation, registrationNumber]
+      required: [login, plannedLocation]
     SeatCondition:
       type: string
       enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]

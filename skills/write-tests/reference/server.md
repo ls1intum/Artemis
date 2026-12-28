@@ -29,6 +29,13 @@ with `userUtilService.enrollUserInCourse` or use `courseUtilService.addEnrolledE
 For an expected `403`, verify the denied user's course membership so the request fails for the intended
 reason. Check the allowed role too.
 
+## Requests and responses
+
+Pass `RequestUtilService` the DTO of the endpoint, never an entity: `request.get(url, HttpStatus.OK, TextExerciseResponseDTO.class)`.
+Load the entity from its repository if the test needs it afterwards. `EntityJsonArchitectureTest` checks this.
+`RequestUtilService` compares each successful JSON response with `config/openapi/openapi.yaml`. If a response does not match, correct the
+annotations of the DTO and [generate the specification again](../../../documentation/docs/developer/openapi.mdx#check-of-the-test-responses).
+
 ## Dates
 
 PostgreSQL stores timestamps as UTC and does not preserve the offset through a round-trip. Compare

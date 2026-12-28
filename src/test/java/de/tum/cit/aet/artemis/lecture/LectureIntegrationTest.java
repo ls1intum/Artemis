@@ -187,11 +187,11 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         var newLecture = new LectureResource.SimpleLectureDTO(null, "Forbidden", null, ZonedDateTime.now(), ZonedDateTime.now().plusWeeks(1), false, null, courseDto);
         var existingLecture = new LectureResource.SimpleLectureDTO(lecture1.getId(), "Forbidden", null, ZonedDateTime.now(), ZonedDateTime.now().plusWeeks(1), false, null,
                 courseDto);
-        request.postWithResponseBody("/api/lecture/lectures", newLecture, Lecture.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody("/api/lecture/lectures", existingLecture, Lecture.class, HttpStatus.FORBIDDEN);
-        request.getList("/api/lecture/courses/" + course1.getId() + "/lectures", HttpStatus.FORBIDDEN, Lecture.class);
+        request.postWithResponseBody("/api/lecture/lectures", newLecture, SimpleLectureDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/lecture/lectures", existingLecture, SimpleLectureDTO.class, HttpStatus.FORBIDDEN);
+        request.getList("/api/lecture/courses/" + course1.getId() + "/lectures", HttpStatus.FORBIDDEN, SimpleLectureDTO.class);
         request.delete("/api/lecture/lectures/" + lecture1.getId(), HttpStatus.FORBIDDEN);
-        request.postWithResponseBody("/api/lecture/lectures/import?sourceLectureId=" + lecture1.getId() + "&courseId=" + course1.getId(), null, Lecture.class,
+        request.postWithResponseBody("/api/lecture/lectures/import?sourceLectureId=" + lecture1.getId() + "&courseId=" + course1.getId(), null, SimpleLectureDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -245,17 +245,17 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
 
         LectureResource.SimpleLectureDTO lecture = new LectureResource.SimpleLectureDTO(null, "loremIpsum-()!?", "loremIpsum", ZonedDateTime.now(),
                 ZonedDateTime.now().plusWeeks(1), false, channelName, LectureResource.SimpleLectureDTO.CourseDTO.from(course));
-        Lecture returnedLecture = request.postWithResponseBody("/api/lecture/lectures", lecture, Lecture.class, HttpStatus.CREATED);
+        SimpleLectureDTO returnedLecture = request.postWithResponseBody("/api/lecture/lectures", lecture, SimpleLectureDTO.class, HttpStatus.CREATED);
 
-        Channel channel = channelRepository.findChannelByLectureId(returnedLecture.getId());
+        Channel channel = channelRepository.findChannelByLectureId(returnedLecture.id());
 
         assertThat(returnedLecture).isNotNull();
-        assertThat(returnedLecture.getId()).isNotNull();
-        assertThat(returnedLecture.getTitle()).isEqualTo(lecture.title());
-        assertThat(returnedLecture.getCourse().getId()).isEqualTo(lecture.course().id());
-        assertThat(returnedLecture.getDescription()).isEqualTo(lecture.description());
-        assertThat(returnedLecture.getStartDate()).isEqualTo(lecture.startDate());
-        assertThat(returnedLecture.getEndDate()).isEqualTo(lecture.endDate());
+        assertThat(returnedLecture.id()).isNotNull();
+        assertThat(returnedLecture.title()).isEqualTo(lecture.title());
+        assertThat(returnedLecture.course().id()).isEqualTo(lecture.course().id());
+        assertThat(returnedLecture.description()).isEqualTo(lecture.description());
+        assertThat(returnedLecture.startDate()).isEqualTo(lecture.startDate());
+        assertThat(returnedLecture.endDate()).isEqualTo(lecture.endDate());
         assertThat(channel).isNotNull();
         assertThat(channel.getName()).isEqualTo("lecture-loremipsum"); // note "i" is lower case as a channel name should not contain upper case letters
     }
@@ -266,7 +266,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         LectureResource.SimpleLectureDTO lecture = new LectureResource.SimpleLectureDTO(null, "Lecture", "a".repeat(DESCRIPTION_MAX_LENGTH + 1), null, null, false, null,
                 LectureResource.SimpleLectureDTO.CourseDTO.from(course1));
 
-        request.postWithResponseBody("/api/lecture/lectures", lecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/lecture/lectures", lecture, SimpleLectureDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -278,7 +278,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         LectureResource.SimpleLectureDTO lecture = new LectureResource.SimpleLectureDTO(null, "Invalid dates", null, startDate, startDate.plusHours(endDateOffsetHours), false,
                 null, LectureResource.SimpleLectureDTO.CourseDTO.from(course));
 
-        request.postWithResponseBody("/api/lecture/lectures", lecture, Lecture.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/lecture/lectures", lecture, SimpleLectureDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -286,7 +286,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     void createLecture_alreadyId_shouldReturnBadRequest() throws Exception {
         Lecture lecture = new Lecture();
         lecture.setId(1L);
-        request.postWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(lecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(lecture, null), SimpleLectureDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -391,17 +391,15 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         Lecture originalLecture = lectureRepository.findByIdWithLectureUnits(lecture1.getId()).orElseThrow();
         originalLecture.setId(null);
 
-        request.putWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(originalLecture, null), Lecture.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/lecture/lectures", SimpleLectureDTO.from(originalLecture, null), SimpleLectureDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getLectureForCourse_withOutLectureUnits_shouldGetLecturesWithOutLectureUnits() throws Exception {
         assertThatDb(() -> lectureRepository.findListEntriesByCourseId(course1.getId(), false)).hasBeenCalledTimes(1);
-        List<Lecture> returnedLectures = request.getList("/api/lecture/courses/" + course1.getId() + "/lectures", HttpStatus.OK, Lecture.class);
-        assertThat(returnedLectures).hasSize(2);
-        Lecture lecture = returnedLectures.stream().filter(l -> l.getId().equals(lecture1.getId())).findFirst().orElseThrow();
-        assertThat(lecture.getLectureUnits()).isEmpty();
+        List<SimpleLectureDTO> returnedLectures = request.getList("/api/lecture/courses/" + course1.getId() + "/lectures", HttpStatus.OK, SimpleLectureDTO.class);
+        assertThat(returnedLectures).hasSize(2).extracting(SimpleLectureDTO::id).contains(lecture1.getId());
     }
 
     @Test
@@ -434,7 +432,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student42", roles = "USER")
     void getLecture_asStudentNotInCourse_shouldReturnForbidden() throws Exception {
-        request.get("/api/lecture/lectures/" + lecture1.getId(), HttpStatus.FORBIDDEN, Lecture.class);
+        request.get("/api/lecture/lectures/" + lecture1.getId(), HttpStatus.FORBIDDEN, SimpleLectureDTO.class);
         request.get("/api/lecture/lectures/" + lecture1.getId() + "/details", HttpStatus.FORBIDDEN, LectureDetailsDTO.class);
     }
 
@@ -561,10 +559,8 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     }
 
     private void testGetLecture(Long lectureId) throws Exception {
-        Lecture originalLecture = request.get("/api/lecture/lectures/" + lectureId, HttpStatus.OK, Lecture.class);
-        assertThat(originalLecture.getId()).isEqualTo(lectureId);
-        // should not fetch lecture units or posts
-        assertThat(originalLecture.getLectureUnits()).isNullOrEmpty();
+        SimpleLectureDTO originalLecture = request.get("/api/lecture/lectures/" + lectureId, HttpStatus.OK, SimpleLectureDTO.class);
+        assertThat(originalLecture.id()).isEqualTo(lectureId);
     }
 
     @Test
@@ -713,7 +709,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @WithMockUser(username = OTHER_PREFIX + "instructor42", roles = "USER")
     void testInstructorGetsOnlyResultsFromOwningCourses() throws Exception {
         final var search = pageableSearchUtilService.configureSearch("");
-        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, Lecture.class, pageableSearchUtilService.searchMapping(search));
+        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, SimpleLectureDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).isNullOrEmpty();
     }
 
@@ -721,7 +717,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testInstructorGetsResultsFromOwningCoursesNotEmpty() throws Exception {
         final var search = pageableSearchUtilService.configureSearch(lecture1.getTitle());
-        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, Lecture.class, pageableSearchUtilService.searchMapping(search));
+        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, SimpleLectureDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).hasSize(1);
     }
 
@@ -729,7 +725,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testAdminGetsResultsFromAllCourses() throws Exception {
         final var search = pageableSearchUtilService.configureSearch(lecture1.getTitle());
-        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, Lecture.class, pageableSearchUtilService.searchMapping(search));
+        final var result = request.getSearchResult("/api/lecture/lectures", HttpStatus.OK, SimpleLectureDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).hasSize(1);
     }
 
@@ -737,7 +733,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testImport_asTutor_forbiddenBeforeTheLectureIsLoaded() throws Exception {
         // a missing source lecture would answer 404, so the 403 shows that the role in the target course is checked before anything is loaded
-        request.postWithResponseBody("/api/lecture/lectures/import?sourceLectureId=-1&courseId=" + course1.getId(), null, Lecture.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/lecture/lectures/import?sourceLectureId=-1&courseId=" + course1.getId(), null, SimpleLectureDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test

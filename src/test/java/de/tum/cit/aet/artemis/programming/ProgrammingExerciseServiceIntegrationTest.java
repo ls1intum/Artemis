@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTaskTestRepository;
@@ -228,9 +229,9 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
 
         exercise.setBonusPoints(0.25);
-        var imported = request.postWithResponseBody(url, ImportProgrammingExerciseRequestDTO.of(exercise, null), ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(imported.getMaxPoints()).isEqualTo(10.25);
-        assertThat(imported.getBonusPoints()).isEqualTo(0.25);
+        var imported = request.postWithResponseBody(url, ImportProgrammingExerciseRequestDTO.of(exercise, null), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
+        assertThat(imported.maxPoints()).isEqualTo(10.25);
+        assertThat(imported.bonusPoints()).isEqualTo(0.25);
     }
 
     @Test

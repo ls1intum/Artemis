@@ -184,12 +184,17 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         return (ProgrammingExercise) link.getExercise();
     }
 
-    abstract CourseCompetency getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception;
+    static CourseCompetencyRequestDTO toRequestDto(CourseCompetency competency) {
+        return new CourseCompetencyRequestDTO(competency.getId(), competency.getTitle(), competency.getDescription(), competency.getSoftDueDate(), competency.getMasteryThreshold(),
+                competency.getTaxonomy(), competency.isOptional());
+    }
+
+    abstract CourseCompetencyResponseDTO getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldReturnCompetencyForStudent() throws Exception {
-        CourseCompetency response = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
-        assertThat(response.getId()).isEqualTo(courseCompetency.getId());
+        CourseCompetencyResponseDTO response = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
+        assertThat(response.id()).isEqualTo(courseCompetency.getId());
     }
 
     // Test
@@ -203,14 +208,14 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         final var textUnit = textUnitRepository.findById(textUnitOfLectureOne.getId()).get();
         lectureUtilService.completeLectureUnitForUser(textUnit, student2);
 
-        CourseCompetency response = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
-        assertThat(response.getId()).isEqualTo(courseCompetency.getId());
+        CourseCompetencyResponseDTO response = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
+        assertThat(response.id()).isEqualTo(courseCompetency.getId());
 
         // only progress of student1 is fetched
-        assertThat(response.getUserProgress()).hasSize(1);
+        assertThat(response.userProgress()).hasSize(1);
 
         // only student2 has completed the textUnit
-        assertThat(response.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).findFirst().get().getCompletedUsers()).isEmpty();
+        assertThat(response.lectureUnitLinks()).isNotEmpty().allSatisfy(link -> assertThat(link.lectureUnit().completed()).isFalse());
     }
 
     // Test
@@ -223,7 +228,7 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         getCall(course2.getId(), courseCompetency.getId(), HttpStatus.BAD_REQUEST);
     }
 
-    abstract List<? extends CourseCompetency> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception;
+    abstract List<CourseCompetencyResponseDTO> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldReturnCompetenciesForCourse(CourseCompetency newCompetency) throws Exception {
@@ -242,13 +247,13 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         newCompetency.setLectureUnitLinks(new HashSet<>(List.of(new CompetencyLectureUnitLink(newCompetency, unreleasedLectureUnit, 1))));
         courseCompetencyRepository.save(newCompetency);
 
-        List<? extends CourseCompetency> competenciesOfCourse = getAllCall(course.getId(), HttpStatus.OK);
+        List<CourseCompetencyResponseDTO> competenciesOfCourse = getAllCall(course.getId(), HttpStatus.OK);
 
-        assertThat(competenciesOfCourse).anyMatch(c -> c.getId().equals(courseCompetency.getId()));
-        assertThat(competenciesOfCourse.stream().filter(l -> l.getId().equals(newCompetency.getId())).findFirst().orElseThrow().getLectureUnitLinks()).isEmpty();
+        assertThat(competenciesOfCourse).anyMatch(c -> c.id() == courseCompetency.getId());
+        assertThat(competenciesOfCourse.stream().filter(l -> l.id() == newCompetency.getId()).findFirst().orElseThrow().lectureUnitLinks()).isNullOrEmpty();
     }
 
-    abstract List<? extends CourseCompetency> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception;
+    abstract List<CourseCompetencyResponseDTO> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldReturnCompetenciesForCourseFiltered(CourseCompetency newCompetency) throws Exception {
@@ -257,9 +262,9 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         newCompetency.setCourse(course);
         courseCompetencyRepository.save(newCompetency);
 
-        List<? extends CourseCompetency> competenciesOfCourse = getAllFilteredCall(course.getId(), HttpStatus.OK);
+        List<CourseCompetencyResponseDTO> competenciesOfCourse = getAllFilteredCall(course.getId(), HttpStatus.OK);
 
-        assertThat(competenciesOfCourse).noneMatch(c -> c.getId().equals(newCompetency.getId()));
+        assertThat(competenciesOfCourse).noneMatch(c -> c.id() == newCompetency.getId());
     }
 
     // Test
@@ -309,28 +314,28 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
     void deleteLectureShouldUpdateCompetency() throws Exception {
         request.delete("/api/lecture/lectures/" + lecture.getId(), HttpStatus.OK);
 
-        CourseCompetency result = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
-        assertThat(result.getLectureUnitLinks()).isEmpty();
+        CourseCompetencyResponseDTO result = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
+        assertThat(result.lectureUnitLinks()).isNullOrEmpty();
     }
 
     // Test
     void deleteLectureUnitShouldUpdateCompetency() throws Exception {
         request.delete("/api/lecture/lectures/" + lecture.getId() + "/lecture-units/" + textUnitOfLectureOne.getId(), HttpStatus.OK);
-        CourseCompetency result = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
-        assertThat(result.getLectureUnitLinks()).map(CompetencyLectureUnitLink::getLectureUnit).map(LectureUnit::getId).containsExactly(attachmentVideoUnitOfLectureOne.getId());
+        CourseCompetencyResponseDTO result = getCall(course.getId(), courseCompetency.getId(), HttpStatus.OK);
+        assertThat(result.lectureUnitLinks()).extracting(link -> link.lectureUnit().id()).containsExactly(attachmentVideoUnitOfLectureOne.getId());
     }
 
-    abstract CourseCompetency updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception;
+    abstract CourseCompetencyResponseDTO updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldUpdateCompetency() throws Exception {
         courseCompetency.setTitle("Updated");
         courseCompetency.setDescription("Updated Description");
 
-        CourseCompetency result = updateCall(course.getId(), courseCompetency, HttpStatus.OK);
+        CourseCompetencyResponseDTO result = updateCall(course.getId(), courseCompetency, HttpStatus.OK);
 
-        assertThat(result.getTitle()).isEqualTo("Updated");
-        assertThat(result.getDescription()).isEqualTo("Updated Description");
+        assertThat(result.title()).isEqualTo("Updated");
+        assertThat(result.description()).isEqualTo("Updated Description");
     }
 
     // Test
@@ -362,7 +367,7 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         assertThat(savedCompetency.isOptional()).isTrue();
     }
 
-    abstract CourseCompetency createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception;
+    abstract CourseCompetencyResponseDTO createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldCreateValidCompetency(String collectionPath, String expectedType) throws Exception {
@@ -410,22 +415,22 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         createCall(course.getId(), newCompetency, HttpStatus.FORBIDDEN);
     }
 
-    abstract CourseCompetency importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception;
+    abstract CourseCompetencyResponseDTO importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldImportCompetency() throws Exception {
         CompetencyImportOptionsDTO importOptions = new CompetencyImportOptionsDTO(Set.of(courseCompetency.getId()), Optional.empty(), false, false, false, Optional.empty(), false);
-        CourseCompetency importedCompetency = importCall(course2.getId(), importOptions, HttpStatus.CREATED);
+        CourseCompetencyResponseDTO importedCompetency = importCall(course2.getId(), importOptions, HttpStatus.CREATED);
 
-        assertThat(courseCompetencyRepository.findById(importedCompetency.getId())).isNotEmpty();
-        assertThat(importedCompetency.getTitle()).isEqualTo(courseCompetency.getTitle());
-        assertThat(importedCompetency.getDescription()).isEqualTo(courseCompetency.getDescription());
-        assertThat(importedCompetency.getMasteryThreshold()).isEqualTo(courseCompetency.getMasteryThreshold());
-        assertThat(importedCompetency.getTaxonomy()).isEqualTo(courseCompetency.getTaxonomy());
-        assertThat(importedCompetency.getExerciseLinks()).isEmpty();
-        assertThat(importedCompetency.getLectureUnitLinks()).isEmpty();
-        assertThat(importedCompetency.getUserProgress()).isEmpty();
-        verify(competencyProgressService, never()).updateProgressByCompetencyAsync(importedCompetency);
+        CourseCompetency savedCompetency = courseCompetencyRepository.findByIdElseThrow(importedCompetency.id());
+        assertThat(importedCompetency.title()).isEqualTo(courseCompetency.getTitle());
+        assertThat(importedCompetency.description()).isEqualTo(courseCompetency.getDescription());
+        assertThat(importedCompetency.masteryThreshold()).isEqualTo(courseCompetency.getMasteryThreshold());
+        assertThat(importedCompetency.taxonomy()).isEqualTo(courseCompetency.getTaxonomy());
+        assertThat(importedCompetency.exerciseLinks()).isNullOrEmpty();
+        assertThat(importedCompetency.lectureUnitLinks()).isNullOrEmpty();
+        assertThat(importedCompetency.userProgress()).isNullOrEmpty();
+        verify(competencyProgressService, never()).updateProgressByCompetencyAsync(savedCompetency);
     }
 
     // Test
@@ -484,7 +489,7 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         importCall(course.getId(), importOptions, HttpStatus.FORBIDDEN);
     }
 
-    abstract List<? extends CourseCompetency> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception;
+    abstract List<CourseCompetencyResponseDTO> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception;
 
     // Test
     void shouldCreateCompetencies(CourseCompetency competency1, CourseCompetency competency2) throws Exception {
@@ -503,7 +508,7 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
 
         var persistedCompetencies = createBulkCall(course.getId(), competenciesToCreate, HttpStatus.CREATED);
         assertThat(persistedCompetencies).usingRecursiveFieldByFieldElementComparatorOnFields("title", "description", "taxonomy").isEqualTo(competenciesToCreate);
-        assertThat(persistedCompetencies).extracting("id").isNotNull();
+        assertThat(persistedCompetencies).allSatisfy(competency -> assertThat(competency.id()).isPositive());
     }
 
     // Test

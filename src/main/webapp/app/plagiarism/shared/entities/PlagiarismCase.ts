@@ -67,6 +67,6 @@ export interface PlagiarismCaseVerdictResponse {
     /** ISO 8601 date-time string as sent by the server. */
     verdictDate: string;
     verdictMessage?: string;
-    verdictBy: PlagiarismCaseUser;
+    verdictBy?: PlagiarismCaseUser;
     verdictPointDeduction: number;
 }

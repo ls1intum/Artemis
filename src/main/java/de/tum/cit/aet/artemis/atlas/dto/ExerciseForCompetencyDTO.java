@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.atlas.dto;
 import java.time.ZonedDateTime;
 import java.util.Set;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -50,9 +51,10 @@ public record ExerciseForCompetencyDTO(long id, String title, String shortName, 
             quizEnded = quizExercise.isQuizEnded();
         }
 
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : Set.of();
         return new ExerciseForCompetencyDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getExerciseType(), exercise.getReleaseDate(),
                 exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getAssessmentType(),
-                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), exercise.getCategories(), exercise.isTeamMode(),
-                exercise.getStudentAssignedTeamId(), exercise.isStudentAssignedTeamIdComputed(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
+                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), categories, exercise.isTeamMode(), exercise.getStudentAssignedTeamId(),
+                exercise.isStudentAssignedTeamIdComputed(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
     }
 }

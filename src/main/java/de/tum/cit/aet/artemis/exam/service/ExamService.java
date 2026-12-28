@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1470,8 +1471,7 @@ public class ExamService {
         long complaints = 0;
         long responses = 0;
         long forAssessment = 0;
-        // An exam without exercises has no count yet for any correction round.
-        List<Long> finished = Arrays.asList(new Long[settings.correctionRounds()]);
+        List<Long> finished = Collections.nCopies(settings.correctionRounds(), 0L);
         if (!exerciseIds.isEmpty()) {
             complaints = complaintRepository.countByExerciseIdsAndComplaintTypeIgnoreTestRuns(exerciseIds, ComplaintType.COMPLAINT);
             responses = complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);

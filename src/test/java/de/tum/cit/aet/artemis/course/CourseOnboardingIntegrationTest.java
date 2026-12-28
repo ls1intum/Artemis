@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -33,7 +34,8 @@ class CourseOnboardingIntegrationTest extends AbstractSpringIntegrationIndepende
 
     private CourseManagementDTO updateCourse(Course courseToUpdate) throws Exception {
         JsonMapper mapper = request.getObjectMapper();
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(courseToUpdate).getBytes());
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE,
+                mapper.writeValueAsBytes(CourseRequestUtilService.toCourseUpdateDTO(courseToUpdate)));
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + courseToUpdate.getId()).file(coursePart)
                 .contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
         MvcResult result = request.performMvcRequest(builder).andExpect(status().isOk()).andReturn();

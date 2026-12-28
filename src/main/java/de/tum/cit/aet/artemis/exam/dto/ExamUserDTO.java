@@ -44,7 +44,7 @@ public record ExamUserDTO(
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamUserDetailsDTO(
         @Size(max = 50) String login,
-        @Size(max = 50) String name,
+        @Size(max = 101) String name, // first and last name with a space
         @Nullable @Size(max = 10) String visibleRegistrationNumber,
         Long id
     ) {

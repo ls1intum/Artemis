@@ -14,9 +14,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
-
+import de.tum.cit.aet.artemis.core.dto.DomainObjectDTO;
 import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
@@ -53,16 +51,15 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
     }
 
-    private CourseManagementDTO updateCourse(Course courseToUpdate) throws Exception {
-        return updateCourse(courseToUpdate.getId(), courseToUpdate);
+    private CourseManagementDTO updateCourse(CourseUpdateDTO update) throws Exception {
+        MvcResult result = updateCourse(update, HttpStatus.OK);
+        return request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseManagementDTO.class);
     }
 
-    private CourseManagementDTO updateCourse(long courseId, Object courseToUpdate) throws Exception {
-        JsonMapper mapper = request.getObjectMapper();
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(courseToUpdate).getBytes());
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + courseId).file(coursePart).contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
-        MvcResult result = request.performMvcRequest(builder).andExpect(status().isOk()).andReturn();
-        return mapper.readValue(result.getResponse().getContentAsString(), CourseManagementDTO.class);
+    private MvcResult updateCourse(CourseUpdateDTO update, HttpStatus expectedStatus) throws Exception {
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(update));
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + update.id()).file(coursePart).contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
+        return request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value())).andReturn();
     }
 
     /**
@@ -101,7 +98,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         assertThat(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId()).orElseThrow().autoOrchestratorEnabled()).isFalse();
 
         setAutoOrchestration(course, true, null, null);
-        updateCourse(course);
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course));
 
         var persisted = courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId());
         assertThat(persisted).isPresent();
@@ -115,7 +112,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
 
         // Update a single field through the endpoint (change the debounce override, keep it enabled).
         setAutoOrchestration(course, true, 300, null);
-        updateCourse(course);
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course));
 
         // The load path must mutate the existing row in place; a broken path would create a new row and orphan the old
         // one (which the insertion-only test above would not catch).
@@ -133,10 +130,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
 
         setAutoOrchestration(course, true, null, null);
 
-        JsonMapper mapper = request.getObjectMapper();
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(course).getBytes());
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + course.getId()).file(coursePart).contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
-        request.performMvcRequest(builder).andExpect(status().isBadRequest());
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course), HttpStatus.BAD_REQUEST);
 
         // The setting is admin-only, so no configuration row may be created by the rejected instructor request.
         assertThat(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId()).orElseThrow().autoOrchestratorEnabled()).isFalse();
@@ -155,25 +149,14 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         assertThat(loadedConfiguration).isNotNull();
         assertThat(loadedConfiguration.autoOrchestratorEnabled()).isTrue();
         assertThat(loadedConfiguration.debounceWindowSecondsOverride()).isEqualTo(120);
-        ObjectNode update = request.getObjectMapper().valueToTree(loaded);
-        update.put("description", "Unrelated description change");
-        copyConfigurationToUpdateRequest(update, loadedConfiguration);
 
-        CourseManagementDTO updated = updateCourse(course.getId(), update);
+        CourseManagementDTO updated = updateCourse(CourseRequestUtilService.toCourseUpdateDTO(loaded, "Unrelated description change"));
         assertThat(updated.description()).isEqualTo("Unrelated description change");
 
         var persisted = courseConfigurationRepository.findByCourseId(course.getId()).orElseThrow();
         assertThat(persisted.getId()).isEqualTo(originalConfigId);
         assertThat(persisted.isAutoOrchestratorEnabled()).isTrue();
         assertThat(persisted.getDebounceWindowSecondsOverride()).isEqualTo(120);
-    }
-
-    private static void copyConfigurationToUpdateRequest(ObjectNode update, CourseConfigurationResponseDTO configuration) {
-        update.put("gradeRelevant", configuration.gradeRelevant());
-        update.put("dataRetentionHold", configuration.dataRetentionHold());
-        update.put("autoOrchestratorEnabled", configuration.autoOrchestratorEnabled());
-        update.put("debounceWindowSecondsOverride", configuration.debounceWindowSecondsOverride());
-        update.put("maxDailyOrchestrationOverride", configuration.maxDailyOrchestrationOverride());
     }
 
     @Test
@@ -204,7 +187,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         setAutoOrchestration(newCourse, true, 600, 5);
 
         MvcResult result = request.performMvcRequest(courseRequestUtilService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
-        CourseUpdateDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseUpdateDTO.class);
+        DomainObjectDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), DomainObjectDTO.class);
 
         var persisted = courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(created.id()).orElseThrow();
         assertThat(persisted.autoOrchestratorEnabled()).isTrue();
@@ -220,7 +203,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         newCourse.setShortName("autoorchdefault");
 
         MvcResult result = request.performMvcRequest(courseRequestUtilService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
-        CourseUpdateDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseUpdateDTO.class);
+        DomainObjectDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), DomainObjectDTO.class);
 
         // Every created course gets a configuration row (it also carries the data-retention flags); the pipeline must
         // simply stay disabled with no overrides.

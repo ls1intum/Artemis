@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyRequestDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -162,7 +163,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         request.put("/api/atlas/courses/" + course.getId() + "/learning-paths/enable", null, HttpStatus.FORBIDDEN);
         request.put("/api/atlas/courses/" + course.getId() + "/learning-paths/generate-missing", null, HttpStatus.FORBIDDEN);
         final var search = pageableSearchUtilService.configureSearch("");
-        request.getSearchResult("/api/atlas/courses/" + course.getId() + "/learning-paths", HttpStatus.FORBIDDEN, LearningPath.class,
+        request.getSearchResult("/api/atlas/courses/" + course.getId() + "/learning-paths", HttpStatus.FORBIDDEN, LearningPathInformationDTO.class,
                 pageableSearchUtilService.searchMapping(search));
         request.get("/api/atlas/courses/" + course.getId() + "/learning-path-health", HttpStatus.FORBIDDEN, LearningPathHealthDTO.class);
         request.get("/api/atlas/courses/" + course.getId() + "/learning-path/average-progress", HttpStatus.FORBIDDEN, LearningPathAverageProgressDTO.class);
@@ -196,17 +197,17 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         }
     }
 
-    private Competency createCompetencyRESTCall() throws Exception {
+    private CourseCompetencyResponseDTO createCompetencyRESTCall() throws Exception {
         var competencyToCreate = new CourseCompetencyRequestDTO(null, "CompetencyToCreateTitle", null, null, 42, null, false);
-        return request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies", competencyToCreate, Competency.class, HttpStatus.CREATED);
+        return request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies", competencyToCreate, CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
     }
 
-    private Competency importCompetencyRESTCall() throws Exception {
+    private CourseCompetencyResponseDTO importCompetencyRESTCall() throws Exception {
         final var course2 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         final var competencyToImport = competencyUtilService.createCompetency(course2);
         CompetencyImportOptionsDTO importOptions = new CompetencyImportOptionsDTO(Set.of(competencyToImport.getId()), Optional.empty(), false, false, false, Optional.empty(),
                 false);
-        return request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies/import", importOptions, Competency.class, HttpStatus.CREATED);
+        return request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies/import", importOptions, CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
     }
 
     @Test
@@ -414,7 +415,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     }
 
     private static Stream<Arguments> addCompetencyToLearningPathsOnCreateAndImportCompetencyTestProvider() {
-        final Function<LearningPathIntegrationTest, Competency> createCall = (reference) -> {
+        final Function<LearningPathIntegrationTest, CourseCompetencyResponseDTO> createCall = (reference) -> {
             try {
                 return reference.createCompetencyRESTCall();
             }
@@ -422,7 +423,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
                 throw new RuntimeException(e);
             }
         };
-        final Function<LearningPathIntegrationTest, Competency> importCall = (reference) -> {
+        final Function<LearningPathIntegrationTest, CourseCompetencyResponseDTO> importCall = (reference) -> {
             try {
                 return reference.importCompetencyRESTCall();
             }
@@ -436,7 +437,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
     @WithMockUser(username = INSTRUCTOR_OF_COURSE, roles = "USER")
     @MethodSource("addCompetencyToLearningPathsOnCreateAndImportCompetencyTestProvider")
-    void addCompetencyToLearningPaths(Function<LearningPathIntegrationTest, Competency> restCall) {
+    void addCompetencyToLearningPaths(Function<LearningPathIntegrationTest, CourseCompetencyResponseDTO> restCall) {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
 
         final var newCompetency = restCall.apply(this);
@@ -444,7 +445,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPathOptional = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(course.getId(), student.getId());
         assertThat(learningPathOptional).isPresent();
-        assertThat(learningPathOptional.get().getCompetencies()).as("should contain new competency").contains(newCompetency);
+        assertThat(learningPathOptional.get().getCompetencies()).as("should contain new competency").extracting(CourseCompetency::getId).contains(newCompetency.id());
         assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
         final var oldCompetencies = Set.of(competencies[0], competencies[1], competencies[2], competencies[3], competencies[4]);
         assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").containsAll(oldCompetencies);
