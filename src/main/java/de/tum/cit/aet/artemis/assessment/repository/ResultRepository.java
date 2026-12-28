@@ -846,6 +846,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId = :exerciseId
+                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseId(@Param("exerciseId") long exerciseId);
@@ -872,6 +873,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId IN :exerciseIds
+                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);

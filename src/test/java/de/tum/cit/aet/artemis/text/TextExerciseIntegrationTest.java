@@ -1284,6 +1284,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setChannelName("testchannel" + textExercise.getId());
         // Create example submission
         var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
+        exampleSubmission.setTitle("Missing argument");
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
 
         var automaticTextBlock = TextExerciseFactory.generateTextBlock(1, 4, "orem");
@@ -1302,6 +1303,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
         assertThat(newTextExercise.getExampleParticipations()).hasSize(1);
         ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
+        assertThat(newExampleSubmission.getTitle()).isEqualTo("Missing argument");
         var textBlocks = ((TextSubmission) newExampleSubmission.getSubmission()).getBlocks();
         assertThat(textBlocks).hasSize(2);
 

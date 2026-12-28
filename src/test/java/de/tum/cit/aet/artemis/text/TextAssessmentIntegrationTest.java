@@ -1383,7 +1383,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(feedback.credits()).isNull();
             assertThat(feedback.detailText()).isNull();
         });
-        var management = request.get(url + "/for-instructor", HttpStatus.OK, TextExampleResultDTO.class);
+        var management = request.get(url + "/for-editor", HttpStatus.OK, TextExampleResultDTO.class);
         assertThat(management.id()).isNotNull();
         assertThat(management.submission()).isEqualTo(training.submission());
         assertThat(management.feedbacks()).extracting(FeedbackDTO::detailText).containsExactlyInAnyOrder("private solution", "general solution");
@@ -1391,7 +1391,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         var user = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         userUtilService.unenrollUserFromCourseByRole(user, textExercise.getCourseViaExerciseGroupOrCourseMember(), CourseRole.INSTRUCTOR);
         userUtilService.enrollUserInCourse(user, textExercise.getCourseViaExerciseGroupOrCourseMember(), CourseRole.TEACHING_ASSISTANT);
-        request.get(url + "/for-instructor", HttpStatus.FORBIDDEN, TextExampleResultDTO.class);
+        request.get(url + "/for-editor", HttpStatus.FORBIDDEN, TextExampleResultDTO.class);
         request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
         example = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         example.setUsedForTutorial(false);
@@ -1409,7 +1409,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         long count = resultRepository.count();
         String url = "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
         assertThat(request.getNullable(url, HttpStatus.OK, TextExampleResultDTO.class)).isNull();
-        assertThat(request.getNullable(url + "/for-instructor", HttpStatus.OK, TextExampleResultDTO.class)).isNull();
+        assertThat(request.getNullable(url + "/for-editor", HttpStatus.OK, TextExampleResultDTO.class)).isNull();
         assertThat(resultRepository.count()).isEqualTo(count);
     }
 

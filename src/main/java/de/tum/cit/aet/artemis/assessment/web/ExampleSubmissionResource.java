@@ -5,6 +5,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Optional;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionImportRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
@@ -31,7 +34,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -90,7 +93,7 @@ public class ExampleSubmissionResource {
     @PostMapping("exercises/{exerciseId}/example-submissions")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ExampleSubmissionDetailDTO> createExampleSubmission(@PathVariable Long exerciseId, @RequestBody ExampleSubmissionRequestDTO exampleSubmission) {
+    public ResponseEntity<ExampleSubmissionDetailDTO> createExampleSubmission(@PathVariable Long exerciseId, @RequestBody @Valid ExampleSubmissionRequestDTO exampleSubmission) {
         log.debug("REST request to save ExampleSubmission for exercise : {}", exerciseId);
         if (exampleSubmission.id() != null) {
             throw new BadRequestAlertException("A new exampleSubmission cannot already have an ID", ENTITY_NAME, "idExists");
@@ -111,7 +114,7 @@ public class ExampleSubmissionResource {
     @PutMapping("exercises/{exerciseId}/example-submissions")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ExampleSubmissionDetailDTO> updateExampleSubmission(@PathVariable Long exerciseId, @RequestBody ExampleSubmissionRequestDTO exampleSubmission) {
+    public ResponseEntity<ExampleSubmissionDetailDTO> updateExampleSubmission(@PathVariable Long exerciseId, @RequestBody @Valid ExampleSubmissionRequestDTO exampleSubmission) {
         log.debug("REST request to update ExampleSubmission : {}", exampleSubmission.id());
         if (exampleSubmission.id() == null) {
             return createExampleSubmission(exerciseId, exampleSubmission);
@@ -219,17 +222,19 @@ public class ExampleSubmissionResource {
      *
      * @param exerciseId         the id of the corresponding exercise
      * @param sourceSubmissionId the submission id to be imported as an example submission
+     * @param importRequest      the title and the training mode of the example
      * @return the ResponseEntity with status 200 (OK) and the imported example submission as its body, or with status 4xx if the request is invalid
      */
     @PostMapping("exercises/{exerciseId}/example-submissions/import")
-    @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<ExampleSubmissionDetailDTO> importExampleSubmission(@PathVariable Long exerciseId, @RequestParam long sourceSubmissionId) {
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<ExampleSubmissionDetailDTO> importExampleSubmission(@PathVariable Long exerciseId, @RequestParam long sourceSubmissionId,
+            @RequestBody @Valid ExampleSubmissionImportRequestDTO importRequest) {
         log.debug("REST request to import Student Submission as ExampleSubmission : {}", sourceSubmissionId);
         if (sourceSubmissionId <= 0) {
             throw new BadRequestAlertException("A valid sourceSubmissionId must be provided to import an example submission", ENTITY_NAME, "sourceSubmissionIdMissing");
         }
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        ExampleParticipation exampleParticipation = exampleSubmissionService.importStudentSubmissionAsExampleSubmission(sourceSubmissionId, exercise);
+        ExampleParticipation exampleParticipation = exampleSubmissionService.importStudentSubmissionAsExampleSubmission(sourceSubmissionId, exercise, importRequest);
         return ResponseEntity.ok(ExampleSubmissionDetailDTO.of(exampleParticipation));
     }
 }

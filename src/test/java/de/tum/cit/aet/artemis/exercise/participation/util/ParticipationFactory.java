@@ -214,7 +214,7 @@ public class ParticipationFactory {
         String explanationText = submission instanceof ModelingSubmission modelingSubmission ? modelingSubmission.getExplanationText() : null;
         List<ExampleSubmissionRequestDTO.ResultRequestDTO> results = submission.getResults().stream()
                 .map(result -> new ExampleSubmissionRequestDTO.ResultRequestDTO(result.getFeedbacks().stream().map(FeedbackDTO::of).toList())).toList();
-        return new ExampleSubmissionRequestDTO(example.getId(), example.isUsedForTutorial(), example.getAssessmentExplanation(),
+        return new ExampleSubmissionRequestDTO(example.getId(), example.getTitle(), example.isUsedForTutorial(), example.getAssessmentExplanation(),
                 new ExampleSubmissionRequestDTO.ExerciseReferenceDTO(example.getExercise().getId()),
                 new ExampleSubmissionRequestDTO.SubmissionRequestDTO(submission.getId(), text, model, explanationText, results));
     }

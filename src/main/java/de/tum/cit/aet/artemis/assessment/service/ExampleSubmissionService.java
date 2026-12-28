@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionImportRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
@@ -101,6 +102,7 @@ public class ExampleSubmissionService {
         else if (exampleParticipation.getId() == null) {
             exampleParticipation.setUsedForTutorial(Boolean.FALSE);
         }
+        exampleParticipation.setTitle(request.title());
         exampleParticipation.setAssessmentExplanation(request.assessmentExplanation());
     }
 
@@ -183,11 +185,14 @@ public class ExampleSubmissionService {
      *
      * @param submissionId The original student submission id to be copied
      * @param exercise     The exercise to which the example submission belongs
+     * @param request      the title and the training mode of the example
      * @return the exampleParticipation entity
      */
-    public ExampleParticipation importStudentSubmissionAsExampleSubmission(Long submissionId, Exercise exercise) {
+    public ExampleParticipation importStudentSubmissionAsExampleSubmission(Long submissionId, Exercise exercise, ExampleSubmissionImportRequestDTO request) {
         ExampleParticipation newExampleParticipation = new ExampleParticipation();
         newExampleParticipation.setExercise(exercise);
+        newExampleParticipation.setTitle(request.title());
+        newExampleParticipation.setUsedForTutorial(request.usedForTutorial());
 
         var gradingCriteria = this.gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
         Map<Long, GradingInstruction> gradingInstructionCopyTracker = new HashMap<>();
