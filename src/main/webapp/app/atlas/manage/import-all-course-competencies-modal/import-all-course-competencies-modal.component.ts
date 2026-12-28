@@ -8,10 +8,10 @@ import {
     CourseCompetencyImportSettings,
     ImportCourseCompetenciesSettingsComponent,
 } from 'app/atlas/manage/import-course-competencies-settings/import-course-competencies-settings.component';
-import { CourseCompetencyImportOptionsDTO } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyImportOptions } from 'app/openapi/model/competency-import-options';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { ImportTableComponent } from 'app/atlas/manage/import-list/import-table.component';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 
 const tableColumns: Column<Course>[] = [
@@ -31,7 +31,7 @@ const tableColumns: Column<Course>[] = [
 
 export interface ImportAllCourseCompetenciesResult {
     course: Course;
-    courseCompetencyImportOptions: CourseCompetencyImportOptionsDTO;
+    courseCompetencyImportOptions: CompetencyImportOptions;
 }
 
 export interface ImportAllCourseCompetenciesModalData {
@@ -78,8 +78,15 @@ export class ImportAllCourseCompetenciesModalComponent {
             this.alertService.error('artemisApp.courseCompetency.importSettings.referenceDateTextInvalid');
             return;
         }
-        const importOptions = cloneWith(this.importSettings(), { sourceCourseId: course.id });
-        const courseCompetencyImportOptions = importOptions as CourseCompetencyImportOptionsDTO;
+        const { importRelations, importExercises, importLectures, referenceDate, isReleaseDate } = this.importSettings();
+        const courseCompetencyImportOptions: CompetencyImportOptions = {
+            importRelations,
+            importExercises,
+            importLectures,
+            referenceDate: convertDateFromClient(referenceDate),
+            isReleaseDate,
+            sourceCourseId: course.id,
+        };
         this.dialogRef.close({
             course,
             courseCompetencyImportOptions,

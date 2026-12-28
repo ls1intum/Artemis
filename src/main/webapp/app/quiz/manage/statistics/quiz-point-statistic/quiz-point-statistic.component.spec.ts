@@ -241,19 +241,39 @@ describe('QuizExercise Point Statistic Component', () => {
 
             // check
             expect(loadDataInDiagramSpy).toHaveBeenCalledOnce();
-            expect(comp.label).toEqual(['[0.5 - 1.5)', '[3.5 - 4]']);
+            expect(comp.label).toEqual(['1', '4']);
+            expect(comp.ranges).toEqual(['[0.5 - 1.5)', '[3.5 - 4]']);
             expect(comp.ratedData).toEqual([2, 5]);
             expect(comp.unratedData).toEqual([3, 6]);
         });
     });
 
-    describe('tooltip labels', () => {
-        it('uses the point-range tooltip for every bar', () => {
-            comp.data = [3, 0, 2];
+    describe('chart', () => {
+        beforeEach(() => {
+            comp.quizPointStatistic = new QuizPointStatistic();
+            comp.quizPointStatistic.pointCounters = pointCounters;
+            comp.quizPointStatistic.participantsRated = 20;
+            comp.maxScore.set(4);
+        });
+
+        it('explains the range of scores behind a bar in the tooltip', () => {
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            comp.loadData();
             const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
 
-            expect(tooltip.label!({ seriesIndex: 0, index: 0, label: '', value: 3 })).toContain('tooltip.pointRange');
-            expect(tooltip.label!({ seriesIndex: 0, index: 2, label: '', value: 2 })).toContain('tooltip.pointRange');
+            tooltip.label!({ seriesIndex: 0, index: 1, label: '4', value: 5 });
+
+            expect(instantSpy).toHaveBeenLastCalledWith('artemisApp.showStatistic.tooltip.pointRange', { count: 5, participants: 20, range: '[3.5 - 4]', percent: 25 });
+        });
+
+        it('shows no number above empty bars and leaves room above the highest bar', () => {
+            comp.loadData();
+            const { dataLabels, yAxis } = comp.chartConfig();
+            const datum = { seriesIndex: 0, index: 0, label: '' };
+
+            expect(dataLabels!.formatter(0, { ...datum, value: 0 })).toBe('');
+            expect(dataLabels!.formatter(5, { ...datum, value: 5 })).toBe('5');
+            expect(yAxis!.max).toBe(6);
         });
     });
 });

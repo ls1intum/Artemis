@@ -35,6 +35,8 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.DateUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
@@ -141,11 +143,9 @@ public class CourseUpdateResource {
             log.warn("Course {} was missing {} default settings row(s) from an incomplete creation; added them", courseId, repairedSettings);
         }
 
-        // Attach the (lazily-stored) course configuration so applyTo can update its permanent row,
-        // and so the admin-only auto-orchestration change detection below compares against the persisted values. Fetched
-        // via its own repository to keep the course update entity graph small.
-        existingCourse
-                .setCourseConfiguration(courseConfigurationRepository.findByCourseId(courseId).orElseThrow(() -> new EntityNotFoundException("CourseConfiguration", courseId)));
+        // The course configuration holds the key to its course, so it is read through its own repository. The admin-only
+        // auto-orchestration change detection below compares the request against these persisted values.
+        CourseConfiguration configuration = courseConfigurationRepository.findByCourseId(courseId).orElseThrow(() -> new EntityNotFoundException("CourseConfiguration", courseId));
 
         if (existingCourse.getTimeZone() != null && courseUpdateDTO.timeZone() == null) {
             throw new BadRequestAlertException("You can not remove the time zone of a course", Course.ENTITY_NAME, "timeZoneCannotBeRemoved", true);
@@ -163,9 +163,9 @@ public class CourseUpdateResource {
 
         if (!authCheckService.isCurrentUserAdminAccessEnabled()) {
             // instructors are not allowed to change the Atlas auto-orchestration settings (admin-only)
-            boolean autoOrchestrationChanged = existingCourse.getAutoOrchestratorEnabled() != courseUpdateDTO.autoOrchestratorEnabled()
-                    || !Objects.equals(existingCourse.getDebounceWindowSecondsOverride(), courseUpdateDTO.debounceWindowSecondsOverride())
-                    || !Objects.equals(existingCourse.getMaxDailyOrchestrationOverride(), courseUpdateDTO.maxDailyOrchestrationOverride());
+            boolean autoOrchestrationChanged = configuration.isAutoOrchestratorEnabled() != courseUpdateDTO.autoOrchestratorEnabled()
+                    || !Objects.equals(configuration.getDebounceWindowSecondsOverride(), courseUpdateDTO.debounceWindowSecondsOverride())
+                    || !Objects.equals(configuration.getMaxDailyOrchestrationOverride(), courseUpdateDTO.maxDailyOrchestrationOverride());
             if (autoOrchestrationChanged) {
                 throw new BadRequestAlertException("You are not allowed to change the auto-orchestration settings of a course", Course.ENTITY_NAME,
                         "autoOrchestrationSettingsCannotChange", true);
@@ -181,12 +181,13 @@ public class CourseUpdateResource {
         // Save values that are checked AFTER applyTo mutates the entity
         var oldEndDate = existingCourse.getEndDate();
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
-        boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
+        boolean oldAutoOrchestratorEnabled = configuration.isAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
         boolean oldTestCourse = existingCourse.isTestCourse();
 
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
+        courseUpdateDTO.applyConfigurationTo(configuration);
         existingCourse.setId(courseId); // Ensure the ID is correct
         CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse,
                 !oldTestCourse && existingCourse.isTestCourse() && courseLinkRepository.existsByMainCourseId(courseId));
@@ -242,21 +243,20 @@ public class CourseUpdateResource {
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
         // values read at the start. An omitted retention hold is left as it is.
-        var requestedConfiguration = existingCourse.getCourseConfiguration();
-        courseConfigurationRepository.updateEditableSettings(courseId, requestedConfiguration.isGradeRelevant(), requestedConfiguration.isPresentationAssessmentsEnabled(),
-                requestedConfiguration.isAutoOrchestratorEnabled(), requestedConfiguration.getDebounceWindowSecondsOverride(),
-                requestedConfiguration.getMaxDailyOrchestrationOverride());
+        courseConfigurationRepository.updateEditableSettings(courseId, configuration.isGradeRelevant(), configuration.isPresentationAssessmentsEnabled(),
+                configuration.isAutoOrchestratorEnabled(), configuration.getDebounceWindowSecondsOverride(), configuration.getMaxDailyOrchestrationOverride());
         if (courseUpdateDTO.studentWelcomeContext() != null) {
-            courseConfigurationRepository.updateStudentWelcomeContext(courseId, requestedConfiguration.getStudentWelcomeContext());
+            courseConfigurationRepository.updateStudentWelcomeContext(courseId, configuration.getStudentWelcomeContext());
         }
         if (courseUpdateDTO.initialCommitAuthor() != null) {
-            courseConfigurationRepository.updateInitialCommitAuthor(courseId, requestedConfiguration.getInitialCommitAuthorMode(),
-                    requestedConfiguration.getInitialCommitAuthorName(), requestedConfiguration.getInitialCommitAuthorEmail());
+            courseConfigurationRepository.updateInitialCommitAuthor(courseId, configuration.getInitialCommitAuthorMode(), configuration.getInitialCommitAuthorName(),
+                    configuration.getInitialCommitAuthorEmail());
         }
         if (courseUpdateDTO.dataRetentionHold() != null) {
             courseConfigurationRepository.updateDataRetentionHold(courseId, courseUpdateDTO.dataRetentionHold());
         }
-        courseConfigurationRepository.attachTo(result);
+        // Read again for the response, because a cleanup run may have changed the retention bookkeeping meanwhile
+        CourseConfiguration storedConfiguration = courseConfigurationRepository.findByCourseId(courseId).orElse(null);
 
         // If auto-orchestration was just disabled, drop any buffered content changes so a stale batch cannot fire
         // (e.g. on re-enable within the debounce window or a scheduler tick before the change propagates).
@@ -276,12 +276,13 @@ public class CourseUpdateResource {
             tutorialGroupChannelManagementApi.get().onTimeZoneUpdate(result);
         }
 
-        // The Athena configuration is not part of the update and the course carries no mapped association to it, so attach it
-        // for the response to report the stored flags; otherwise the client would cache a course that claims Athena is off.
-        courseAthenaConfigRepository.attachTo(result);
+        // The Athena configuration is not part of the update. The response reports the stored flags, because the client would
+        // otherwise cache a course that claims Athena is off.
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigOrDisabled(courseId);
         OnlineCourseConfiguration onlineConfiguration = ltiApi.flatMap(api -> api.findOnlineCourseConfiguration(courseId)).orElse(null);
         TutorialGroupsConfiguration tutorialConfiguration = tutorialGroupApi.flatMap(api -> api.findConfigurationByCourseId(courseId)).orElse(null);
-        return ResponseEntity.ok(CourseManagementDTO.of(result, onlineConfiguration, tutorialConfiguration));
+        return ResponseEntity.ok(CourseManagementDTO.of(result, storedConfiguration, athenaConfig, onlineConfiguration, tutorialConfiguration,
+                storedConfiguration != null && storedConfiguration.isPresentationAssessmentsEnabled(), null, null));
     }
 
     /**

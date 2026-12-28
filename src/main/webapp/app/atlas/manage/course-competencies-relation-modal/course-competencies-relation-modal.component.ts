@@ -1,5 +1,6 @@
 import { Component, effect, inject, signal, viewChild } from '@angular/core';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { toCompetencyRelationDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { CompetencyRelationDTO, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -8,6 +9,7 @@ import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dial
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
+import { lastValueFrom } from 'rxjs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseCompetencyRelationFormComponent } from 'app/atlas/manage/course-competency-relation-form/course-competency-relation-form.component';
 import { CourseCompetenciesRelationGraphComponent } from '../course-competencies-relation-graph/course-competencies-relation-graph.component';
@@ -32,7 +34,7 @@ export interface CourseCompetenciesRelationModalData {
     templateUrl: './course-competencies-relation-modal.component.html',
 })
 export class CourseCompetenciesRelationModalComponent {
-    private readonly courseCompetencyApiService = inject(CourseCompetencyApiService);
+    private readonly courseCompetencyApi = inject(CourseCompetencyApi);
     private readonly alertService = inject(AlertService);
     private readonly dialogRef = inject(TumAetUiDialogRef);
     private readonly dialogConfig = inject<TumAetUiDialogConfig<CourseCompetenciesRelationModalData>>(TumAetUiDialogConfig, { optional: true });
@@ -65,8 +67,8 @@ export class CourseCompetenciesRelationModalComponent {
     private async loadRelations(courseId: number): Promise<void> {
         try {
             this.isLoading.set(true);
-            const relations = await this.courseCompetencyApiService.getCourseCompetencyRelationsByCourseId(courseId);
-            this.relations.set(relations);
+            const relations = await lastValueFrom(this.courseCompetencyApi.getCompetencyRelations(courseId));
+            this.relations.set(relations.map(toCompetencyRelationDTO));
         } catch (error) {
             onError(this.alertService, error);
         } finally {

@@ -143,6 +143,10 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
         }
     }
 
+    /**
+     * The build configuration. Only versions that were stored by an old version still contain a {@code buildScript}; it was replaced by the build phases of the build plan
+     * configuration.
+     */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProgrammingExerciseBuildConfigSnapshotDTO(Boolean sequentialTestRuns, String branch, String buildPlanConfiguration, String buildScript,
@@ -155,7 +159,7 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
                 return null;
             }
             return new ProgrammingExerciseBuildConfigSnapshotDTO(buildConfig.hasSequentialTestRuns() ? buildConfig.hasSequentialTestRuns() : null, buildConfig.getBranch(),
-                    buildConfig.getBuildPlanConfiguration(), buildConfig.getBuildScript(), buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
+                    buildConfig.getBuildPlanConfiguration(), null, buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
                     buildConfig.getAssignmentCheckoutPath(), buildConfig.getSolutionCheckoutPath(), buildConfig.getTimeoutSeconds(), buildConfig.getDockerFlags(),
                     buildConfig.getTheiaImage(), buildConfig.getOnlineIdeExperienceLevel(), buildConfig.isAllowBranching(), buildConfig.getBranchRegex(),
                     BuildConfigAdvancedSettingsDTO.of(buildConfig.getBuildTimeWindow()));

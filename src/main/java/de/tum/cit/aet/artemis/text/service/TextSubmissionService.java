@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -175,13 +176,15 @@ public class TextSubmissionService extends SubmissionService {
      * assessment for the corresponding submission yet.
      *
      * @param textExercise        the exercise for which we want to retrieve a submission without manual result
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param skipAssessmentQueue skip using the assessment queue and do NOT optimize the assessment order (default: false)
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
      * @param correctionRound     - the correction round we want our submission to have results for
      * @return a textSubmission without any manual result or an empty Optional if no submission without manual result could be found
      */
-    public Optional<TextSubmission> getRandomTextSubmissionEligibleForNewAssessment(TextExercise textExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
-        return super.getRandomAssessableSubmission(textExercise, skipAssessmentQueue, examMode, correctionRound,
+    public Optional<TextSubmission> getRandomTextSubmissionEligibleForNewAssessment(TextExercise textExercise, CourseAthenaConfigDTO athenaConfig, boolean skipAssessmentQueue,
+            boolean examMode, int correctionRound) {
+        return super.getRandomAssessableSubmission(textExercise, athenaConfig, skipAssessmentQueue, examMode, correctionRound,
                 textSubmissionRepository::findWithEagerParticipationExerciseResultAssessorById);
     }
 

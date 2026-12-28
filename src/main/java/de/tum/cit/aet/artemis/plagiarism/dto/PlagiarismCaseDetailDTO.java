@@ -52,16 +52,16 @@ public record PlagiarismCaseDetailDTO(@Schema(requiredMode = Schema.RequiredMode
             @Nullable ZonedDateTime verdictDate, @Nullable Long verdictById, @Nullable String verdictByLogin, @Nullable String verdictByFirstName,
             @Nullable String verdictByLastName, long plagiarismSubmissionCount, boolean createdByContinuousPlagiarismControl, @Nullable String verdictMessage,
             int verdictPointDeduction) {
-        this(id, exercise, userOrNull(studentId, studentLogin, fullName(studentFirstName, studentLastName), null), postOrNull(postId, postCreationDate), verdict, verdictDate,
-                userOrNull(verdictById, verdictByLogin, fullName(verdictByFirstName, verdictByLastName), null), toBoundedInt(plagiarismSubmissionCount),
+        this(id, exercise, userOrNull(studentId, studentLogin, fullName(studentFirstName, studentLastName)), postOrNull(postId, postCreationDate), verdict, verdictDate,
+                userOrNull(verdictById, verdictByLogin, fullName(verdictByFirstName, verdictByLastName)), toBoundedInt(plagiarismSubmissionCount),
                 createdByContinuousPlagiarismControl, verdictMessage, verdictPointDeduction, null);
     }
 
-    private static @Nullable PlagiarismCaseUserDTO userOrNull(@Nullable Long id, @Nullable String login, @Nullable String name, @Nullable String visibleRegistrationNumber) {
+    private static @Nullable PlagiarismCaseUserDTO userOrNull(@Nullable Long id, @Nullable String login, @Nullable String name) {
         if (id == null) {
             return null;
         }
-        return new PlagiarismCaseUserDTO(id, login, name, visibleRegistrationNumber);
+        return new PlagiarismCaseUserDTO(id, login, name);
     }
 
     private static @Nullable String fullName(@Nullable String firstName, @Nullable String lastName) {

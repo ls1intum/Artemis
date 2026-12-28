@@ -14,10 +14,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,10 +26,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 
 /**
  * Pins the default methods of the plagiarism detection configuration repository that need a failing or racing database to
@@ -43,18 +42,9 @@ class PlagiarismDetectionConfigRepositoryDefaultsTest {
 
     private PlagiarismDetectionConfigRepository repository;
 
-    private TextExercise exercise;
-
     @BeforeEach
     void setup() {
         repository = mock(PlagiarismDetectionConfigRepository.class, CALLS_REAL_METHODS);
-        exercise = exerciseWithId(EXERCISE_ID);
-    }
-
-    private static TextExercise exerciseWithId(long id) {
-        TextExercise result = new TextExercise();
-        result.setId(id);
-        return result;
     }
 
     private static PlagiarismDetectionConfig configOf(long exerciseId, int similarityThreshold) {
@@ -105,95 +95,57 @@ class PlagiarismDetectionConfigRepositoryDefaultsTest {
     }
 
     @Test
-    void applyingRequestedSettingsPassesEveryValueToTheUpdateAndReturnsTheStoredRow() {
+    void applyingRequestedSettingsPassesEveryValueToTheUpdate() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
         doReturn(1).when(repository).updateSettings(anyLong(), anyBoolean(), anyBoolean(), anyInt(), anyInt(), anyInt(), anyInt());
-        PlagiarismDetectionConfig stored = configOf(EXERCISE_ID, 61);
-        doReturn(Optional.of(stored)).when(repository).findByExerciseId(EXERCISE_ID);
-        PlagiarismDetectionConfig requested = new PlagiarismDetectionConfig();
-        requested.setContinuousPlagiarismControlEnabled(true);
-        requested.setContinuousPlagiarismControlPostDueDateChecksEnabled(false);
-        requested.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(11);
-        requested.setSimilarityThreshold(61);
-        requested.setMinimumScore(22);
-        requested.setMinimumSize(33);
 
-        PlagiarismDetectionConfig result = repository.applyTo(exercise, requested);
+        repository.applyTo(EXERCISE_ID, new PlagiarismDetectionConfigDTO(null, true, false, 11, 61, 22, 33));
 
         verify(repository).updateSettings(EXERCISE_ID, true, false, 11, 61, 22, 33);
-        assertThat(result).isSameAs(stored);
-        assertThat(exercise.getPlagiarismDetectionConfig()).isSameAs(stored);
     }
 
     @Test
-    void initializingWithoutSettingsKeepsTheStoredOnesWithoutUpdatingThem() {
+    void applyingNoSettingsKeepsTheStoredOnesWithoutUpdatingThem() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
-        PlagiarismDetectionConfig stored = configOf(EXERCISE_ID, 80);
-        doReturn(Optional.of(stored)).when(repository).findByExerciseId(EXERCISE_ID);
 
-        PlagiarismDetectionConfig result = repository.initializeFor(exercise, null);
+        repository.applyTo(EXERCISE_ID, null);
 
-        assertThat(result).isSameAs(stored);
+        verify(repository, never()).insertDefaultsFor(anyLong());
         verify(repository, never()).updateSettings(anyLong(), anyBoolean(), anyBoolean(), anyInt(), anyInt(), anyInt(), anyInt());
     }
 
     @Test
-    void applyingSettingsToARowThatVanishedIsRejectedBeforeAnythingIsAttached() {
+    void applyingSettingsToARowThatVanishedIsRejected() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
         // the row was deleted between the check and the update, so no row is updated
         doReturn(0).when(repository).updateSettings(anyLong(), anyBoolean(), anyBoolean(), anyInt(), anyInt(), anyInt(), anyInt());
-        PlagiarismDetectionConfig defaults = PlagiarismDetectionConfig.createDefault();
+        PlagiarismDetectionConfigDTO defaults = PlagiarismDetectionConfigDTO.of(PlagiarismDetectionConfig.createDefault());
 
-        assertThatThrownBy(() -> repository.applyTo(exercise, defaults)).isInstanceOf(EntityNotFoundException.class).hasMessageContaining(String.valueOf(EXERCISE_ID));
-
-        verify(repository, never()).findByExerciseId(anyLong());
+        assertThatThrownBy(() -> repository.applyTo(EXERCISE_ID, defaults)).isInstanceOf(EntityNotFoundException.class).hasMessageContaining(String.valueOf(EXERCISE_ID));
     }
 
     @Test
-    void anExerciseWhoseRowCannotBeReadAfterwardsIsRejected() {
-        doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
-        doReturn(Optional.empty()).when(repository).findByExerciseId(EXERCISE_ID);
-        exercise.setPlagiarismDetectionConfig(configOf(EXERCISE_ID, 5));
-
-        assertThatThrownBy(() -> repository.applyTo(exercise, null)).isInstanceOf(EntityNotFoundException.class).hasMessageContaining(String.valueOf(EXERCISE_ID));
-
-        assertThat(exercise.getPlagiarismDetectionConfig()).as("the slot is emptied rather than left stale").isNull();
-    }
-
-    @Test
-    void attachingSeveralExercisesReadsOneBatchPerThousandAndMatchesByKey() {
-        int count = 2 * PlagiarismDetectionConfigRepository.ATTACH_BATCH_SIZE + 500;
-        List<Exercise> exercises = new ArrayList<>();
-        for (long id = 1; id <= count; id++) {
-            exercises.add(exerciseWithId(id));
-        }
-        // a stale slot is emptied when no row is read for it
-        exercises.getFirst().setPlagiarismDetectionConfig(configOf(1L, 1));
-        // an exercise that is not persisted yet does not take part in the read and keeps its slot
-        TextExercise unsaved = new TextExercise();
-        PlagiarismDetectionConfig unsavedSlot = new PlagiarismDetectionConfig();
-        unsaved.setPlagiarismDetectionConfig(unsavedSlot);
-        exercises.add(unsaved);
-        // the stub returns the same two rows for every batch; only the exercise a row belongs to takes it
+    void loadingSeveralExercisesReadsOneBatchPerThousandAndMatchesByKey() {
+        int count = 2 * PlagiarismDetectionConfigRepository.LOAD_BATCH_SIZE + 500;
+        List<Long> exerciseIds = LongStream.rangeClosed(1, count).boxed().toList();
+        // the stub returns the same two rows for every batch; only the exercise a row belongs to gets it
         doReturn(List.of(configOf(3L, 33), configOf(2001L, 44))).when(repository).findAllByExerciseIdIn(anyCollection());
 
-        repository.attachTo(exercises);
+        Map<Long, PlagiarismDetectionConfigDTO> configurations = repository.loadAllFor(exerciseIds);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<Long>> batches = ArgumentCaptor.forClass(Collection.class);
         verify(repository, times(3)).findAllByExerciseIdIn(batches.capture());
         assertThat(batches.getAllValues()).extracting(Collection::size).containsExactlyInAnyOrder(1000, 1000, 500);
         assertThat(batches.getAllValues().stream().flatMap(Collection::stream)).hasSize(count).doesNotHaveDuplicates();
-        assertThat(exercises.get(2).getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(33);
-        assertThat(exercises.get(2000).getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(44);
-        assertThat(exercises.getFirst().getPlagiarismDetectionConfig()).isNull();
-        assertThat(exercises.get(1).getPlagiarismDetectionConfig()).isNull();
-        assertThat(unsaved.getPlagiarismDetectionConfig()).isSameAs(unsavedSlot);
+        assertThat(configurations).as("an exercise without a row has no entry").containsOnlyKeys(3L, 2001L);
+        assertThat(configurations.get(3L).similarityThreshold()).isEqualTo(33);
+        assertThat(configurations.get(2001L).similarityThreshold()).isEqualTo(44);
     }
 
     @Test
-    void attachingNoExercisesReadsNothing() {
-        repository.attachTo(List.of());
+    void loadingNoExercisesReadsNothing() {
+        assertThat(repository.loadAllFor(List.of())).isEmpty();
 
         verify(repository, never()).findAllByExerciseIdIn(anyCollection());
     }

@@ -189,8 +189,7 @@ public class UserTestService {
         assertThat(dto.getImageUrl()).as("UserDTO.imageUrl matches User.imageUrl").isEqualTo(user.getImageUrl());
         assertThat(dto.isActivated()).as("UserDTO.activated matches User.activated").isEqualTo(user.getActivated());
         assertThat(dto.getLangKey()).as("UserDTO.langKey matches User.langKey").isEqualTo(user.getLangKey());
-        assertThat(dto.getVisibleRegistrationNumber()).as("UserDTO.visibleRegistrationNumber matches User.visibleRegistrationNumber")
-                .isEqualTo(user.getVisibleRegistrationNumber());
+        assertThat(dto.getVisibleRegistrationNumber()).as("UserDTO.visibleRegistrationNumber matches User.registrationNumber").isEqualTo(user.getRegistrationNumber());
     }
 
     private void assertThatUserWasNotSoftDeleted(User originalUser, User deletedUser) {
@@ -200,7 +199,7 @@ public class UserTestService {
         assertThat(deletedUser.getLogin()).isEqualTo(originalUser.getLogin());
         assertThat(deletedUser.getPassword()).isEqualTo(originalUser.getPassword());
         assertThat(deletedUser.getEmail()).isEqualTo(originalUser.getEmail());
-        assertThat(deletedUser.getRegistrationNumber()).isEqualTo(originalUser.getVisibleRegistrationNumber());
+        assertThat(deletedUser.getRegistrationNumber()).isEqualTo(originalUser.getRegistrationNumber());
         assertThat(deletedUser.getImageUrl()).isEqualTo(originalUser.getImageUrl());
 
         // check only if owner of event is asserted

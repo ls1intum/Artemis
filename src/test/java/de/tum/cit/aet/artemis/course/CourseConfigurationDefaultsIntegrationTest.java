@@ -20,12 +20,14 @@ import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -45,9 +47,8 @@ class CourseConfigurationDefaultsIntegrationTest extends AbstractSpringIntegrati
         var course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(1), new HashSet<>());
         var configuration = new CourseConfiguration();
         configuration.setPresentationAssessmentsEnabled(enabled);
-        course.setCourseConfiguration(configuration);
 
-        var saved = courseRepository.saveWithDefaultConfigurations(course);
+        var saved = courseRepository.createWithConfiguration(course, configuration);
 
         assertThat(courseConfigurationRepository.findByCourseId(saved.getId()).orElseThrow().isPresentationAssessmentsEnabled()).isEqualTo(enabled);
     }
@@ -155,31 +156,27 @@ class CourseConfigurationDefaultsIntegrationTest extends AbstractSpringIntegrati
         var jdbc = new JdbcTemplate(dataSource);
         var teamRowId = jdbc.queryForObject("SELECT id FROM team_assignment_config WHERE exercise_id = ?", Long.class, exercise.getId());
         var plagiarismRowId = jdbc.queryForObject("SELECT id FROM plagiarism_detection_config WHERE exercise_id = ?", Long.class, exercise.getId());
-        assertThat(exercise.getTeamAssignmentConfig()).as("an individual exercise reports no team settings").isNull();
+        assertThat(exerciseConfigurationService.loadConfigurations(exercise).teamAssignmentConfig()).as("an individual exercise reports no team settings").isNull();
 
         var loaded = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exercise.getId());
         loaded.setMode(ExerciseMode.TEAM);
-        var teamSettings = new TeamAssignmentConfig();
-        teamSettings.setMinTeamSize(2);
-        teamSettings.setMaxTeamSize(5);
         var plagiarismSettings = PlagiarismDetectionConfig.createDefault();
         plagiarismSettings.setSimilarityThreshold(77);
         textExerciseRepository.save(loaded);
-        teamAssignmentConfigRepository.applyTo(loaded, teamSettings);
-        plagiarismDetectionConfigRepository.applyTo(loaded, plagiarismSettings);
+        teamAssignmentConfigRepository.applyTo(loaded.getId(), new TeamAssignmentConfigDTO(null, 2, 5));
+        plagiarismDetectionConfigRepository.applyTo(loaded.getId(), PlagiarismDetectionConfigDTO.of(plagiarismSettings));
 
         loaded.setMode(ExerciseMode.INDIVIDUAL);
         textExerciseRepository.save(loaded);
 
         // switching team mode off removed nothing: the settings wait for the next time it is switched on
         loaded = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exercise.getId());
-        exerciseUtilService.attachTeamAssignmentConfig(loaded);
-        exerciseUtilService.attachPlagiarismDetectionConfig(loaded);
-        assertThat(loaded.getTeamAssignmentConfig()).isNull();
+        assertThat(exerciseConfigurationService.loadConfigurations(loaded).teamAssignmentConfig()).isNull();
         loaded.setMode(ExerciseMode.TEAM);
-        assertThat(loaded.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-        assertThat(loaded.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(5);
-        assertThat(loaded.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(77);
+        var storedSettings = exerciseConfigurationService.loadConfigurations(loaded);
+        assertThat(storedSettings.teamAssignmentConfig().minTeamSize()).isEqualTo(2);
+        assertThat(storedSettings.teamAssignmentConfig().maxTeamSize()).isEqualTo(5);
+        assertThat(storedSettings.plagiarismDetectionConfig().similarityThreshold()).isEqualTo(77);
         assertThat(jdbc.queryForObject("SELECT id FROM team_assignment_config WHERE exercise_id = ?", Long.class, exercise.getId())).isEqualTo(teamRowId);
         assertThat(jdbc.queryForObject("SELECT id FROM plagiarism_detection_config WHERE exercise_id = ?", Long.class, exercise.getId())).isEqualTo(plagiarismRowId);
     }
@@ -192,10 +189,8 @@ class CourseConfigurationDefaultsIntegrationTest extends AbstractSpringIntegrati
         var sourceTeamRowId = jdbc.queryForObject("SELECT id FROM team_assignment_config WHERE exercise_id = ?", Long.class, source.getId());
         var sourcePlagiarismRowId = jdbc.queryForObject("SELECT id FROM plagiarism_detection_config WHERE exercise_id = ?", Long.class, source.getId());
 
-        // What an import does: a new exercise that carries the source's stored settings to copy
+        // What an import does: a new exercise that gets a copy of the source's stored settings
         var loadedSource = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(source.getId());
-        exerciseUtilService.attachTeamAssignmentConfig(loadedSource);
-        exerciseUtilService.attachPlagiarismDetectionConfig(loadedSource);
         var copy = new TextExercise();
         copy.setCourse(course);
         copy.setTitle("Imported");
@@ -203,11 +198,9 @@ class CourseConfigurationDefaultsIntegrationTest extends AbstractSpringIntegrati
         copy.setMaxPoints(10.0);
         copy.setBonusPoints(0.0);
         copy.setMode(ExerciseMode.TEAM);
-        copy.setTeamAssignmentConfig(loadedSource.getStoredTeamAssignmentConfig());
-        copy.setPlagiarismDetectionConfig(loadedSource.getPlagiarismDetectionConfig());
 
         var saved = textExerciseRepository.save(copy);
-        exerciseConfigurationService.initialize(saved, copy.getStoredTeamAssignmentConfig(), copy.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initializeImport(saved, loadedSource, ExerciseSettingsDTO.NONE);
 
         assertThat(jdbc.queryForObject("SELECT id FROM team_assignment_config WHERE exercise_id = ?", Long.class, saved.getId())).isNotEqualTo(sourceTeamRowId);
         assertThat(jdbc.queryForObject("SELECT id FROM plagiarism_detection_config WHERE exercise_id = ?", Long.class, saved.getId())).isNotEqualTo(sourcePlagiarismRowId);

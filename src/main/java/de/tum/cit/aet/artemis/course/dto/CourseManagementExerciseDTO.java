@@ -6,7 +6,9 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -36,16 +38,28 @@ public interface CourseManagementExerciseDTO {
     ExerciseVariantGroupReferenceDTO exerciseVariantGroup();
 
     /**
-     * Maps an exercise to its module-owned response DTO.
+     * Maps an exercise to its module-owned response DTO, without its team assignment configuration.
      *
      * @param exercise the exercise to map
      * @return the corresponding response DTO
      */
     static CourseManagementExerciseDTO of(Exercise exercise) {
+        return of(exercise, null);
+    }
+
+    /**
+     * Maps an exercise to its module-owned response DTO.
+     *
+     * @param exercise             the exercise to map
+     * @param teamAssignmentConfig its team assignment configuration, which the lean file upload and quiz entries leave out
+     * @return the corresponding response DTO
+     */
+    static CourseManagementExerciseDTO of(Exercise exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig) {
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfig, null, null);
         return switch (exercise) {
-            case ProgrammingExercise programmingExercise -> ProgrammingExerciseResponseDTO.of(programmingExercise);
-            case TextExercise textExercise -> TextExerciseResponseDTO.of(textExercise);
-            case ModelingExercise modelingExercise -> ModelingExerciseResponseDTO.of(modelingExercise);
+            case ProgrammingExercise programmingExercise -> ProgrammingExerciseResponseDTO.of(programmingExercise, null, null, settings);
+            case TextExercise textExercise -> TextExerciseResponseDTO.of(textExercise, settings);
+            case ModelingExercise modelingExercise -> ModelingExerciseResponseDTO.of(modelingExercise, settings);
             case FileUploadExercise fileUploadExercise -> FileUploadExerciseDTO.forCourseList(fileUploadExercise);
             case QuizExercise quizExercise -> CourseManagementQuizExerciseDTO.of(quizExercise);
             default -> throw new IllegalArgumentException("Unsupported exercise type: " + exercise.getClass().getName());

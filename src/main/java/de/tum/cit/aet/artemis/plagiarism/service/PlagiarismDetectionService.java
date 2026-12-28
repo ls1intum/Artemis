@@ -55,12 +55,14 @@ public class PlagiarismDetectionService {
     /**
      * Check plagiarism in given text exercise
      *
-     * @param exercise exercise to check plagiarism
+     * @param exercise            exercise to check plagiarism
+     * @param similarityThreshold ignore comparisons whose similarity is below this threshold (in % between 0 and 100)
+     * @param minimumScore        consider only submissions whose score is greater or equal to this value
+     * @param minimumSize         consider only submissions whose size is greater or equal to this value
      * @return result of plagiarism checks
      */
-    public PlagiarismResult checkTextExercise(TextExercise exercise) {
-        var plagiarismResult = textPlagiarismDetectionService.checkPlagiarism(exercise, exercise.getPlagiarismDetectionConfig().getSimilarityThreshold(),
-                exercise.getPlagiarismDetectionConfig().getMinimumScore(), exercise.getPlagiarismDetectionConfig().getMinimumSize());
+    public PlagiarismResult checkTextExercise(TextExercise exercise, int similarityThreshold, int minimumScore, int minimumSize) {
+        var plagiarismResult = textPlagiarismDetectionService.checkPlagiarism(exercise, similarityThreshold, minimumScore, minimumSize);
         log.info("Finished textPlagiarismDetectionService.checkPlagiarism for exercise {} with {} comparisons,", exercise.getId(), plagiarismResult.getComparisons().size());
 
         trimAndSavePlagiarismResult(plagiarismResult, exercise.getId());
@@ -70,14 +72,17 @@ public class PlagiarismDetectionService {
     /**
      * Check plagiarism in given programing exercise
      *
-     * @param exercise exercise to check plagiarism
+     * @param exercise            exercise to check plagiarism
+     * @param similarityThreshold ignore comparisons whose similarity is below this threshold (in % between 0 and 100)
+     * @param minimumScore        consider only submissions whose score is greater or equal to this value
+     * @param minimumSize         consider only submissions whose size is greater or equal to this value
      * @return result of plagiarism checks
      */
-    public PlagiarismResult checkProgrammingExercise(ProgrammingExercise exercise) throws IOException, ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
+    public PlagiarismResult checkProgrammingExercise(ProgrammingExercise exercise, int similarityThreshold, int minimumScore, int minimumSize)
+            throws IOException, ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
         checkProgrammingLanguageSupport(exercise);
 
-        var plagiarismResult = programmingPlagiarismDetectionService.checkPlagiarism(exercise.getId(), exercise.getPlagiarismDetectionConfig().getSimilarityThreshold(),
-                exercise.getPlagiarismDetectionConfig().getMinimumScore(), exercise.getPlagiarismDetectionConfig().getMinimumSize());
+        var plagiarismResult = programmingPlagiarismDetectionService.checkPlagiarism(exercise.getId(), similarityThreshold, minimumScore, minimumSize);
         log.info("Finished programmingExerciseExportService.checkPlagiarism call for {} comparisons", plagiarismResult.getComparisons().size());
 
         // make sure that participation is included in the exercise
@@ -89,13 +94,16 @@ public class PlagiarismDetectionService {
     /**
      * Check plagiarism in given programing exercise and outputs a Jplag report
      *
-     * @param exercise exercise to check plagiarism
+     * @param exercise            exercise to check plagiarism
+     * @param similarityThreshold ignore comparisons whose similarity is below this threshold (in % between 0 and 100)
+     * @param minimumScore        consider only submissions whose score is greater or equal to this value
+     * @param minimumSize         consider only submissions whose size is greater or equal to this value
      * @return Jplag report of plagiarism checks
      */
-    public File checkProgrammingExerciseWithJplagReport(ProgrammingExercise exercise) throws ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
+    public File checkProgrammingExerciseWithJplagReport(ProgrammingExercise exercise, int similarityThreshold, int minimumScore, int minimumSize)
+            throws ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
         checkProgrammingLanguageSupport(exercise);
-        return programmingPlagiarismDetectionService.checkPlagiarismWithJPlagReport(exercise.getId(), exercise.getPlagiarismDetectionConfig().getSimilarityThreshold(),
-                exercise.getPlagiarismDetectionConfig().getMinimumScore(), exercise.getPlagiarismDetectionConfig().getMinimumSize());
+        return programmingPlagiarismDetectionService.checkPlagiarismWithJPlagReport(exercise.getId(), similarityThreshold, minimumScore, minimumSize);
     }
 
     private void trimAndSavePlagiarismResult(PlagiarismResult plagiarismResult, long exerciseId) {

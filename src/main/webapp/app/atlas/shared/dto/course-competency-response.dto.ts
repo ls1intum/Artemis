@@ -51,13 +51,6 @@ import type { IncludedInOverallScore as IncludedInOverallScoreResponse } from 'a
 import type { LectureUnitForCompetency } from 'app/openapi/model/lecture-unit-for-competency';
 import type { RelationType } from 'app/openapi/model/relation-type';
 
-export interface CourseCompetencyProgressDTO {
-    competencyId?: number;
-    numberOfStudents?: number;
-    numberOfMasteredStudents?: number;
-    averageStudentScore?: number;
-}
-
 const taxonomyByValue: Record<CompetencyTaxonomyResponse, CompetencyTaxonomy> = {
     REMEMBER: CompetencyTaxonomy.REMEMBER,
     UNDERSTAND: CompetencyTaxonomy.UNDERSTAND,
@@ -321,6 +314,8 @@ const mapCourseCompetencyBase = <T extends CourseCompetency>(dto: CourseCompeten
 export const toCompetency = (dto: CourseCompetencyResponse): Competency => mapCourseCompetencyBase(dto, new Competency());
 
 export const toPrerequisite = (dto: CourseCompetencyResponse): Prerequisite => mapCourseCompetencyBase(dto, new Prerequisite());
+
+export const toCourseCompetency = (dto: CourseCompetencyResponse): CourseCompetency => (dto.type === CourseCompetencyType.PREREQUISITE ? toPrerequisite(dto) : toCompetency(dto));
 
 const toCompetencyProgress = (dto: CompetencyProgressResponse): CompetencyProgress => ({
     progress: dto.progress,

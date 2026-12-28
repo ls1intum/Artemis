@@ -2016,15 +2016,14 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     }
 
     /**
-     * Checks if the exercise has any test runs and sets the transient property if it does
+     * Checks if the exercise has any test runs
      *
-     * @param exercise - the exercise for which we check if test runs exist
+     * @param exerciseId the exercise for which we check if test runs exist
+     * @return whether at least one participation of the exercise is a test run
      */
-    default void checkTestRunsExist(Exercise exercise) {
-        Long containsTestRunParticipations = countParticipationsByExerciseIdAndTestRun(exercise.getId(), true);
-        if (containsTestRunParticipations != null && containsTestRunParticipations > 0) {
-            exercise.setTestRunParticipationsExist(Boolean.TRUE);
-        }
+    default boolean hasTestRuns(long exerciseId) {
+        Long testRunParticipations = countParticipationsByExerciseIdAndTestRun(exerciseId, true);
+        return testRunParticipations != null && testRunParticipations > 0;
     }
 
     @Query("""
@@ -2631,7 +2630,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     List<ExerciseAttemptIdDTO> findIdsForExamReset(List<Long> exerciseIds);
 
     // Only plain participations with no dependent records can bypass the normal per-participation cleanup.
-    // Programming repositories, file callbacks, quiz answers and assessment/progress work stay on that path.
+    // Programming repositories, uploaded files, quiz answers and assessment/progress work stay on that path.
     @Query("""
             SELECT p.id
             FROM StudentParticipation p
@@ -2664,7 +2663,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     int deleteEmptyExamParticipations(Set<Long> ids);
 
     /**
-     * Remove only the submission types without delete callbacks and their parents in one transaction.
+     * Remove only the submission types without files or other external data and their parents in one transaction.
      * Recheck dependents at deletion so a concurrent assessment cannot be silently discarded.
      *
      * @param ids plain participation IDs selected during exam cleanup

@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.io.FileUtils;
 import org.assertj.core.data.Offset;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -90,7 +91,9 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -107,6 +110,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -215,6 +219,14 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         competency = competencyUtilService.createCompetency(course);
         unenrolledCourse = textExerciseUtilService.addCourseWithOneReleasedTextExercise();
         unenrolledTextExercise = textExerciseRepository.findByCourseIdWithCategories(unenrolledCourse.getId()).getFirst();
+    }
+
+    private static ExerciseSettingsDTO channelNamed(String channelName) {
+        return ExerciseSettingsDTO.NONE.withChannelName(channelName);
+    }
+
+    private static ExerciseSettingsDTO settingsWith(PlagiarismDetectionConfig config, @Nullable String channelName) {
+        return new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(config), channelName);
     }
 
     @Test
@@ -333,9 +345,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setId(null);
         textExercise.setTitle(title);
         textExercise.setDifficulty(difficulty);
-        textExercise.setChannelName(channelName);
-        TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, channelNamed(channelName)),
+                TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         Channel channel = channelRepository.findChannelByExerciseId(newTextExercise.id());
 
@@ -357,14 +368,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("New Team Text Exercise");
-        textExercise.setChannelName("exercise-new-team-text");
         textExercise.setMode(ExerciseMode.TEAM);
         TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(2);
         teamAssignmentConfig.setMaxTeamSize(5);
-        textExercise.setTeamAssignmentConfig(teamAssignmentConfig);
+        var settings = new ExerciseSettingsDTO(TeamAssignmentConfigDTO.of(teamAssignmentConfig), null, "exercise-new-team-text");
 
-        TextExerciseResponseDTO response = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
+        TextExerciseResponseDTO response = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, settings), TextExerciseResponseDTO.class,
                 HttpStatus.CREATED);
 
         assertThat(response.mode()).as("team mode was persisted on the response").isEqualTo(ExerciseMode.TEAM);
@@ -373,11 +383,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(response.teamAssignmentConfig().minTeamSize()).as("min team size was persisted").isEqualTo(2);
         assertThat(response.teamAssignmentConfig().maxTeamSize()).as("max team size was persisted").isEqualTo(5);
 
-        TextExercise reloaded = exerciseUtilService.attachTeamAssignmentConfig(textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(response.id()).orElseThrow());
+        TextExercise reloaded = textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(response.id()).orElseThrow();
         assertThat(reloaded.getMode()).as("team mode was persisted on the entity").isEqualTo(ExerciseMode.TEAM);
-        assertThat(reloaded.getTeamAssignmentConfig()).as("team assignment config was persisted on the entity").isNotNull();
-        assertThat(reloaded.getTeamAssignmentConfig().getMinTeamSize()).as("min team size was persisted on the entity").isEqualTo(2);
-        assertThat(reloaded.getTeamAssignmentConfig().getMaxTeamSize()).as("max team size was persisted on the entity").isEqualTo(5);
+        TeamAssignmentConfig storedConfig = exerciseUtilService.teamAssignmentConfigOf(response.id());
+        assertThat(storedConfig.getMinTeamSize()).as("min team size was stored").isEqualTo(2);
+        assertThat(storedConfig.getMaxTeamSize()).as("max team size was stored").isEqualTo(5);
     }
 
     @Test
@@ -416,9 +426,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         DifficultyLevel difficulty = DifficultyLevel.HARD;
         textExercise.setTitle(title);
         textExercise.setDifficulty(difficulty);
-        textExercise.setChannelName("new-exam-text-exercise");
-        TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises",
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("new-exam-text-exercise")), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         Channel channel = channelRepository.findChannelByExerciseId(newTextExercise.id());
         assertThat(channel).isNull(); // there should not be any channel for exam exercise
 
@@ -453,17 +462,16 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("Text exercise with invalid config");
-        textExercise.setChannelName("test-text-channel");
 
         var config = new PlagiarismDetectionConfig();
         config.setSimilarityThreshold(-1); // invalid: below 0
         config.setMinimumScore(50);
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        textExercise.setPlagiarismDetectionConfig(config);
 
         // The create DTO now carries the plagiarism config, so the invalid value reaches server-side validation.
-        request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, settingsWith(config, "test-text-channel")), TextExerciseResponseDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -472,7 +480,6 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("Text exercise with custom config");
-        textExercise.setChannelName("test-text-channel-custom");
 
         var config = new PlagiarismDetectionConfig();
         config.setContinuousPlagiarismControlEnabled(true);
@@ -481,14 +488,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         config.setSimilarityThreshold(42);
         config.setMinimumScore(7);
         config.setMinimumSize(13);
-        textExercise.setPlagiarismDetectionConfig(config);
 
-        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises",
+                UpdateTextExerciseDTO.of(textExercise, settingsWith(config, "test-text-channel-custom")), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        TextExercise persisted = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id()));
-        PlagiarismDetectionConfig persistedConfig = persisted.getPlagiarismDetectionConfig();
+        PlagiarismDetectionConfig persistedConfig = exerciseUtilService.plagiarismDetectionConfigOf(created.id());
         // The persisted values must be the submitted ones, not the server defaults.
         assertThat(persistedConfig).isNotNull();
         assertThat(persistedConfig.getSimilarityThreshold()).isEqualTo(42);
@@ -514,16 +518,15 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         config.setMinimumSize(12);
         textExercise = textExerciseRepository.save(textExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(textExercise, config);
-        Long configId = textExercise.getPlagiarismDetectionConfig().getId();
+        Long configId = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId()).getId();
         assertThat(configId).isNotNull();
 
         // The update DTO now carries the plagiarism config, so the invalid value reaches server-side validation.
-        textExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
-        request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
+        config.setSimilarityThreshold(101); // invalid: above 100
+        request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, settingsWith(config, null)), TextExerciseResponseDTO.class,
+                HttpStatus.BAD_REQUEST);
 
-        TextExercise reloaded = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(textExercise.getId()));
-        PlagiarismDetectionConfig reloadedConfig = reloaded.getPlagiarismDetectionConfig();
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId());
         assertThat(reloadedConfig).isNotNull();
         assertThat(reloadedConfig.getId()).isEqualTo(configId);
         assertThat(reloadedConfig.isContinuousPlagiarismControlEnabled()).isTrue();
@@ -548,16 +551,14 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         config.setMinimumSize(14);
         textExercise = textExerciseRepository.save(textExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(textExercise, config);
-        Long configId = textExercise.getPlagiarismDetectionConfig().getId();
+        Long configId = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId()).getId();
         assertThat(configId).isNotNull();
 
-        textExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
-        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
-                TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
+        config.setSimilarityThreshold(101); // invalid: above 100
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false",
+                UpdateTextExerciseDTO.of(textExercise, settingsWith(config, null)), TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
-        TextExercise reloaded = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(textExercise.getId()));
-        PlagiarismDetectionConfig reloadedConfig = reloaded.getPlagiarismDetectionConfig();
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId());
         assertThat(reloadedConfig).isNotNull();
         assertThat(reloadedConfig.getId()).isEqualTo(configId);
         assertThat(reloadedConfig.isContinuousPlagiarismControlEnabled()).isTrue();
@@ -574,33 +575,30 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("Text exercise cfg update");
-        textExercise.setChannelName("test-text-cfg-update");
         var initialConfig = new PlagiarismDetectionConfig();
         initialConfig.setSimilarityThreshold(30);
         initialConfig.setMinimumScore(5);
         initialConfig.setMinimumSize(10);
         initialConfig.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(10);
-        textExercise.setPlagiarismDetectionConfig(initialConfig);
-        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises",
+                UpdateTextExerciseDTO.of(textExercise, settingsWith(initialConfig, "test-text-cfg-update")), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        TextExercise stored = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id()));
-        Long configId = stored.getPlagiarismDetectionConfig().getId();
+        TextExercise stored = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id());
+        PlagiarismDetectionConfig storedConfig = exerciseUtilService.plagiarismDetectionConfigOf(created.id());
+        Long configId = storedConfig.getId();
         assertThat(configId).isNotNull();
 
-        stored.getPlagiarismDetectionConfig().setSimilarityThreshold(77);
-        stored.getPlagiarismDetectionConfig().setMinimumScore(8);
-        request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(stored), TextExerciseResponseDTO.class, HttpStatus.OK);
+        storedConfig.setSimilarityThreshold(77);
+        storedConfig.setMinimumScore(8);
+        request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(stored, settingsWith(storedConfig, null)), TextExerciseResponseDTO.class, HttpStatus.OK);
 
-        TextExercise reloaded = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id()));
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(created.id());
         // Same config row is mutated in place (no duplicate row), and the new values are persisted.
-        assertThat(reloaded.getPlagiarismDetectionConfig().getId()).isEqualTo(configId);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(77);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getMinimumScore()).isEqualTo(8);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getMinimumSize()).isEqualTo(10);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(10);
+        assertThat(reloadedConfig.getId()).isEqualTo(configId);
+        assertThat(reloadedConfig.getSimilarityThreshold()).isEqualTo(77);
+        assertThat(reloadedConfig.getMinimumScore()).isEqualTo(8);
+        assertThat(reloadedConfig.getMinimumSize()).isEqualTo(10);
+        assertThat(reloadedConfig.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(10);
     }
 
     @Test
@@ -609,38 +607,30 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("Text exercise cfg preserve");
-        textExercise.setChannelName("test-text-cfg-preserve");
         var initialConfig = new PlagiarismDetectionConfig();
         initialConfig.setSimilarityThreshold(33);
         initialConfig.setMinimumScore(4);
         initialConfig.setMinimumSize(9);
         initialConfig.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(12);
-        textExercise.setPlagiarismDetectionConfig(initialConfig);
-        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises",
+                UpdateTextExerciseDTO.of(textExercise, settingsWith(initialConfig, "test-text-cfg-preserve")), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        TextExercise stored = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id()));
-        Long configId = stored.getPlagiarismDetectionConfig().getId();
+        TextExercise stored = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id());
+        Long configId = exerciseUtilService.plagiarismDetectionConfigOf(created.id()).getId();
 
-        // Simulate a caller that does not send the field: build the same DTO but with a null plagiarism config.
-        UpdateTextExerciseDTO base = UpdateTextExerciseDTO.of(stored);
-        UpdateTextExerciseDTO withoutConfig = new UpdateTextExerciseDTO(base.id(), base.title(), base.channelName(), base.shortName(), base.problemStatement(), base.categories(),
-                base.difficulty(), base.maxPoints(), base.bonusPoints(), base.includedInOverallScore(), base.allowComplaintsForAutomaticAssessments(),
-                base.presentationScoreEnabled(), base.secondCorrectionEnabled(), base.gradingInstructions(), base.releaseDate(), base.startDate(), base.dueDate(),
-                base.assessmentDueDate(), base.exampleSolutionPublicationDate(), base.exampleSolution(), base.courseId(), base.exerciseGroupId(), base.mode(),
-                base.teamAssignmentConfig(), base.gradingCriteria(), base.competencyLinks(), null);
+        // Simulate a caller that does not send the field: without settings the DTO carries a null plagiarism config.
+        UpdateTextExerciseDTO withoutConfig = UpdateTextExerciseDTO.of(stored);
+        assertThat(withoutConfig.plagiarismDetectionConfig()).isNull();
         request.putWithResponseBody("/api/text/text-exercises", withoutConfig, TextExerciseResponseDTO.class, HttpStatus.OK);
 
-        TextExercise reloaded = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(created.id()));
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(created.id());
         // The existing config is preserved unchanged when the DTO omits it.
-        assertThat(reloaded.getPlagiarismDetectionConfig()).isNotNull();
-        assertThat(reloaded.getPlagiarismDetectionConfig().getId()).isEqualTo(configId);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(33);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getMinimumScore()).isEqualTo(4);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getMinimumSize()).isEqualTo(9);
-        assertThat(reloaded.getPlagiarismDetectionConfig().getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(12);
+        assertThat(reloadedConfig).isNotNull();
+        assertThat(reloadedConfig.getId()).isEqualTo(configId);
+        assertThat(reloadedConfig.getSimilarityThreshold()).isEqualTo(33);
+        assertThat(reloadedConfig.getMinimumScore()).isEqualTo(4);
+        assertThat(reloadedConfig.getMinimumSize()).isEqualTo(9);
+        assertThat(reloadedConfig.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(12);
     }
 
     @Test
@@ -649,9 +639,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         courseUtilService.enableMessagingForCourse(course);
         textExercise.setId(null);
         textExercise.setTitle("Text exercise repair");
-        textExercise.setChannelName("test-text-repair");
-        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        TextExerciseResponseDTO created = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, channelNamed("test-text-repair")),
+                TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // an incomplete creation left the exercise without its settings rows
         teamAssignmentConfigRepository.deleteById(teamAssignmentConfigRepository.findByExerciseId(created.id()).orElseThrow().getId());
@@ -671,11 +660,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateTextExercise_defaultPlagiarismDetectionConfig_preservesIdentity() throws Exception {
-        long configId = exerciseUtilService.attachPlagiarismDetectionConfig(textExercise).getPlagiarismDetectionConfig().getId();
-        textExercise.setPlagiarismDetectionConfig(submittedPlagiarismDetectionConfig());
+        long configId = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId()).getId();
+        var submittedSettings = settingsWith(submittedPlagiarismDetectionConfig(), null);
 
-        TextExerciseResponseDTO updated = request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.OK);
+        TextExerciseResponseDTO updated = request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, submittedSettings),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
 
         assertSubmittedPlagiarismDetectionConfig(updated.id(), configId);
     }
@@ -684,11 +673,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void reEvaluateTextExercise_defaultPlagiarismDetectionConfig_preservesIdentity() throws Exception {
-        long configId = exerciseUtilService.attachPlagiarismDetectionConfig(textExercise).getPlagiarismDetectionConfig().getId();
-        textExercise.setPlagiarismDetectionConfig(submittedPlagiarismDetectionConfig());
+        long configId = exerciseUtilService.plagiarismDetectionConfigOf(textExercise.getId()).getId();
+        var submittedSettings = settingsWith(submittedPlagiarismDetectionConfig(), null);
 
         TextExerciseResponseDTO updated = request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.OK);
+                UpdateTextExerciseDTO.of(textExercise, submittedSettings), TextExerciseResponseDTO.class, HttpStatus.OK);
 
         assertSubmittedPlagiarismDetectionConfig(updated.id(), configId);
     }
@@ -707,8 +696,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     /** Asserts that the exercise now owns a persisted config carrying exactly the submitted values. */
     private void assertSubmittedPlagiarismDetectionConfig(long exerciseId, long configId) {
-        PlagiarismDetectionConfig createdConfig = exerciseUtilService
-                .attachPlagiarismDetectionConfig(textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exerciseId)).getPlagiarismDetectionConfig();
+        PlagiarismDetectionConfig createdConfig = exerciseUtilService.plagiarismDetectionConfigOf(exerciseId);
         assertThat(createdConfig).as("the permanent config must remain").isNotNull();
         assertThat(createdConfig.getId()).isEqualTo(configId);
         assertThat(createdConfig.isContinuousPlagiarismControlEnabled()).isTrue();
@@ -989,9 +977,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateTextExercise_setExerciseIdNull_created() throws Exception {
         textExercise.setId(null);
-        textExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
-        request.putWithResponseBody("/api/text/text-exercises", de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, channelNamed("test" + UUID.randomUUID().toString().substring(0, 8))),
+                TextExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
     @Test
@@ -1011,12 +998,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateTextExercise_withMalformedCompetencyLink_badRequest() throws Exception {
-        UpdateTextExerciseDTO malformedUpdateDto = new UpdateTextExerciseDTO(textExercise.getId(), textExercise.getTitle(), textExercise.getChannelName(),
-                textExercise.getShortName(), textExercise.getProblemStatement(), textExercise.getCategories(), textExercise.getDifficulty(), textExercise.getMaxPoints(),
-                textExercise.getBonusPoints(), textExercise.getIncludedInOverallScore(), textExercise.getAllowComplaintsForAutomaticAssessments(),
-                textExercise.getPresentationScoreEnabled(), textExercise.getSecondCorrectionEnabled(), textExercise.getGradingInstructions(), textExercise.getReleaseDate(),
-                textExercise.getStartDate(), textExercise.getDueDate(), textExercise.getAssessmentDueDate(), textExercise.getExampleSolutionPublicationDate(),
-                textExercise.getExampleSolution(), course.getId(), null, null, null, null, Set.of(new CompetencyLinkDTO(null, 1.0)), null);
+        UpdateTextExerciseDTO malformedUpdateDto = new UpdateTextExerciseDTO(textExercise.getId(), textExercise.getTitle(), null, textExercise.getShortName(),
+                textExercise.getProblemStatement(), textExercise.getCategories(), textExercise.getDifficulty(), textExercise.getMaxPoints(), textExercise.getBonusPoints(),
+                textExercise.getIncludedInOverallScore(), textExercise.getAllowComplaintsForAutomaticAssessments(), textExercise.getPresentationScoreEnabled(),
+                textExercise.getSecondCorrectionEnabled(), textExercise.getGradingInstructions(), textExercise.getReleaseDate(), textExercise.getStartDate(),
+                textExercise.getDueDate(), textExercise.getAssessmentDueDate(), textExercise.getExampleSolutionPublicationDate(), textExercise.getExampleSolution(), course.getId(),
+                null, null, null, null, Set.of(new CompetencyLinkDTO(null, 1.0)), null);
 
         request.putWithResponseBody("/api/text/text-exercises", malformedUpdateDto, TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
@@ -1226,12 +1213,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setAssessmentType(AssessmentType.MANUAL);
         textExerciseRepository.save(textExercise);
         textExercise.setCourse(course2);
-        textExercise.setChannelName("testchannel" + textExercise.getId());
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, textExercise, 1)));
         textExercise.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
-        var newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
-                TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        var newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("testchannel" + textExercise.getId())), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         TextExercise newTextExercise = textExerciseRepository.findById(newTextExerciseDto.id()).orElseThrow();
         // The import DTO does not carry assessmentType; without setting it explicitly the new exercise would be
         // persisted with assessmentType == null instead of the MANUAL mode the old entity payload preserved.
@@ -1255,12 +1241,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExerciseRepository.save(textExercise);
         textExercise.setCourse(course2);
-        textExercise.setChannelName("testchannel-defaults-" + textExercise.getId());
 
         // Simulate an older/API client that omits mode and includedInOverallScore in the import payload. The old entity
         // request body kept the entity defaults (INDIVIDUAL, INCLUDED_COMPLETELY) for omitted fields; the DTO mapper must
         // not overwrite them with null (null mode breaks the non-null column, null score fails validateGeneralSettings).
-        var src = UpdateTextExerciseDTO.of(textExercise);
+        var src = UpdateTextExerciseDTO.of(textExercise, channelNamed("testchannel-defaults-" + textExercise.getId()));
         var dto = new UpdateTextExerciseDTO(src.id(), src.title(), src.channelName(), src.shortName(), src.problemStatement(), src.categories(), src.difficulty(), src.maxPoints(),
                 src.bonusPoints(), null, src.allowComplaintsForAutomaticAssessments(), src.presentationScoreEnabled(), src.secondCorrectionEnabled(), src.gradingInstructions(),
                 src.releaseDate(), src.startDate(), src.dueDate(), src.assessmentDueDate(), src.exampleSolutionPublicationDate(), src.exampleSolution(), src.courseId(),
@@ -1281,7 +1266,6 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         Course course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExercise = textExerciseRepository.save(textExercise);
-        textExercise.setChannelName("testchannel" + textExercise.getId());
         // Create example submission
         var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
         exampleSubmission.setTitle("Missing argument");
@@ -1299,7 +1283,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // TextExerciseResponseDTO does not carry example submissions, so reload the imported exercise (with eager example
         // submissions, results and text blocks) to assert the copied submission content.
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("testchannel" + textExercise.getId())), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
         assertThat(newTextExercise.getExampleParticipations()).hasSize(1);
         ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
@@ -1328,14 +1312,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         Course course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExercise = textExerciseRepository.save(textExercise);
-        textExercise.setChannelName("testchannel" + textExercise.getId());
 
         // Deliberately no addResultToSubmission: this is the unassessed case.
         var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
 
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("testchannel" + textExercise.getId())), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
         assertThat(newTextExercise.getExampleParticipations()).as("the example submission is imported even without a result").hasSize(1);
@@ -1408,9 +1391,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseRepository.save(textExercise);
         textExercise.setCourse(course1);
         textExercise.setExerciseGroup(null);
-        textExercise.setChannelName("test" + textExercise.getId());
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
-                TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("test" + textExercise.getId())), TextExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
     @Test
@@ -1465,9 +1447,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         textExercise = textExerciseRepository.save(textExercise);
         textExercise.setCourse(course2);
-        textExercise.setChannelName("test-" + textExercise.getId());
         TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("test-" + textExercise.getId())), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         assertThat(newTextExercise.exampleSolutionPublicationDate()).as("text example solution publication date was correctly set to null in the response").isNull();
 
         TextExercise newTextExerciseFromDatabase = textExerciseRepository.findById(newTextExercise.id()).orElseThrow();
@@ -1980,27 +1961,27 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         var teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(1);
         teamAssignmentConfig.setMaxTeamSize(10);
-        exerciseToBeImported.setTeamAssignmentConfig(teamAssignmentConfig);
         exerciseToBeImported.setCourse(course2);
         exerciseToBeImported.setMaxPoints(1.0);
-        exerciseToBeImported.setChannelName("test-" + UUID.randomUUID().toString().substring(0, 3));
+        var settings = new ExerciseSettingsDTO(TeamAssignmentConfigDTO.of(teamAssignmentConfig), null, "test-" + UUID.randomUUID().toString().substring(0, 3));
 
         TextExerciseResponseDTO importedDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                UpdateTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
-        // Reload the imported exercise (with eager team assignment config) to assert team-mode wiring not on the response DTO.
-        TextExercise importedExercise = exerciseUtilService.attachTeamAssignmentConfig(textExerciseRepository.findForVersioningById(importedDto.id()).orElseThrow());
+                UpdateTextExerciseDTO.of(exerciseToBeImported, settings), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        // Reload the imported exercise and its team settings to assert team-mode wiring not on the response DTO.
+        TextExercise importedExercise = textExerciseRepository.findForVersioningById(importedDto.id()).orElseThrow();
+        TeamAssignmentConfig importedConfig = exerciseUtilService.teamAssignmentConfigOf(importedDto.id());
 
         exerciseUtilService.assertHasPermanentConfigurations(importedDto.id());
         assertThat(importedExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course2.getId());
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(importedExercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
-        assertThat(importedExercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
+        assertThat(importedConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
+        assertThat(importedConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
         assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(sourceExercise.getTeamAssignmentConfig()).isNull();
+        assertThat(teamAssignmentConfigRepository.findByExerciseId(sourceExercise.getId())).as("the import stores no team settings for the source").isEmpty();
         assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
     }
 
@@ -2015,10 +1996,10 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         var teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(1);
         teamAssignmentConfig.setMaxTeamSize(10);
-        sourceExercise.setTeamAssignmentConfig(teamAssignmentConfig);
         sourceExercise.setCourse(course1);
 
         sourceExercise = textExerciseRepository.save(sourceExercise);
+        exerciseUtilService.saveTeamAssignmentConfig(sourceExercise, teamAssignmentConfig);
         var team = new Team();
         team.setShortName("testImportTextExercise_individual_modeChange");
         teamRepository.save(sourceExercise, team);
@@ -2027,16 +2008,17 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         exerciseToBeImported.setMode(ExerciseMode.INDIVIDUAL);
         exerciseToBeImported.setCourse(course2);
         exerciseToBeImported.setMaxPoints(1.0);
-        exerciseToBeImported.setChannelName("test-" + UUID.randomUUID().toString().substring(0, 3));
 
         TextExerciseResponseDTO importedDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                UpdateTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
-        // Reload the imported exercise (with eager team assignment config) to assert individual-mode wiring not on the response DTO.
+                UpdateTextExerciseDTO.of(exerciseToBeImported, channelNamed("test-" + UUID.randomUUID().toString().substring(0, 3))), TextExerciseResponseDTO.class,
+                HttpStatus.CREATED);
+        // Reload the imported exercise to assert individual-mode wiring not on the response DTO.
         TextExercise importedExercise = textExerciseRepository.findForVersioningById(importedDto.id()).orElseThrow();
 
         assertThat(importedExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course2.getId());
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(importedExercise.getTeamAssignmentConfig()).isNull();
+        assertThat(importedDto.teamAssignmentConfig()).isNull();
+        assertThat(exerciseUtilService.teamAssignmentConfigOf(importedDto.id()).getMaxTeamSize()).as("an individual exercise does not take over the team sizes").isEqualTo(1);
         assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
@@ -2376,9 +2358,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setDueDate(baseTime.plusHours(2));
         var exampleSolutionPublicationDate = baseTime.plusHours(4);
         textExercise.setExampleSolutionPublicationDate(exampleSolutionPublicationDate);
-        textExercise.setChannelName("test");
 
-        var result = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        var result = request.postWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise, channelNamed("test")), TextExerciseResponseDTO.class,
+                HttpStatus.CREATED);
         assertThat(result.exampleSolutionPublicationDate()).isEqualTo(exampleSolutionPublicationDate);
     }
 
@@ -2412,9 +2394,8 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // The instructor edits the instruction in the import form. Only the copy should receive three points.
         gradingInstruction.setCredits(3D);
         textExercise.setCourse(course2);
-        textExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
-        var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
-                TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
+                UpdateTextExerciseDTO.of(textExercise, channelNamed("test" + UUID.randomUUID().toString().substring(0, 8))), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         var imported = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(importedTextExercise.id());
         var importedExampleSubmission = imported.getExampleParticipations().iterator().next();
@@ -2501,10 +2482,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void getTextExercise_routesEnforceKindAndCurrentDatabaseRoles() throws Exception {
         textExercise.setMode(ExerciseMode.TEAM);
         textExercise = textExerciseRepository.save(textExercise);
-        var teamSettings = new TeamAssignmentConfig();
-        teamSettings.setMinTeamSize(2);
-        teamSettings.setMaxTeamSize(4);
-        teamAssignmentConfigRepository.applyTo(textExercise, teamSettings);
+        teamAssignmentConfigRepository.applyTo(textExercise.getId(), new TeamAssignmentConfigDTO(null, 2, 4));
         var group = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, TEST_PREFIX);
         var examExercise = textExerciseUtilService.createTextExerciseForExam(group);
         var examCourse = examExercise.getExerciseGroup().getExam().getCourse();

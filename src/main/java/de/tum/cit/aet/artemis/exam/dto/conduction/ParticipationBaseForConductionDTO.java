@@ -20,6 +20,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * <p>
  * Programming participations do not carry submissions in the conduction payload (they are driven by the repository, not
  * by the hand-in), matching the masked entity wire.
+ *
+ * @param submissionCount the number of loaded submissions, which the client shows for programming exercises with a submission policy
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ParticipationBaseForConductionDTO(String type, long id, InitializationState initializationState, ZonedDateTime initializationDate, boolean testRun, int attempt,
@@ -37,11 +39,12 @@ public record ParticipationBaseForConductionDTO(String type, long id, Initializa
         // Map submissions faithfully for every participation type: a fresh conduction leaves programming participations
         // submission-less (dropped by NON_EMPTY), but once submitted/assessed they carry the submission with its results.
         var entitySubmissions = participation.getSubmissions();
-        List<SubmissionForConductionDTO> submissions = (entitySubmissions == null || !Hibernate.isInitialized(entitySubmissions) || entitySubmissions.isEmpty()) ? null
-                : entitySubmissions.stream().map(SubmissionForConductionDTO::of).toList();
+        boolean submissionsLoaded = entitySubmissions != null && Hibernate.isInitialized(entitySubmissions);
+        List<SubmissionForConductionDTO> submissions = submissionsLoaded && !entitySubmissions.isEmpty() ? entitySubmissions.stream().map(SubmissionForConductionDTO::of).toList()
+                : null;
         UserNameDTO student = participation.getStudent().map(UserNameDTO::of).orElse(null);
         return new ParticipationBaseForConductionDTO(type, participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
                 participation.isTestRun(), participation.getAttempt(), participation.getParticipantIdentifier(), participation.getParticipantName(), student,
-                participation.getSubmissionCount(), submissions);
+                submissionsLoaded ? entitySubmissions.size() : null, submissions);
     }
 }

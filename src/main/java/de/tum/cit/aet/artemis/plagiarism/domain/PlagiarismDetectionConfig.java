@@ -40,26 +40,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
     @Column(name = "exercise_id", insertable = false, updatable = false)
     private Long exerciseId;
 
-    public PlagiarismDetectionConfig() {
-    }
-
-    /**
-     * Copies the settings of another configuration. The copy belongs to no exercise yet: the exercise and its key are not
-     * taken over, because they identify the source's exercise. The caller attaches the copy to the exercise it is for.
-     *
-     * @param inputConfig the configuration whose settings are copied
-     */
-    public PlagiarismDetectionConfig(PlagiarismDetectionConfig inputConfig) {
-        this.exercise = null;
-        this.exerciseId = null;
-        this.continuousPlagiarismControlEnabled = inputConfig.continuousPlagiarismControlEnabled;
-        this.continuousPlagiarismControlPostDueDateChecksEnabled = inputConfig.continuousPlagiarismControlPostDueDateChecksEnabled;
-        this.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod = inputConfig.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod;
-        this.similarityThreshold = inputConfig.similarityThreshold;
-        this.minimumScore = inputConfig.minimumScore;
-        this.minimumSize = inputConfig.minimumSize;
-    }
-
     @Column(name = "continuous_plagiarism_control_enabled")
     private boolean continuousPlagiarismControlEnabled = false;
 
@@ -101,17 +81,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
 
     public Long getExerciseId() {
         return exerciseId;
-    }
-
-    /**
-     * Set all sensitive information to placeholders, so no info about plagiarism checks gets leaked to students through json.
-     */
-    public void filterSensitiveInformation() {
-        continuousPlagiarismControlEnabled = false;
-        continuousPlagiarismControlPostDueDateChecksEnabled = false;
-        similarityThreshold = -1;
-        minimumScore = -1;
-        minimumSize = -1;
     }
 
     public boolean isContinuousPlagiarismControlEnabled() {

@@ -20,7 +20,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguratio
  * deliberately absent — short name, description, semester, language, time zone, max points, the enrolment start date
  * and confirmation message, and the instructor-facing onboarding and data-retention flags. The two Athena flags stay
  * in, unlike the rest of the Athena configuration: student-facing feedback-request controls on this path gate on them.
- * {@code learningPathsEnabled} and {@code trainingEnabled} are gone too: which tabs to offer now comes from
+ * {@code learningPathsEnabled} is gone too: which tabs to offer now comes from
  * {@link CourseAvailableTabsDTO}. Content collections are absent because each tab loads what it needs, and
  * {@code tutorialGroupsConfiguration} because it was never initialised on this path either.
  *

@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseLifecycle;
@@ -95,10 +96,8 @@ public class AthenaScheduleService {
      * @param exercise exercise to schedule Athena for
      */
     public void scheduleExerciseForAthenaIfRequired(Exercise exercise) {
-        // Neither caller hands over an exercise whose course carries the configuration, and without it the check
-        // below answers false for every exercise and cancels the tasks it should schedule.
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (!exercise.areFeedbackSuggestionsEnabled()) {
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
             cancelScheduledAthena(exercise.getId());
             return;
         }
@@ -107,24 +106,24 @@ public class AthenaScheduleService {
             return;
         }
 
-        scheduleExerciseForAthena(exercise);
+        scheduleExerciseForAthena(exercise, athenaConfig);
     }
 
-    private void scheduleExerciseForAthena(Exercise exercise) {
+    private void scheduleExerciseForAthena(Exercise exercise, CourseAthenaConfigDTO athenaConfig) {
         // check if already scheduled for exercise. if so, cancel.
         // no exercise should be scheduled for Athena more than once.
         cancelScheduledAthena(exercise.getId());
 
-        final ScheduledFuture<?> future = exerciseLifecycleService.scheduleTask(exercise, ExerciseLifecycle.DUE, athenaRunnableForExercise(exercise));
+        final ScheduledFuture<?> future = exerciseLifecycleService.scheduleTask(exercise, ExerciseLifecycle.DUE, athenaRunnableForExercise(exercise, athenaConfig));
 
         scheduledAthenaTasks.put(exercise.getId(), future);
         log.debug("Scheduled Athena for Exercise '{}' (#{}) for {}.", exercise.getTitle(), exercise.getId(), exercise.getDueDate());
     }
 
     @NonNull
-    private Runnable athenaRunnableForExercise(Exercise exercise) {
+    private Runnable athenaRunnableForExercise(Exercise exercise, CourseAthenaConfigDTO athenaConfig) {
         // Handed to a scheduler, so this lambda is its own entry point on a pooled thread.
-        return () -> SecurityUtils.runAsSystem(() -> athenaSubmissionSendingService.sendSubmissions(exercise));
+        return () -> SecurityUtils.runAsSystem(() -> athenaSubmissionSendingService.sendSubmissions(exercise, athenaConfig));
     }
 
     /**

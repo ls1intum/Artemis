@@ -19,7 +19,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationWithSubmissionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromStudentDTO;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
@@ -226,7 +226,8 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         QuizExercise quizExercise = createEndedCourseQuiz();
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, null);
         QuizSubmissionFromStudentDTO submissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
-        Result practiceResult = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/practice", submissionDTO, Result.class, HttpStatus.OK);
+        ResultAfterEvaluationWithSubmissionDTO practiceResult = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/practice", submissionDTO,
+                ResultAfterEvaluationWithSubmissionDTO.class, HttpStatus.OK);
         assertThat(practiceResult).isNotNull();
 
         StudentParticipation participation = participationRepository.findByExerciseId(quizExercise.getId()).stream().map(StudentParticipation.class::cast)

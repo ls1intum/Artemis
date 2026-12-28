@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -41,6 +42,17 @@ public record QuizExerciseCreateDTO(@NotEmpty String title, ZonedDateTime releas
      * @return the {@link QuizExerciseCreateDTO} with properties and quiz question DTOs set from the domain object
      */
     public static QuizExerciseCreateDTO of(QuizExercise quizExercise) {
+        return of(quizExercise, null);
+    }
+
+    /**
+     * Creates a {@link QuizExerciseCreateDTO} like {@link #of(QuizExercise)} that also requests a name for the channel of the quiz.
+     *
+     * @param quizExercise the {@link QuizExercise} domain object to convert
+     * @param channelName  the requested name of the channel, or null for the default name
+     * @return the {@link QuizExerciseCreateDTO}
+     */
+    public static QuizExerciseCreateDTO of(QuizExercise quizExercise, @Nullable String channelName) {
         List<QuizQuestionCreateDTO> questionDTOs = quizExercise.getQuizQuestions().stream().map(QuizQuestionCreateDTO::of).toList();
         Set<QuizBatchCreationDTO> quizBatchDTOs = Optional.ofNullable(quizExercise.getQuizBatches()).orElse(Set.of()).stream().map(QuizBatchCreationDTO::of)
                 .collect(Collectors.toSet());
@@ -49,9 +61,10 @@ public record QuizExerciseCreateDTO(@NotEmpty String title, ZonedDateTime releas
         if (Hibernate.isInitialized(quizExercise.getCompetencyLinks()) && quizExercise.getCompetencyLinks() != null) {
             competencyLinkDTOs = quizExercise.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet());
         }
+        Set<String> categories = Hibernate.isInitialized(quizExercise.getCategories()) ? quizExercise.getCategories() : null;
         return new QuizExerciseCreateDTO(quizExercise.getTitle(), quizExercise.getReleaseDate(), quizExercise.getStartDate(), quizExercise.getDueDate(),
-                quizExercise.getDifficulty(), quizExercise.getMode(), quizExercise.getIncludedInOverallScore(), competencyLinkDTOs, quizExercise.getCategories(),
-                quizExercise.getChannelName(), quizExercise.isRandomizeQuestionOrder(), quizExercise.getQuizMode(), quizExercise.getDuration(), quizBatchDTOs, questionDTOs);
+                quizExercise.getDifficulty(), quizExercise.getMode(), quizExercise.getIncludedInOverallScore(), competencyLinkDTOs, categories, channelName,
+                quizExercise.isRandomizeQuestionOrder(), quizExercise.getQuizMode(), quizExercise.getDuration(), quizBatchDTOs, questionDTOs);
     }
 
     /**
@@ -77,13 +90,11 @@ public record QuizExerciseCreateDTO(@NotEmpty String title, ZonedDateTime releas
         // they are passed to createQuizExercise() directly and resolved there
         quizExercise.setCompetencyLinks(Set.of());
         quizExercise.setCategories(categories == null ? Set.of() : categories);
-        quizExercise.setChannelName(channelName);
         quizExercise.setRandomizeQuestionOrder(randomizeQuestionOrder != null ? randomizeQuestionOrder : Boolean.FALSE);
         quizExercise.setQuizMode(quizMode);
         quizExercise.setDuration(duration);
         quizExercise.setQuizBatches(Optional.ofNullable(quizBatches).orElse(Set.of()).stream().map(QuizBatchCreationDTO::toDomainObject).collect(Collectors.toSet()));
         quizExercise.setQuizQuestions(quizQuestions.stream().map(QuizQuestionCreateDTO::toDomainObject).toList());
-        quizExercise.setAllowedNumberOfAttempts(1);
         return quizExercise;
     }
 }

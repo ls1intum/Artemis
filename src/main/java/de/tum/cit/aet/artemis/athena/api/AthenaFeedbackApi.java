@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.athena.dto.TextFeedbackDTO;
 import de.tum.cit.aet.artemis.athena.service.AthenaFeedbackSendingService;
 import de.tum.cit.aet.artemis.athena.service.AthenaFeedbackSuggestionsService;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -40,18 +41,19 @@ public class AthenaFeedbackApi extends AbstractAthenaApi {
         this.athenaFeedbackSuggestionsService = athenaFeedbackSuggestionsService;
     }
 
-    public List<TextFeedbackDTO> getTextFeedbackSuggestions(TextExercise exercise, TextSubmission submission, boolean isGraded, @Nullable User user) throws NetworkingException {
-        return athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(exercise, submission, isGraded, user);
+    public List<TextFeedbackDTO> getTextFeedbackSuggestions(TextExercise exercise, CourseAthenaConfigDTO athenaConfig, TextSubmission submission, boolean isGraded,
+            @Nullable User user) throws NetworkingException {
+        return athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(exercise, athenaConfig, submission, isGraded, user);
     }
 
-    public List<ProgrammingFeedbackDTO> getProgrammingFeedbackSuggestions(ProgrammingExercise exercise, ProgrammingSubmission submission, boolean isGraded, @Nullable User user)
-            throws NetworkingException {
-        return athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(exercise, submission, isGraded, user);
+    public List<ProgrammingFeedbackDTO> getProgrammingFeedbackSuggestions(ProgrammingExercise exercise, CourseAthenaConfigDTO athenaConfig, ProgrammingSubmission submission,
+            boolean isGraded, @Nullable User user) throws NetworkingException {
+        return athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(exercise, athenaConfig, submission, isGraded, user);
     }
 
-    public List<ModelingFeedbackDTO> getModelingFeedbackSuggestions(ModelingExercise exercise, ModelingSubmission submission, boolean isGraded, @Nullable User user)
-            throws NetworkingException {
-        return athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(exercise, submission, isGraded, user);
+    public List<ModelingFeedbackDTO> getModelingFeedbackSuggestions(ModelingExercise exercise, CourseAthenaConfigDTO athenaConfig, ModelingSubmission submission, boolean isGraded,
+            @Nullable User user) throws NetworkingException {
+        return athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(exercise, athenaConfig, submission, isGraded, user);
     }
 
     public void checkRateLimitOrThrow(StudentParticipation participation) {
@@ -66,7 +68,7 @@ public class AthenaFeedbackApi extends AbstractAthenaApi {
         return athenaFeedbackSuggestionsService.submissionHasAthenaResult(submission);
     }
 
-    public void sendFeedback(Exercise exercise, Submission submission, List<Feedback> feedbacks) {
-        athenaFeedbackSendingService.sendFeedback(exercise, submission, feedbacks);
+    public void sendFeedback(Exercise exercise, CourseAthenaConfigDTO athenaConfig, Submission submission, List<Feedback> feedbacks) {
+        athenaFeedbackSendingService.sendFeedback(exercise, athenaConfig, submission, feedbacks);
     }
 }

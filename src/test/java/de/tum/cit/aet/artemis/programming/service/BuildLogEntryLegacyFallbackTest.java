@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.repository.BuildLogEntryRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
@@ -117,7 +118,7 @@ class BuildLogEntryLegacyFallbackTest {
         aggregate.setExerciseId(EXERCISE_ID);
         Result assessment = new Result();
         assessment.setId(FAILED_RESULT_ID - 1);
-        List<BuildLogEntry> logs = List.of(new BuildLogEntry(aggregate.getCompletionDate(), "compilation failed"));
+        List<BuildLogLine> logs = List.of(new BuildLogLine(aggregate.getCompletionDate(), "compilation failed"));
         when(failedBuildLogService.readBuildLogsForUpdate(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID)).thenReturn(Optional.of(logs));
         when(failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID, assessment.getId(), aggregate.getCompletionDate(), logs))
                 .thenThrow(new UncheckedIOException(new IOException("disk full"))).thenReturn(logs);
@@ -135,7 +136,7 @@ class BuildLogEntryLegacyFallbackTest {
         ProgrammingSubmission submission = new ProgrammingSubmission();
         submission.setId(SUBMISSION_ID);
         when(programmingSubmissionRepository.findExerciseIdBySubmissionId(SUBMISSION_ID)).thenReturn(Optional.of(EXERCISE_ID));
-        List<BuildLogEntry> stored = List.of(new BuildLogEntry(ZonedDateTime.parse("2200-01-10T12:00:00Z"), "this result's own logs"));
+        List<BuildLogLine> stored = List.of(new BuildLogLine(ZonedDateTime.parse("2200-01-10T12:00:00Z"), "this result's own logs"));
         when(failedBuildLogService.getBuildLogs(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID)).thenReturn(Optional.of(stored));
 
         assertThat(buildLogEntryService.getBuildLogs(submission, FAILED_RESULT_ID)).as("the file of the requested result answers the request").isEqualTo(stored);
@@ -150,7 +151,7 @@ class BuildLogEntryLegacyFallbackTest {
         stubLegacyRows();
 
         assertThat(buildLogEntryService.getBuildLogs(submission, FAILED_RESULT_ID)).as("the rows answer for the failed build they can only have come from")
-                .extracting(BuildLogEntry::getLog).containsExactly("the earlier failure");
+                .extracting(BuildLogLine::log).containsExactly("the earlier failure");
     }
 
     @Test

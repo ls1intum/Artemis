@@ -76,12 +76,11 @@ class IrisChatWebsocketTest extends AbstractIrisIntegrationTest {
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise, user);
         IrisMessage message = IrisMessageFactory.createIrisMessageForSession(irisSession);
         message.addContent(createMockContent(), createMockContent());
-        message.setMessageDifferentiator(101010);
-        irisChatWebsocketService.sendMessage(irisSession, message, null, null);
+        irisChatWebsocketService.sendUserMessage(irisSession, message, 101010);
 
         var expectedRateLimitInfo = irisRateLimitService.getRateLimitInformation(irisSession, user);
         verify(websocketMessagingService, times(1)).sendMessageToUser(eq(TEST_PREFIX + "student1"), userTopic("/topic/iris/" + irisSession.getId()),
-                eq(new IrisChatWebsocketDTO(IrisMessageResponseDTO.of(message), expectedRateLimitInfo, null, null, null, null, null, null)));
+                eq(new IrisChatWebsocketDTO(IrisMessageResponseDTO.of(message, 101010), expectedRateLimitInfo, null, null, null, null, null, null)));
     }
 
     @Test

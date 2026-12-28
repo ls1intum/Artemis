@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
@@ -108,6 +109,8 @@ public class ProgrammingExerciseUpdateResource {
 
     private final SubmissionPolicyRepository submissionPolicyRepository;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public ProgrammingExerciseUpdateResource(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             CourseService courseService, ExerciseService exerciseService, ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService,
@@ -115,8 +118,9 @@ public class ProgrammingExerciseUpdateResource {
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, ExerciseVersionService exerciseVersionService, ParticipationRepository participationRepository,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard, ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard,
             ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository,
-            RepositoryReopenService repositoryReopenService) {
+            RepositoryReopenService repositoryReopenService, ExerciseConfigurationService exerciseConfigurationService) {
         this.repositoryReopenService = repositoryReopenService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseUpdateMappingService = programmingExerciseUpdateMappingService;
         this.programmingExerciseDraftGuard = programmingExerciseDraftGuard;
@@ -245,8 +249,8 @@ public class ProgrammingExerciseUpdateResource {
 
             // Only save after checking for errors
             ProgrammingExercise savedProgrammingExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(updatedProgrammingExercise, buildConfig,
-                    notificationText, originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset,
-                    originalProblemStatement);
+                    updateDTO.settings(), notificationText, originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate,
+                    originalBuildAndTestOffset, originalProblemStatement);
 
             exerciseService.logUpdate(updatedProgrammingExercise, updatedProgrammingExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
@@ -261,9 +265,10 @@ public class ProgrammingExerciseUpdateResource {
             else {
                 exerciseVersionService.createExerciseVersion(savedProgrammingExercise, user);
             }
-            // The submission policy is not part of this update, which leaves it as it is, and the response carries the stored one.
+            // The submission policy is not part of this update, which leaves it as it is, and the response carries the stored one, like the stored settings.
             var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId());
-            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig, submissionPolicy));
+            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig, submissionPolicy,
+                    exerciseConfigurationService.loadConfigurations(savedProgrammingExercise)));
         }
     }
 

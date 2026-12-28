@@ -229,9 +229,8 @@ public class LectureService {
             throw new BadRequestAlertException("The course belonging to this lecture does not exist", "lecture", "courseNotFound");
         }
         Set<Long> completed = lectureUnitRepository.findCompletedUnitIdsForLectureAndUser(lectureId, user.getId());
-        lecture.getLectureUnits().stream().filter(Objects::nonNull).forEach(unit -> unit.setCompleted(completed.contains(unit.getId())));
         Lecture filteredLecture = filterLectureContentForUser(lecture, user);
-        return convertToLectureDetailsDTO(filteredLecture);
+        return convertToLectureDetailsDTO(filteredLecture, completed, user);
     }
 
     /**
@@ -273,12 +272,15 @@ public class LectureService {
         return lecture;
     }
 
-    private LectureDetailsDTO convertToLectureDetailsDTO(Lecture lecture) {
-        LectureDetailsDTO.CourseDTO courseDTO = Optional.ofNullable(lecture.getCourse()).map(this::mapCourse).orElse(null);
+    private LectureDetailsDTO convertToLectureDetailsDTO(Lecture lecture, Set<Long> completedUnitIds, User user) {
+        boolean formativeFeedbackEnabled = isFormativeFeedbackEnabled(lecture.getCourse());
+        LectureDetailsDTO.CourseDTO courseDTO = mapCourse(lecture.getCourse(), formativeFeedbackEnabled);
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(), null);
         var hiddenSlides = hiddenSlidesByUnit(lecture.getLectureUnits());
-        var exerciseIds = lecture.getLectureUnits().stream().filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast).map(unit -> unit.getExercise().getId())
+        var exercises = lecture.getLectureUnits().stream().filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast).map(ExerciseUnit::getExercise)
                 .collect(Collectors.toSet());
+        var exerciseIds = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
+        var assignedTeamIds = exerciseService.findAssignedTeamIds(exercises, user.getId());
         Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> links = new HashMap<>();
         if (competencyApi.isPresent() && !exerciseIds.isEmpty()) {
             for (var link : competencyApi.get().getExerciseCompetencySummaries(exerciseIds)) {
@@ -287,16 +289,21 @@ public class LectureService {
             }
         }
         List<LectureDetailsDTO.LectureUnitDetailsDTO> lectureUnits = lecture.getLectureUnits().stream().filter(Objects::nonNull)
-                .map(lectureUnit -> mapLectureUnit(lectureUnit, lectureReference, hiddenSlides.getOrDefault(lectureUnit.getId(), Set.of()), links)).toList();
+                .map(lectureUnit -> mapLectureUnit(lectureUnit, completedUnitIds.contains(lectureUnit.getId()), lectureReference,
+                        hiddenSlides.getOrDefault(lectureUnit.getId(), Set.of()), links, assignedTeamIds, formativeFeedbackEnabled))
+                .toList();
         return new LectureDetailsDTO(lecture.getId(), lecture.getTitle(), lecture.getDescription(), lecture.getStartDate(), lecture.getEndDate(), lecture.isTutorialLecture(),
                 courseDTO, lectureUnits);
     }
 
-    private LectureDetailsDTO.CourseDTO mapCourse(Course course) {
-        // the discussion section reads this switch, and neither details query fetches the lazy configuration
-        courseAthenaConfigRepository.attachTo(course);
+    // the feedback request of an exercise unit depends on this setting of the course
+    private boolean isFormativeFeedbackEnabled(Course course) {
+        return courseAthenaConfigRepository.findConfigOrDisabled(course.getId()).formativeFeedbackEnabled();
+    }
+
+    private LectureDetailsDTO.CourseDTO mapCourse(Course course, boolean formativeFeedbackEnabled) {
         return new LectureDetailsDTO.CourseDTO(course.getId(), course.getTitle(), course.getShortName(), course.getCourseInformationSharingConfiguration(),
-                course.isAthenaFormativeFeedbackEnabled());
+                formativeFeedbackEnabled);
     }
 
     private LectureDetailsDTO.AttachmentDTO mapAttachment(Attachment attachment) {
@@ -378,18 +385,23 @@ public class LectureService {
         if (!authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)) {
             throw new AccessForbiddenException("LectureUnit", lectureUnitId);
         }
-        lectureUnit.setCompleted(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, user.getId()).isPresent());
+        boolean completed = lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, user.getId()).isPresent();
+        Map<Long, Long> assignedTeamIds = Map.of();
         if (lectureUnit instanceof ExerciseUnit exerciseUnit && exerciseUnit.getExercise() != null) {
             exerciseService.enrichLectureExercises(Map.of(exerciseUnit.getExercise().getId(), exerciseUnit.getExercise()), user);
+            assignedTeamIds = exerciseService.findAssignedTeamIds(List.of(exerciseUnit.getExercise()), user.getId());
         }
         Lecture lecture = lectureUnit.getLecture();
+        boolean formativeFeedbackEnabled = isFormativeFeedbackEnabled(lecture.getCourse());
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(),
-                mapCourse(lecture.getCourse()));
-        return mapLectureUnit(lectureUnit, lectureReference, hiddenSlidesByUnit(List.of(lectureUnit)).getOrDefault(lectureUnitId, Set.of()), null);
+                mapCourse(lecture.getCourse(), formativeFeedbackEnabled));
+        return mapLectureUnit(lectureUnit, completed, lectureReference, hiddenSlidesByUnit(List.of(lectureUnit)).getOrDefault(lectureUnitId, Set.of()), null, assignedTeamIds,
+                formativeFeedbackEnabled);
     }
 
-    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnit lectureUnit, LectureDetailsDTO.LectureReferenceDTO lectureReference, Set<Integer> hiddenSlides,
-            @Nullable Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> exerciseLinks) {
+    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnit lectureUnit, boolean completed, LectureDetailsDTO.LectureReferenceDTO lectureReference,
+            Set<Integer> hiddenSlides, @Nullable Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> exerciseLinks, Map<Long, Long> assignedTeamIds,
+            boolean formativeFeedbackEnabled) {
         List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks;
         if (exerciseLinks != null && lectureUnit instanceof ExerciseUnit exerciseUnit) {
             competencyLinks = exerciseLinks.getOrDefault(exerciseUnit.getExercise().getId(), List.of());
@@ -398,7 +410,6 @@ public class LectureService {
             competencyLinks = lectureUnit.getCompetencyLinks() == null ? List.of()
                     : lectureUnit.getCompetencyLinks().stream().filter(Objects::nonNull).map(this::mapCompetencyLink).toList();
         }
-        boolean completed = lectureUnit.isCompleted();
         boolean visibleToStudents = lectureUnit.isVisibleToStudents();
 
         switch (lectureUnit) {
@@ -413,7 +424,8 @@ public class LectureService {
                         attachmentVideoUnit.getVideoSource(), videoSourceType, youtubeVideoId, null);
             }
             case ExerciseUnit exerciseUnit -> {
-                ExerciseOverviewDTO exerciseOverview = Optional.ofNullable(exerciseUnit.getExercise()).map(ExerciseOverviewDTO::of).orElse(null);
+                ExerciseOverviewDTO exerciseOverview = Optional.ofNullable(exerciseUnit.getExercise())
+                        .map(exercise -> ExerciseOverviewDTO.of(exercise, formativeFeedbackEnabled, assignedTeamIds.get(exercise.getId()))).orElse(null);
                 return new LectureDetailsDTO.ExerciseUnitDTO(exerciseUnit.getId(), lectureReference, exerciseUnit.getName(), exerciseUnit.getReleaseDate(), completed,
                         visibleToStudents, competencyLinks, exerciseOverview, null);
             }

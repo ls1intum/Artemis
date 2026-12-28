@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
@@ -118,8 +119,7 @@ public class PyrisDTOService {
      * @return the converted PyrisSubmissionDTO
      */
     public PyrisSubmissionDTO toPyrisSubmissionDTO(@NonNull ProgrammingSubmission submission, Map<String, String> uncommittedFiles) {
-        var buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission).stream()
-                .map(buildLogEntry -> new PyrisBuildLogEntryDTO(toInstant(buildLogEntry.getTime()), buildLogEntry.getLog())).toList();
+        var buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission).stream().map(line -> new PyrisBuildLogEntryDTO(toInstant(line.time()), line.log())).toList();
         var participation = (ProgrammingExerciseParticipation) submission.getParticipation();
         var committed = getFilteredRepositoryContents(participation);
         Map<String, String> committedFiles = committed.files();
@@ -318,23 +318,18 @@ public class PyrisDTOService {
         if (latestResult == null) {
             return null;
         }
-        if (submission.getParticipation() != null && submission.getParticipation().getExercise() instanceof ProgrammingExercise programmingExercise) {
-            // the automatic test-case and SCA feedback lives in typed tables - attach the synthesized legacy
-            // views so the Iris context keeps containing it (explicit exercise context, the graph is detached)
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(latestResult, programmingExercise, false);
-        }
-        var feedbacks = latestResult.getFeedbacks().stream().map(feedback -> {
-            var text = feedback.getDetailText();
-            if (feedback.getHasLongFeedbackText()) {
-                text = feedback.getLongFeedback().orElseThrow().getText();
-            }
-            var testCase = feedback.getTestCase();
-            var testCaseName = testCase == null ? feedback.getText() : testCase.getTestName();
+        // the exercise is passed explicitly, because the result does not reach it without lazy loading
+        List<FeedbackItemDTO> items = submission.getParticipation() != null && submission.getParticipation().getExercise() instanceof ProgrammingExercise programmingExercise
+                ? programmingFeedbackSynthesizerService.loadFeedbackItems(latestResult, programmingExercise, false)
+                : FeedbackItemDTO.ofStored(latestResult);
+        var feedbacks = items.stream().map(item -> {
+            var testCase = item.testCase();
+            var testCaseName = testCase == null ? item.text() : testCase.testName();
             // positive is the authoritative outcome and is TRI-STATE: true=passed, false=failed,
             // null=not executed (Artemis semantics). Forward it verbatim so Pyris never shows an
             // unexecuted test as a failure. hasTestCase distinguishes a real test case from non-test
             // feedback (which is otherwise stuffed into testCaseName above).
-            return new PyrisFeedbackDTO(text, testCaseName, Objects.requireNonNullElse(feedback.getCredits(), 0D), feedback.isPositive(), testCase != null);
+            return new PyrisFeedbackDTO(item.fullText(), testCaseName, Objects.requireNonNullElse(item.credits(), 0D), item.positive(), testCase != null);
         }).toList();
 
         return new PyrisResultDTO(toInstant(latestResult.getCompletionDate()), latestResult.isSuccessful(), feedbacks);

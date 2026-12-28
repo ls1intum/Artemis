@@ -174,7 +174,6 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendOneMessage_forwardsPyrisResponseViaWebsocket(IrisChatMode mode) throws Exception {
         IrisChatSession session = createSessionForUser(mode, "student1");
         IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
-        messageToSend.setMessageDifferentiator(1453);
 
         mockChatResponse(dto -> {
             assertThat(dto.settings().authenticationToken()).isNotNull();
@@ -182,7 +181,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend, 1453), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -1081,7 +1080,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
             List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
                     .toList();
-            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), uncommittedFiles, List.of(combinedViewContext));
+            var requestDto = new IrisMessageRequestDTO(contentDtos, null, uncommittedFiles, List.of(combinedViewContext));
 
             mockChatResponse(dto -> {
                 // Lecture context must be dropped for non-LECTURE_CHAT sessions
@@ -1150,7 +1149,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         private IrisMessageRequestDTO buildTextRequestDto(IrisChatSession session, Map<String, String> uncommittedFiles) {
             IrisMessage source = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
             List<IrisMessageContentDTO> contentDtos = source.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null)).toList();
-            return new IrisMessageRequestDTO(contentDtos, source.getMessageDifferentiator(), uncommittedFiles, null, null);
+            return new IrisMessageRequestDTO(contentDtos, null, uncommittedFiles, null, null);
         }
 
         private ProgrammingExerciseStudentParticipation provisionProgrammingRepositories(ProgrammingExercise exercise) throws GitAPIException, IOException, URISyntaxException {
@@ -1771,7 +1770,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
             List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
                     .toList();
-            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), Map.of(), new IrisPendingContextDTO(null, lecture.getId()), null);
+            var requestDto = new IrisMessageRequestDTO(contentDtos, null, Map.of(), new IrisPendingContextDTO(null, lecture.getId()), null);
 
             request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.BAD_REQUEST);
         }
@@ -1842,7 +1841,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
         private IrisMessageRequestDTO buildRequestWithContext(IrisMessage message, List<IrisMessageContextDTO> context) {
             List<IrisMessageContentDTO> contentDtos = message.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null)).toList();
-            return new IrisMessageRequestDTO(contentDtos, message.getMessageDifferentiator(), Map.of(), context);
+            return new IrisMessageRequestDTO(contentDtos, null, Map.of(), context);
         }
     }
 

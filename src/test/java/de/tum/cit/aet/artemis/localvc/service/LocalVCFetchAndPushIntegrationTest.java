@@ -31,6 +31,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.RemoteRefUpdate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -58,11 +59,14 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
@@ -75,6 +79,7 @@ import de.tum.cit.aet.artemis.programming.dto.ReopenDateChangeDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDatesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 /**
@@ -149,6 +154,16 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
     }
 
     /**
+     * Creates the given exercise via REST API and loads it from the database, together with its auxiliary repositories.
+     */
+    private ProgrammingExercise createProgrammingExerciseViaApi(ProgrammingExercise newExercise, @Nullable String channelName) throws Exception {
+        var createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig(), null, ExerciseSettingsDTO.NONE.withChannelName(channelName)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        return programmingExerciseRepository.findByIdWithAuxiliaryRepositoriesElseThrow(createdExercise.id());
+    }
+
+    /**
      * Creates a programming exercise via REST API which automatically creates template, solution, and tests repositories.
      */
     private ProgrammingExercise createProgrammingExerciseViaApi(String channelName) throws Exception {
@@ -158,10 +173,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
         newExercise.setAllowOfflineIde(true);
-        newExercise.setChannelName(channelName);
 
-        return request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+        return createProgrammingExerciseViaApi(newExercise, channelName);
     }
 
     /**
@@ -172,10 +185,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
         newExercise.setAllowOfflineIde(true);
-        newExercise.setChannelName(channelName);
         newExercise.setMode(ExerciseMode.TEAM);
-        ProgrammingExercise exercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+        ProgrammingExercise exercise = createProgrammingExerciseViaApi(newExercise, channelName);
 
         Team team = new Team();
         team.setName(teamShortName);
@@ -199,7 +210,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
         newExercise.setAllowOfflineIde(true);
-        newExercise.setChannelName("test-aux-repo");
 
         // Add auxiliary repository configuration
         AuxiliaryRepository auxRepo = new AuxiliaryRepository();
@@ -208,8 +218,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         auxRepo.setDescription("Auxiliary repository for testing");
         newExercise.setAuxiliaryRepositories(Set.of(auxRepo));
 
-        return request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+        return createProgrammingExerciseViaApi(newExercise, "test-aux-repo");
     }
 
     /**
@@ -738,10 +747,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
             newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
             newExercise.setAllowOfflineIde(true);
-            newExercise.setChannelName("test-team-exercise");
             newExercise.setMode(ExerciseMode.TEAM);
-            ProgrammingExercise exercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                    CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi(newExercise, "test-team-exercise");
 
             String projectKey = exercise.getProjectKey();
 
@@ -795,10 +802,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().plusHours(1), ZonedDateTime.now().plusDays(7), course);
             newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
             newExercise.setAllowOfflineIde(true);
-            newExercise.setChannelName("test-team-before-start");
             newExercise.setMode(ExerciseMode.TEAM);
-            ProgrammingExercise exercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                    CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi(newExercise, "test-team-before-start");
 
             String projectKey = exercise.getProjectKey();
 
@@ -843,10 +848,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(2), ZonedDateTime.now().plusDays(7), course);
             newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
             newExercise.setAllowOfflineIde(true);
-            newExercise.setChannelName("test-team-after-due");
             newExercise.setMode(ExerciseMode.TEAM);
-            ProgrammingExercise exercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                    CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi(newExercise, "test-team-after-due");
 
             String projectKey = exercise.getProjectKey();
 
@@ -1854,8 +1857,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
             newExercise.setAllowOfflineIde(true);
 
-            return request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                    CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+            // an exam exercise has no channel
+            return createProgrammingExerciseViaApi(newExercise, null);
         }
 
         @BeforeEach
@@ -2188,13 +2191,13 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Create an instructor exam test run, including its participation and repository.
             CreateTestRunDTO testRunConfiguration = new CreateTestRunDTO(exam.getId(), List.of(examProgrammingExercise.getId()), 3600);
-            StudentExam instructorTestRunExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs", testRunConfiguration,
-                    StudentExam.class, HttpStatus.OK);
+            var instructorTestRunExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs", testRunConfiguration,
+                    StudentExamDTO.class, HttpStatus.OK);
 
             // Start the test run via conduction endpoint.
             userUtilService.changeUser(instructor1.getLogin());
-            request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.getId() + "/conduction", HttpStatus.OK,
-                    StudentExam.class);
+            request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.id() + "/conduction", HttpStatus.OK,
+                    StudentExamForConductionDTO.class);
 
             // Wait for participation to be created
             await().until(
@@ -2238,10 +2241,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
             newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
             newExercise.setAllowOfflineIde(true);
-            newExercise.setChannelName("test-team-token");
             newExercise.setMode(ExerciseMode.TEAM);
-            ProgrammingExercise exercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                    CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi(newExercise, "test-team-token");
 
             String projectKey = exercise.getProjectKey();
 

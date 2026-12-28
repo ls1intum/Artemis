@@ -60,7 +60,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     record VisibleTestCount(long resultId, long total, long passed) {
     }
 
-    // Match Result.filterSensitiveFeedbacks for typed tests and legacy automatic test feedback, without loading messages.
+    // Match FeedbackItemDTO.filterForStudents for typed tests and legacy automatic test feedback, without loading messages.
     @Query("""
             SELECT tests.resultId, COUNT(*), SUM(CASE WHEN tests.positive = TRUE THEN 1L ELSE 0L END)
             FROM (

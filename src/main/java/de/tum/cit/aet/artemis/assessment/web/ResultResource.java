@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ExternalSubmissionResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAnalysisResponseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackPageableDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultWithPointsPerGradingCriterionDTO;
@@ -164,8 +165,9 @@ public class ResultResource {
 
         final Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         final List<Result> results = resultService.resultsForExercise(participations, withSubmissions);
-        final List<ResultWithPointsPerGradingCriterionDTO> resultsWithPoints = results.stream().map(result -> resultService.calculatePointsPerGradingCriterion(result, course))
-                .toList();
+        final Map<Long, List<FeedbackItemDTO>> feedbackByResultId = programmingFeedbackSynthesizerService.loadFeedbackItems(results);
+        final List<ResultWithPointsPerGradingCriterionDTO> resultsWithPoints = results.stream()
+                .map(result -> resultService.calculatePointsPerGradingCriterion(result, feedbackByResultId.get(result.getId()), course)).toList();
 
         return ResponseEntity.ok().body(resultsWithPoints);
     }
@@ -201,10 +203,7 @@ public class ResultResource {
             throw new AccessForbiddenException("The results of this exam exercise are not available yet.");
         }
 
-        // attach the automatic test-case and SCA feedback (stored in compact typed tables) as legacy views
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result);
-
-        return new ResponseEntity<>(resultService.filterFeedbackForClient(result).stream().map(FeedbackDTO::of).toList(), HttpStatus.OK);
+        return new ResponseEntity<>(resultService.loadFeedbackForClient(result).stream().map(FeedbackDTO::of).toList(), HttpStatus.OK);
     }
 
     /**

@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -57,10 +58,12 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
 
     private final CompetencyExerciseLinkService competencyExerciseLinkService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public ProgrammingExerciseArchiveApi(ProgrammingExerciseRepository exerciseRepository, ProgrammingExerciseBuildConfigRepository buildConfigRepository,
             ProgrammingExerciseExportService exportService, ProgrammingExerciseImportFromFileService importService, UserRepository userRepository,
             CourseRepository courseRepository, CourseService courseService, AuthorizationCheckService authorizationCheckService,
-            CompetencyExerciseLinkService competencyExerciseLinkService) {
+            CompetencyExerciseLinkService competencyExerciseLinkService, ExerciseConfigurationService exerciseConfigurationService) {
         this.exerciseRepository = exerciseRepository;
         this.buildConfigRepository = buildConfigRepository;
         this.exportService = exportService;
@@ -70,6 +73,7 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
         this.courseService = courseService;
         this.authorizationCheckService = authorizationCheckService;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
     }
 
     /**
@@ -105,8 +109,10 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
             }
             competencyExerciseLinkService.updateCompetencyLinks(request, exercise);
             try {
-                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, submissionPolicy, archive, course, user);
-                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()), submissionPolicy);
+                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, ProgrammingExerciseRequestDTO.buildScriptOf(request), submissionPolicy,
+                        ProgrammingExerciseRequestDTO.settingsOf(request), archive, course, user);
+                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()), submissionPolicy,
+                        exerciseConfigurationService.loadConfigurations(imported));
             }
             catch (GitAPIException e) {
                 throw new IOException("Could not import the repositories of the programming exercise", e);

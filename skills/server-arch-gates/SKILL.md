@@ -39,7 +39,7 @@ Replace it with the test that covers the change, such as `AsyncMailArchitectureT
 | A method that sends mail               | [Mail executor](../../documentation/docs/developer/guidelines/server-development.mdx#sending-emails) |
 | A DTO record                           | DTO conventions                                     |
 | Anything holding state across requests | Caching, distributed data                           |
-| An entity or an association            | Caching, entity conventions, column mapping         |
+| An entity or an association            | Caching, transient fields, entity conventions, column mapping |
 | Anything at all in a large file        | Counted gates                                       |
 | Anything that lowercases or uppercases | Case conversion                                     |
 | Anything that serializes JSON          | Jackson version, no entity in JSON                  |
@@ -165,6 +165,10 @@ rule looks at the type of the value at each call of `WebsocketMessagingService`,
 assign the value to a variable that declares it. For the same reason, an entity has no Jackson annotations.
 Enforced by `EntityJsonArchitectureTest` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
+
+**No transient field in an entity.** An entity has only the fields that are stored. A service returns a value that it calculates or
+loads in a record, or in a map by id for a list, and the DTO factory takes it as an argument. Enforced by
+`TransientFieldArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
 
 **Endpoints opted in to access tokens.** Opting an endpoint in with `@AllowedScopes` makes it reachable by a coding agent that
 holds a personal access token, so it needs an `@EnforceAtLeast...` annotation, DTOs only in its request body and response, an
