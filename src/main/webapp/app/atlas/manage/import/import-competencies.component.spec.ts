@@ -4,9 +4,10 @@ import { ImportCompetenciesComponent } from 'app/atlas/manage/import/import-comp
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { of } from 'rxjs';
 import { CompetencyWithTailRelationDTO } from 'app/atlas/shared/entities/competency.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -52,18 +53,16 @@ describe('ImportCompetenciesComponent', () => {
     });
 
     it('should import competencies on submit', () => {
-        const competencyDTOs: CompetencyWithTailRelationDTO[] = [{ competency: { id: 1 } }, { competency: { id: 2 } }];
-        const importBulkSpy = vi.spyOn(competencyService, 'importBulk').mockReturnValue(
-            of({
-                body: competencyDTOs,
-            } as HttpResponse<CompetencyWithTailRelationDTO[]>),
-        );
+        const competencyDTOs = [new CompetencyWithTailRelationDTO(), new CompetencyWithTailRelationDTO()];
+        const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
+        const importBulkSpy = vi.spyOn(competencyService, 'importBulk').mockReturnValue(of(competencyDTOs));
         const router: Router = TestBed.inject(Router);
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         component.onSubmit();
 
         expect(importBulkSpy).toHaveBeenCalled();
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.competency.import.success', { numCompetencies: 2 });
         expect(navigateSpy).toHaveBeenCalled();
     });
 });

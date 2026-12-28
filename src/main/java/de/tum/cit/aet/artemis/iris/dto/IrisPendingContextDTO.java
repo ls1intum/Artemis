@@ -7,6 +7,7 @@ import org.jspecify.annotations.NonNull;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Pending context change forwarded with a new user message so the server can apply the switch
@@ -16,5 +17,5 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
  * @param entityId the new entity id (exerciseId / lectureId / courseId depending on mode)
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisPendingContextDTO(@NotNull @NonNull IrisChatMode mode, long entityId) {
+public record IrisPendingContextDTO(@NotNull @NonNull IrisChatMode mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long entityId) {
 }

@@ -2108,9 +2108,8 @@ components:
             should be able to do, at most 10000 characters.', maxLength: 10000, minLength: 0}
         softDueDate: {type: string, format: date-time, description: A soft due date
             for reaching the competency. Optional.}
-        masteryThreshold: {type: integer, format: int32, description: 'The progress,
-            from 1 to 100 percent, at which the competency counts as mastered.', maximum: 100,
-          minimum: 1}
+        masteryThreshold: {type: integer, format: int32, description: The minimum
+            mastery percentage required to master the competency., maximum: 100, minimum: 1}
         taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy', description: The
             taxonomy level of the competency. Optional.}
         optional: {type: boolean, description: Whether the competency is optional.
@@ -2136,12 +2135,14 @@ components:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         exercise: {$ref: '#/components/schemas/ExerciseForCompetencyDTO'}
+      required: [generatedByAi, weight]
     CompetencyLectureUnitLinkResponseDTO:
       type: object
       properties:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         lectureUnit: {$ref: '#/components/schemas/LectureUnitForCompetencyDTO'}
+      required: [generatedByAi, weight]
     CompetencyProgressConfidenceReason:
       type: string
       enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
@@ -2163,7 +2164,9 @@ components:
         masteryThreshold: {type: integer, format: int32}
         optional: {type: boolean}
         generatedByAi: {type: boolean}
-        type: {type: string}
+        type:
+          type: string
+          enum: [competency, prerequisite]
         linkedCourseCompetency: {$ref: '#/components/schemas/LinkedCourseCompetencyDTO'}
         linkedStandardizedCompetencyId: {type: integer, format: int64}
         userProgress:
@@ -2179,6 +2182,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLectureUnitLinkResponseDTO'}
           maxItems: 10000
+      required: [generatedByAi, id, masteryThreshold, optional, type]
     CourseInfoDTO:
       type: object
       properties:
@@ -2214,6 +2218,7 @@ components:
         allowOfflineIde: {type: boolean}
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}
+      required: [studentAssignedTeamIdComputed, teamMode]
     LectureReferenceDTO:
       type: object
       properties:
@@ -2512,6 +2517,7 @@ components:
         generatedByAi: {type: boolean}
         courseId: {type: integer, format: int64}
         linkedStandardizedCompetencyId: {type: integer, format: int64}
+      required: [generatedByAi, id, optional]
     ProgrammingExerciseTestCaseDTO:
       type: object
       properties:
