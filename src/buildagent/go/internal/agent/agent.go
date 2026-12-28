@@ -192,7 +192,9 @@ func (a *Agent) Run(parent context.Context) error {
 				err = errors.New("lost agent control subscription")
 				a.pause(model.Paused)
 				update = true
-			} else if !shuttingDown {
+			} else if !shuttingDown || command.Action == model.Cancel {
+				// Core has already removed a canceled job and still waits for
+				// its result, also while the agent shuts down.
 				update = a.control(command)
 			}
 		case <-a.grace:

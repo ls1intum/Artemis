@@ -84,10 +84,14 @@ func receive[T any](t *testing.T, ch <-chan T) T {
 	return zero
 }
 
+func newLab() *lab {
+	return &lab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
+		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1)}
+}
+
 func startLab(t *testing.T, slots int, timeout time.Duration) (*lab, context.CancelFunc) {
 	t.Helper()
-	l := &lab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
-		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1)}
+	l := newLab()
 	ctx, cancel := context.WithCancel(t.Context())
 	a := New(config.Config{Name: "local", Member: "artemis-1", Slots: slots, PauseGrace: 5 * time.Millisecond, Timeout: timeout, FailureLimit: 2, LogLines: 100}, l, l)
 	stopped := make(chan error, 1)
@@ -355,8 +359,7 @@ func (s *missingStore) Complete(ctx context.Context, item model.Result, canceled
 // still wait a full second for its cancellation.
 func TestMissingJobsWaitSeparately(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := &lab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), completed: make(chan model.Result, 8),
-			registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome), withdrawn: make(chan string, 1)}
+		l := newLab()
 		a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2}, &missingStore{l}, l)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
@@ -374,6 +377,29 @@ func TestMissingJobsWaitSeparately(t *testing.T) {
 		time.Sleep(3 * time.Second)
 		if cancel(); receive(t, stopped) != nil || len(l.completed) != 0 {
 			t.Fatal("did not finish cleanly")
+		}
+	})
+}
+
+// Core removes a canceled job, so nobody else would report its end.
+func TestCancellationDuringShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLab()
+		a := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, PauseGrace: 30 * time.Second, FailureLimit: 2}, &missingStore{l}, l)
+		ctx, shutdown := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- a.Run(ctx) }()
+		l.submit("job")
+		receive(t, l.started)
+		shutdown()
+		l.status(t, model.Paused)
+		l.commands <- model.Command{Action: model.Resume, Target: "local"}
+		l.commands <- model.Command{Action: model.Cancel, Target: "job"}
+		if r := receive(t, l.completed); r.Exception.Status != model.Cancelled {
+			t.Fatal("wrong cancellation result")
+		}
+		if err := receive(t, stopped); err != nil || a.paused != model.Paused {
+			t.Fatal("did not finish the shutdown")
 		}
 	})
 }
