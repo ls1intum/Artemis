@@ -72,6 +72,8 @@ interface ShownTest {
 
 const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
+/** The refusal while another save of the exercise holds it; the suggestion can be saved once that save ended. */
+const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
 
 /**
  * Suggests the security policies of a Java exercise with a language model. The dialog first says what is read and sent, because the solution is part of it,
@@ -565,11 +567,12 @@ export class SandboxPolicySuggestionDialogComponent {
     }
 
     /**
-     * Shows why the server refused a preview or a save of the change of the suggestion the dialog shows. A conflict means that the tests repository has
-     * another commit than the one the change was made for, so the suggestion is outdated, which the dialog explains itself.
+     * Shows why the server refused a preview or a save of the change of the suggestion the dialog shows. A conflict, unless another save of the exercise
+     * was running, means that the tests repository has another commit than the one the change was made for, so the suggestion is outdated, which the
+     * dialog explains itself.
      */
     private showRefusalOfShownSuggestion(error: HttpErrorResponse, fallbackKey: string): void {
-        if (error.status === 409) {
+        if (error.status === 409 && (error.error as { message?: string } | null | undefined)?.message !== EXERCISE_SAVE_RUNNING) {
             this.refused = this.suggestion();
             this.suggestion.update((suggestion) => (suggestion ? cloneWith(suggestion, { outdated: true }) : suggestion));
         } else {

@@ -517,6 +517,20 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-outdated')).not.toBeNull();
     });
 
+    it('keeps the suggestion savable if another save of the exercise is running', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValueOnce(refused(409, { message: 'error.exerciseSaveRunning' }));
+        openWith(succeeded());
+        handlers.review();
+
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        expect(comp.suggestion()?.outdated).toBeFalsy();
+        expect(comp.failure()).toBe('error.exerciseSaveRunning');
+        expect(element('sandbox-suggestion-outdated')).toBeNull();
+        expect(comp.canReview()).toBe(true);
+    });
+
     it('shows why the server refused the preview or the save', () => {
         suggestionApi.previewSuggestedPolicies.mockReturnValue(refused(400, { message: 'error.sandboxPolicyUnused', params: { path: 'test/SecurityPolicy2.yaml' } }));
         openWith(succeeded());
