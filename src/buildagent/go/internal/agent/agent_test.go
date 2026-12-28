@@ -296,7 +296,6 @@ func testDelayedCompletion(t *testing.T, reason error) {
 	if err := a.finish(t.Context(), &completion{attempt: att}); err != nil || len(a.active) != 1 || att.pending == nil || a.details.TotalBuilds != 0 {
 		t.Fatal("unwritten result released a slot")
 	}
-	a.control(model.Command{Action: model.Cancel, Target: "first"})
 	if err := a.finish(t.Context(), att.pending); err != nil || len(a.active) != 0 || a.details.TotalBuilds != 1 {
 		t.Fatal("delayed completion failed")
 	}
@@ -307,7 +306,8 @@ func testDelayedCompletion(t *testing.T, reason error) {
 }
 
 // A job that is no longer registered was canceled or given to another agent.
-// Core sends the cancellation after it has removed the job.
+// Core sends the cancellation after it has removed the job. The command can be
+// meant for the other agent, so an earlier success must not be published.
 func TestCompletionOfMissingJob(t *testing.T) {
 	cancellation := model.Command{Action: model.Cancel, Target: "missing"}
 	for _, cause := range []error{nil, errRequeue, context.DeadlineExceeded} {
@@ -340,6 +340,9 @@ func TestCompletionOfMissingJob(t *testing.T) {
 				}
 				if int64(len(store.observed)) != published || a.details.TotalBuilds != published || len(a.active) != 0 {
 					t.Fatalf("cause %v, canceled at %d: %d results", cause, canceledAt, len(store.observed))
+				}
+				if published == 1 && store.observed[0].BuildJobQueueItem.Status != model.Cancelled {
+					t.Fatalf("cause %v, canceled at %d: status %s", cause, canceledAt, store.observed[0].BuildJobQueueItem.Status)
 				}
 			})
 		}

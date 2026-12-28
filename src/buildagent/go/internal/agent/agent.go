@@ -291,6 +291,9 @@ func (a *Agent) control(cmd model.Command) bool {
 	if cmd.Action == model.Cancel {
 		if att := a.active[cmd.Target]; att != nil {
 			att.canceled = true
+			if att.pending != nil {
+				att.pending.item = nil // publish replaces the finished result
+			}
 			att.cancel(context.Canceled)
 		}
 		return false
@@ -422,6 +425,12 @@ func (a *Agent) publish(ctx context.Context, done *completion) error {
 	att := done.attempt
 	job := att.job
 	cause := context.Cause(att.ctx)
+	if att.canceled {
+		// This holds even if the build has ended before. Core cancels a job by
+		// its ID only, so the command can be meant for a later attempt on another
+		// agent. No other result of this attempt may count then.
+		cause = context.Canceled
+	}
 	if done.item == nil && errors.Is(cause, errRequeue) {
 		requeued, err := a.store.Requeue(ctx, job)
 		if err != nil {
