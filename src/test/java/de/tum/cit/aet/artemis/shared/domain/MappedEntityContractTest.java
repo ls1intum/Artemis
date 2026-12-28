@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -170,31 +171,32 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
     }
 
     @Test
-    void assignedKeysKeepNewnessCallbacksAndUpdateRatherThanInsertLoadedRows() {
+    void notificationRowsAreInsertedWithoutLoadingThemAndLoadedRowsAreUpdated() throws Exception {
         userUtilService.addUsers("mappednotifications", 1, 0, 0, 0);
         var user = userUtilService.getUserByLogin("mappednotificationsstudent1");
         var course = courseUtilService.createCourse();
-        var notification = notifications.saveAndFlush(new CourseNotification(course, (short) 1, ZonedDateTime.now(), ZonedDateTime.now().plusDays(7)));
-        var parameter = new CourseNotificationParameter(notification, "key", "before");
-        var status = new UserCourseNotificationStatus(notification, user, UserCourseNotificationStatusType.UNSEEN);
-        assertThat(parameter.isNew()).isTrue();
-        assertThat(status.isNew()).isTrue();
-        parameters.saveAndFlush(parameter);
-        statuses.saveAndFlush(status);
-        assertThat(parameter.isNew()).isFalse();
-        assertThat(status.isNew()).isFalse();
-        var loadedParameter = load(CourseNotificationParameter.class, parameter.getId());
-        var loadedStatus = load(UserCourseNotificationStatus.class, status.getId());
-        assertThat(loadedParameter.isNew()).isFalse();
-        assertThat(loadedStatus.isNew()).isFalse();
+        var newNotification = new CourseNotification(course, (short) 1, ZonedDateTime.now(), ZonedDateTime.now().plusDays(7));
+        newNotification.getParameters()
+                .addAll(List.of(new CourseNotificationParameter(newNotification, "key", "before"), new CourseNotificationParameter(newNotification, "other", "value")));
+        // one statement for the notification and one for all of its parameters
+        var notification = assertThatDb(() -> notifications.saveAndFlush(newNotification)).hasBeenCalledTimes(2);
+        assertThatDb(() -> {
+            statuses.insertUnseenForUsers(notification.getId(), Set.of(user.getId()));
+            return null;
+        }).hasBeenCalledTimes(1);
+
+        var parameterId = new CourseNotificationParameter.CourseNotificationParameterId(notification.getId(), "key");
+        var statusId = new UserCourseNotificationStatus.UserCourseNotificationStatusId(notification.getId(), user.getId());
+        var loadedParameter = load(CourseNotificationParameter.class, parameterId);
+        var loadedStatus = load(UserCourseNotificationStatus.class, statusId);
+        assertThat(loadedParameter.getValue()).isEqualTo("before");
+        assertThat(loadedStatus.getStatus()).isEqualTo(UserCourseNotificationStatusType.UNSEEN);
         loadedParameter.setValue("after");
         loadedStatus.setStatus(UserCourseNotificationStatusType.SEEN);
         parameters.saveAndFlush(loadedParameter);
         statuses.saveAndFlush(loadedStatus);
-        assertThat(load(CourseNotificationParameter.class, parameter.getId()).getValue()).isEqualTo("after");
-        assertThat(load(UserCourseNotificationStatus.class, status.getId()).getStatus()).isEqualTo(UserCourseNotificationStatusType.SEEN);
-        assertThat(Arrays.asList(mapping(CourseNotificationParameter.class).getPropertyNames())).doesNotContain("isNew");
-        assertThat(Arrays.asList(mapping(UserCourseNotificationStatus.class).getPropertyNames())).doesNotContain("isNew");
+        assertThat(load(CourseNotificationParameter.class, parameterId).getValue()).isEqualTo("after");
+        assertThat(load(UserCourseNotificationStatus.class, statusId).getStatus()).isEqualTo(UserCourseNotificationStatusType.SEEN);
     }
 
     @Test

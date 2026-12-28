@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.quiz.domain;
 import java.util.Locale;
 import java.util.Objects;
 
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import me.xdrop.fuzzywuzzy.FuzzySearch;
 
 /**
@@ -15,16 +14,16 @@ import me.xdrop.fuzzywuzzy.FuzzySearch;
  * <p>
  * Every instance is backed by a mutable {@link ShortAnswerTextSelection} entry: {@link #getText()}/{@link #setText} and {@link #isIsCorrect()}/{@link #setIsCorrect} delegate to
  * it. This preserves the pre-JSON behavior that the scoring pass ({@code ScoringStrategyShortAnswerUtil}) mutates {@code isCorrect} on a submitted text and the change persists —
- * because this object writes through to the stored selection entry. The {@code spot} (resolved object) and {@code submittedAnswer} back-reference are transient and never
+ * because this object writes through to the stored selection entry. The {@code spot} (resolved object) and {@code submittedAnswer} back-reference are never
  * stored in the entry; {@code submittedAnswer} lets {@link #isSubmittedTextCorrect} reach the owning question for its similarity settings.
  */
-public class ShortAnswerSubmittedText extends DomainObject {
+public class ShortAnswerSubmittedText {
 
-    private final transient ShortAnswerTextSelection entry;
+    private final ShortAnswerTextSelection entry;
 
-    private transient ShortAnswerSpot spot;
+    private ShortAnswerSpot spot;
 
-    private transient ShortAnswerSubmittedAnswer submittedAnswer;
+    private ShortAnswerSubmittedAnswer submittedAnswer;
 
     public ShortAnswerSubmittedText() {
         this.entry = new ShortAnswerTextSelection();
@@ -107,7 +106,7 @@ public class ShortAnswerSubmittedText extends DomainObject {
 
     @Override
     public String toString() {
-        return "ShortAnswerSubmittedText{" + "id=" + getId() + ", text='" + getText() + "'" + ", isCorrect='" + isIsCorrect() + "'" + "}";
+        return "ShortAnswerSubmittedText{" + "text='" + getText() + "'" + ", isCorrect='" + isIsCorrect() + "'" + "}";
     }
 
 }
