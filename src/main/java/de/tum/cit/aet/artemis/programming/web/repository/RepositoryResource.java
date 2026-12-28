@@ -12,10 +12,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,6 +62,8 @@ import de.tum.cit.aet.artemis.programming.web.repository.util.RepositoryExecutor
 public abstract class RepositoryResource {
 
     private static final int MAX_FILE_LINES = 5_000;
+
+    private static final String FILE_LINE_LIMIT_ERROR = "onlineEditorFileLineLimitExceeded";
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n|[\\r\\n]");
 
@@ -284,8 +288,8 @@ public abstract class RepositoryResource {
         return executeAndCheckForExceptions(() -> {
             try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
                 Repository repository = repositoryLoader.load();
-                validateFileLineCounts(submissions, repository);
-                Map<String, String> fileSaveResult = saveFileSubmissions(submissions, repository);
+                Set<String> rejectedFiles = validateFileLineCounts(submissions, repository, commit);
+                Map<String, String> fileSaveResult = saveFileSubmissions(submissions, repository, rejectedFiles);
 
                 if (commit) {
                     commitChanges(domainId, repository, userRepository.getUser());
@@ -406,7 +410,8 @@ public abstract class RepositoryResource {
         return responseEntitySuccess;
     }
 
-    private void validateFileLineCounts(List<FileSubmission> submissions, Repository repository) throws IOException {
+    private Set<String> validateFileLineCounts(List<FileSubmission> submissions, Repository repository, boolean commit) throws IOException {
+        Set<String> rejectedFiles = new HashSet<>();
         for (FileSubmission submission : submissions) {
             if (!exceedsFileLineLimit(submission.getFileContent())) {
                 continue;
@@ -414,10 +419,15 @@ public abstract class RepositoryResource {
             String fileName = submission.getFileName();
             Optional<File> existingFile = gitService.getFileByName(repository, fileName).filter(File::isFile);
             if (existingFile.isEmpty() || !exceedsFileLineLimit(new String(Files.readAllBytes(existingFile.get().toPath()), StandardCharsets.UTF_8))) {
-                throw new BadRequestAlertException("Shorten the file to " + MAX_FILE_LINES + " lines or fewer before saving.", "repository", "onlineEditorFileLineLimitExceeded",
-                        Map.of("fileName", fileName, "maxLines", MAX_FILE_LINES));
+                // A commit must fail before any file is written. A plain save can still persist the other edits.
+                if (commit) {
+                    throw new BadRequestAlertException("Shorten the file to " + MAX_FILE_LINES + " lines or fewer before saving.", "repository", FILE_LINE_LIMIT_ERROR,
+                            Map.of("fileName", fileName, "maxLines", MAX_FILE_LINES));
+                }
+                rejectedFiles.add(fileName);
             }
         }
+        return rejectedFiles;
     }
 
     private static boolean exceedsFileLineLimit(String content) {
@@ -436,14 +446,19 @@ public abstract class RepositoryResource {
      * Iterate through the file submissions and try to save each one. Will continue iterating when an error is encountered on updating a file and store its error in the resulting
      * Map.
      *
-     * @param submissions the file submissions (changes) that should be saved in the repository
-     * @param repository  the git repository in which the file changes should be saved
+     * @param submissions   the file submissions (changes) that should be saved in the repository
+     * @param repository    the git repository in which the file changes should be saved
+     * @param rejectedFiles files that exceed the line limit
      * @return a map of <filename, error | null>
      */
-    protected Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository) {
+    protected Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository, Set<String> rejectedFiles) {
         // If updating the file fails due to an IOException, we send an error message for the specific file and try to update the rest
         Map<String, String> fileSaveResult = new HashMap<>();
         submissions.forEach(submission -> {
+            if (rejectedFiles.contains(submission.getFileName())) {
+                fileSaveResult.put(submission.getFileName(), FILE_LINE_LIMIT_ERROR);
+                return;
+            }
             try {
                 fetchAndUpdateFile(submission, repository);
                 fileSaveResult.put(submission.getFileName(), null);

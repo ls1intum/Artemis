@@ -374,16 +374,21 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      * @param files
      */
     onSavedFiles(files: { [fileName: string]: string | undefined }) {
-        const savedFiles = Object.entries(files)
-            .filter(([, error]: [string, string | undefined]) => !error)
-            .map(([fileName]) => fileName);
-        const errorFiles = Object.entries(files)
-            .filter(([, error]: [string, string | undefined]) => error)
-            .map(([fileName]) => fileName);
+        const savedFiles: string[] = [];
+        let hasOtherErrors = false;
+        for (const [fileName, error] of Object.entries(files)) {
+            if (!error) {
+                savedFiles.push(fileName);
+            } else if (error === 'onlineEditorFileLineLimitExceeded') {
+                this.alertService.error('error.onlineEditorFileLineLimitExceeded', { fileName, maxLines: 5000 });
+            } else {
+                hasOtherErrors = true;
+            }
+        }
 
         this.unsavedFiles = fromPairs(toPairs(this.unsavedFiles).filter(([fileName]) => !savedFiles.includes(fileName)));
 
-        if (errorFiles.length) {
+        if (hasOtherErrors) {
             this.onError('saveFailed');
         }
         this.monacoEditor()?.storeAnnotations(savedFiles);

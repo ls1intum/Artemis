@@ -248,8 +248,34 @@ describe('CodeEditorActionsComponent', () => {
         fixture.detectChanges();
     });
 
-    it.each(['save', 'autosave', 'submit'])('should keep rejected content unsaved after %s exceeds the file line limit', (action) => {
+    it.each(['save', 'autosave'])('should forward individual file results after a partial %s', (action) => {
         vi.useFakeTimers();
+        const files = { 'New.java': 'line\n'.repeat(5000), 'Main.java': 'edited' };
+        const result = { 'New.java': 'onlineEditorFileLineLimitExceeded', 'Main.java': undefined };
+        fixture.componentRef.setInput('unsavedFiles', files);
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        updateFilesStub.mockReturnValue(of(result));
+        fixture.detectChanges();
+
+        if (action === 'autosave') {
+            vi.advanceTimersByTime(30_000);
+        } else {
+            comp.onSave();
+        }
+
+        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith(
+            [
+                { fileName: 'New.java', fileContent: files['New.java'] },
+                { fileName: 'Main.java', fileContent: files['Main.java'] },
+            ],
+            false,
+        );
+        expect(onSavedFilesSpy).toHaveBeenCalledExactlyOnceWith(result);
+        fixture.destroy();
+    });
+
+    it('should keep rejected content unsaved after submit exceeds the file line limit', () => {
         const fileContent = 'line\n'.repeat(5000);
         fixture.componentRef.setInput('unsavedFiles', { 'Main.java': fileContent });
         comp.editorState.set(EditorState.UNSAVED_CHANGES);
@@ -260,15 +286,9 @@ describe('CodeEditorActionsComponent', () => {
         updateFilesStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'onlineEditorFileLineLimitExceeded' } })));
         fixture.detectChanges();
 
-        if (action === 'autosave') {
-            vi.advanceTimersByTime(30_000);
-        } else if (action === 'submit') {
-            comp.commit();
-        } else {
-            comp.onSave();
-        }
+        comp.commit();
 
-        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName: 'Main.java', fileContent }], action === 'submit');
+        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName: 'Main.java', fileContent }], true);
         expect(comp.unsavedFiles()).toEqual({ 'Main.java': fileContent });
         expect(comp.editorState()).toEqual(EditorState.UNSAVED_CHANGES);
         expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);

@@ -449,6 +449,19 @@ describe('CodeEditorContainerComponent', () => {
         expect(monacoEditorStub.storeAnnotations).toHaveBeenCalledWith(['a.java']);
     });
 
+    it('should keep the oversized edit and name the rejected file after a partial save', () => {
+        const content = 'line\n'.repeat(5000);
+        component.unsavedFiles = { 'Main.java': 'edited', 'New.java': content };
+        component.editorState = EditorState.SAVING;
+
+        component.onSavedFiles({ 'Main.java': undefined, 'New.java': 'onlineEditorFileLineLimitExceeded' });
+
+        expect(component.unsavedFiles).toEqual({ 'New.java': content });
+        expect(component.editorState).toBe(EditorState.UNSAVED_CHANGES);
+        expect(alertService.error).toHaveBeenCalledExactlyOnceWith('error.onlineEditorFileLineLimitExceeded', { fileName: 'New.java', maxLines: 5000 });
+        expect(monacoEditorStub.storeAnnotations).toHaveBeenCalledWith(['Main.java']);
+    });
+
     it('should set commit state to clean and emit events after inline-fix commit when no unsaved files remain', () => {
         component.unsavedFiles = {};
         component.commitState = CommitState.UNCOMMITTED_CHANGES;
