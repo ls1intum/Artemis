@@ -551,7 +551,7 @@ public class ChannelResource extends ConversationManagementResource {
     @FeatureUsage(UserFeature.CONVERSATION_ORGANIZATION)
     @PostMapping("{courseId}/channels/mark-as-read")
     @EnforceAtLeastStudent
-    public ResponseEntity<ChannelDTO> markAllChannelsOfCourseAsRead(@PathVariable Long courseId) {
+    public ResponseEntity<Void> markAllChannelsOfCourseAsRead(@PathVariable Long courseId) {
         log.debug("REST request to mark all channels of course {} as read", courseId);
         var requestingUser = userRepository.getUserWithAuthorities();
         var course = courseRepository.findByIdElseThrow(courseId);
