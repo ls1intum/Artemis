@@ -6,7 +6,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminScienceComponent } from 'app/admin/science/admin-science.component';
-import { AdminScienceService } from 'app/admin/science/admin-science.service';
 import { AdminScienceApi } from 'app/openapi/api/admin-science-api';
 import { ScienceEnabledCourse } from 'app/openapi/model/science-enabled-course';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -18,7 +17,6 @@ describe('AdminScienceComponent', () => {
     let fixture: ComponentFixture<AdminScienceComponent>;
     let component: AdminScienceComponent;
     let adminScienceApi: AdminScienceApi;
-    let adminScienceService: AdminScienceService;
     let alertService: AlertService;
 
     const enabledCourse: ScienceEnabledCourse = { courseId: 1, courseTitle: 'Course 1', courseShortName: 'C1', active: true };
@@ -26,20 +24,14 @@ describe('AdminScienceComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [AdminScienceComponent],
-            providers: [
-                MockProvider(AdminScienceApi),
-                MockProvider(AdminScienceService),
-                MockProvider(AlertService),
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [MockProvider(AdminScienceApi), MockProvider(AlertService), { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 
         adminScienceApi = TestBed.inject(AdminScienceApi);
-        adminScienceService = TestBed.inject(AdminScienceService);
         alertService = TestBed.inject(AlertService);
 
         vi.spyOn(adminScienceApi, 'getScienceEnabledCourseHistory').mockReturnValue(of([enabledCourse]));
-        vi.spyOn(adminScienceService, 'getExportAudits').mockReturnValue(of([]));
+        vi.spyOn(adminScienceApi, 'getScienceResearchExportAudits').mockReturnValue(of([]));
         vi.spyOn(adminScienceApi, 'searchSelectableCourses').mockReturnValue(of([{ id: 1, title: 'Course 1', shortName: 'C1', semester: 'WS26' }]));
 
         fixture = TestBed.createComponent(AdminScienceComponent);
@@ -166,10 +158,12 @@ describe('AdminScienceComponent', () => {
     });
 
     it('shows the stored export filters in the audit history', () => {
-        vi.mocked(adminScienceService.getExportAudits).mockReturnValue(
+        vi.mocked(adminScienceApi.getScienceResearchExportAudits).mockReturnValue(
             of([
                 {
                     id: 1,
+                    createdBy: 'admin',
+                    purpose: 'Study',
                     filter: { courseIds: [42, 43], dateFrom: '2026-01-01T00:00:00Z', dateTo: '2026-02-01T00:00:00Z', eventTypes: [ScienceEventType.IrisEntrypointImpression] },
                 },
             ]),

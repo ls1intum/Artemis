@@ -9,11 +9,10 @@ import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faToggleOff } from '@fortawesome/free-solid-svg-icons/faToggleOff';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
-import { AdminScienceService } from 'app/admin/science/admin-science.service';
-import { ScienceResearchExportAudit } from 'app/admin/science/admin-science.model';
 import { AdminScienceApi } from 'app/openapi/api/admin-science-api';
 import { CourseForRoleAssignment } from 'app/openapi/model/course-for-role-assignment';
 import { ScienceEnabledCourse } from 'app/openapi/model/science-enabled-course';
+import { ScienceResearchExportAudit } from 'app/openapi/model/science-research-export-audit';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -72,7 +71,6 @@ const toCourseOption = (course: CourseForRoleAssignment): CourseOption => {
 })
 export class AdminScienceComponent implements OnInit {
     private readonly adminScienceApi = inject(AdminScienceApi);
-    private readonly adminScienceService = inject(AdminScienceService);
     private readonly alertService = inject(AlertService);
 
     readonly courses = signal<ScienceEnabledCourse[]>([]);
@@ -142,7 +140,7 @@ export class AdminScienceComponent implements OnInit {
                 this.reportError(error);
             },
         });
-        this.adminScienceService.getExportAudits().subscribe({
+        this.adminScienceApi.getScienceResearchExportAudits().subscribe({
             next: (audits) => this.audits.set(audits),
             error: (error) => this.reportError(error),
         });
