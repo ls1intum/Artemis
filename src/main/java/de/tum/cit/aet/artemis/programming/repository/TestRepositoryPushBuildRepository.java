@@ -61,8 +61,8 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
                 AND link.push.exercise.id = :exerciseId
                 AND j.repositoryType = link.target
                 AND j.triggeredByPushTo = TESTS
-                AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
-                    OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))
+                AND ((link.target = SOLUTION AND EXISTS (SELECT 1 FROM SolutionProgrammingExerciseParticipation s WHERE s.exercise.id = :exerciseId AND s.id = j.participationId))
+                    OR (link.target = TEMPLATE AND EXISTS (SELECT 1 FROM TemplateProgrammingExerciseParticipation t WHERE t.exercise.id = :exerciseId AND t.id = j.participationId)))
             """)
     Optional<TestPushBuildContext> findContext(@Param("exerciseId") long exerciseId, @Param("jobId") String jobId);
 
@@ -78,8 +78,8 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
             WHERE link.push.exercise.id = :exerciseId
                 AND link.push.id IN :pushIds
                 AND (j IS NULL OR (j.exerciseId = :exerciseId AND j.repositoryType = link.target AND j.triggeredByPushTo = TESTS
-                    AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
-                      OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))))
+                    AND ((link.target = SOLUTION AND EXISTS (SELECT 1 FROM SolutionProgrammingExerciseParticipation s WHERE s.exercise.id = :exerciseId AND s.id = j.participationId))
+                      OR (link.target = TEMPLATE AND EXISTS (SELECT 1 FROM TemplateProgrammingExerciseParticipation t WHERE t.exercise.id = :exerciseId AND t.id = j.participationId)))))
             ORDER BY link.id
             """)
     List<TestRepositoryPushPageDTO.BuildDTO> findBuilds(@Param("exerciseId") long exerciseId, @Param("pushIds") List<Long> pushIds);

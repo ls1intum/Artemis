@@ -57,7 +57,7 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="20261223092453-03-test-repository-history" author="krusche">
+    <changeSet id="20261223092453-04-test-repository-history" author="krusche">
         <!-- The access log and live history do not share an event id. Import once, into empty history only.
              A backfill-only rollback keeps the snapshot, including repeated pushes, expired evidence and live links.
              The preceding changeset owns removal of both history tables on a full schema rollback. -->
@@ -79,7 +79,7 @@
             INSERT INTO test_repository_push (exercise_id, accepted_at, new_sha, origin)
             SELECT j.exercise_id, min(j.build_submission_date), j.commit_hash, 'INFERRED'
             FROM build_job j
-            JOIN exercise e ON e.id = j.exercise_id AND e.solution_participation_id = j.participation_id
+            JOIN participation part ON part.id = j.participation_id AND part.exercise_id = j.exercise_id AND part.discriminator = 'SPEP'
             LEFT JOIN test_repository_push p ON p.exercise_id = j.exercise_id AND p.new_sha = j.commit_hash
             WHERE j.repository_type = 'SOLUTION' AND j.triggered_by_push_to = 'TESTS' AND length(j.commit_hash) = 40
               AND j.commit_hash != '0000000000000000000000000000000000000000'
@@ -92,7 +92,7 @@
             INSERT INTO test_repository_push_build (push_id, job_id, submission_id, target, requested_at, requested_tests_commit_hash)
             SELECT p.id, j.id, r.submission_id, j.repository_type, j.build_submission_date, j.commit_hash
             FROM build_job j
-            JOIN exercise e ON e.id = j.exercise_id
+            JOIN participation part ON part.id = j.participation_id AND part.exercise_id = j.exercise_id
             JOIN (SELECT exercise_id, new_sha, min(id) AS id FROM test_repository_push
                   GROUP BY exercise_id, new_sha HAVING count(*) = 1) p
                 ON p.exercise_id = j.exercise_id AND p.new_sha = j.commit_hash
@@ -103,8 +103,8 @@
                 ON original.participation_id = j.participation_id AND original.commit_hash = j.commit_hash
             LEFT JOIN result r ON r.id = j.result_id
             WHERE j.triggered_by_push_to = 'TESTS' AND j.build_submission_date IS NOT NULL AND j.retry_count = 0
-              AND ((j.repository_type = 'SOLUTION' AND e.solution_participation_id = j.participation_id)
-                OR (j.repository_type = 'TEMPLATE' AND e.template_participation_id = j.participation_id))
+              AND ((j.repository_type = 'SOLUTION' AND part.discriminator = 'SPEP')
+                OR (j.repository_type = 'TEMPLATE' AND part.discriminator = 'TPEP'))
         </sql>
         <rollback/>
     </changeSet>

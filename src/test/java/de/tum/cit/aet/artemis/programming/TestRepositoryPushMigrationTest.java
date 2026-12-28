@@ -26,7 +26,8 @@ class TestRepositoryPushMigrationTest {
     @ValueSource(strings = { "jdbc:tc:postgresql:18.7-alpine:///push_history", "jdbc:tc:mysql:8.4:///push_history?TC_TMPFS=/var/lib/mysql:rw" })
     void importsOnlyTestsEvidenceAndKeepsAmbiguousJobsUnlinked(String url) throws Exception {
         try (var connection = DriverManager.getConnection(url); var sql = connection.createStatement()) {
-            sql.execute("CREATE TABLE exercise (id BIGINT PRIMARY KEY, solution_participation_id BIGINT, template_participation_id BIGINT)");
+            sql.execute("CREATE TABLE exercise (id BIGINT PRIMARY KEY)");
+            sql.execute("CREATE TABLE participation (id BIGINT PRIMARY KEY, exercise_id BIGINT, discriminator VARCHAR(4))");
             sql.execute("CREATE TABLE jhi_user (id BIGINT PRIMARY KEY)");
             sql.execute("CREATE TABLE submission (id BIGINT PRIMARY KEY)");
             sql.execute("CREATE TABLE result (id BIGINT PRIMARY KEY, submission_id BIGINT)");
@@ -39,7 +40,8 @@ class TestRepositoryPushMigrationTest {
                         repository_type VARCHAR(10), triggered_by_push_to VARCHAR(10), commit_hash VARCHAR(40), retry_count INTEGER,
                         build_group_id VARCHAR(255), build_job_id VARCHAR(255))
                     """);
-            sql.execute("INSERT INTO exercise VALUES (1, 11, 12), (2, 21, 22)");
+            sql.execute("INSERT INTO exercise VALUES (1), (2)");
+            sql.execute("INSERT INTO participation VALUES (11, 1, 'SPEP'), (12, 1, 'TPEP'), (21, 2, 'SPEP'), (22, 2, 'TPEP')");
             sql.execute("INSERT INTO jhi_user VALUES (3)");
             sql.execute("INSERT INTO submission VALUES (4)");
             sql.execute("INSERT INTO result VALUES (5, 4)");
