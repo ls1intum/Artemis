@@ -164,9 +164,12 @@ echo '<testsuite><testcase classname="Fixture" name="student"/></testsuite>' > r
 func TestIsolationCheck(t *testing.T) {
 	ctx := t.Context()
 	docker := func(args ...string) string {
-		out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+		// Docker reports the download of an image on stderr.
+		cmd := exec.CommandContext(ctx, "docker", args...)
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("docker %v: %v: %s", args, err, out)
+			t.Fatalf("docker %v: %v", args, err)
 		}
 		return strings.TrimSpace(string(out))
 	}
