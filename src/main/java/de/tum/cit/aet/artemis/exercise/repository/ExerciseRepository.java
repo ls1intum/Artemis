@@ -251,10 +251,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND (e.dueDate >= :now OR e.dueDate IS NULL)
@@ -270,10 +267,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
             GROUP BY TYPE(e)
@@ -289,10 +283,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.dueDate >= :minDate
@@ -311,10 +302,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
@@ -367,10 +355,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.releaseDate >= :minDate
@@ -389,10 +374,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE

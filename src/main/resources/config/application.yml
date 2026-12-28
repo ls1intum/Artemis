@@ -419,7 +419,7 @@ spring: #disabled by default, you must enable it
             max-file-size: 20MB # NOSONAR - this should match the value in /webapp/app/foundation/constants/input.constants.ts MAX_FILE_SIZE
             max-request-size: 20MB # NOSONAR
     lifecycle:
-        timeout-per-shutdown-phase: 10
+        timeout-per-shutdown-phase: 10s # the unit is required, a plain number means milliseconds
     websocket:
         broker:
             username: guest

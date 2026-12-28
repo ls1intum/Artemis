@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -799,7 +800,8 @@ public class ParticipationService {
                 // NOTE: we have to get the repository slug of the template participation here, because not all exercises (in particular old ones) follow the naming conventions
                 final var templateRepoName = uriService.getRepositorySlugFromRepositoryUri(sourceUri);
                 VersionControlService vcs = versionControlService.orElseThrow();
-                String templateBranch = templateBranchSupplier.get();
+                // old exercises may have no stored branch, their repositories use the default branch
+                String templateBranch = StringUtils.defaultIfBlank(templateBranchSupplier.get(), defaultBranch);
                 // the next action includes recovery, which means if the repository has already been copied, we simply retrieve the repository uri and do not copy it again
                 // The course decides who authors the setup commit. Without a choice the author of the template's first commit is kept.
                 PersonIdent setupCommitAuthor = courseConfigurationRepository.findInitialCommitAuthorByExerciseId(programmingExercise.getId())
