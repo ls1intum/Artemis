@@ -2,7 +2,6 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    margin-bottom: 100px;
 }
 
 .edit-quiz-re-evaluate .quiz-options {
@@ -23,15 +22,4 @@
 
 .edit-quiz-re-evaluate .question-card-body {
     padding-right: 1.5rem;
-}
-
-.edit-quiz-footer {
-    height: 80px;
-    position: sticky;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 10;
-    border-top: 1px solid var(--border-color);
-    background: var(--module-bg);
 }

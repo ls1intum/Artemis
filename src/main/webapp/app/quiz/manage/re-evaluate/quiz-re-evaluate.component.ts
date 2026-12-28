@@ -3,11 +3,11 @@ import { Component, OnDestroy, OnInit, ViewEncapsulation, computed, inject, sign
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { Subscription } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { QuizReEvaluateWarningComponent } from './warning/quiz-re-evaluate-warning.component';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
@@ -21,7 +21,10 @@ import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.uti
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
 import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { ReEvaluateDragAndDropQuestionComponent } from 'app/quiz/manage/re-evaluate/drag-and-drop-question/re-evaluate-drag-and-drop-question.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -31,7 +34,17 @@ import { ReEvaluateShortAnswerQuestionComponent } from './short-answer-question/
 import { JsonPipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { AlertService } from 'app/foundation/service/alert.service';
+import { onError } from 'app/foundation/util/global.utils';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 @Component({
     selector: 'jhi-quiz-re-evaluate',
@@ -41,12 +54,12 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
     providers: [DragAndDropQuestionUtil, ShortAnswerQuestionUtil],
     imports: [
         TranslateDirective,
+        CdkScrollable,
         FaIconComponent,
         FormsModule,
         TumAetUiButtonDirective,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
-        TumAetUiTagComponent,
         TumAetUiTooltipDirective,
         TumAetUiDatePickerComponent,
         IncludedInOverallScorePickerComponent,
@@ -55,6 +68,9 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         JsonPipe,
         ArtemisTranslatePipe,
         ReEvaluateMultipleChoiceQuestionComponent,
+        CategorySelectorComponent,
+        HelpIconComponent,
+        TumAetUiMessageComponent,
     ],
 })
 export class QuizReEvaluateComponent extends QuizExerciseValidationDirective implements OnInit, OnDestroy {
@@ -62,6 +78,9 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     private route = inject(ActivatedRoute);
     private quizExercisePopupService = inject(QuizExercisePopupService);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
+    private courseService = inject(CourseManagementService);
+    private exerciseService = inject(ExerciseService);
+    private alertService = inject(AlertService);
 
     private subscription?: Subscription;
 
@@ -71,8 +90,15 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
 
     readonly isSaving = signal<boolean>(false);
     readonly duration = signal<Duration>(new Duration(0, 0));
+    readonly exerciseCategories = signal<ExerciseCategory[]>([]);
+    readonly existingCategories = signal<ExerciseCategory[]>([]);
+    // An exam quiz also carries its course, so the route tells whether it belongs to an exam.
+    readonly isCourseQuiz = signal(false);
 
     // Icons
+    protected readonly faArrowLeft = faArrowLeft;
+    protected readonly faBan = faBan;
+    protected readonly faFloppyDisk = faFloppyDisk;
     faUndo = faUndo;
     faExclamationTriangle = faExclamationTriangle;
 
@@ -81,9 +107,11 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(params['exerciseId']) : this.quizExerciseService.find(params['exerciseId'])).subscribe(
                 (quizExercise) => {
                     this.quizState.set(quizExercise);
+                    this.isCourseQuiz.set(!isExamExerciseRoute(this.route.snapshot) && !!quizExercise.course);
                     this.prepareEntity(this.quizExercise());
                     this.savedEntity = deepClone(this.quizExercise());
                     this.updateDuration();
+                    this.loadCategories();
                 },
             );
         });
@@ -136,18 +164,63 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      *  -> if canceled: close Modal
      */
     save(): void {
+        if (this.onlyCategoriesChanged()) {
+            this.saveCategories();
+            return;
+        }
         const files = new Map<string, File>();
         for (const component of this.reEvaluateDragAndDropQuestionComponents()) {
             component.fileMap.forEach((value, filename) => {
                 files.set(filename, value.file);
             });
         }
-        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files).then((res) => {
+        const includeCategories = this.isCourseQuiz() && this.categoriesChanged();
+        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files, includeCategories).then((res) => {
             res?.onClose.subscribe((confirmed) => {
                 if (confirmed) {
                     this.savedEntity = deepClone(this.quizExercise());
                 }
             });
+        });
+    }
+
+    /**
+     * Whether the categories differ from the saved ones. The order does not matter.
+     */
+    categoriesChanged(): boolean {
+        const sortedCategories = (quizExercise: QuizExercise) => (toCategoryStrings(quizExercise.categories) ?? []).sort();
+        return JSON.stringify(sortedCategories(this.quizExercise())) !== JSON.stringify(sortedCategories(this.savedEntity));
+    }
+
+    /**
+     * Whether the categories of a course quiz are the only change. They do not affect any result, so they are saved
+     * without a re-evaluation, which would recalculate and store the results of all students.
+     */
+    onlyCategoriesChanged(): boolean {
+        if (!this.isCourseQuiz() || !this.categoriesChanged()) {
+            return false;
+        }
+        const withSavedCategories = deepClone(this.quizExercise());
+        withSavedCategories.categories = this.savedEntity.categories;
+        return JSON.stringify(withSavedCategories) === JSON.stringify(this.savedEntity);
+    }
+
+    /**
+     * Saves only the categories, through the endpoint that changes nothing else of the quiz.
+     */
+    private saveCategories(): void {
+        this.isSaving.set(true);
+        const sentQuizExercise = deepClone(this.quizExercise());
+        this.quizExerciseService.updateCategoriesAfterEnd(sentQuizExercise.id!, sentQuizExercise.categories ?? []).subscribe({
+            next: () => {
+                this.isSaving.set(false);
+                this.savedEntity = sentQuizExercise;
+                this.alertService.success('artemisApp.quizExercise.edit.saved');
+            },
+            error: (error: HttpErrorResponse) => {
+                this.isSaving.set(false);
+                onError(this.alertService, error);
+            },
         });
     }
 
@@ -175,6 +248,34 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      */
     resetAll(): void {
         this.quizState.set(deepClone(this.savedEntity));
+        this.exerciseCategories.set(this.quizExercise().categories ?? []);
+    }
+
+    /**
+     * Shows the categories of a course quiz and offers the categories already used in its course.
+     * Categories are not offered for exam quizzes, so nothing is loaded for them.
+     */
+    private loadCategories(): void {
+        const courseId = this.quizExercise().course?.id;
+        if (!this.isCourseQuiz() || courseId === undefined) {
+            return;
+        }
+        this.exerciseCategories.set(this.quizExercise().categories ?? []);
+        this.courseService.findAllCategoriesOfCourse(courseId).subscribe({
+            next: (response: HttpResponse<string[]>) => {
+                this.existingCategories.set(this.exerciseService.convertExerciseCategoriesAsStringFromServer(response.body ?? []));
+            },
+            error: (error: HttpErrorResponse) => onError(this.alertService, error),
+        });
+    }
+
+    /**
+     * Replaces the categories of the quiz with the ones the instructor selected.
+     * @param categories the selected categories
+     */
+    updateCategories(categories: ExerciseCategory[]): void {
+        this.exerciseCategories.set(categories);
+        this.quizState.patch('categories', categories);
     }
 
     /**

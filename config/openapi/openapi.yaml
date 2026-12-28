@@ -569,6 +569,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizExerciseDates'}
+  /api/quiz/quiz-exercises/{quizExerciseId}/categories:
+    put:
+      tags: [quiz-exercise]
+      operationId: QuizExercise_updateQuizExerciseCategories
+      parameters:
+      - name: quizExerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizExerciseCategories'}
+        required: true
+      responses:
+        '200': {description: OK}
   /api/quiz/quiz-exercises/{quizExerciseId}/add-batch:
     put:
       tags: [quiz-exercise-batch]
@@ -13150,6 +13166,13 @@ components:
         TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE,
         ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, TEST_INTERFACE, INHERITED_METHOD_POLICY,
         SOURCE_TOO_LARGE, UNICODE_ESCAPE, NESTED_SUPERCLASS]
+    QuizExerciseCategories:
+      type: object
+      properties:
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
     SandboxFrameworkVersion:
       type: object
       properties:
@@ -13250,6 +13273,10 @@ components:
           type: array
           items: {$ref: '#/components/schemas/QuizQuestionReEvaluate'}
           minItems: 1
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
       required: [includedInOverallScore, quizQuestions, randomizeQuestionOrder, title]
     QuizQuestionReEvaluate:
       discriminator:

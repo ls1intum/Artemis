@@ -16,6 +16,7 @@ import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizExerciseDates } from '../model/quiz-exercise-dates';
+import { QuizExerciseCategories } from '../model/quiz-exercise-categories';
 
 @Service()
 export class QuizExerciseApi {
@@ -55,6 +56,18 @@ export class QuizExerciseApi {
         const actionPath = encodeURIComponent(String(action));
         const url = `${this.basePath}/api/quiz/quiz-exercises/${quizExerciseId}/${actionPath}`;
         return this.http.put<QuizExerciseDates>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param quizExerciseId
+     * @param quizExerciseCategories
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    updateQuizExerciseCategories(quizExerciseId: number, quizExerciseCategories: QuizExerciseCategories, options?: import('./request-options').RequestOptions): Observable<void> {
+        const url = `${this.basePath}/api/quiz/quiz-exercises/${quizExerciseId}/categories`;
+        return this.http.put<void>(url, quizExerciseCategories, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

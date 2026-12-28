@@ -15,7 +15,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { QuizExerciseService } from '../service/quiz-exercise.service';
 import { EXERCISE_FOR_IMPORT_FROM_FILE } from 'app/exercise/import/import-from-file-navigation';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Subscription, switchMap } from 'rxjs';
@@ -56,7 +56,6 @@ import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
-import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { isQuizEditable } from 'app/quiz/shared/service/quiz-manage-util.service';
@@ -143,7 +142,6 @@ function getDateField(elementId: string): ValidationField {
         TumAetUiTooltipDirective,
         FaIconComponent,
         ArtemisTranslatePipe,
-        RouterLink,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         TumAetUiInputNumberComponent,
@@ -324,7 +322,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     faXmark = faXmark;
     faArrowLeft = faArrowLeft;
     protected readonly faBan = faBan;
-    faWrench = faWrench;
     faWandMagicSparkles = faWandMagicSparkles;
     faPaperPlane = faPaperPlane;
     protected readonly faQuestionCircle = faQuestionCircle;
@@ -423,6 +420,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         if (quizId) {
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(quizId) : this.quizExerciseService.find(quizId)).subscribe((quiz) => {
                 quiz.quizQuestions ??= [];
+                // Instructors edit a quiz that has ended on the page that re-evaluates its results.
+                if (quiz.quizEnded && quiz.isAtLeastInstructor && !this.isImport()) {
+                    void this.router.navigate(['../re-evaluate'], { relativeTo: this.route, replaceUrl: true });
+                    return;
+                }
                 this.quizState.set(quiz);
                 this.init();
                 if (this.testRunExistsAndShouldNotBeIgnored()) {
@@ -967,24 +969,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     navigateBack(): void {
         this.previousState();
     }
-
-    readonly reEvaluateUrl = computed(() => {
-        const groupId = Number(this.route.snapshot.paramMap.get('exerciseGroupId'));
-        if (this.isExamMode()) {
-            return [
-                '/course-management',
-                String(this.courseId()),
-                'exams',
-                String(this.examId),
-                'exercise-groups',
-                String(groupId),
-                'quiz-exercises',
-                String(this.quizExercise()?.id),
-                're-evaluate',
-            ];
-        }
-        return ['/course-management', String(this.courseId()), 'quiz-exercises', String(this.quizExercise()?.id), 're-evaluate'];
-    });
 
     /**
      * Check if the saved quiz has started
