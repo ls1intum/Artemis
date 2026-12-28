@@ -183,7 +183,8 @@ public class QuizExerciseResource {
     @EnforceAtLeastInstructorInExercise(resourceIdFieldName = "quizExerciseId")
     public ResponseEntity<Void> updateQuizExerciseCategories(@PathVariable long quizExerciseId, @RequestBody @Valid QuizExerciseCategoriesDTO categoriesDTO) {
         log.debug("REST request to update the categories of quiz exercise {}", quizExerciseId);
-        quizExerciseService.updateCategoriesAfterEnd(quizExerciseId, categoriesDTO.categories());
+        QuizExercise quizExercise = quizExerciseService.updateCategoriesAfterEnd(quizExerciseId, categoriesDTO.categories());
+        exerciseVersionService.createExerciseVersion(quizExercise);
         return ResponseEntity.ok().build();
     }
 

@@ -1476,9 +1476,10 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      *
      * @param quizExerciseId the id of the quiz exercise
      * @param categories     the new categories, each serialized as a JSON document; an empty set removes all categories
+     * @return the quiz exercise, loaded without its categories
      * @throws BadRequestAlertException if the quiz belongs to an exam or has not ended yet
      */
-    public void updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
+    public QuizExercise updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
         QuizExercise quizExercise = quizExerciseRepository.findByIdElseThrow(quizExerciseId);
         if (quizExercise.isExamExercise()) {
             throw new BadRequestAlertException("Exam quiz exercises have no categories", ENTITY_NAME, "notAllowedInExam");
@@ -1487,6 +1488,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             throw new BadRequestAlertException("Before the quiz has ended, change the categories by editing the quiz", ENTITY_NAME, "quizNotEnded");
         }
         quizExerciseRepository.replaceCategories(quizExerciseId, categories);
+        return quizExercise;
     }
 
     /**
