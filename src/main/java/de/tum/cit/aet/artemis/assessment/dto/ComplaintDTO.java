@@ -54,7 +54,7 @@ public record ComplaintDTO(Long id, String complaintText, ZonedDateTime submitte
         @Schema(name = "ComplaintFeedbackDTO")
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         public record FeedbackDTO(Long id, String text, String detailText, Boolean hasLongFeedbackText, String reference, Double credits, Boolean positive, FeedbackType type,
-                Visibility visibility, String testCaseName, GradingInstructionDTO gradingInstruction) {
+                Visibility visibility, GradingInstructionDTO gradingInstruction) {
 
             /**
              * Creates a {@link FeedbackDTO} from a {@link Feedback} entity.
@@ -63,16 +63,12 @@ public record ComplaintDTO(Long id, String complaintText, ZonedDateTime submitte
              * @return the corresponding DTO
              */
             public static FeedbackDTO of(@NonNull Feedback feedback) {
-                String testCaseName = null;
-                if (feedback.getTestCase() != null && Hibernate.isInitialized(feedback.getTestCase())) {
-                    testCaseName = feedback.getTestCase().getTestName();
-                }
                 GradingInstructionDTO gradingInstructionDTO = null;
                 if (feedback.getGradingInstruction() != null && Hibernate.isInitialized(feedback.getGradingInstruction())) {
                     gradingInstructionDTO = GradingInstructionDTO.of(feedback.getGradingInstruction());
                 }
                 return new FeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                        feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), testCaseName, gradingInstructionDTO);
+                        feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), gradingInstructionDTO);
             }
         }
 

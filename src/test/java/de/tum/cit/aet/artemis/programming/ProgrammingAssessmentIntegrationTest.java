@@ -361,13 +361,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // nor does a test case reference on a stored manual feedback
         Feedback stored = programmingAssessment.getFeedbacks().stream().filter(feedback -> feedback.getId() != null).findFirst().orElseThrow();
-        Feedback withTestCase = new Feedback().credits(1000.0).type(FeedbackType.MANUAL).detailText("stored manual feedback").testCase(testCase);
+        Feedback withTestCase = new Feedback().credits(1000.0).type(FeedbackType.MANUAL).detailText("stored manual feedback");
         withTestCase.setId(stored.getId());
-        assertCreditsOutOfBounds(url, assessmentUpdateDTO(List.of(withTestCase), complaintResponse));
+        assertCreditsOutOfBounds(url, assessmentUpdateOf(List.of(ProgrammingRequests.manualFeedback(withTestCase, testCase.getId())), complaintResponse));
 
         // an id of zero is kept and copied as new manual feedback, so it is not exempted either
         withTestCase.setId(0L);
-        assertCreditsOutOfBounds(url, assessmentUpdateDTO(List.of(withTestCase), complaintResponse));
+        assertCreditsOutOfBounds(url, assessmentUpdateOf(List.of(ProgrammingRequests.manualFeedback(withTestCase, testCase.getId())), complaintResponse));
     }
 
     private void assertCreditsOutOfBounds(String url, Object body) throws Exception {
@@ -825,7 +825,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     void createManualProgrammingExerciseResult_resultHasAutomaticFeedback() throws Exception {
         var testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "testCase");
         List<Feedback> feedbacks = new ArrayList<>();
-        feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC).testCase(testCase));
+        feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC));
         feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         feedbacks.add(new Feedback().credits(1.00).detailText("nice submission 2"));
         feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.MANUAL).detailText("nice submission 1").text("manual feedback"));
@@ -837,7 +837,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
                 "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+                ProgrammingRequests.manualResult(manualResult, testCase.getId()), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         assertThat(response.score()).isEqualTo(4);
         // The echoed automatic test-case feedback is not persisted as a manual feedback row anymore:
@@ -1080,7 +1080,6 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         List<Feedback> feedbacks = new ArrayList<>();
         var automaticLongFeedback = new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC);
-        automaticLongFeedback.testCase(testCase);
         automaticLongFeedback.setDetailText("abc".repeat(5000));
         automaticLongFeedback.setText("abc");
         feedbacks.add(automaticLongFeedback);
@@ -1092,8 +1091,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         double points = manualResult.calculateTotalPointsForProgrammingExercises(Map.of());
         manualResult.setScore(points);
         ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
-                "/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results", ProgrammingRequests.manualResult(manualResult),
-                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+                "/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
+                ProgrammingRequests.manualResult(manualResult, testCase.getId()), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         var savedAutomaticLongFeedback = response.feedbacks().stream().filter(ProgrammingAssessmentFeedbackDTO::hasLongFeedbackText).findFirst().orElse(null);
 
@@ -1661,8 +1660,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // The assessment dashboard asks for the same submission WITHOUT locking it, to find out whether it offers a
         // second correction round at all. That variant loads the first round's result without its feedback, so
-        // nothing may try to attach the synthesized views of the typed automatic feedback to it - doing so answered
-        // 500 and the dashboard never offered the round.
+        // nothing may try to read or add feedback of it - doing so answered 500 and the dashboard never offered the round.
         LinkedMultiValueMap<String, String> paramsSecondCorrectionWithoutLock = new LinkedMultiValueMap<>();
         paramsSecondCorrectionWithoutLock.add("correction-round", "1");
         final var unlockedSubmissionForSecondRound = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
@@ -1997,9 +1995,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
      * response carrying the accept/reject decision.
      */
     private static ProgrammingAssessmentUpdateDTO assessmentUpdateDTO(List<Feedback> feedbacks, ComplaintResponse complaintResponse) {
+        return assessmentUpdateOf(ProgrammingRequests.manualFeedbacks(feedbacks), complaintResponse);
+    }
+
+    private static ProgrammingAssessmentUpdateDTO assessmentUpdateOf(List<ProgrammingManualFeedbackDTO> feedbacks, ComplaintResponse complaintResponse) {
         var complaint = complaintResponse.getComplaint();
         var complaintResponseDTO = new ProgrammingAssessmentUpdateDTO.ComplaintResponseDTO(complaintResponse.getId(), complaintResponse.getResponseText(),
                 new ProgrammingAssessmentUpdateDTO.ComplaintDTO(complaint.getId(), complaint.isAccepted()));
-        return new ProgrammingAssessmentUpdateDTO(ProgrammingRequests.manualFeedbacks(feedbacks), complaintResponseDTO, null);
+        return new ProgrammingAssessmentUpdateDTO(feedbacks, complaintResponseDTO, null);
     }
 }

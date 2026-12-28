@@ -478,13 +478,8 @@ public class SubmissionService {
         setExerciseIdFromSubmission(submission, newResult);
         newResult.setSubmission(submission);
         updateAssessmentNoteAfterComplaintResponse(newResult, assessmentNoteText, submission.getLatestResult().getAssessor());
-        List<Feedback> feedbackToCopy = new ArrayList<>(feedbacks);
-        if (submission.getParticipation().getExercise() instanceof ProgrammingExercise) {
-            // The client echoes the automatic test-case and SCA feedback items it received (synthesized
-            // from the typed collections, hence without ids) - they are copied as typed rows below instead.
-            feedbackToCopy.removeIf(feedback -> (feedback.getId() == null || feedback.getId() < 0) && (feedback.getTestCase() != null || feedback.isStaticCodeAnalysisFeedback()));
-        }
-        copyFeedbackToResult(newResult, feedbackToCopy);
+        copyFeedbackToResult(newResult, feedbacks);
+        // the automatic feedback of a programming result is not part of the request
         feedbackService.copyTypedFeedbackToResult(newResult, oldResult);
         newResult.setScore(oldResult.getScore());
         newResult.setRated(oldResult.isRated());
@@ -587,7 +582,7 @@ public class SubmissionService {
             // save again so the typed rows are persisted with the draft. Deliberately keep (and return) the
             // original object instead of the merge result: the merge replaces the eagerly fetched test-case
             // and message associations of the copies with uninitialized proxies, which would break the
-            // synthesized serialization of the draft.
+            // response with the feedback of the draft.
             resultRepository.saveAssessmentWithFeedback(draftAssessment);
         }
 

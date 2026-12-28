@@ -3,9 +3,11 @@ package de.tum.cit.aet.artemis.exercise.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -174,11 +178,10 @@ public class SubmissionResource {
             }
             latestSubmission.removeAutomaticResults();
             if (exercise instanceof ProgrammingExercise programmingExercise) {
-                // the draft's automatic test-case and SCA feedback lives in the JSON-ignored typed collections -
-                // attach the synthesized legacy views so the tutor sees the automatic feedback. The exercise
-                // context is passed explicitly: the test-run participation's exercise is a lazy proxy here.
-                latestSubmission.getResults().stream().filter(Objects::nonNull)
-                        .forEach(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExercise, false));
+                // The tutor also sees the automatic feedback of the draft. The exercise is passed explicitly: the exercise of the test-run participation is a lazy proxy here.
+                Map<Long, List<FeedbackItemDTO>> feedbackByResultId = latestSubmission.getResults().stream().filter(Objects::nonNull)
+                        .collect(Collectors.toMap(Result::getId, result -> programmingFeedbackSynthesizerService.loadFeedbackItems(result, programmingExercise, false)));
+                return ResponseEntity.ok().body(List.of(SubmissionResponseDTO.of(latestSubmission, feedbackByResultId)));
             }
             return ResponseEntity.ok().body(List.of(SubmissionResponseDTO.of(latestSubmission)));
         }

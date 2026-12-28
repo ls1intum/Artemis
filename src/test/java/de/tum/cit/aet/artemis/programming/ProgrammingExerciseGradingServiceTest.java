@@ -55,7 +55,6 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisti
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 /**
@@ -1581,20 +1580,11 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         assertThat(result.getScore()).isEqualTo(score, Offset.offset(offsetByTenThousandth));
         int typedFeedbackCount = testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(result.getId())).size()
                 + scaFeedbackRepository.findByResultIds(List.of(result.getId())).size();
-        // A loader that promises feedback attaches the synthesized view of the typed rows to getFeedbacks(), so adding
-        // both counts would count those rows twice. A synthesized view carries a negative (synthetic) id, which is what
-        // tells it apart from feedback that genuinely lives in the feedback table.
-        long ownFeedbackCount = result.getFeedbacks().stream()
-                .filter(feedback -> feedback.getId() == null || !ProgrammingFeedbackSynthesizerService.isSyntheticId(feedback.getId())).count();
-        assertThat(ownFeedbackCount + typedFeedbackCount).isEqualTo(feedbackSize);
+        assertThat(result.getFeedbacks().size() + typedFeedbackCount).isEqualTo(feedbackSize);
         assertThat(result.getAssessmentType()).isEqualTo(assessmentType);
 
         Exercise exercise = result.getSubmission().getParticipation().getExercise();
-        // Re-derive the score from the stored rows: the typed collections supply the automatic points, so the
-        // synthesized views a feedback-promising loader attached to getFeedbacks() must be dropped first -
-        // otherwise the same automatic feedback would be counted twice.
-        result.setFeedbacks(
-                result.getFeedbacks().stream().filter(feedback -> feedback.getId() == null || !ProgrammingFeedbackSynthesizerService.isSyntheticId(feedback.getId())).toList());
+        // Re-derive the score from the stored rows: the typed collections supply the automatic points
         result.setTestCaseFeedbacks(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(result.getId())));
         result.setScaFeedbacks(scaFeedbackRepository.findByResultIds(List.of(result.getId())));
         double calculatedScore = result.calculateTotalPointsForProgrammingExercises(gradingService.calculateTestCasePoints((ProgrammingExercise) exercise, result))

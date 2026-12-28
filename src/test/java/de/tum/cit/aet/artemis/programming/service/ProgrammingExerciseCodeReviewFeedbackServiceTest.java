@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackSeverity;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 
 /**
  * Unit tests for the non-graded feedback a student can request while working on a programming exercise.
@@ -363,7 +365,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         assertThat(feedbacks).extracting(Feedback::getCredits).containsExactly(0.0, -5.0, 5.0, -10.0);
         assertThat(ProgrammingFeedbackDTO.of(EXERCISE_ID, 50L, feedbacks.getFirst()).severity()).isEqualTo(FeedbackSeverity.HIGH);
         assertThat(de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO.of(feedbacks.getFirst()).severity()).isEqualTo(FeedbackSeverity.HIGH);
-        assertThat(de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO.FeedbackDTO.of(feedbacks.getFirst()).severity()).isEqualTo(FeedbackSeverity.HIGH);
+        assertThat(ResultResponseDTO.FeedbackDTO.of(FeedbackItemDTO.of(feedbacks.getFirst())).severity()).isEqualTo(FeedbackSeverity.HIGH);
     }
 
     @Test

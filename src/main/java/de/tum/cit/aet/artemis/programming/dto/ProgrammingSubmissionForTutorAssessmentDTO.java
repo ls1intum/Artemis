@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -13,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -192,14 +193,15 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
     /**
      * Converts a submission together with the exercise it belongs to and the results that should be shown.
      *
-     * @param submission   the submission to convert
-     * @param exercise     the exercise of the submission
-     * @param results      the results to nest under the submission; null elements are skipped
-     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission         the submission to convert
+     * @param exercise           the exercise of the submission
+     * @param results            the results to nest under the submission
+     * @param feedbackByResultId the feedback items of the results, including the automatic feedback, by result id
+     * @param athenaConfig       the Athena settings of the course the exercise belongs to
      * @return the converted DTO, or {@code null} if the submission was {@code null}
      */
     public static ProgrammingSubmissionForTutorAssessmentDTO of(@Nullable ProgrammingSubmission submission, ProgrammingExercise exercise, Collection<Result> results,
-            CourseAthenaConfigDTO athenaConfig) {
+            Map<Long, List<FeedbackItemDTO>> feedbackByResultId, CourseAthenaConfigDTO athenaConfig) {
         if (submission == null) {
             return null;
         }
@@ -209,7 +211,7 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
             participation = new ParticipationDTO(studentParticipation.getId(), ProgrammingExerciseStudentParticipationDTO.TYPE, studentParticipation.isTestRun(), team,
                     ExerciseDTO.of(exercise, athenaConfig));
         }
-        var resultDTOs = results == null ? null : results.stream().filter(Objects::nonNull).map(ProgrammingAssessmentResultDTO::of).toList();
+        var resultDTOs = results.stream().map(result -> ProgrammingAssessmentResultDTO.of(result, feedbackByResultId.get(result.getId()))).toList();
         return new ProgrammingSubmissionForTutorAssessmentDTO(submission.getId(), ProgrammingSubmissionForAssessmentDTO.SUBMISSION_EXERCISE_TYPE, submission.getSubmissionDate(),
                 submission.getCommitHash(), submission.isBuildFailed(), participation, resultDTOs);
     }

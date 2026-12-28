@@ -798,7 +798,7 @@ public class ProgrammingExerciseGradingService {
         Result semiAutomaticResult = latestSemiAutomaticResult;
         newAutomaticResult.getTestCaseFeedbacks().stream().map(feedbackService::copyTestCaseFeedback).forEach(semiAutomaticResult::addTestCaseFeedback);
         newAutomaticResult.getScaFeedbacks().stream().map(feedbackService::copyScaFeedback).forEach(semiAutomaticResult::addScaFeedback);
-        // Insert the copies right away: a synthesized legacy view is addressed by the id of its row, so everything that serializes this result afterwards needs the ids. They
+        // Insert the copies right away: the client addresses this feedback by the id of its row, so everything that sends this result afterwards needs the ids. They
         // are persisted (not merged) because they are new, which means the ids land on these very instances - and their test cases stay the initialized ones copied above,
         // which a merge copy would have replaced with uninitialized proxies.
         insertTypedFeedback(semiAutomaticResult);
