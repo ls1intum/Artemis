@@ -471,10 +471,20 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         long[] conversationIds = new long[] { posts.getFirst().getConversation().getId() };
         PostContextFilterDTO postContextFilter = new PostContextFilterDTO(course.getId(), null, conversationIds, null, null, false, false, false, null, null);
+        queryInterceptor.startQueryCount();
         var page = conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false);
         assertThat(page).hasSize(Math.min(pageSize, NUMBER_OF_POSTS));
-        assertThat(page.getContent()).allSatisfy(post -> {
-            assertThat(post.getReactions()).singleElement().satisfies(reaction -> assertThat(reaction.getUser().getLogin()).isEqualTo(student1.getLogin()));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from reaction ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(" join post ", ".content", ".password"));
+        assertThat(page.getContent()).allSatisfy(row -> {
+            var post = row.post();
+            var projected = PostResponseDTO.from(post, row.reactions());
+            post.setReactions(conversationMessageRepository.findReplyParentElseThrow(post.getId()).getReactions());
+            assertThat(projected).isEqualTo(PostResponseDTO.from(post));
+            assertThat(row.reactions()).singleElement().satisfies(reaction -> {
+                assertThat(reaction.user().id()).isEqualTo(student1.getId());
+                assertThat(reaction.user().name()).isEqualTo(student1.getName());
+            });
             assertThat(post.getAnswers()).singleElement().satisfies(answer -> assertThat(answer.getAuthor().getLogin()).isEqualTo(student1.getLogin()));
         });
     }
@@ -507,7 +517,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         List<Long> pagedMessageIds = new ArrayList<>();
         for (int page = 0; page < 3; page++) {
             conversationMessageRepository.findMessages(postContextFilter, PageRequest.of(page, 2), requestingUser.getId(), false)
-                    .forEach(message -> pagedMessageIds.add(message.getId()));
+                    .forEach(message -> pagedMessageIds.add(message.post().getId()));
         }
 
         // Newest first, and among equal dates the higher id first. Paging through the conversation therefore visits
@@ -795,8 +805,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         expectedIds.add(postOfSomeoneElse.getId());
 
         // A page of one post: a join over the answers would fill it with the rows of one post and count three rows for the post with three answers.
-        Page<Post> firstPage = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 1), student1.getId(), false);
-        Page<Post> allPosts = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), student1.getId(), false);
+        Page<Post> firstPage = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 1), student1.getId(), false).map(row -> row.post());
+        Page<Post> allPosts = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), student1.getId(), false).map(row -> row.post());
 
         var thread = allPosts.stream().filter(message -> message.getId().equals(postOfSomeoneElse.getId())).findFirst().orElseThrow();
         assertThat(thread.getAnswers().stream().flatMap(answer -> answer.getReactions().stream()).map(reaction -> reaction.getUser().getLogin())).contains(student1.getLogin());
@@ -804,7 +814,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(allPosts.getContent()).extracting(Post::getId).containsExactlyInAnyOrderElementsOf(expectedIds);
         List<Long> pagedIds = new ArrayList<>();
         for (int page = 0; page < expectedIds.size(); page++) {
-            conversationMessageRepository.findMessages(filter, PageRequest.of(page, 1), student1.getId(), false).forEach(message -> pagedIds.add(message.getId()));
+            conversationMessageRepository.findMessages(filter, PageRequest.of(page, 1), student1.getId(), false).forEach(message -> pagedIds.add(message.post().getId()));
         }
         assertThat(pagedIds).containsExactlyInAnyOrderElementsOf(expectedIds).doesNotHaveDuplicates();
     }
@@ -823,7 +833,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var filter = new PostContextFilterDTO(courseId, null, conversationIds, filterAuthor ? new long[] { irisBot.getId() } : null, irisBot.getFirstName(), true, false, false,
                 PostSortCriterion.CREATION_DATE, SortingOrder.DESCENDING);
 
-        Page<Post> page = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), userTestRepository.getUser().getId(), false);
+        Page<Post> page = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), userTestRepository.getUser().getId(), false).map(row -> row.post());
 
         // Students do not see the reply until it is verified, so its author must not make the post findable
         if (verified) {
@@ -1407,7 +1417,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 SortingOrder.DESCENDING);
 
         var student1 = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
-        Page<Post> searchResults = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), student1.getId(), false);
+        Page<Post> searchResults = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), student1.getId(), false).map(row -> row.post());
         List<Post> resultPosts = searchResults.getContent();
 
         assertThat(resultPosts).extracting(Post::getContent).contains("SearchTestDirect");
@@ -1453,7 +1463,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 SortingOrder.DESCENDING);
 
         var student1 = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
-        Page<Post> searchResults = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), student1.getId(), false);
+        Page<Post> searchResults = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), student1.getId(), false).map(row -> row.post());
         List<Post> resultPosts = searchResults.getContent();
 
         assertThat(resultPosts).extracting(Post::getContent).contains("SearchTestGroup");
@@ -1482,7 +1492,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         long authorId = userTestRepository.findOneByLogin(authorLogin).orElseThrow().getId();
         PostContextFilterDTO filter = new PostContextFilterDTO(courseId, null, new long[] { conversationId }, new long[] { authorId }, searchQuery, false, false, false,
                 PostSortCriterion.CREATION_DATE, SortingOrder.DESCENDING);
-        Page<Post> returnedPage = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), 0L /* Not used here */, false);
+        Page<Post> returnedPage = conversationMessageRepository.findMessages(filter, Pageable.unpaged(), 0L /* Not used here */, false).map(row -> row.post());
         List<Post> returnedPosts = returnedPage.getContent();
 
         if (shouldBeIncluded) {

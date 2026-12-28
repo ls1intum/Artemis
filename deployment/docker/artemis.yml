@@ -13,6 +13,8 @@ services:
             dockerfile: deployment/docker/artemis/Dockerfile
             pull: true
             target: runtime
+        # Longer than Docker's default of 10s, so that running requests can finish and the server can still store its data afterwards
+        stop_grace_period: 60s
         volumes:
             - artemis-data:/opt/artemis/data
         # system environments are the default way for custom configuration overrides in the containerized artemis setups

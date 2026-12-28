@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.validation.Valid;
 
@@ -23,11 +22,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.ConductAgreementService;
 import de.tum.cit.aet.artemis.atlas.api.CourseAutoOrchestrationApi;
-import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
 import de.tum.cit.aet.artemis.atlas.api.LearningPathApi;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -79,8 +75,6 @@ public class CourseUpdateResource {
 
     private final Optional<TutorialGroupApi> tutorialGroupApi;
 
-    private final Optional<LearnerProfileApi> learnerProfileApi;
-
     private final Optional<LearningPathApi> learningPathApi;
 
     private final Optional<CourseAutoOrchestrationApi> autoOrchestrationApi;
@@ -93,8 +87,6 @@ public class CourseUpdateResource {
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
-    private final UserRepository userRepository;
-
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
     private final RepositoryReopenService repositoryReopenService;
@@ -102,11 +94,10 @@ public class CourseUpdateResource {
     private final FileUploadService fileUploadService;
 
     public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
-            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
-            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseLinkRepository courseLinkRepository,
-            CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService,
-            RepositoryReopenService repositoryReopenService) {
+            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<CourseAutoOrchestrationApi> autoOrchestrationApi,
+            CourseRepository courseRepository, CourseLinkRepository courseLinkRepository, CourseConfigurationRepository courseConfigurationRepository,
+            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
+            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService, RepositoryReopenService repositoryReopenService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
@@ -114,12 +105,10 @@ public class CourseUpdateResource {
         this.learningPathApi = learningPathApi;
         this.autoOrchestrationApi = autoOrchestrationApi;
         this.conductAgreementService = conductAgreementService;
-        this.learnerProfileApi = learnerProfileApi;
         this.courseRepository = courseRepository;
         this.courseLinkRepository = courseLinkRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
-        this.userRepository = userRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
         this.fileUploadService = fileUploadService;
         this.repositoryReopenService = repositoryReopenService;
@@ -280,8 +269,6 @@ public class CourseUpdateResource {
         // if learning paths got enabled, generate learning paths for students
         if (!oldLearningPathsEnabled && courseUpdateDTO.learningPathsEnabled() && learningPathApi.isPresent()) {
             Course courseWithCompetencies = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(result.getId());
-            Set<User> students = userRepository.getStudentsWithAuthorities(courseWithCompetencies);
-            learnerProfileApi.ifPresent(api -> api.createCourseLearnerProfiles(courseWithCompetencies, students));
             learningPathApi.ifPresent(api -> api.generateLearningPaths(courseWithCompetencies));
         }
 

@@ -1,11 +1,9 @@
 import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
-import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamForOverview } from 'app/exam/shared/entities/exam-for-overview.model';
 import { CourseForStudentExamDTO, ExamForStudentExamDTO, StudentExamDTO } from 'app/exam/shared/entities/student-exam-dto.model';
 import type { ExamForOverview as GeneratedExamForOverview } from 'app/openapi/model/exam-for-overview';
-import type { ExamSidebarData } from 'app/openapi/model/exam-sidebar-data';
 import type { StudentExam as GeneratedStudentExam } from 'app/openapi/model/student-exam';
 import type { ExamForStudentExam } from 'app/openapi/model/exam-for-student-exam';
 import type { CourseForStudentExam } from 'app/openapi/model/course-for-student-exam';
@@ -30,26 +28,10 @@ export function toExamsForOverview(exams: GeneratedExamForOverview[]): ExamForOv
         startDate: convertDateStringFromServer(exam.startDate),
         endDate: convertDateStringFromServer(exam.endDate),
         workingTime: exam.workingTime,
+        personalWorkingTime: exam.personalWorkingTime,
         examMaxPoints: exam.examMaxPoints,
         examMode: ExamMode[exam.examMode],
     }));
-}
-
-/**
- * Converts the sidebar data of a real exam into an exam with the fields the sidebar sends.
- *
- * @param data the generated sidebar data
- * @returns the exam with a dayjs start date
- */
-export function toSidebarExam(data: ExamSidebarData): Exam {
-    return {
-        id: data.id,
-        title: data.title,
-        moduleNumber: data.moduleNumber,
-        startDate: convertDateStringFromServer(data.startDate),
-        workingTime: data.workingTime,
-        examMaxPoints: data.examMaxPoints,
-    };
 }
 
 function toCourseForStudentExam(course: CourseForStudentExam): CourseForStudentExamDTO {

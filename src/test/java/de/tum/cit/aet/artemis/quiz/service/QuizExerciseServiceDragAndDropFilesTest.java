@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 
@@ -61,11 +62,11 @@ class QuizExerciseServiceDragAndDropFilesTest {
     void setUp() {
         originalUploadPath = FilePathConverter.getFileUploadPath();
         FilePathConverter.setFileUploadPath(uploadRoot);
-        quizExerciseService = new QuizExerciseService(quizExerciseRepository, mock(ResultRepository.class), mock(QuizSubmissionRepository.class),
-                mock(InstanceMessageSendService.class), Optional.empty(), mock(QuizStatisticsService.class), mock(QuizBatchService.class), mock(ExerciseSpecificationService.class),
-                mock(ExerciseService.class), mock(UserRepository.class), mock(QuizBatchRepository.class), mock(ChannelService.class), mock(GroupNotificationScheduleService.class),
-                Optional.empty(), Optional.empty(), mock(CompetencyExerciseLinkService.class), Optional.empty(), Optional.empty(), mock(ExerciseConfigurationService.class),
-                mock(FileUploadService.class, CALLS_REAL_METHODS));
+        quizExerciseService = new QuizExerciseService(quizExerciseRepository, mock(QuizQuestionRepository.class), mock(ResultRepository.class),
+                mock(QuizSubmissionRepository.class), mock(InstanceMessageSendService.class), Optional.empty(), mock(QuizStatisticsService.class), mock(QuizBatchService.class),
+                mock(ExerciseSpecificationService.class), mock(ExerciseService.class), mock(UserRepository.class), mock(QuizBatchRepository.class), mock(ChannelService.class),
+                mock(GroupNotificationScheduleService.class), Optional.empty(), Optional.empty(), mock(CompetencyExerciseLinkService.class), Optional.empty(), Optional.empty(),
+                mock(ExerciseConfigurationService.class), mock(FileUploadService.class, CALLS_REAL_METHODS));
     }
 
     @AfterEach

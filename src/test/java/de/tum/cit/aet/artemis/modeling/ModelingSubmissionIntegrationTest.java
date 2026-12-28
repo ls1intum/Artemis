@@ -34,7 +34,9 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AthenaFeedbackRequestRepository;
+import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
@@ -120,6 +122,9 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private GradingCriterionRepository gradingCriterionRepository;
 
     private ModelingExercise classExercise;
 
@@ -968,8 +973,19 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
         final long participationId = submission.getParticipation().getId();
-        assertThatDb(() -> request.get("/api/modeling/participations/" + participationId + "/latest-modeling-submission", HttpStatus.OK, ModelingSubmissionResponseDTO.class))
-                .hasBeenCalledAtMostTimes(40);
+        String url = "/api/modeling/participations/" + participationId + "/latest-modeling-submission";
+        var expected = request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        for (int i = 1; i <= 10; i++) {
+            var older = ParticipationFactory.generateModelingSubmission(validModel, true);
+            older.setParticipation(submission.getParticipation());
+            older.setSubmissionDate(submission.getSubmissionDate().minusDays(i));
+            submissionRepository.save(older);
+        }
+        queryInterceptor.startQueryCount();
+        assertThat(request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class)).isEqualTo(expected);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(".model")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThanOrEqualTo(5);
     }
 
     @Test
@@ -1616,6 +1632,33 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         assertThat(response.results()).isNullOrEmpty();
         assertThat(response.submissionDate()).isNull();
         assertThat(modelingSubmissionRepo.findByIdWithEagerResult(submission.getId()).orElseThrow().getResults()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void latestSubmissionIncludesTheGradingInstructionOfAFeedback() throws Exception {
+        var criteria = exerciseUtilService.addGradingInstructionsToExercise(classExercise);
+        gradingCriterionRepository.saveAll(criteria);
+        var instruction = GradingCriterionUtil.findAnyInstructionWhere(criteria, candidate -> candidate.getInstructionDescription() != null).orElseThrow();
+        var submission = modelingExerciseUtilService.addModelingSubmissionWithFinishedResultAndAssessor(classExercise, generateSubmittedSubmission(), TEST_PREFIX + "student1",
+                TEST_PREFIX + "tutor1");
+        Feedback feedback = new Feedback();
+        feedback.setGradingInstruction(instruction);
+        participationUtilService.addFeedbackToResult(feedback, submission.getLatestResult());
+        exerciseUtilService.updateAssessmentDueDate(classExercise.getId(), ZonedDateTime.now().minusDays(1));
+
+        var url = "/api/modeling/participations/" + submission.getParticipation().getId() + "/latest-modeling-submission";
+        var student = request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        assertThat(student.results().getFirst().feedbacks()).singleElement().satisfies(shown -> {
+            assertThat(shown.gradingInstruction().id()).isEqualTo(instruction.getId());
+            assertThat(shown.gradingInstruction().credits()).isEqualTo(instruction.getCredits());
+            assertThat(shown.gradingInstruction().instructionDescription()).isNull();
+        });
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        var staff = request.get(url + "/for-staff", HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        assertThat(staff.results().getFirst().feedbacks()).singleElement()
+                .satisfies(shown -> assertThat(shown.gradingInstruction().instructionDescription()).isEqualTo(instruction.getInstructionDescription()));
     }
 
     @Test

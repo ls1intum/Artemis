@@ -104,6 +104,7 @@ import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSolutionRe
 import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSpotReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
 
 @Profile(PROFILE_CORE)
@@ -116,6 +117,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     private static final Logger log = LoggerFactory.getLogger(QuizExerciseService.class);
 
     private final QuizExerciseRepository quizExerciseRepository;
+
+    private final QuizQuestionRepository quizQuestionRepository;
 
     private final ResultRepository resultRepository;
 
@@ -155,14 +158,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
     private final FileUploadService fileUploadService;
 
-    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, ResultRepository resultRepository, QuizSubmissionRepository quizSubmissionRepository,
-            InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService, QuizStatisticsService quizStatisticsService,
-            QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService, ExerciseService exerciseService, UserRepository userRepository,
-            QuizBatchRepository quizBatchRepository, ChannelService channelService, GroupNotificationScheduleService groupNotificationScheduleService,
-            Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
+    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, QuizQuestionRepository quizQuestionRepository, ResultRepository resultRepository,
+            QuizSubmissionRepository quizSubmissionRepository, InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService,
+            QuizStatisticsService quizStatisticsService, QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService,
+            ExerciseService exerciseService, UserRepository userRepository, QuizBatchRepository quizBatchRepository, ChannelService channelService,
+            GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi,
+            CompetencyExerciseLinkService competencyExerciseLinkService, Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi,
+            ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
         super();
         this.quizExerciseRepository = quizExerciseRepository;
+        this.quizQuestionRepository = quizQuestionRepository;
         this.resultRepository = resultRepository;
         this.quizSubmissionRepository = quizSubmissionRepository;
         this.instanceMessageSendService = instanceMessageSendService;
@@ -1442,15 +1447,13 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @return the response DTO for the current quiz state
      */
     public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExercise quizExercise, Optional<QuizBatch> batch) {
-        if (quizExercise.isQuizEnded()) {
-            return QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise));
-        }
-        else if (batch.isEmpty() || !batch.get().isSubmissionAllowed()) {
+        boolean ended = quizExercise.isQuizEnded();
+        if (!ended && (batch.isEmpty() || !batch.get().isSubmissionAllowed())) {
             return QuizExerciseForStudentResponseDTO.beforeQuizStart(QuizExerciseWithoutQuestionsDTO.of(quizExercise));
         }
-        else {
-            return QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
-        }
+        quizExercise.setQuizQuestions(quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(quizExercise.getId())));
+        return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise))
+                : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
     }
 
     /**

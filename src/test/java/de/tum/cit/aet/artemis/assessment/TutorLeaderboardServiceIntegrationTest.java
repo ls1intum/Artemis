@@ -87,7 +87,10 @@ class TutorLeaderboardServiceIntegrationTest extends AbstractSpringIntegrationIn
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testLeaderboardData_forCourseWithExercises() {
         Long[] exerciseIds = { exercise.getId() };
+        queryInterceptor.startQueryCount();
         var leaderboardData = tutorLeaderboardService.getCourseLeaderboard(course, new HashSet<>(Arrays.asList(exerciseIds)));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertLeaderboardData(leaderboardData);
     }
 

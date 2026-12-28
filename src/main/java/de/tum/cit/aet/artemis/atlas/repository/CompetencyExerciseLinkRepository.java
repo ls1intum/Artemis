@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -28,12 +29,12 @@ public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<C
     List<CompetencyExerciseLink> findByExerciseIdWithCompetency(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT cel
+            SELECT cel.exercise.id, c.id, c.title, c.taxonomy, cel.weight, cel.generatedByAi
             FROM CompetencyExerciseLink cel
-                LEFT JOIN FETCH cel.competency
+                JOIN cel.competency c
             WHERE cel.exercise.id IN :exerciseIds
             """)
-    Set<CompetencyExerciseLink> findByExerciseIdInWithCompetency(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<ExerciseCompetencySummaryDTO> findSummariesByExerciseIds(Set<Long> exerciseIds);
 
     @Query("""
             SELECT cel.exercise
