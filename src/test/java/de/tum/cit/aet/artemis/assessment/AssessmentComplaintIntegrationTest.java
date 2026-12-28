@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -37,7 +38,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintResponseTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -86,7 +87,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
     private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private AssessmentService assessmentService;
@@ -710,19 +711,18 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void emptyAssessmentComplaintWithoutParticipationReturnsNotFound() throws Exception {
+    void emptyAssessmentComplaintOfExampleIsEmpty() throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("{}", modelingExercise, true));
         Submission exampleSubmission = participationUtilService.addResultToSubmission(example.getSubmission(), null, modelingExercise.getId());
         Long submissionId = exampleSubmission.getId();
         Long resultId = exampleSubmission.getLatestResult().getId();
-        assertThat(exampleSubmission.getParticipation()).isNull();
         assertThat(request.get("/api/assessment/complaints?submissionId=" + submissionId, HttpStatus.OK, String.class)).isEmpty();
-        request.get("/api/assessment/complaints/for-assessment?submissionId=" + submissionId, HttpStatus.NOT_FOUND, Void.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        assertThat(request.get("/api/assessment/complaints/for-assessment?submissionId=" + submissionId, HttpStatus.OK, String.class)).isEmpty();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(modelingExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         var storedSubmission = submissionRepository.findWithEagerResultsAndAssessorById(submissionId).orElseThrow();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation()).isInstanceOf(ExampleParticipation.class);
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
         assertThat(storedSubmission.getResults()).extracting(Result::getId).containsExactly(resultId);
         assertThat(resultRepository.findById(resultId).orElseThrow().getSubmission().getId()).isEqualTo(submissionId);

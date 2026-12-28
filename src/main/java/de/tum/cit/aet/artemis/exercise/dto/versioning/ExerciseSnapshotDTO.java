@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -52,11 +53,13 @@ public record ExerciseSnapshotDTO(
      * Creates a snapshot of the given exercise.
      *
      * @param exercise                {@link Exercise}
+     * @param buildConfig             the build configuration of a programming exercise, or {@code null}
+     * @param submissionPolicy        the submission policy of a programming exercise, or {@code null}
      * @param programmingCommitHashes the pre-resolved git commit hashes for a programming exercise's repositories, or
      *                                    {@code null} for non-programming exercises
      * @return {@link ExerciseSnapshotDTO}
      */
-    public static ExerciseSnapshotDTO of(Exercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+    public static ExerciseSnapshotDTO of(Exercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy,
             ProgrammingExerciseSnapshotDTO.@Nullable CommitHashesDTO programmingCommitHashes) {
 
         var competencyLinks = CollectionUtil.nullIfEmpty(exercise.getCompetencyLinks().stream().map(CompetencyExerciseLinkSnapshotDTO::of).collect(Collectors.toSet()));
@@ -65,7 +68,7 @@ public record ExerciseSnapshotDTO(
         var plagiarismDetectionConfig = PlagiarismDetectionConfigSnapshotDTO.of(exercise.getPlagiarismDetectionConfig());
 
         var programmingData = exercise instanceof ProgrammingExercise programmingExercise
-                ? ProgrammingExerciseSnapshotDTO.of(programmingExercise, buildConfig, programmingCommitHashes)
+                ? ProgrammingExerciseSnapshotDTO.of(programmingExercise, buildConfig, submissionPolicy, programmingCommitHashes)
                 : null;
         var textData = exercise instanceof TextExercise ? TextExerciseSnapshotDTO.of((TextExercise) exercise) : null;
         var modelingData = exercise instanceof ModelingExercise ? ModelingExerciseSnapshotDTO.of((ModelingExercise) exercise) : null;
@@ -82,14 +85,24 @@ public record ExerciseSnapshotDTO(
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CompetencyExerciseLinkSnapshotDTO(CompetencyExerciseLink.CompetencyExerciseId competencyId, double weight) implements Serializable {
+    public record CompetencyExerciseLinkSnapshotDTO(CompetencyIdSnapshotDTO competencyId, double weight) implements Serializable {
 
         private static CompetencyExerciseLinkSnapshotDTO of(@Nullable CompetencyExerciseLink link) {
             if (link == null) {
                 return null;
             }
-            return new CompetencyExerciseLinkSnapshotDTO(link.getId(), link.getWeight());
+            return new CompetencyExerciseLinkSnapshotDTO(new CompetencyIdSnapshotDTO(link.getCompetency().getId()), link.getWeight());
         }
+    }
+
+    /**
+     * The competency of a link. The id has its own object, because the stored versions already have this shape.
+     *
+     * @param competencyId the id of the competency, or {@code null} in versions stored before Artemis 10.11, which contain an empty object
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CompetencyIdSnapshotDTO(@Nullable Long competencyId) implements Serializable {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)

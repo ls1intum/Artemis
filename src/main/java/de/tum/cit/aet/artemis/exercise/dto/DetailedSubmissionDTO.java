@@ -95,10 +95,10 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
                 scoreInPoints = quizSubmission.getScoreInPoints();
                 quizBatch = quizSubmission.getQuizBatch();
             }
-            // the cases above have to stay in sync with the @JsonSubTypes list on Submission
+            // a new type of submission needs a case above
             default -> throw new IllegalArgumentException("Unsupported submission type: " + submission.getClass().getName());
         }
-        // QuizSubmission#isEmpty is @JsonIgnore, every other subtype serialized it
+        // the response of a quiz submission has no value for "empty"
         Boolean empty = submission instanceof QuizSubmission ? null : submission.isEmpty();
         return new DetailedSubmissionDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(),
                 submission.isExampleSubmission(), submission.getSubmissionDate(), submission.getDurationInMinutes(), empty, results, participation, text, language, model,

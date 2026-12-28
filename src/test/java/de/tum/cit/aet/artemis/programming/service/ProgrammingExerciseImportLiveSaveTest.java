@@ -84,7 +84,7 @@ class ProgrammingExerciseImportLiveSaveTest {
         when(exercises.findBranchByExerciseId(7L)).thenReturn("main");
         when(configs.getProgrammingExerciseBuildConfigElseThrow(7L)).thenReturn(freshConfig);
         when(tasks.findByExerciseIdWithTestCases(7L)).thenReturn(Set.of());
-        when(basic.importProgrammingExerciseBasis(eq(fresh), eq(freshConfig), eq(destination), isNull())).thenReturn(destination);
+        when(basic.importProgrammingExerciseBasis(eq(fresh), eq(freshConfig), eq(destination), isNull(), isNull())).thenReturn(destination);
         var uris = mock(UriService.class);
         when(uris.getRepositorySlugFromRepositoryUriString(anyString())).thenAnswer(invocation -> {
             String uri = invocation.getArgument(0);
@@ -113,7 +113,7 @@ class ProgrammingExerciseImportLiveSaveTest {
                     throw new AssertionError(failure);
                 }
             };
-            when(basic.importProgrammingExerciseBasis(eq(fresh), eq(freshConfig), eq(destination), isNull())).thenAnswer(invocation -> {
+            when(basic.importProgrammingExerciseBasis(eq(fresh), eq(freshConfig), eq(destination), isNull(), isNull())).thenAnswer(invocation -> {
                 assertExcluded.run();
                 return destination;
             });
@@ -122,7 +122,7 @@ class ProgrammingExerciseImportLiveSaveTest {
                 return null;
             }).when(vcs).copyRepositoryWithHistory(eq("SRC"), anyString(), eq("main"), anyString(), anyString(), isNull());
 
-            assertThat(service.importProgrammingExercise(source, oldConfig, destination, null, true, false)).isSameAs(destination);
+            assertThat(service.importProgrammingExercise(source, oldConfig, destination, null, null, true, false)).isSameAs(destination);
 
             assertThat(denied).hasValue(4);
             verify(vcs).copyRepositoryWithHistory(eq("SRC"), eq("src-template"), eq("main"), anyString(), eq("exercise"), isNull());
@@ -138,7 +138,7 @@ class ProgrammingExerciseImportLiveSaveTest {
             throw new IllegalStateException("second copy failed");
         }).when(vcs).copyRepositoryWithHistory(eq("SRC"), eq("src-solution"), eq("main"), anyString(), anyString(), isNull());
 
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, true, false)).hasMessage("second copy failed");
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, null, true, false)).hasMessage("second copy failed");
 
         verify(vcs).copyRepositoryWithHistory(eq("SRC"), eq("src-template"), eq("main"), anyString(), anyString(), isNull());
         assertThat(live.getSlotInfo(7L)).isEmpty();
@@ -164,7 +164,7 @@ class ProgrammingExerciseImportLiveSaveTest {
             });
             try {
                 assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-                assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, true, false)).isInstanceOf(ConflictException.class);
+                assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, null, true, false)).isInstanceOf(ConflictException.class);
                 verifyNoInteractions(exercises, configs, basic, vcs);
             }
             finally {
@@ -180,7 +180,7 @@ class ProgrammingExerciseImportLiveSaveTest {
         moved.setId(2L);
         when(fresh.getCourseViaExerciseGroupOrCourseMember()).thenReturn(moved);
 
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, true, false)).isInstanceOf(ConflictException.class)
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, oldConfig, destination, null, null, true, false)).isInstanceOf(ConflictException.class)
                 .hasMessageContaining("authorize");
 
         verifyNoInteractions(basic, vcs, configs, tasks);

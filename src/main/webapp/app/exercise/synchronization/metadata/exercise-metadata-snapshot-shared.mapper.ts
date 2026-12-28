@@ -1,4 +1,4 @@
-import { CompetencyExerciseLink, CourseCompetency, MEDIUM_COMPETENCY_LINK_WEIGHT } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CourseCompetency, MEDIUM_COMPETENCY_LINK_WEIGHT } from 'app/atlas/shared/entities/competency.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
@@ -98,16 +98,12 @@ export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyE
         if (competencyId == undefined) {
             continue;
         }
-        const competency = competencyById.get(competencyId);
+        let competency = competencyById.get(competencyId);
         if (!competency) {
-            // Competency not found locally — this can happen if another instructor added
-            // a competency that is not yet in the current editor's course data. The link
-            // is intentionally dropped from the resolved result; a page refresh will
-            // resolve it with the latest course competencies. Note: when the user accepts
-            // "incoming" during conflict resolution, this dropped link will be missing
-            // from the applied value — this is an accepted limitation of the current
-            // approach and does not affect the persisted exercise state.
-            continue;
+            // The form may not know a competency that somebody else has just linked. Keep the link by its id: the competency
+            // selection finds the competency with it, and dropping the link would remove it with the next save of this form.
+            competency = new Competency();
+            competency.id = competencyId;
         }
         mapped.push(new CompetencyExerciseLink(competency, exercise, link.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT));
     }

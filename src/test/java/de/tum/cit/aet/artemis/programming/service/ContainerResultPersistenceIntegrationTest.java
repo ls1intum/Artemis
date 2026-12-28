@@ -17,7 +17,6 @@ import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationIndependentTest;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 class ContainerResultPersistenceIntegrationTest extends AbstractProgrammingIntegrationIndependentTest {
 
@@ -29,7 +28,7 @@ class ContainerResultPersistenceIntegrationTest extends AbstractProgrammingInteg
     @BeforeEach
     void setUp() {
         var course = programmingExerciseUtilService.addCourseWithOneProgrammingExerciseAndTestCases();
-        var exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(course.getExercises().iterator().next().getId());
         var submission = programmingExerciseUtilService.createProgrammingSubmission(exercise.getSolutionParticipation(), false);
         aggregate = new Result().assessmentType(AssessmentType.AUTOMATIC).submission(submission);
         aggregate.setExerciseId(exercise.getId());

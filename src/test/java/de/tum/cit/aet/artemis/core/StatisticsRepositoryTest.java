@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.admin.repository.PersistenceAuditEventRepository;
 import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;
@@ -156,9 +156,7 @@ class StatisticsRepositoryTest extends AbstractSpringIntegrationIndependentTest 
 
     /**
      * Tests that example results (from example submissions) are excluded from the created-results statistics.
-     * The rewritten queries filter the denormalized {@code r.exerciseId} directly, so example results must be
-     * excluded explicitly to preserve the previous behaviour, where the submission → participation → exercise join
-     * dropped them (example submissions have no participation).
+     * An example belongs to the exercise like the work of a student, so the queries have to exclude it explicitly.
      */
     @Test
     void testCreatedResultsForCourseExcludesExampleResults() {
@@ -175,10 +173,7 @@ class StatisticsRepositoryTest extends AbstractSpringIntegrationIndependentTest 
         var savedNormalSubmission = participationUtilService.addSubmission(exercise, normalSubmission, TEST_PREFIX + "student1");
         participationUtilService.addResultToSubmission(AssessmentType.MANUAL, completionDate, savedNormalSubmission);
 
-        // a real example submission has no participation; its flagged result must be excluded, exactly as the previous
-        // submission -> participation -> exercise join excluded it
-        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise, true));
-        assertThat(exampleSubmission.getSubmission().getParticipation()).as("example submissions have no participation").isNull();
+        ExampleParticipation exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise, true));
         Result exampleResult = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), exercise.getId());
         exampleResult.setExampleResult(true);
         exampleResult.setCompletionDate(completionDate);

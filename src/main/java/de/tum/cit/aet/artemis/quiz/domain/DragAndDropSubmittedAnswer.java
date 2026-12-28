@@ -11,8 +11,6 @@ import java.util.stream.Collectors;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.quiz.domain.compare.DnDMapping;
 
@@ -27,7 +25,6 @@ import de.tum.cit.aet.artemis.quiz.domain.compare.DnDMapping;
  */
 @Entity
 @DiscriminatorValue(value = "DD")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DragAndDropSubmittedAnswer extends SubmittedAnswer {
 
     private DragAndDropSubmittedAnswerSelection dndSelection() {

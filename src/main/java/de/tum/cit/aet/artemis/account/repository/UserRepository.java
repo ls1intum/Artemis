@@ -1670,7 +1670,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT EXISTS (
                 FROM User user
-                    INNER JOIN Participation participation ON user.login = :login AND participation.id = :participationId
+                    INNER JOIN StudentParticipation participation ON user.login = :login AND participation.id = :participationId
                     LEFT JOIN participation.exercise exercise
                     LEFT JOIN exercise.course course
                     LEFT JOIN exercise.exerciseGroup.exam.course examCourse

@@ -274,8 +274,8 @@ export const evaluateTemplateStatus = (
     missingResultInfo = MissingResultInformation.NONE,
     isQueued = false,
 ): ResultTemplateStatus => {
-    // Fallback if participation is not set
-    if (!participation || !exercise) {
+    // Fallback if participation is not set. No due date applies to an example submission, so it is never late.
+    if (!participation || !exercise || participation.type === ParticipationType.EXAMPLE) {
         if (!result) {
             return ResultTemplateStatus.NO_RESULT;
         } else {

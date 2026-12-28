@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -143,8 +144,9 @@ public class ProgrammingExerciseCreationResource {
         log.debug("REST request to setup ProgrammingExercise : {}", createDTO.title());
         // The id is mapped onto the entity so that the existing "a new exercise must not have an id" validation still fires
         final ProgrammingExercise programmingExercise = createDTO.toEntity();
-        // The build configuration is a row of its own that names the exercise, so it is bound next to it.
+        // The build configuration and the submission policy are rows of their own that name the exercise, so they are bound next to it.
         final ProgrammingExerciseBuildConfig buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(createDTO);
+        final SubmissionPolicy submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(createDTO);
 
         // Valid exercises have set either a course or an exerciseGroup
         programmingExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
@@ -152,7 +154,7 @@ public class ProgrammingExerciseCreationResource {
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, null);
         // After the role check, so that a caller who may not create exercises is not told what the dates should be.
         AgentDraftRules.requireDraftDatesForCreate(createDTO.releaseDate(), createDTO.startDate());
-        programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, course);
+        programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, submissionPolicy, course);
         // Validate plagiarism detection config
         PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(programmingExercise, ENTITY_NAME);
 
@@ -163,7 +165,8 @@ public class ProgrammingExerciseCreationResource {
 
         try {
             // Setup all repositories etc
-            ProgrammingExercise newProgrammingExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, emptyRepositories);
+            ProgrammingExercise newProgrammingExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, submissionPolicy,
+                    emptyRepositories);
 
             // Create default static code analysis categories
             if (Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled())) {
@@ -173,7 +176,7 @@ public class ProgrammingExerciseCreationResource {
             exerciseVersionService.createExerciseVersion(newProgrammingExercise);
 
             return ResponseEntity.created(new URI("/api/programming/programming-exercises/" + newProgrammingExercise.getId()))
-                    .body(ProgrammingExerciseResponseDTO.of(newProgrammingExercise, buildConfig));
+                    .body(ProgrammingExerciseResponseDTO.of(newProgrammingExercise, buildConfig, submissionPolicy));
         }
         catch (IOException | URISyntaxException | GitAPIException | ContinuousIntegrationException e) {
             log.error("Error while setting up programming exercise", e);

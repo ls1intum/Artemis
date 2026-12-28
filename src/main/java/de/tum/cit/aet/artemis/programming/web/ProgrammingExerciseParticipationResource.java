@@ -621,11 +621,8 @@ public class ProgrammingExerciseParticipationResource {
         else if (isTestRepository) {
             return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsTestRepositoryUri()));
         }
-        else if (isTemplateRepository) {
-            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsTemplateRepositoryUri()));
-        }
         else {
-            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsSolutionRepositoryUri()));
+            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getVcsRepositoryUri()));
         }
     }
 

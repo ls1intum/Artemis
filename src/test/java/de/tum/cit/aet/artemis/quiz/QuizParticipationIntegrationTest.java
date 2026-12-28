@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromStudentDTO;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 import de.tum.cit.aet.artemis.quiz.web.QuizParticipationResource;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -132,7 +133,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         quiz = quizExerciseService.save(quiz);
         var submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quiz, 1, false, null);
         submission.setId(first.at("/submissions/0/id").asLong());
-        var saved = request.postWithResponseBody("/api/quiz/exercises/" + quiz.getId() + "/submissions/live", submission, JsonNode.class, HttpStatus.OK);
+        var saved = request.postWithResponseBody("/api/quiz/exercises/" + quiz.getId() + "/submissions/live", QuizSubmissionRequests.of(submission), JsonNode.class, HttpStatus.OK);
 
         var rejoin = request.postWithResponseBody(url, null, JsonNode.class, HttpStatus.OK);
         assertThat(rejoin.path("quizQuestionsType").asString()).isEqualTo("live-quiz");

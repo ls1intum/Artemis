@@ -137,7 +137,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World", FINISHED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();
@@ -199,7 +199,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), null, FAILED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();

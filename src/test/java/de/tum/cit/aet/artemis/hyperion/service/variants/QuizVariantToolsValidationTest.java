@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service.variants;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -92,6 +94,46 @@ class QuizVariantToolsValidationTest {
     }
 
     @Test
+    void replacementKeepsTheInvalidMarksOfThePartsThatStay() {
+        AnswerOption invalidOption = new AnswerOption();
+        invalidOption.setId(31L);
+        invalidOption.setText("Ambiguous");
+        invalidOption.setInvalid(true);
+        original.getAnswerOptions().getFirst().setId(30L);
+        original.setAnswerOptions(new ArrayList<>(List.of(original.getAnswerOptions().getFirst(), invalidOption)));
+        original.setInvalid(true);
+
+        ObjectNode update = (ObjectNode) mapper.readTree(json(original));
+        ((ObjectNode) update.get("answerOptions").get(1)).put("text", "Rewritten");
+        ((ArrayNode) update.get("answerOptions")).addObject().put("text", "New").put("isCorrect", false);
+        assertThat(tools.updateQuestion(0, mapper.writeValueAsString(update))).contains("Question 0 updated");
+
+        MultipleChoiceQuestion saved = (MultipleChoiceQuestion) quiz.getQuizQuestions().getFirst();
+        assertThat(saved.isInvalid()).isTrue();
+        assertThat(saved.getAnswerOptions()).extracting(AnswerOption::getText, AnswerOption::isInvalid).containsExactly(tuple("Correct", false), tuple("Rewritten", true),
+                tuple("New", false));
+    }
+
+    @Test
+    void newPartWithTheIdOfARemovedInvalidPartIsValid() {
+        AnswerOption invalidOption = new AnswerOption();
+        invalidOption.setId(31L);
+        invalidOption.setText("Ambiguous");
+        invalidOption.setInvalid(true);
+        original.getAnswerOptions().getFirst().setId(30L);
+        original.setAnswerOptions(new ArrayList<>(List.of(original.getAnswerOptions().getFirst(), invalidOption)));
+
+        ObjectNode update = (ObjectNode) mapper.readTree(json(original));
+        ((ArrayNode) update.get("answerOptions")).remove(1);
+        ((ArrayNode) update.get("answerOptions")).addObject().put("text", "New").put("isCorrect", false);
+        assertThat(tools.updateQuestion(0, mapper.writeValueAsString(update))).contains("Question 0 updated");
+
+        MultipleChoiceQuestion saved = (MultipleChoiceQuestion) quiz.getQuizQuestions().getFirst();
+        assertThat(saved.getAnswerOptions()).extracting(AnswerOption::getText, AnswerOption::getId, AnswerOption::isInvalid).containsExactly(tuple("Correct", 30L, false),
+                tuple("New", 31L, false));
+    }
+
+    @Test
     void validationErrorsLeaveQuestionUntouchedAndReportPreciseCorrection() {
         assertThat(tools.updateQuestion(null, "{}")).contains("the \"index\" argument is required");
         assertThat(tools.updateQuestion(0, null)).contains("the \"questionJson\" argument is required");
@@ -140,6 +182,7 @@ class QuizVariantToolsValidationTest {
         ShortAnswerSpot spot = new ShortAnswerSpot();
         spot.setId(21L);
         spot.setSpotNr(1);
+        spot.setInvalid(true);
         ShortAnswerSolution solution = new ShortAnswerSolution();
         solution.setId(22L);
         solution.setText("answer");
@@ -161,6 +204,13 @@ class QuizVariantToolsValidationTest {
             assertThat(restored.getSpot()).isSameAs(saved.getSpots().getFirst());
             assertThat(restored.getSolution()).isSameAs(saved.getSolutions().getFirst());
         });
+        assertThat(saved.getSpots().getFirst().isInvalid()).isTrue();
+        assertThat(saved.getSolutions().getFirst().isInvalid()).isFalse();
+
+        ObjectNode unknownSpot = (ObjectNode) mapper.readTree(json(question));
+        ((ObjectNode) unknownSpot.get("correctMappings").get(0)).put("spotTempId", 99);
+        assertThat(tools.updateQuestion(0, mapper.writeValueAsString(unknownSpot))).contains("the question JSON is invalid", "Could not resolve short answer mappings");
+        assertThat(quiz.getQuizQuestions()).containsExactly(saved);
     }
 
     @Test

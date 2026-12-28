@@ -1,15 +1,13 @@
 package de.tum.cit.aet.artemis.quiz.domain;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 /**
  * A DragAndDropMapping links a {@link DragItem} to a {@link DropLocation}.
  * <p>
- * This is the in-memory / wire representation used by the REST DTOs, the raw exam submission/conduction endpoints, the scoring strategies and the client. It carries the drag item
+ * This is the in-memory representation used by the REST DTOs and the scoring strategies. It carries the drag item
  * and
- * drop location as nested objects (the shape the client expects), plus derived, transient {@code dragItemIndex}/{@code dropLocationIndex} for the editor UI.
+ * drop location as nested objects and derived, transient {@code dragItemIndex}/{@code dropLocationIndex} for the editor.
  * <p>
  * It is intentionally <b>not</b> what gets persisted: a question's correct mappings are stored inside {@link DragAndDropQuestionContent} as normalized, id-based
  * {@link DragAndDropCorrectMapping} entries, and a submission's mappings are stored inside {@link DragAndDropSubmittedAnswerSelection} as {@link DragAndDropMappingSelection}
@@ -24,7 +22,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  * have no
  * identity of their own).
  */
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DragAndDropMapping extends DomainObject {
 
     // Derived, transient: the position of the drag item / drop location within the question's ordered lists. Populated when building the mapping from stored content; never
