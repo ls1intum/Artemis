@@ -19,7 +19,7 @@ import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-togg
 import { MockFeatureToggleService } from 'test/helpers/mocks/service/mock-feature-toggle.service';
 import { ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { IMPORT_DIALOG_BACK } from 'app/course/manage/exercises/create-modal/import-dialog-footer.component';
-import { ExerciseImportTabsComponent } from 'app/exercise/import/exercise-import-tabs/exercise-import-tabs.component';
+import { ExerciseImportComponent } from 'app/exercise/import/exercise-import.component';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
 describe('ExerciseAddModalComponent', () => {
@@ -68,6 +68,25 @@ describe('ExerciseAddModalComponent', () => {
         createComponent();
         // Quiz is not module-gated and programming stays because its feature toggle defaults to active.
         expect(visibleCardTypes()).toEqual([ExerciseType.PROGRAMMING, ExerciseType.QUIZ]);
+    });
+
+    it.each([
+        { fromPreparation: true, cards: 5, extras: { state: { preparationCourseId: 6 } } },
+        { fromPreparation: false, cards: 6, extras: {} },
+    ])('offers only the creation, with a way back, when opened from the preparation: $fromPreparation', ({ fromPreparation, cards, extras }) => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
+        createComponent();
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.componentRef.setInput('fromPreparation', fromPreparation);
+        fixture.componentRef.setInput('visible', true);
+        fixture.detectChanges();
+
+        expect(document.body.querySelectorAll('.exercise-grid > .exercise-card')).toHaveLength(cards);
+        expect(document.body.querySelector('.tab-bar') === null).toBe(fromPreparation);
+
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        document.body.querySelector<HTMLButtonElement>('[data-testid="create-text-exercise"]')!.click();
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(['/course-management', 6, 'text-exercises', 'new'], extras);
     });
 
     it('hides programming while its feature toggle is off', () => {
@@ -122,6 +141,26 @@ describe('ExerciseAddModalComponent', () => {
             fixture.componentRef.setInput('visible', true);
             fixture.detectChanges();
             expect(component.activeTab()).toBe('import');
+        });
+
+        it('shows the tab from which the import was started when the user comes back, and the one of the mode afterwards', () => {
+            component.visibleChange.subscribe((visible) => fixture.componentRef.setInput('visible', visible));
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            component.setActiveTab('import');
+            component.close();
+            fixture.detectChanges();
+
+            component['reopenOnImportTab']();
+            fixture.detectChanges();
+            expect(component.visible()).toBe(true);
+            expect(component.activeTab()).toBe('import');
+
+            component.close();
+            fixture.detectChanges();
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            expect(component.activeTab()).toBe('create');
         });
 
         it('keeps the current tab for the unified mode', () => {
@@ -186,7 +225,7 @@ describe('ExerciseAddModalComponent', () => {
 
             component.navigateToCreate(card as never);
 
-            expect(navigateSpy).toHaveBeenCalledWith(['/course-management', 42, 'quiz-exercises', 'new']);
+            expect(navigateSpy).toHaveBeenCalledWith(['/course-management', 42, 'quiz-exercises', 'new'], {});
             expect(emitted).toEqual([false]);
         });
 
@@ -240,11 +279,11 @@ describe('ExerciseAddModalComponent', () => {
             fixture.componentRef.setInput('courseId', 42);
         });
 
-        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.QUIZ])('opens the tabbed import dialog with the import from a file for %s', (type) => {
+        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.QUIZ])('opens the import dialog with the import from a file for %s', (type) => {
             component.startImport(type);
             expect(dialogService.open).toHaveBeenLastCalledWith(
-                ExerciseImportTabsComponent,
-                expect.objectContaining({ data: expect.objectContaining({ exerciseType: type, courseId: 42 }) }),
+                ExerciseImportComponent,
+                expect.objectContaining({ data: expect.objectContaining({ exerciseType: type, courseId: 42, fileImport: true }) }),
             );
         });
 

@@ -16,8 +16,6 @@ import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 
@@ -56,7 +54,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizStatisticsService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Tests the past activity that the {@code demo} profile seeds into the modeling and quiz exercises of the demo course: a modeling exercise whose submissions wait for their
@@ -65,8 +63,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, the tests seed the shared test database and rely on seeding being idempotent, which is why every test seeds first and the tests
  * must not run in parallel.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The titles identify the demo exercises on every startup, so they are spelled out here: renaming one would create the exercise a second time on existing demo instances.
     private static final String ONGOING_MODELING_TITLE = "Class Diagram: Library Management System";
@@ -176,7 +173,8 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
 
         Course course = demoCourse();
         var demoStudent = userTestRepository.findOneByLogin(UserDemoService.DEMO_STUDENT_LOGIN).orElseThrow();
-        assertThat(courseAvailableTabsService.getAvailableTabs(course, demoStudent).training()).as("the questions of the ended quiz fill the Training tab of the course").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(course.getId(), demoStudent.getLogin()).training())
+                .as("the questions of the ended quiz fill the Training tab of the course").isTrue();
     }
 
     @Test
@@ -251,7 +249,7 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
     }
 
     private List<StudentParticipation> participations(Exercise exercise) {
-        return studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsByExerciseId(exercise.getId());
+        return studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exercise.getId());
     }
 
     private static List<String> studentLogins() {

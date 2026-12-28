@@ -12,17 +12,15 @@ describe('LeagueBadgeComponent', () => {
     let fixture: ComponentFixture<LeagueBadgeComponent>;
     let component: LeagueBadgeComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [LeagueBadgeComponent, FontAwesomeModule, LeagueIconComponent, MockDirective(TranslateDirective)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(LeagueBadgeComponent);
-                component = fixture.componentInstance;
-                fixture.detectChanges();
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(LeagueBadgeComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
     });
 
     describe('progressWidth calculation', () => {

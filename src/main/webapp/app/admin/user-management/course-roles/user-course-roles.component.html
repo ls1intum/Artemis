@@ -1,8 +1,16 @@
-<tumaet-ui-card data-testid="user-course-roles">
-    <h2 class="mb-1 mt-0 text-lg font-medium" jhiTranslate="artemisApp.userManagement.courseRoles.title"></h2>
-    @if (editable()) {
-        <p class="mb-4 mt-0 text-sm text-muted-color" jhiTranslate="artemisApp.userManagement.courseRoles.immediateHint"></p>
-    }
+@if (editable()) {
+    <jhi-form-section titleKey="artemisApp.userManagement.courseRoles.title" data-testid="user-course-roles">
+        <p class="mb-4 text-muted-color" jhiTranslate="artemisApp.userManagement.courseRoles.immediateHint"></p>
+        <ng-container [ngTemplateOutlet]="courseRolesContent" />
+    </jhi-form-section>
+    <tumaet-ui-confirm-dialog />
+} @else {
+    <tumaet-ui-card data-testid="user-course-roles">
+        <h2 class="mb-1 mt-0 text-lg font-medium" jhiTranslate="artemisApp.userManagement.courseRoles.title"></h2>
+        <ng-container [ngTemplateOutlet]="courseRolesContent" />
+    </tumaet-ui-card>
+}
+<ng-template #courseRolesContent>
     @if (showSpinner()) {
         <div class="flex justify-center py-6">
             <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" data-testid="user-course-roles-loading" />
@@ -27,7 +35,7 @@
                 @for (group of groups(); track group.role) {
                     <div role="group" [attr.data-testid]="'user-course-roles-group-' + group.role" [attr.aria-labelledby]="'user-course-roles-heading-' + group.role">
                         <div class="mb-2 flex items-center gap-2">
-                            <h3 class="m-0 text-base font-semibold" [id]="'user-course-roles-heading-' + group.role" [jhiTranslate]="translationKey(group.role)"></h3>
+                            <h3 class="m-0 text-sm font-semibold" [id]="'user-course-roles-heading-' + group.role" [jhiTranslate]="translationKey(group.role)"></h3>
                             <tumaet-ui-tag severity="secondary" rounded>
                                 <span aria-hidden="true">{{ group.courses.length }}</span>
                                 <span class="sr-only">{{ 'artemisApp.userManagement.courseRoles.courseCount' | artemisTranslate: { count: group.courses.length } }}</span>
@@ -73,7 +81,4 @@
             />
         }
     }
-</tumaet-ui-card>
-@if (editable()) {
-    <tumaet-ui-confirm-dialog />
-}
+</ng-template>

@@ -9,38 +9,41 @@
                 emptyTitle="artemisApp.course.import.noCourses"
             >
                 <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
-                    <input
-                        tumAetUiInput
-                        tumAetUiInputSize="small"
-                        type="search"
-                        class="max-w-lg min-w-24 flex-1"
-                        [attr.aria-label]="'artemisApp.course.import.searchPlaceholder' | artemisTranslate"
-                        [ngModel]="searchTerm()"
-                        (ngModelChange)="searchTerm.set($event)"
-                        (input)="onSearchChange()"
-                        [placeholder]="'artemisApp.course.import.searchPlaceholder' | artemisTranslate"
+                    <tumaet-ui-search-field
+                        class="min-w-24 flex-1"
+                        size="small"
+                        placeholder="global.importTable.searchPlaceholder"
+                        [(value)]="searchTerm"
+                        (valueChange)="onSearchChange()"
                     />
                 </div>
-                <table tumAetUiTable size="small" striped>
+                <table tumAetUiTable size="small">
                     <thead>
                         <tr>
                             <th scope="col" jhiTranslate="artemisApp.course.title"></th>
-                            <th scope="col" jhiTranslate="artemisApp.course.shortName"></th>
-                            <th scope="col" jhiTranslate="artemisApp.course.semester"></th>
+                            <th scope="col" class="max-sm:hidden" jhiTranslate="artemisApp.course.shortName"></th>
+                            <th scope="col" class="max-sm:hidden" jhiTranslate="artemisApp.course.semester"></th>
                             <th scope="col"></th>
                         </tr>
                     </thead>
                     <tbody>
                         @for (course of courses(); track course.id) {
                             <tr>
-                                <td>{{ course.title }}</td>
-                                <td>{{ course.shortName }}</td>
-                                <td>{{ course.semester }}</td>
+                                <td class="font-medium">
+                                    {{ course.title }}
+                                    @if (relationLabelKey(course); as relationKey) {
+                                        <tumaet-ui-tag severity="info" [rounded]="true" class="ml-2" [value]="relationKey | artemisTranslate" />
+                                    }
+                                    <jhi-import-row-details [details]="[course.shortName, course.semester]" />
+                                </td>
+                                <td class="max-sm:hidden">{{ course.shortName }}</td>
+                                <td class="max-sm:hidden">{{ course.semester }}</td>
                                 <td class="text-right">
                                     <button
                                         type="button"
                                         tumAetUiButton
-                                        severity="primary"
+                                        severity="secondary"
+                                        variant="outlined"
                                         size="small"
                                         (click)="selectCourse(course)"
                                         jhiTranslate="entity.action.select"

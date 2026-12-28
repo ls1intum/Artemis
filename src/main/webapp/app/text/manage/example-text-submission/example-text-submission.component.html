@@ -1,6 +1,6 @@
 <div class="course-info-bar">
-    <div class="flex justify-between">
-        <div class="w-1/2">
+    <div class="flex justify-between gap-4">
+        <div class="min-w-0 flex-1">
             <h2>
                 @if (isNewSubmission()) {
                     <span jhiTranslate="artemisApp.exampleSubmission.createNew"></span>
@@ -17,7 +17,7 @@
             }
         </div>
         @if ((exercise?.isAtLeastEditor || false) && !readOnly() && !toComplete() && exercise) {
-            <div class="flex w-1/3 items-center justify-end gap-2 text-right">
+            <div class="flex shrink-0 items-center justify-end gap-2 text-right">
                 <div>
                     <div class="text-left">
                         <span id="example-submission-training-mode-label" jhiTranslate="artemisApp.exampleSubmission.assessmentTraining"></span>
@@ -93,7 +93,7 @@
     </div>
 </div>
 @if (toComplete()) {
-    <h5 class="mt-4" jhiTranslate="artemisApp.exampleSubmission.home.assessmentTraining"></h5>
+    <h5 class="mt-4 text-lg" jhiTranslate="artemisApp.exampleSubmission.home.assessmentTraining"></h5>
 }
 <jhi-resizeable-container class="mt-4! block w-full">
     <!--region Left Panel-->

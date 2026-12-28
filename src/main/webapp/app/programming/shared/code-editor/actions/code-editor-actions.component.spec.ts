@@ -60,8 +60,8 @@ describe('CodeEditorActionsComponent', () => {
     let dialogService: TumAetUiDialogService;
     let conflictStateService: CodeEditorConflictStateService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CodeEditorActionsComponent, TranslatePipeMock, FeatureToggleDirective],
             providers: [
                 { provide: CodeEditorRepositoryService, useClass: MockCodeEditorRepositoryService },

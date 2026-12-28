@@ -89,9 +89,9 @@ describe('ParticipationComponent', () => {
     const filters = () => component.filterGroups().flatMap((group) => group.items);
     const headerKeys = () => component.columns().map((column) => column.headerKey);
 
-    beforeEach(() => {
+    beforeEach(async () => {
         queryParams = {};
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 { provide: ProfileService, useClass: MockProfileService },
@@ -115,19 +115,18 @@ describe('ParticipationComponent', () => {
                 remove: { imports: [CodeButtonComponent] },
                 add: { imports: [MockComponent(CodeButtonComponent)] },
             })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(ParticipationComponent);
-                component = componentFixture.componentInstance;
-                participationService = TestBed.inject(ParticipationService);
-                exerciseService = TestBed.inject(ExerciseService);
-                alertService = TestBed.inject(AlertService);
-                resultService = TestBed.inject(ResultService);
-                profileService = TestBed.inject(ProfileService);
-                router = TestBed.inject(Router);
-                vi.spyOn(router, 'navigate').mockResolvedValue(true);
-                component.exercise.set(exercise);
-            });
+            .compileComponents();
+
+        componentFixture = TestBed.createComponent(ParticipationComponent);
+        component = componentFixture.componentInstance;
+        participationService = TestBed.inject(ParticipationService);
+        exerciseService = TestBed.inject(ExerciseService);
+        alertService = TestBed.inject(AlertService);
+        resultService = TestBed.inject(ResultService);
+        profileService = TestBed.inject(ProfileService);
+        router = TestBed.inject(Router);
+        vi.spyOn(router, 'navigate').mockResolvedValue(true);
+        component.exercise.set(exercise);
     });
 
     afterEach(() => {
@@ -823,11 +822,11 @@ describe('ParticipationComponent', () => {
                 presentationScoreEnabled: true,
                 course,
             });
-            component.gradeStepsDTO.set({ presentationsNumber: 2, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 2, gradeSteps: [] });
 
             expect(component.gradedPresentationEnabled()).toBe(true);
 
-            component.gradeStepsDTO.set({ presentationsNumber: 0, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 0, gradeSteps: [] });
             expect(component.gradedPresentationEnabled()).toBe(false);
         });
     });
@@ -1104,7 +1103,7 @@ describe('ParticipationComponent', () => {
 
         beforeEach(() => {
             component.exercise.set(gradedExercise);
-            component.gradeStepsDTO.set({ presentationsNumber: 2, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 2, gradeSteps: [] });
         });
 
         it('should call update and reload on success', () => {
@@ -1168,7 +1167,7 @@ describe('ParticipationComponent', () => {
         });
 
         it('should not call update when gradedPresentationEnabled is false', () => {
-            component.gradeStepsDTO.set({ presentationsNumber: 0, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 0, gradeSteps: [] });
             const updateStub = vi.spyOn(participationService, 'update');
 
             component.addGradedPresentation({ ...sampleDto, presentationScore: 50 });

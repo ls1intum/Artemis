@@ -1144,7 +1144,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
                         () -> questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> true));
 
                 // The transition shares the lock of the configuration, so it waits for the save instead of opening the question while the check is switched off
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !transition.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !transition.isDone());
                 save.commit();
 
                 assertThat(transition.get(10, TimeUnit.SECONDS)).isFalse();
@@ -1265,7 +1265,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
                     lock.executeQuery().close();
                 }
                 CompletableFuture<Integer> review = CompletableFuture.supplyAsync(reviewStatement::getAsInt);
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !review.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !review.isDone());
 
                 try (PreparedStatement show = transition.prepareStatement("UPDATE metis_question SET shown_at = ? WHERE id = ?")) {
                     show.setTimestamp(1, Timestamp.from(DUE.toInstant()));

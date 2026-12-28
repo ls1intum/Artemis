@@ -4,7 +4,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from '../../../support/constants';
 
 import { Exercise, ExerciseType } from '../../../support/constants';
-import { admin, studentFour, studentThree, studentTwo, users } from '../../../support/users';
+import { admin, studentFour, studentThree, studentTwo } from '../../../support/users';
 import { asAdmin, generateUUID } from '../../../support/utils';
 import { expectStoredAnswers } from '../../../support/examAnswerAssertions';
 import { ModalDialogBox } from '../../../support/pageobjects/exam/ModalDialogBox';
@@ -15,7 +15,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 // Common primitives
 const textFixture = 'loremIpsum-short.txt';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test exam participation', { tag: '@slow' }, () => {
     let exerciseArray: Array<Exercise> = [];
@@ -70,7 +70,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
                 await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
 
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
             expect(summary.submitted).toBe(true);
@@ -87,7 +87,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
                 await examNavigation.openOverview();
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
 
             // Only browsing through the exercises must neither lose nor invent answers.
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
@@ -96,25 +96,15 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: false, [ExerciseType.QUIZ]: false });
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            // The test ends as a student, who is not allowed to delete the exam; without the login the exam leaked.
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe('Normal Hand-in', () => {
         let exam: Exam;
-        let studentFourName: string;
         const examTitle = 'exam' + generateUUID();
 
-        test.beforeEach('Create exam', async ({ login, page, examAPIRequests, examExerciseGroupCreation }) => {
-            exerciseArray = [];
-
+        test.beforeEach('Create exam', async ({ login, examAPIRequests, examExerciseGroupCreation }) => {
             await login(admin);
-
-            const studentFourInfo = await users.getUserInfo(studentFour.username, page);
-            studentFourName = studentFourInfo.name!;
 
             const examConfig = {
                 course,
@@ -143,15 +133,15 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await asAdmin(browser, async (adminExamRequests) => {
                 const studentExams = await adminExamRequests.getAllStudentExams(exam);
                 expect(studentExams, 'the student started exactly one attempt').toHaveLength(1);
-                await adminExamRequests.endStudentExamIn(exam, studentExams[0].id, 20);
+                await adminExamRequests.endStudentExamIn(exam, studentExams[0].id, 8);
             });
             await expect(new ModalDialogBox(page).getModalDialogContent()).toBeVisible({ timeout: 30_000 });
             await new ModalDialogBox(page).closeDialog();
             await examParticipation.checkExamFullnameInputExists();
-            await examParticipation.checkYourFullname(studentFourName);
+            await examParticipation.checkYourFullname(studentFour.displayName!);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -160,10 +150,6 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: true });
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            // The test ends as a student, who is not allowed to delete the exam; without the login the exam leaked.
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 });

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -92,11 +91,20 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "categories", "competencyLinks.competency", "quizBatches", "gradingCriteria", "exerciseVariantGroup" })
     Optional<QuizExercise> findWithEagerQuestionsAndCompetenciesAndBatchesAndGradingCriteriaById(Long quizExerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
-    Optional<QuizExercise> findWithEagerQuestionsById(Long quizExerciseId);
+    // Only synchronized quizzes share a single batch. Fetching all batches of an individual quiz would load one per student.
+    @Query("""
+            SELECT q
+            FROM QuizExercise q
+                JOIN FETCH q.course
+                LEFT JOIN FETCH q.quizBatches
+            WHERE q.id = :exerciseId
+                AND q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED
+                AND q.exerciseGroup IS NULL
+            """)
+    Optional<QuizExercise> findSynchronizedCourseQuizWithBatch(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
-    Set<QuizExercise> findWithEagerQuestionsByIdIn(Collection<Long> quizExerciseIds);
+    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "exerciseGroup.exam.course" })
+    Optional<QuizExercise> findWithEagerQuestionsById(Long quizExerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "competencyLinks.competency" })
     Optional<QuizExercise> findWithEagerQuestionsAndCompetenciesById(Long quizExerciseId);
@@ -268,4 +276,8 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
             WHERE qe.id = :id
             """)
     void updateDueDate(@Param("id") Long id, @Param("dueDate") ZonedDateTime dueDate);
+
+    @EntityGraph(attributePaths = { "course", "exerciseVariantGroup" })
+    Optional<QuizExercise> findStudentHeaderById(long id);
+
 }

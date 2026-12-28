@@ -24,16 +24,9 @@ export class CourseManagementPage {
 
     /**
      * Opens the course settings page.
-     * <p>
-     * Waits explicitly for the settings tab to render before clicking. The course detail layout is
-     * hydrated asynchronously after openCourse() navigates, so the bare .click() races the render
-     * under parallel CI load (see CourseManagement.spec.ts:260, where the deletion-summary test
-     * builds up 25+ child entities via API before reaching the UI step).
      */
     async openCourseSettings() {
-        const settings = this.page.locator('#course-settings');
-        await settings.waitFor({ state: 'visible', timeout: 30_000 });
-        await settings.click();
+        await this.page.locator('#course-settings').click();
     }
 
     /**
@@ -51,50 +44,8 @@ export class CourseManagementPage {
 
     private async openManagementSectionOfCourse(courseID: number, section: string) {
         await this.openCourse(courseID);
-
-        const expectedUrl = new RegExp(`/course-management/${courseID}/${section}(?:/|$)`);
-        const sectionUrl = `/course-management/${courseID}/${section}`;
-        const sectionLinkSelector = `a[href="/course-management/${courseID}/${section}"]`;
-        const sectionLinkAttached = await this.page
-            .locator(sectionLinkSelector)
-            .first()
-            .waitFor({ state: 'attached', timeout: 5_000 })
-            .then(() => true)
-            .catch(() => false);
-
-        if (sectionLinkAttached) {
-            if (!(await this.page.locator(sectionLinkSelector).first().isVisible())) {
-                // Less frequently used management sections move into the responsive "More" menu.
-                const moreMenu = this.page.locator('.three-dots:visible').first();
-                const moreMenuVisible = await moreMenu
-                    .waitFor({ state: 'visible', timeout: 5_000 })
-                    .then(() => true)
-                    .catch(() => false);
-                if (moreMenuVisible) {
-                    await moreMenu.click();
-                }
-            }
-
-            const sectionLink = this.page.locator(`${sectionLinkSelector}:visible`).first();
-            const sectionLinkVisible = await sectionLink
-                .waitFor({ state: 'visible', timeout: 5_000 })
-                .then(() => true)
-                .catch(() => false);
-            if (sectionLinkVisible) {
-                await sectionLink.click();
-                const settled = await this.page
-                    .waitForURL(expectedUrl, { timeout: 15_000 })
-                    .then(() => true)
-                    .catch(() => false);
-                if (settled) {
-                    return;
-                }
-            }
-        }
-
-        // Fall back to the section route if responsive navigation did not settle.
-        await this.page.goto(sectionUrl);
-        await this.page.waitForURL(expectedUrl, { timeout: 30_000 });
+        await this.page.locator(`a[href="/course-management/${courseID}/${section}"]:visible`).first().click();
+        await this.page.waitForURL(`**/course-management/${courseID}/${section}`);
     }
 
     /**
@@ -106,11 +57,10 @@ export class CourseManagementPage {
     }
 
     /**
-     * Opens the students overview page of a course.
+     * Opens the students overview page from the page of the course.
      * @param courseID the id of the course
      */
-    async openStudentOverviewOfCourse(courseID: number) {
-        await this.openCourse(courseID);
+    async openStudentOverview(courseID: number) {
         await this.page.locator('#number-of-students').click();
         await this.page.waitForURL(`**/course-management/${courseID}/members/students`);
     }
@@ -123,22 +73,8 @@ export class CourseManagementPage {
         // The consolidated list keeps the student course link on the card itself and exposes a
         // separate management action to staff. Use that action so the flow enters the management shell.
         const managementLink = this.getCourseManagementLink(courseID);
-        await managementLink.waitFor({ state: 'visible', timeout: 30_000 });
         await managementLink.click();
-        // Wait for SPA navigation into the course detail to complete before subsequent steps
-        // (e.g. openCourseSettings) race the next render. Under heavy multi-node CI load the
-        // click occasionally completes without triggering Angular's router (the SPA stays at
-        // /course-management instead of advancing to /course-management/<id>). Fall back to an
-        // explicit goto so the test does not consume the whole budget waiting on a missing nav.
-        const expectedUrl = new RegExp(`/course-management/${courseID}(/|$)`);
-        const urlSettled = await this.page
-            .waitForURL(expectedUrl, { timeout: 15_000 })
-            .then(() => true)
-            .catch(() => false);
-        if (!urlSettled) {
-            await this.page.goto(`/course-management/${courseID}`);
-            await this.page.waitForURL(expectedUrl, { timeout: 30_000 });
-        }
+        await this.page.waitForURL(new RegExp(`/course-management/${courseID}(/|$)`));
     }
 
     private async assertCourseSummary(expectedCourseSummary: CourseSummary) {
@@ -168,8 +104,7 @@ export class CourseManagementPage {
             // Find the label cell and get the value from the next sibling cell
             const labelCell = this.page.locator('.item-label-cell', { hasText: label }).first();
             const valueCell = labelCell.locator('+ .item-value-cell');
-            const actualValue = await valueCell.innerText();
-            expect(Number(actualValue)).toBe(expected);
+            await expect(valueCell, label).toHaveText(expected.toString());
         }
     }
 
@@ -213,14 +148,12 @@ export class CourseManagementPage {
      * Gives the user a specific role in the course.
      * @param credentials The user that gets added to the group.
      * @param groupType The type of group (e.g., 'students', 'tutors', 'instructors').
-     * @param selector The selector for the group action button.
      */
-    private async addUserToGroup(credentials: UserCredentials, groupType: string, selector: string) {
+    private async addUserToGroup(credentials: UserCredentials, groupType: string) {
         // The modal registers users through the bulk endpoint (POST .../{groupType}).
         const responsePromise = this.page.waitForResponse((resp) => new RegExp(`/api/course/courses/\\d+/${groupType}$`).test(resp.url()) && resp.request().method() === 'POST');
-        // Open the user-management dropdown and the add-<group> action, which navigates to the members page.
-        await this.page.getByTestId('user-management-dropdown').click();
-        await this.page.locator(selector).click();
+        // The number of members of a group links to its members page.
+        await this.page.locator(`#number-of-${groupType}`).click();
 
         // The members page hosts an "Add users" button that opens the shared user-registration modal.
         await this.page.getByTestId('course-group-add-users-button').click();
@@ -230,7 +163,6 @@ export class CourseManagementPage {
         // Select the exact login (the login cell carries a per-login test id, so artemis_test_user_1
         // is not confused with artemis_test_user_10) and confirm the bulk registration.
         const userRow = dialog.locator('tbody tr').filter({ has: this.page.getByTestId(`user-registration-login-${credentials.username}`) });
-        await userRow.waitFor({ state: 'visible', timeout: 30_000 });
         await userRow.locator('input[type="checkbox"]').check();
         await dialog.getByTestId('user-registration-confirm-button').click();
         await responsePromise;
@@ -241,44 +173,21 @@ export class CourseManagementPage {
      * @param credentials The user who gets the student role in the course.
      */
     async addStudentToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'students', '#add-student');
-    }
-
-    /**
-     * Gives the user the tutor role in the course.
-     * @param credentials The user who gets the tutor role in the course.
-     */
-    async addTutorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'tutors', '#add-tutor');
-    }
-
-    /**
-     * Gives the user the instructor role in the course.
-     * @param credentials The user who gets the instructor role in the course.
-     */
-    async addInstructorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'instructors', '#add-instructor');
+        await this.addUserToGroup(credentials, 'students');
     }
 
     /**
      * Removes the first user from the registered students.
-     * <p>
-     * The students table re-renders after `addStudent()` and the bare click() can race that
-     * second render under parallel load — the row that previously had the delete button is
-     * detached and the locator points at nothing. Wait for the delete button to be attached
-     * and visible before clicking.
      */
     async removeFirstUser() {
-        const deleteButton = this.page.locator('jhi-table-view button[jhideletebutton]').first();
-        await deleteButton.waitFor({ state: 'visible', timeout: 30_000 });
-        await deleteButton.click();
+        await this.page.locator('jhi-table-view button[jhideletebutton]').first().click();
         await this.page.getByTestId('delete-dialog-confirm-button').click();
     }
 
     async updateCourse(course: Course) {
         const response = this.page.waitForResponse(`api/course/courses/${course.id}`);
         await this.page.locator('#save-entity').click();
-        await response;
+        expect((await response).status()).toBe(200);
     }
 
     async checkCourseHasNoIcon() {
@@ -291,25 +200,8 @@ export class CourseManagementPage {
         await this.checkCourseHasNoIcon();
     }
 
-    /**
-     * Opens the exams of a course.
-     */
-    async openExamsOfCourse(courseID: number) {
-        await this.openManagementSectionOfCourse(courseID, 'exams');
-    }
-
     async openAssessmentDashboardOfCourse(courseID: number) {
         await this.openManagementSectionOfCourse(courseID, 'assessment-dashboard');
-    }
-
-    async openSubmissionsForExerciseAndCourse(courseID: number, exerciseID: number) {
-        await this.openExercisesOfCourse(courseID);
-        await this.page.click(`[href="/course-management/${courseID}/modeling-exercises/${exerciseID}/participations"]`);
-        await this.page.waitForURL('**/participations');
-    }
-
-    async checkIfStudentSubmissionExists(studentName: string) {
-        await expect(this.page.getByRole('row').filter({ hasText: studentName })).toBeVisible();
     }
 
     /*
@@ -413,14 +305,6 @@ export class CourseManagementPage {
      */
     getCourseTestCourse() {
         return this.page.locator('#detail-value-artemisApp\\.course\\.testCourse\\.title');
-    }
-
-    /**
-     * Retrieves the locator for the online course indicator.
-     * @returns The locator for the online course indicator.
-     */
-    getCourseOnlineCourse() {
-        return this.page.locator('#detail-value-artemisApp\\.course\\.onlineCourse\\.title');
     }
 
     /**

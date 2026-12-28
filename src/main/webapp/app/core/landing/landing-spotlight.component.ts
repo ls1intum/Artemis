@@ -108,7 +108,7 @@ import { SPOTLIGHT_STEPS } from 'app/core/landing/landing-data';
             padding: 10px;
             background-clip: content-box;
             border-radius: 50%;
-            background-color: var(--gray-300);
+            background-color: var(--border-color);
             transition:
                 background-color 0.3s,
                 width 0.3s;
@@ -134,7 +134,7 @@ import { SPOTLIGHT_STEPS } from 'app/core/landing/landing-data';
             aspect-ratio: 16 / 9;
             height: auto;
             overflow: hidden;
-            background: var(--iris-secondary-background);
+            background: var(--raised-bg);
             transition: opacity 0.3s ease;
         }
 

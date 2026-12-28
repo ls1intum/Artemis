@@ -1,12 +1,8 @@
-import { Component, computed, effect, inject, input, output, viewChild } from '@angular/core';
-import { TextBlock } from 'app/text/shared/entities/text-block.model';
-import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER, Feedback, FeedbackSuggestionType } from 'app/assessment/shared/entities/feedback.model';
+import { Component, computed, inject, input, output, viewChild } from '@angular/core';
+import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER, Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
-import { ActivatedRoute } from '@angular/router';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -33,12 +29,9 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
     ],
 })
 export class TextBlockFeedbackEditorComponent {
-    private route = inject(ActivatedRoute);
     private structuredGradingCriterionService = inject(StructuredGradingCriterionService);
-    private textAssessmentAnalytics = inject(TextAssessmentAnalytics);
     private artemisTranslatePipe = inject(ArtemisTranslatePipe);
 
-    textBlock = input<TextBlock>(new TextBlock());
     feedback = input<Feedback>(new Feedback());
     feedbackChange = output<Feedback>();
     onClose = output<void>();
@@ -56,25 +49,10 @@ export class TextBlockFeedbackEditorComponent {
     readonly connectToInstructionAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.connectToInstruction'));
 
     /**
-     * Suggestion type observed the last time the bound {@link feedback} reference changed, i.e. its value before
-     * the assessor's current round of edits. Used by {@link didChange} to detect the one-time accepted->adapted
-     * transition regardless of which mutation path triggered it.
-     */
-    private lastKnownSuggestionType: FeedbackSuggestionType = FeedbackSuggestionType.NO_SUGGESTION;
-
-    constructor() {
-        this.textAssessmentAnalytics.setComponentRoute(this.route);
-        effect(() => {
-            this.lastKnownSuggestionType = Feedback.getFeedbackSuggestionType(this.feedback());
-        });
-    }
-
-    /**
      * Dismiss changes in feedback editor
      */
     dismiss(): void {
         this.onClose.emit();
-        this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.DELETE_FEEDBACK, this.feedback().type, this.textBlock().type);
     }
 
     /**
@@ -109,8 +87,7 @@ export class TextBlockFeedbackEditorComponent {
     /**
      * Hook to indicate changes in the feedback editor. Single entry point for every assessor mutation on this
      * feedback (unified title/detail/score inputs, rubric-dropdown selection, connectFeedbackWithInstruction),
-     * so the accepted->adapted transition and its analytics event are centralized here rather than duplicated
-     * per mutation path.
+     * so the accepted->adapted transition is centralized here rather than duplicated per mutation path.
      */
     didChange(): void {
         const feedbackValue = this.feedback();
@@ -120,14 +97,7 @@ export class TextBlockFeedbackEditorComponent {
             feedbackValue.text = FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER + feedbackValue.text.slice(FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER.length);
         }
 
-        const suggestionType = Feedback.getFeedbackSuggestionType(feedbackValue);
-        const isFirstAdaptation = this.lastKnownSuggestionType === FeedbackSuggestionType.ACCEPTED && suggestionType === FeedbackSuggestionType.ADAPTED;
-        this.lastKnownSuggestionType = suggestionType;
-
         this.feedbackChange.emit(feedbackValue);
-        if (isFirstAdaptation) {
-            this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, feedbackValue.type, this.textBlock().type);
-        }
     }
 
     /** Whether the menu offers the instruction: once its usage limit is reached, it can only stay linked where it already is. */
@@ -157,11 +127,11 @@ export class TextBlockFeedbackEditorComponent {
      */
     getInstrColour(instr: GradingInstruction): string | undefined {
         if (instr.credits === 0) {
-            return 'var(--sgi-assessment-layout-zero-background)';
+            return 'var(--warning-bg)';
         } else if (instr.credits < 0) {
-            return 'var(--sgi-assessment-layout-negative-background)';
+            return 'var(--danger-bg)';
         } else if (instr.credits > 0) {
-            return 'var(--sgi-assessment-layout-positive-background)';
+            return 'var(--success-bg)';
         }
         return undefined;
     }

@@ -12,6 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Request body sent by the Angular client to {@code POST api/iris/lecture-search}: the user's query, the result limit, and the optional course filters.
  * <p>
@@ -22,8 +24,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * {@link PyrisLectureSearchRequestDTO} (which does carry the access context) is built from this in the connector.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record GlobalSearchLectureRequestDTO(@NotBlank String query, @Min(1) @Max(20) int limit, @Nullable @Size(max = MAX_COURSE_ID_FILTERS) List<@NotNull Long> courseIds,
-        @Nullable @Size(max = MAX_COURSE_ID_FILTERS) List<@NotNull Long> excludeCourseIds) {
+public record GlobalSearchLectureRequestDTO(@NotBlank String query, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(1) @Max(20) int limit,
+        @Nullable @Size(max = MAX_COURSE_ID_FILTERS) List<@NotNull Long> courseIds, @Nullable @Size(max = MAX_COURSE_ID_FILTERS) List<@NotNull Long> excludeCourseIds) {
 
     /**
      * Upper bound on the number of course ids honoured per list, mirroring the metadata search endpoint. A caller has

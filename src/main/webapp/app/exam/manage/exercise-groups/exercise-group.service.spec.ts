@@ -35,13 +35,14 @@ describe('Exercise Group Service', () => {
                 id: 2,
                 examMode: 'PRACTICE',
                 exampleSolutionPublicationDate: '2026-01-02T03:04:05Z',
-                course: { id: 1, defaultProgrammingLanguage: 'JAVA', accuracyOfScores: 2 },
+                course: { id: 1, shortName: 'itp', defaultProgrammingLanguage: 'JAVA', accuracyOfScores: 2 },
             },
         });
 
         expect(Object.keys(group?.exam ?? {}).sort()).toEqual(['course', 'examMode', 'exampleSolutionPublicationDate', 'id']);
-        expect(Object.keys(group?.exam?.course ?? {}).sort()).toEqual(['accuracyOfScores', 'defaultProgrammingLanguage', 'id']);
+        expect(Object.keys(group?.exam?.course ?? {}).sort()).toEqual(['accuracyOfScores', 'defaultProgrammingLanguage', 'id', 'shortName']);
         expect(group?.exam?.course?.accuracyOfScores).toBe(2);
+        expect(group?.exam?.course?.shortName).toBe('itp');
         expect(group?.id).toBe(3);
         expect(group?.title).toBe('Group');
         expect(group?.isMandatory).toBe(true);

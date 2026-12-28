@@ -158,6 +158,25 @@ describe('AdminImportStandardizedCompetenciesComponent', () => {
         expect(component['importCount']()).toEqual(expectedCount);
     });
 
+    it('should give the entries of the preview their own ids and leave the import data unchanged', () => {
+        const result: KnowledgeAreasForImportDTO = {
+            knowledgeAreas: [
+                { title: 'ka1', shortTitle: 'ka1', children: [{ title: 'ka2', shortTitle: 'ka2' }], competencies: [{ title: 'c1' }] },
+                { title: 'ka3', shortTitle: 'ka3' },
+            ],
+            sources: [],
+        };
+        component['fileReader'] = { result: JSON.stringify(result) } as FileReader;
+
+        component['setImportDataAndCount']();
+
+        const [first, second] = component['dataSource']().data;
+        const ids = [first.id, first.competencies![0].id, first.children![0].id, second.id];
+        expect(new Set(ids).size).toBe(4);
+        expect(ids).not.toContain(undefined);
+        expect(component['importData']()).toEqual(result);
+    });
+
     it('should navigate on successful competency import', () => {
         const mockRouter = TestBed.inject(Router);
         const navigateSpy = vi.spyOn(mockRouter, 'navigate');

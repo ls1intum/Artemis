@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -50,6 +52,11 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 @Lazy
 @Service
 public class AuthorizationCheckService {
+
+    private record CourseMembership(String login, long courseId) {
+    }
+
+    private static final ScopedValue<CourseMembership> VERIFIED_MEMBERSHIP = ScopedValue.newInstance();
 
     private final UserRepository userRepository;
 
@@ -154,6 +161,26 @@ public class AuthorizationCheckService {
     public boolean isTeachingAssistantInCourse(long courseId, @Nullable User user) {
         user = loadUserIfNeeded(user);
         return hasCourseRole(user, courseId, CourseRole.TEACHING_ASSISTANT);
+    }
+
+    /**
+     * Authorize a course viewer and determine the visibility of student-only content in one role read.
+     * The supplied user may be the owner of a calendar subscription rather than the current principal.
+     *
+     * @param courseId the course to access
+     * @param user     the viewer
+     * @return true for a student without staff privileges
+     * @throws AccessForbiddenException if the viewer has no access to the course
+     */
+    public boolean checkCourseAccessAndIsOnlyStudent(long courseId, User user) {
+        var roles = userCourseRoleRepository.findRolesInCourse(user.getId(), courseId);
+        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess(user)) {
+            return false;
+        }
+        if (!roles.contains(CourseRole.STUDENT)) {
+            throw new AccessForbiddenException("course", courseId);
+        }
+        return true;
     }
 
     /**
@@ -421,7 +448,34 @@ public class AuthorizationCheckService {
     @CheckReturnValue
     public boolean isAtLeastStudentInCourse(long courseId) {
         final var userLogin = SecurityUtils.getCurrentUserLogin();
+        if (VERIFIED_MEMBERSHIP.isBound()) {
+            var membership = VERIFIED_MEMBERSHIP.get();
+            if (membership.courseId() == courseId && userLogin.filter(membership.login()::equals).isPresent()) {
+                return true;
+            }
+        }
         return userLogin.filter(login -> userRepository.isAtLeastStudentInCourse(login, courseId)).isPresent() || isCurrentUserAdminAccessEnabled();
+    }
+
+    /**
+     * Checks course access before assembling a read-only response. Nested sections can independently check the same
+     * membership without another database round trip. The binding ends when the read returns or throws. Never use
+     * this around membership changes. Administrator elevation and higher course roles are always checked separately.
+     *
+     * @param courseId course to read
+     * @param read     synchronous read of the course
+     * @param <T>      response type
+     * @return the authorized response
+     */
+    public <T> T readWithCourseMembership(long courseId, Supplier<T> read) {
+        var login = SecurityUtils.getCurrentUserLogin();
+        if (login.isPresent() && userRepository.isAtLeastStudentInCourse(login.get(), courseId)) {
+            return ScopedValue.where(VERIFIED_MEMBERSHIP, new CourseMembership(login.get(), courseId)).call(read::get);
+        }
+        if (!isCurrentUserAdminAccessEnabled()) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        return read.get();
     }
 
     /**
@@ -525,8 +579,20 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastInstructorInCourse(@NonNull Course course, @Nullable User user) {
+        return isAtLeastInstructorInCourse(course.getId(), user);
+    }
+
+    /**
+     * Checks the instructor role using the viewer's loaded course roles when available.
+     *
+     * @param courseId the course
+     * @param user     the viewer, or null for the current user
+     * @return whether the viewer has instructor access
+     */
+    @CheckReturnValue
+    public boolean isAtLeastInstructorInCourse(long courseId, @Nullable User user) {
         user = loadUserIfNeeded(user);
-        return hasCourseRoleAtLeast(user, course, CourseRole.INSTRUCTOR) || hasAdminAccess(user);
+        return hasCourseRoleAtLeast(user, courseId, CourseRole.INSTRUCTOR) || hasAdminAccess(user);
     }
 
     /**
@@ -821,7 +887,7 @@ public class AuthorizationCheckService {
      * Preserves account classification for genuinely arbitrary users and internal processing, while requiring request elevation when the supplied user is the current caller.
      * <p>
      * The account half is read from the account the caller already loaded rather than asked for again. The per-course
-     * overloads run once per course in a list - {@code CourseService#fetchParticipationsWithSubmissionsAndResultsForCourses}
+     * overloads run once per course in a list - {@code CourseService#findAllForDashboardWithExercisesForUser}
      * loops over the dashboard's courses - so a query here would cost one round trip per course for an administrator.
      */
     private boolean hasAdminAccess(@Nullable User user) {
@@ -1282,5 +1348,24 @@ public class AuthorizationCheckService {
         if (!exerciseId.equals(exerciseInRequestBodyId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "error.exerciseIdMismatch");
         }
+    }
+
+    /**
+     * Resolve membership and staff visibility together. Administrator access still requires active elevation.
+     *
+     * @param courseId course being viewed
+     * @return the authorized viewer with effective staff access
+     */
+    @CheckReturnValue
+    public CourseViewerDTO getCurrentCourseViewerElseThrow(long courseId) {
+        var viewer = userRepository.findCourseViewer(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
+                .orElseThrow(() -> new EntityNotFoundException("User"));
+        if (!viewer.instructor() && isCurrentUserAdminAccessEnabled()) {
+            return new CourseViewerDTO(viewer.userId(), viewer.member(), true, true);
+        }
+        if (!viewer.member()) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        return viewer;
     }
 }

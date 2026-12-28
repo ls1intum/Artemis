@@ -26,6 +26,20 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface CompetencyRepository extends ArtemisJpaRepository<Competency, Long>, JpaSpecificationExecutor<Competency> {
 
     /**
+     * Load the owning course in the same query when resolving exercise links.
+     *
+     * @param ids the requested IDs
+     * @return matching competencies with their courses
+     */
+    @Query("""
+            SELECT c
+            FROM Competency c
+                JOIN FETCH c.course
+            WHERE c.id IN :ids
+            """)
+    List<Competency> findAllWithCourseByIdIn(Set<Long> ids);
+
+    /**
      * @param courseIds the courses
      * @return the number of competencies of these courses, without prerequisites
      */
@@ -97,18 +111,6 @@ public interface CompetencyRepository extends ArtemisJpaRepository<Competency, L
             WHERE lp.id = :learningPathId
             """)
     Set<Competency> findByLearningPathId(@Param("learningPathId") long learningPathId);
-
-    @Query("""
-            SELECT c
-            FROM LearningPath lp
-                JOIN lp.course.competencies c
-                LEFT JOIN FETCH c.lectureUnitLinks clul
-                LEFT JOIN FETCH clul.lectureUnit
-                LEFT JOIN FETCH c.exerciseLinks cel
-                LEFT JOIN FETCH cel.exercise
-            WHERE lp.id = :learningPathId
-            """)
-    Set<Competency> findByLearningPathIdWithLectureUnitsAndExercises(@Param("learningPathId") long learningPathId);
 
     @Transactional // ok because of delete
     @Modifying

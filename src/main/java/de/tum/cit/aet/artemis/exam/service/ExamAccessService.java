@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -178,13 +179,14 @@ public class ExamAccessService {
      * @return a ResponseEntity with the exam
      */
     public StudentExam getOrCreateStudentExamElseThrow(Long courseId, Long examId) {
-        User currentUser = userRepository.getUserWithAuthorities();
+        User currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
 
         // Check that the current user is at least student in the course.
         Course course = courseRepository.findByIdElseThrow(courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, currentUser);
 
-        Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
+        // Only generation needs exercise groups, and it reloads them to get the current assignments.
+        Exam exam = examRepository.findByIdElseThrow(examId);
         checkExamBelongsToCourseElseThrow(courseId, exam);
 
         // Check that the exam is visible
@@ -314,6 +316,25 @@ public class ExamAccessService {
             throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
         }
         return course;
+    }
+
+    /**
+     * Check instructor access before reporting a missing or misassigned exam, even for cached pages.
+     *
+     * @param courseId course from the request
+     * @param examId   exam from the request
+     * @return authorized viewer and score settings
+     */
+    public ExamScoreAccessDTO checkScoreAccess(long courseId, long examId) {
+        var access = examRepository.findScoreAccess(courseId, examId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        if (!access.instructor() && !authorizationCheckService.isCurrentUserAdminAccessEnabled()) {
+            throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
+        }
+        if (access.examCourseId() == null) {
+            throw new EntityNotFoundException(ENTITY_NAME, examId);
+        }
+        checkCourseId(courseId, access.examCourseId());
+        return access;
     }
 
     /**
@@ -503,18 +524,16 @@ public class ExamAccessService {
      * @param examId   The id of the exam
      */
     public void checkExamBelongsToCourseElseThrow(Long courseId, Long examId) {
-        // TODO: move this check directly into the database for performance reasons
-        Optional<Exam> exam = examRepository.findById(examId);
-        if (exam.isEmpty()) {
-            throw new EntityNotFoundException(ENTITY_NAME, examId);
-        }
-        else {
-            checkExamBelongsToCourseElseThrow(courseId, exam.get());
-        }
+        Long storedCourseId = examRepository.findCourseIdById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
+        checkCourseId(courseId, storedCourseId);
     }
 
     private void checkExamBelongsToCourseElseThrow(Long courseId, Exam exam) {
-        if (!exam.getCourse().getId().equals(courseId)) {
+        checkCourseId(courseId, exam.getCourse().getId());
+    }
+
+    private void checkCourseId(Long courseId, Long storedCourseId) {
+        if (!storedCourseId.equals(courseId)) {
             throw new ConflictException("Exercise course id does not match the stored course id", ENTITY_NAME, "cannotChangeCourseId");
         }
     }

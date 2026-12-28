@@ -24,6 +24,20 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface PrerequisiteRepository extends ArtemisJpaRepository<Prerequisite, Long> {
 
+    /**
+     * Load the owning course in the same query when resolving exercise links.
+     *
+     * @param ids the requested IDs
+     * @return matching prerequisites with their courses
+     */
+    @Query("""
+            SELECT c
+            FROM Prerequisite c
+                JOIN FETCH c.course
+            WHERE c.id IN :ids
+            """)
+    List<Prerequisite> findAllWithCourseByIdIn(Set<Long> ids);
+
     @Query("""
             SELECT p
             FROM Prerequisite p
@@ -82,18 +96,6 @@ public interface PrerequisiteRepository extends ArtemisJpaRepository<Prerequisit
             WHERE lp.id = :learningPathId
             """)
     Set<Prerequisite> findByLearningPathId(@Param("learningPathId") long learningPathId);
-
-    @Query("""
-            SELECT p
-            FROM LearningPath lp
-                JOIN lp.course.prerequisites p
-                LEFT JOIN FETCH p.lectureUnitLinks plul
-                LEFT JOIN FETCH plul.lectureUnit
-                LEFT JOIN FETCH p.exerciseLinks pel
-                LEFT JOIN FETCH pel.exercise
-            WHERE lp.id = :learningPathId
-            """)
-    Set<Prerequisite> findByLearningPathIdWithLectureUnitsAndExercises(@Param("learningPathId") long learningPathId);
 
     @Transactional // ok because of delete
     @Modifying

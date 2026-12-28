@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import {
+    BUTTON_HEIGHT,
     COURSE_SHELL_MIN_WIDTH,
     EXAM_BAR_HEIGHT,
-    SMALL_BUTTON_HEIGHT,
     expectExamBarInsets,
     expectExamContentInsets,
     expectExamSummaryLayout,
@@ -26,7 +26,7 @@ import { expectAligned, expectGap, expectHeight, expectInset, expectSameValue, f
 import { SEED_COURSES } from '../../support/seedData';
 import { admin, studentTwo } from '../../support/users';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** One exercise of every type, in the order the sidebar lists them after the overview. Only some of the pages carry the save button in their title row; the programming page carries its own actions there. */
 const EXERCISES = [
@@ -49,7 +49,7 @@ const LONG_GROUP_TITLE_SUFFIX = ' with a group title that is much longer than th
  * <p>
  * Every page of a running exam starts with the same 40px title row, which keeps its position and the left edge of its title when the
  * student switches pages. A card keeps 12px to what is in it on every side: the title row to the left, top and right edge, the end of the
- * page to the bottom edge, and in the exam bar the title and the hand-in early button to the left and right edge. A button in a row is 30px
+ * page to the bottom edge, and in the exam bar the title and the hand-in early button to the left and right edge. A button in a row is 32px
  * high with air above and below it; on the programming page the Code button, the result, Refresh and Submit are in the row where there is
  * room, and below it where there is not. The exam bar is 40px, the sidebar and the content end on the same line, and none of it scrolls
  * sideways. The panels of a page are set apart by the 6px divider of the application: the solution and the problem statement of the text,
@@ -71,12 +71,11 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
         groupTitles = [];
         for (const { type } of EXERCISES) {
             // The exercises are only created: the layout does not depend on a build, so the programming exercise is neither built nor submitted to.
-            const additionalData = type === ExerciseType.PROGRAMMING ? { programmingLanguage: ProgrammingLanguage.C } : {};
             const exercise = await examExerciseGroupCreation.handleAddGroupWithExercise(
                 exam,
                 `Layout ${type}${type === ExerciseType.PROGRAMMING ? LONG_GROUP_TITLE_SUFFIX : ''}`,
                 type,
-                additionalData,
+                {},
             );
             groupTitles.push(exercise!.exerciseGroup!.title!);
         }
@@ -85,10 +84,7 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The welcome page, every page of the running exam, the hand-in page and the summary keep the layout contract', async ({
         page,
@@ -101,7 +97,7 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
         await test.step('Welcome page', () =>
             forEachViewport(page, async (viewport) => {
                 await expectTitleRow(page.getByTestId('exam-start-header'), page.getByTestId('exam-start-title'), 'the welcome page');
-                await expectHeight(page.getByTestId('start-exam'), SMALL_BUTTON_HEIGHT, { name: 'start button' });
+                await expectHeight(page.getByTestId('start-exam'), BUTTON_HEIGHT, { name: 'start button' });
                 await expectStartViewInsets(page);
                 if (viewport.width >= COURSE_SHELL_MIN_WIDTH) {
                     await expectPageNotToScrollSideways(page, page.getByTestId('exam-start-header'));
@@ -233,13 +229,13 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
                     name: 'the title of the hand-in page and the title of the exam bar',
                 });
                 await expectHandInInsets(page);
-                await expectHeight(page.getByTestId('end-exam'), SMALL_BUTTON_HEIGHT, { name: 'hand-in button' });
+                await expectHeight(page.getByTestId('end-exam'), BUTTON_HEIGHT, { name: 'hand-in button' });
                 await expectPageNotToScrollSideways(page, page.getByTestId('exam-finished-header'));
             }));
 
         expect((await examStartEnd.finishExam()).status()).toBe(200);
 
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
 
         await test.step('Summary', () => forEachViewport(page, (viewport) => expectExamSummaryLayout(page, viewport)));
     });

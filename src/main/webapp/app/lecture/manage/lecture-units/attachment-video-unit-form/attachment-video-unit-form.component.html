@@ -47,7 +47,8 @@
                 variant="text"
                 size="small"
                 type="button"
-                class="inline-flex border-0 p-0!"
+                data-button-size-reason="The help icon of a label"
+                class="inline-flex min-h-0 border-0 p-0!"
                 [attr.aria-label]="supportedTypes"
                 [tumAetUiTooltip]="supportedTypes"
                 tumAetUiTooltipDescribesHost="false"
@@ -373,7 +374,13 @@
         <div class="flex flex-wrap gap-2">
             <button tumAetUiButton id="submitButton" type="submit" [disabled]="!isFormValid() || recordingSaveLocked()">
                 <span
-                    [jhiTranslate]="!isEditMode() && recordingAvailable() && uploadSelected() && recording() ? 'artemisApp.tumLiveUpload.saveAndUpload' : 'entity.action.submit'"
+                    [jhiTranslate]="
+                        isEditMode()
+                            ? 'entity.action.save'
+                            : recordingAvailable() && uploadSelected() && recording()
+                              ? 'artemisApp.tumLiveUpload.saveAndUpload'
+                              : 'entity.action.add'
+                    "
                 ></span>
             </button>
             @if (hasCancelButton()) {

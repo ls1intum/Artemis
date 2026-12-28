@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
@@ -53,7 +54,6 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
-import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions;
 
 /**
@@ -146,34 +146,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     Optional<ProgrammingExercise> findWithTemplateParticipationById(long exerciseId);
 
     /**
-     * Returns the values of the exercise's submission policy, without the exercise the policy points back at.
-     * <p>
-     * Deliberately a projection. The policy's back reference to its exercise is an eager inverse one-to-one, so loading
-     * the policy as an entity, or loading the exercise again to read it off there, fetches the whole exercise and the
-     * course it eagerly brings along. Grading reads a limit, a flag and possibly a penalty. See
-     * {@link SubmissionPolicyValuesDTO}.
-     *
-     * @param exerciseId the exercise whose submission policy should be read
-     * @return the values of the policy, or empty if the exercise has none
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO(
-                policy.id,
-                CASE
-                    WHEN TYPE(policy) = LockRepositoryPolicy THEN 'LOCK_REPOSITORY'
-                    WHEN TYPE(policy) = SubmissionPenaltyPolicy THEN 'SUBMISSION_PENALTY'
-                    ELSE 'UNKNOWN'
-                END,
-                policy.submissionLimit,
-                policy.active,
-                TREAT (policy AS SubmissionPenaltyPolicy).exceedingPenalty)
-            FROM ProgrammingExercise exercise
-                JOIN exercise.submissionPolicy policy
-            WHERE exercise.id = :exerciseId
-            """)
-    Optional<SubmissionPolicyValuesDTO> findSubmissionPolicyValuesByExerciseId(@Param("exerciseId") long exerciseId);
-
-    /**
      * Sets the flag that marks the exercise as having changed test cases, but only when it does not already hold that
      * value.
      * <p>
@@ -197,15 +169,14 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     int updateTestCasesChanged(@Param("exerciseId") long exerciseId, @Param("testCasesChanged") boolean testCasesChanged);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "submissionPolicy" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories",
-            "submissionPolicy" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesAndCompetenciesById(long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories",
-            "submissionPolicy", "exerciseVariantGroup" })
+            "exerciseVariantGroup" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupById(long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
@@ -229,7 +200,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * @return the programming exercise without its grading criteria and competency links
      */
     @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "templateParticipation.submissions.results", "solutionParticipation.submissions.results",
-            "auxiliaryRepositories", "templateParticipation", "solutionParticipation", "submissionPolicy" })
+            "auxiliaryRepositories", "templateParticipation", "solutionParticipation" })
     Optional<ProgrammingExercise> findForCreationMainGraphById(long exerciseId);
 
     /**
@@ -282,9 +253,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
             "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleSubmissions" })
     Optional<ProgrammingExercise> findForUpdateById(long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = "submissionPolicy")
-    Optional<ProgrammingExercise> findWithSubmissionPolicyById(long exerciseId);
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
@@ -380,14 +348,13 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.submissionPolicy
                 LEFT JOIN FETCH pe.course
                 LEFT JOIN FETCH pe.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam e
                 LEFT JOIN FETCH e.course
             WHERE pe.projectKey = :projectKey
             """)
-    List<ProgrammingExercise> findWithSubmissionPolicyByProjectKey(@Param("projectKey") String projectKey);
+    List<ProgrammingExercise> findWithCourseAndExamByProjectKey(@Param("projectKey") String projectKey);
 
     /**
      * The id of the course of an exercise, taken from the exercise group when there is one, as {@code Exercise#getCourseViaExerciseGroupOrCourseMember()} does.
@@ -532,8 +499,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "staticCodeAnalysisCategories")
     Optional<ProgrammingExercise> findForAuthoringStaticCodeAnalysisCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "submissionPolicy", "auxiliaryRepositories", "competencyLinks",
-            "categories", "gradingCriteria" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
+            "gradingCriteria" })
     Optional<ProgrammingExercise> findForVersioningBaseById(long exerciseId);
 
     @Query("""
@@ -559,17 +526,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     Set<StaticCodeAnalysisCategory> findStaticCodeAnalysisCategoriesByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
-     * Finds one programming exercise including its submission policy by the exercise's project key.
+     * Finds one programming exercise by its project key.
      *
-     * @param projectKey           the project key of the programming exercise.
-     * @param withSubmissionPolicy whether the submission policy should be included in the result.
+     * @param projectKey        the project key of the programming exercise.
+     * @param withCourseAndExam whether the course and, for an exam exercise, the exam should be read by the same query.
      * @return the programming exercise.
      * @throws EntityNotFoundException if no programming exercise or multiple exercises with the given project key exist.
      */
-    default ProgrammingExercise findOneByProjectKeyOrThrow(String projectKey, boolean withSubmissionPolicy) throws EntityNotFoundException {
+    default ProgrammingExercise findOneByProjectKeyOrThrow(String projectKey, boolean withCourseAndExam) throws EntityNotFoundException {
         List<ProgrammingExercise> exercises;
-        if (withSubmissionPolicy) {
-            exercises = findWithSubmissionPolicyByProjectKey(projectKey);
+        if (withCourseAndExam) {
+            exercises = findWithCourseAndExamByProjectKey(projectKey);
         }
         else {
             exercises = findAllByProjectKey(projectKey);
@@ -1102,17 +1069,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     /**
-     * Find a programming exercise with the submission policy by its id and throw an EntityNotFoundException if it cannot be found
-     *
-     * @param programmingExerciseId of the programming exercise.
-     * @return The programming exercise related to the given id
-     */
-    @NonNull
-    default ProgrammingExercise findByIdWithSubmissionPolicyElseThrow(long programmingExerciseId) throws EntityNotFoundException {
-        return getValueElseThrow(findWithSubmissionPolicyById(programmingExerciseId), programmingExerciseId);
-    }
-
-    /**
      * Find a programming exercise by its id, including template and solution but without results.
      * TODO: we should remove this method later on and use 'findByIdWithTemplateAndSolutionParticipationCategoriesElseThrow' in all places,
      * they have same functionality.
@@ -1251,6 +1207,22 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE exercise.id = :#{#exercise.id}
             """)
     void updateRepositoryMetadataForCreation(@Param("exercise") ProgrammingExercise exercise);
+
+    /**
+     * Attach new links to the managed collection after the exercise has an ID. Cascade persist can insert
+     * them directly without merging the detached exercise and looking up every composite key.
+     *
+     * @param exerciseId the newly created exercise
+     * @param links      the resolved links to persist
+     */
+    @Transactional
+    default void addLinksToNewExercise(long exerciseId, Set<CompetencyExerciseLink> links) {
+        var exercise = getValueElseThrow(findForCreationCompetencyLinksById(exerciseId), exerciseId);
+        for (var link : links) {
+            link.setExercise(exercise);
+            exercise.getCompetencyLinks().add(link);
+        }
+    }
 
     /**
      * Saves the given programming exercise to the database.
@@ -1476,7 +1448,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         TestCases(ProgrammingExercise_.TEST_CASES),
         Tasks(ProgrammingExercise_.TASKS),
         StaticCodeAnalysisCategories(ProgrammingExercise_.STATIC_CODE_ANALYSIS_CATEGORIES),
-        SubmissionPolicy(ProgrammingExercise_.SUBMISSION_POLICY),
         CompetencyLinks(ProgrammingExercise_.COMPETENCY_LINKS),
         Teams(ProgrammingExercise_.TEAMS),
         TutorParticipations(ProgrammingExercise_.TUTOR_PARTICIPATIONS),
@@ -1520,4 +1491,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return getValueElseThrow(findWithTemplateParticipationAndLatestSubmissionById(exerciseId), exerciseId);
     }
 
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "exerciseGroup.exam.course" })
+    List<ProgrammingExercise> findForExamPreparationByIdIn(Collection<Long> exerciseIds);
 }

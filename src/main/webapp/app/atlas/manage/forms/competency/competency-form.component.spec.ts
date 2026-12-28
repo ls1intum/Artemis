@@ -26,8 +26,8 @@ describe('CompetencyFormComponent', () => {
 
     let translateService: TranslateService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CommonCourseCompetencyFormComponent, MockComponent(MarkdownEditorMonacoComponent)],
             declarations: [],
             providers: [
@@ -79,7 +79,7 @@ describe('CompetencyFormComponent', () => {
             const courseCompetencyService = TestBed.inject(CourseCompetencyService);
             const getAllTitlesSpy = vi.spyOn(courseCompetencyService, 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['test'], status: 200 })));
 
-            const competencyOfResponse: Competency = { id: 1, title: 'test' };
+            const competencyOfResponse: Competency = { id: 1, title: 'test', masteryThreshold: 100 };
 
             const response: HttpResponse<Competency[]> = new HttpResponse({
                 body: [competencyOfResponse],
@@ -131,6 +131,7 @@ describe('CompetencyFormComponent', () => {
             description: 'lorem ipsum',
             softDueDate: dayjs(),
             taxonomy: CompetencyTaxonomy.ANALYZE,
+            masteryThreshold: 100,
             optional: true,
         };
         competencyFormComponentFixture.detectChanges();
@@ -243,6 +244,20 @@ describe('CompetencyFormComponent', () => {
             for (const [, elementId] of reasonFields()) {
                 expect(competencyFormComponentFixture.nativeElement.querySelector(`#${elementId}`)).not.toBeNull();
             }
+        });
+
+        it('should hold the save back while the mastery threshold is cleared', () => {
+            enterTitle('unique');
+            finishTitleCheck();
+            const threshold = competencyFormComponentFixture.nativeElement.querySelector('#masteryThreshold') as HTMLInputElement;
+            threshold.value = '';
+            threshold.dispatchEvent(new Event('input'));
+            competencyFormComponentFixture.detectChanges();
+
+            saveButton().click();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(reasonFields()).toEqual([['artemisApp.courseCompetency.create.masteryThresholdValidationError', 'masteryThreshold']]);
         });
 
         it('should save once the title check that is still running has succeeded', () => {

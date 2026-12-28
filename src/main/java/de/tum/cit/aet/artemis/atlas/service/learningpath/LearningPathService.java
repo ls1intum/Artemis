@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
@@ -43,8 +42,6 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
@@ -87,8 +84,6 @@ public class LearningPathService {
 
     private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     private final CourseCompetencyRepository courseCompetencyRepository;
 
     private final CourseLearnerProfileService courseLearnerProfileService;
@@ -96,8 +91,7 @@ public class LearningPathService {
     public LearningPathService(UserRepository userRepository, LearningPathRepository learningPathRepository, LearningPathRepositoryService learningPathRepositoryService,
             CompetencyProgressRepository competencyProgressRepository, LearningPathNavigationService learningPathNavigationService, CourseRepository courseRepository,
             CompetencyRepository competencyRepository, CompetencyRelationRepository competencyRelationRepository, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi,
-            StudentParticipationRepository studentParticipationRepository, CourseCompetencyRepository courseCompetencyRepository,
-            CourseLearnerProfileService courseLearnerProfileService) {
+            CourseCompetencyRepository courseCompetencyRepository, CourseLearnerProfileService courseLearnerProfileService) {
         this.userRepository = userRepository;
         this.learningPathRepository = learningPathRepository;
         this.learningPathRepositoryService = learningPathRepositoryService;
@@ -107,7 +101,6 @@ public class LearningPathService {
         this.competencyRepository = competencyRepository;
         this.competencyRelationRepository = competencyRelationRepository;
         this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
-        this.studentParticipationRepository = studentParticipationRepository;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseLearnerProfileService = courseLearnerProfileService;
     }
@@ -119,9 +112,7 @@ public class LearningPathService {
      */
     public void enableLearningPathsForCourse(@NonNull Course course) {
         course.setLearningPathsEnabled(true);
-        Set<User> students = userRepository.getStudentsWithAuthorities(course);
-        courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        generateLearningPaths(course);
         courseRepository.save(course);
         log.debug("Enabled learning paths for course (id={})", course.getId());
     }
@@ -134,18 +125,27 @@ public class LearningPathService {
     public void generateLearningPaths(@NonNull Course course) {
         Set<User> students = userRepository.getStudentsWithAuthorities(course);
         courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        if (students.isEmpty()) {
+            return;
+        }
+        var existing = learningPathRepository.findPathUserIds(course.getId());
+        var missing = students.stream().filter(student -> !existing.contains(student.getId())).toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        learningPathRepository.saveAll(missing.stream().map(student -> newPath(course, student)).toList());
+        // Calculate the progress after the insert, so that a result arriving in the meantime is not lost.
+        learningPathRepository.refreshProgress(course.getId(), missing.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    /**
-     * Generate learning paths for all students enrolled in the course
-     *
-     * @param course   course the learning paths are created for
-     * @param students students for which the learning paths are generated with eager loaded learner profiles
-     */
-    public void generateLearningPaths(@NonNull Course course, Set<User> students) {
-        students.forEach(student -> generateLearningPathForUser(course, student));
-        log.debug("Successfully created learning paths for all {} students in course (id={})", students.size(), course.getId());
+    private static LearningPath newPath(Course course, User user) {
+        var path = new LearningPath();
+        path.setUser(user);
+        path.setCourse(course);
+        path.addCompetencies(course.getCompetencies());
+        path.addCompetencies(course.getPrerequisites());
+        return path;
     }
 
     /**
@@ -161,12 +161,7 @@ public class LearningPathService {
         if (existingLearningPath.isPresent()) {
             return existingLearningPath.get();
         }
-        LearningPath lpToCreate = new LearningPath();
-        lpToCreate.setUser(user);
-        lpToCreate.setCourse(course);
-        lpToCreate.addCompetencies(course.getCompetencies());
-        lpToCreate.addCompetencies(course.getPrerequisites());
-        var persistedLearningPath = learningPathRepository.save(lpToCreate);
+        var persistedLearningPath = learningPathRepository.save(newPath(course, user));
         log.debug("Created LearningPath (id={}) for user (id={}) in course (id={})", persistedLearningPath.getId(), user.getId(), course.getId());
         updateLearningPathProgress(persistedLearningPath);
         return persistedLearningPath;
@@ -352,9 +347,6 @@ public class LearningPathService {
      */
     public LearningPath findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(long learningPathId) {
         LearningPath learningPath = learningPathRepositoryService.findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(learningPathId);
-        // The navigation reads the per-course profile, and a path can be older than the profile, so make sure one
-        // exists. Creating it is idempotent: an existing profile is returned rather than replaced.
-        courseLearnerProfileService.createCourseLearnerProfile(learningPath.getCourse(), learningPath.getUser());
 
         // Remove exercises that are not visible to students
         learningPath.getCompetencies().forEach(competency -> competency
@@ -368,20 +360,18 @@ public class LearningPathService {
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
         Long userId = learningPath.getUser().getId();
         Set<Long> competencyIds = learningPath.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toSet());
-        Map<Long, CompetencyProgress> competencyProgresses = competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId).stream()
-                .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
+        Map<Long, CompetencyProgress> competencyProgresses = competencyIds.isEmpty() ? Map.of()
+                : competencyProgressRepository.findForDisplayByCompetencyIdInAndUserId(competencyIds, userId).stream()
+                        .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
         Set<LectureUnit> lectureUnits = learningPath.getCompetencies().stream()
                 .flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)).collect(Collectors.toSet());
-        Map<Long, LectureUnitCompletion> completions = api.findByLectureUnitsAndUserId(lectureUnits, userId).stream()
-                .collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
-        Set<Long> exerciseIds = learningPath.getCompetencies().stream().flatMap(competency -> competency.getExerciseLinks().stream())
-                .map(exerciseLink -> exerciseLink.getExercise().getId()).collect(Collectors.toSet());
-        // A student can have more than one participation per exercise, e.g. a graded one and a practice one after the due date
-        Map<Long, Set<StudentParticipation>> studentParticipations = studentParticipationRepository.findDistinctAllByExerciseIdInAndStudentId(exerciseIds, userId).stream()
-                .collect(Collectors.groupingBy(participation -> participation.getExercise().getId(), Collectors.toSet()));
+        Map<Long, LectureUnitCompletion> completions = lectureUnits.isEmpty() ? Map.of()
+                : api.findByLectureUnitsAndUserId(lectureUnits, userId).stream().collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
         learningPath.getCompetencies().forEach(competency -> {
             if (competencyProgresses.containsKey(competency.getId())) {
-                competency.setUserProgress(Set.of(competencyProgresses.get(competency.getId())));
+                var progress = competencyProgresses.get(competency.getId());
+                progress.setCompetency(competency);
+                competency.setUserProgress(Set.of(progress));
             }
             else {
                 competency.setUserProgress(Set.of());
@@ -393,9 +383,6 @@ public class LearningPathService {
                 else {
                     lectureUnit.setCompletedUsers(Set.of());
                 }
-            });
-            competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).forEach(exercise -> {
-                exercise.setStudentParticipations(studentParticipations.getOrDefault(exercise.getId(), Set.of()));
             });
         });
 

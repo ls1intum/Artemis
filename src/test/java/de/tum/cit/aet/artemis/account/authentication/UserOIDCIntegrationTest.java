@@ -878,27 +878,10 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=server_error");
     }
 
-    /**
-     * Creates an OIDCAuthenticationSuccessHandler fixture with a mocked UserRepository
-     * to avoid persisting users to the database for focused handler unit tests.
-     */
-    private OIDCAuthenticationSuccessHandler createHandlerWithMockedUser() {
-        UserRepository mockUserRepository = mock(UserRepository.class);
-        User mockUser = new User();
-        mockUser.setLogin(STUDENT_NAME);
-        mockUser.setPassword(STUDENT_PASSWORD);
-        mockUser.setAuthorities(Set.of());
-        when(mockUserRepository.findOneWithAuthoritiesByLogin(STUDENT_NAME)).thenReturn(Optional.of(mockUser));
-
-        OIDCAuthenticationSuccessHandler handler = new OIDCAuthenticationSuccessHandler(jwtCookieService, mockUserRepository, artemisSuccessfulLoginService,
-                oidcExchangeCodeService, templateEngine);
-        ReflectionTestUtils.setField(handler, "usernameClaimKey", "preferred_username");
-        return handler;
-    }
-
     @Test
     void testOidcLogin_withRedirectIOS_generatesExchangeCodeAndRedirectsToIOS() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -915,7 +898,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         // 1. Verify redirect URL
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
@@ -933,7 +916,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
     @Test
     void testOidcLogin_withRedirectIOS_missingCodeChallenge_redirectsWithInvalidRequestError() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -946,7 +930,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
         assertThat(response.getRedirectedUrl()).isEqualTo(OIDCConstants.IOS_DEEP_LINK_BASE + "?error=invalid_request");
@@ -954,7 +938,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
     @Test
     void testOidcLogin_withRedirectIOS_storeJwtFails_redirectsWithServerError() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -970,7 +955,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
         assertThat(response.getRedirectedUrl()).isEqualTo(OIDCConstants.IOS_DEEP_LINK_BASE + "?error=server_error");

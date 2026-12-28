@@ -319,10 +319,10 @@ export class ChecklistPanelComponent {
     /** The category chips use the colours of the matching radar axis. */
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
         CLARITY: 'bg-(--primary) text-white',
-        COHERENCE: 'bg-state-info text-white',
-        COMPLETENESS: 'bg-state-success text-white',
+        COHERENCE: 'bg-(--category-teal) text-white',
+        COMPLETENESS: 'bg-state-success text-(--module-bg)',
     };
-    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--tumaet-ui-muted-color) text-white';
+    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--category-slate) text-white';
     private static readonly DIFFICULTY_SEVERITY_MAP: Record<string, 'success' | 'warn' | 'danger'> = { EASY: 'success', MEDIUM: 'warn', HARD: 'danger' };
     private static readonly DELTA_CLASS_MAP: Record<string, string> = { HIGHER: 'text-state-danger', LOWER: 'text-state-warning', MATCH: 'text-state-success' };
     private static readonly DELTA_LABEL_KEYS: Record<string, string> = {
@@ -374,7 +374,7 @@ export class ChecklistPanelComponent {
     private readonly QUALITY_CATEGORIES = ['CLARITY', 'COHERENCE', 'COMPLETENESS'] as const;
     private readonly QUALITY_COLORS: Record<string, string> = {
         CLARITY: 'var(--primary)',
-        COHERENCE: 'var(--info)',
+        COHERENCE: 'var(--category-teal)',
         COMPLETENESS: 'var(--success)',
     };
 
@@ -891,13 +891,7 @@ export class ChecklistPanelComponent {
                 return of(cached);
             }
         }
-        return this.competencyService.getAllForCourse(this.courseId()).pipe(
-            map((res) => {
-                const competencies = res.body ?? [];
-                this.courseCompetencies.set(competencies);
-                return competencies;
-            }),
-        );
+        return this.competencyService.getAllForCourse(this.courseId()).pipe(tap((competencies) => this.courseCompetencies.set(competencies)));
     }
 
     /**
@@ -933,8 +927,8 @@ export class ChecklistPanelComponent {
                     }
                     const create$ = toCreate.map((comp) =>
                         this.competencyService.createFromHyperionChecklist(comp, courseId).pipe(
-                            map((response) => ({ success: true as const, response })),
-                            catchError(() => of({ success: false as const, response: undefined })),
+                            map((created) => ({ success: true as const, created })),
+                            catchError(() => of({ success: false as const })),
                         ),
                     );
                     return from(create$).pipe(
@@ -949,8 +943,8 @@ export class ChecklistPanelComponent {
                                     failureCount++;
                                     continue;
                                 }
-                                const created = result.response?.body;
-                                if (created?.id && !linkedIds.has(created.id)) {
+                                const created = result.created;
+                                if (created.id && !linkedIds.has(created.id)) {
                                     allLinks.push(new CompetencyExerciseLink(created, exercise, this.computeRelevanceWeight(toCreateInferred[i]), true));
                                     linkedIds.add(created.id);
                                     newlyCreated.add((created.title ?? '').toLowerCase());

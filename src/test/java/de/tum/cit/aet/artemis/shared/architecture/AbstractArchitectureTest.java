@@ -75,6 +75,10 @@ public abstract class AbstractArchitectureTest {
 
     protected static final String ARTEMIS_PACKAGE = "de.tum.cit.aet.artemis";
 
+    /**
+     * The test classes and the production classes are parts of {@link #allClasses}, because reading the class files is by far the slowest step of these tests. A class therefore
+     * knows its users in both parts: a rule about the callers of a production class has to leave out the callers in {@link #testClasses} if it does not mean them.
+     */
     protected static JavaClasses testClasses;
 
     protected static JavaClasses allClasses;
@@ -84,17 +88,22 @@ public abstract class AbstractArchitectureTest {
     @BeforeAll
     static void loadClasses() {
         if (allClasses == null) {
-            testClasses = new ClassFileImporter().withImportOption(new ImportOption.OnlyIncludeTests()).importPackages(ARTEMIS_PACKAGE);
             var artemisLocations = new HashSet<>(Locations.ofPackage(ARTEMIS_PACKAGE));
             String roleClasses = System.getProperty("artemis.architecture.roleClasses");
             if (roleClasses != null) {
                 artemisLocations.add(Location.of(Path.of(roleClasses)));
             }
-            productionClasses = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests()).importLocations(artemisLocations);
             allClasses = new ClassFileImporter().importLocations(artemisLocations);
+            testClasses = allClasses.that(areIncludedBy(new ImportOption.OnlyIncludeTests()));
+            productionClasses = allClasses.that(areIncludedBy(new ImportOption.DoNotIncludeTests()));
         }
         ensureClassSetsNonEmpty();
         ensureAllClassesFound();
+    }
+
+    private static DescribedPredicate<JavaClass> areIncludedBy(ImportOption importOption) {
+        return DescribedPredicate.describe("are included by " + importOption.getClass().getSimpleName(),
+                javaClass -> importOption.includes(Location.of(javaClass.getSource().orElseThrow().getUri())));
     }
 
     private static void ensureClassSetsNonEmpty() {

@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.AuthorityRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.account.repository.cleanup.LearningDataCleanupRepository;
 import de.tum.cit.aet.artemis.account.security.RandomUtil;
 import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;
 import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;
@@ -52,7 +53,6 @@ import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
-import de.tum.cit.aet.artemis.atlas.api.ScienceEventApi;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -116,7 +116,7 @@ public class UserService {
 
     private final FileService fileService;
 
-    private final Optional<ScienceEventApi> scienceEventApi;
+    private final LearningDataCleanupRepository learningDataCleanupRepository;
 
     private final Optional<LearnerProfileApi> learnerProfileApi;
 
@@ -136,7 +136,7 @@ public class UserService {
 
     public UserService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
             AuthorityRepository authorityRepository, Optional<LdapUserService> ldapUserService, PasswordService passwordService,
-            InstanceMessageSendService instanceMessageSendService, FileService fileService, Optional<ScienceEventApi> scienceEventApi,
+            InstanceMessageSendService instanceMessageSendService, FileService fileService, LearningDataCleanupRepository learningDataCleanupRepository,
             Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository, AccountCredentialRevocationService accountCredentialRevocationService,
             AccountSecurityNotificationService accountSecurityNotificationService, CourseNotificationSettingService courseNotificationSettingService,
             UserCourseNotificationStatusService userCourseNotificationStatusService, GlobalNotificationSettingService globalNotificationSettingService,
@@ -151,7 +151,7 @@ public class UserService {
         this.passwordService = passwordService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.fileService = fileService;
-        this.scienceEventApi = scienceEventApi;
+        this.learningDataCleanupRepository = learningDataCleanupRepository;
         this.learnerProfileApi = learnerProfileApi;
         this.savedPostRepository = savedPostRepository;
         this.accountCredentialRevocationService = accountCredentialRevocationService;
@@ -214,9 +214,9 @@ public class UserService {
             }
             internalAdmin.setActivated(true);
             applyConfiguredInternalAdminEmail(internalAdmin);
-            // The configured password is applied on every startup, so it is compared rather than written blindly: stamping
-            // credentialsChangedDate unconditionally would end every admin session on every restart, while never stamping it
-            // leaves sessions from before a rotated configured password renewable past the renewal checkpoint.
+            // The configured password is applied on every startup, so it is compared rather than written blindly: recording
+            // a change unconditionally would end every admin session on every restart, while never recording it would leave the
+            // sessions from before a rotated configured password active.
             boolean internalAdminPasswordChanged = internalAdmin.getPassword() == null || !passwordService.checkPasswordMatch(internalAdminPassword, internalAdmin.getPassword());
             if (internalAdminPasswordChanged) {
                 internalAdmin.setPassword(passwordService.hashPassword(internalAdminPassword));
@@ -345,7 +345,7 @@ public class UserService {
                     // whoever the reset takes the account back from.
                     userRecoveryKeyService.clearPendingEmailChange(user.getId());
                     saveUser(user);
-                    // Stops sessions established before the reset from being extended any further.
+                    // Ends all sessions of the account: a reset is also how an owner takes the account back.
                     userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
                     // A reset is the recovery flow, but forgetting a password is not the same as losing it to someone else, and
                     // re-enrolling every authenticator and key is a real cost to impose on the common case. So the user decides,
@@ -578,6 +578,7 @@ public class UserService {
             accountCredentialRevocationService.revokeAllCredentials(user, "user soft deleted");
             // A reset or activation mail sent before the deletion must not remain a way into the anonymised account.
             userRecoveryKeyService.clearAll(user.getId());
+            userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
             learnerProfileApi.ifPresent(api -> api.deleteProfile(user));
             globalNotificationSettingService.deleteAllByUserId(user.getId());
             userCourseRoleRepository.deleteByUser_Id(user.getId());
@@ -595,6 +596,7 @@ public class UserService {
      */
     protected void anonymizeUser(User user) {
         final String originalLogin = user.getLogin();
+        learningDataCleanupRepository.deleteScienceData(user.getId(), originalLogin);
         final String randomPassword = RandomUtil.generatePassword();
         final String userImageString = user.getImageUrl();
         final String anonymizedLogin = lowerCase(RandomUtil.generateRandomAlphanumericString(), Locale.ENGLISH);
@@ -619,8 +621,6 @@ public class UserService {
 
         userRepository.save(user);
         userRepository.flush();
-
-        scienceEventApi.ifPresent(api -> api.renameIdentity(originalLogin, anonymizedLogin));
 
         if (userImageString != null) {
             fileService.schedulePathForDeletion(new FileSystemLocation.ProfilePicture(userImageString).path(), 0);
@@ -657,7 +657,7 @@ public class UserService {
             String newPasswordHash = passwordService.hashPassword(newPassword);
             user.setPassword(newPasswordHash);
             saveUser(user);
-            userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
+            userActivityService.recordCredentialsChanged(user.getId(), Instant.now(), SecurityUtils.getCurrentSessionId());
             // Changing the password is how an owner reacts to a suspected intrusion, and a pending change of the address would let that
             // intruder carry on from there.
             userRecoveryKeyService.clearPendingEmailChange(user.getId());

@@ -30,6 +30,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.SecondaryTable;
+import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.TimeZoneStorage;
@@ -42,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -162,9 +164,10 @@ public class ProgrammingExercise extends Exercise {
     @JsonIgnoreProperties("exercise")
     private Set<StaticCodeAnalysisCategory> staticCodeAnalysisCategories = new HashSet<>();
 
-    @OneToOne(cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JoinColumn(unique = true, name = "submission_policy_id")
-    @JsonIgnoreProperties("programmingExercise")
+    // Not mapped: the submission policy holds the key to its exercise and nothing ever fills this slot by itself, so
+    // reading an exercise never reads the policy. Attach it with SubmissionPolicyRepository.attachTo where a flow needs
+    // it; an empty slot reads as "no submission policy".
+    @Transient
     private SubmissionPolicy submissionPolicy;
 
     @Nullable
@@ -485,6 +488,7 @@ public class ProgrammingExercise extends Exercise {
         }
     }
 
+    @JsonProperty("submissionPolicy") // named, because Jackson leaves out a field that is not mapped
     public SubmissionPolicy getSubmissionPolicy() {
         return this.submissionPolicy;
     }

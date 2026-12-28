@@ -649,7 +649,8 @@ class SandboxActivationServiceTest {
         assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
         String policy = readPushed(TestRepositoryFiles.POLICY_FILE_NAME).orElseThrow();
         assertThat(SecurityPolicySchema.isValid(policy)).isTrue();
-        assertThat(policy).contains("java.util.concurrent.ThreadLocalRandom").contains("org.apache.commons.lang3");
+        assertThat(policy).contains("java.util.concurrent.ThreadLocalRandom", "importTheFollowingPackage: \"java.text\"", "importTheFollowingPackage: \"java.util\"",
+                "org.apache.commons.lang3");
         assertThat(policy).doesNotContain("AttributeTest").doesNotContain("packageName").doesNotContain("theMainClassInsideThisPackageIs");
     }
 
@@ -837,12 +838,15 @@ class SandboxActivationServiceTest {
         pushPolicyAndVersion(BEHAVIOR_POLICY, "2.3.0");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.INCOMPATIBLE,
+                        List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.INCOMPATIBLE,
                         List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)));
 
         pushPolicyAndVersion(CUSTOM_POLICY, "2.2.1");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.COMPATIBLE, List.of()),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.COMPATIBLE, List.of()));
 
         activationService.deactivate(exercise, user);
@@ -1713,7 +1717,7 @@ class SandboxActivationServiceTest {
     void versionsOlderThanTheMinimumOrUnparseableAreNeverSelectableAndTheNewestComesFirst() {
         Services service = createService("2.1.0", "2.2.10", "not-a-version", "2.3.0");
 
-        assertThat(service.configuration().getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.1");
+        assertThat(service.configuration().getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.2");
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.activation().activate(exercise(ProgrammingLanguage.JAVA), "2.1.0", user))
                 .matches(exception -> "unsupportedFrameworkVersion".equals(exception.getErrorKey()));
         assertThat(SandboxConfigurationService.isAtLeastMinimumVersion("2.3.0-SNAPSHOT")).isTrue();

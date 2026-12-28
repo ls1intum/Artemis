@@ -2,39 +2,38 @@
     "artemisApp": {
         "gradingSystem": {
             "title": "Notenschlüssel",
-            "titleCourse": "Notenschlüssel für Kurs",
             "titleExam": "Notenschlüssel",
             "titleBonus": "Notenschlüssel für Bonus",
-            "defaultButton": "Standard Notenschlüssel Setzen",
+            "sections": {
+                "general": "Allgemein",
+                "presentations": "Präsentationen",
+                "gradeSteps": "Notenstufen"
+            },
+            "defaultButton": "Standard-Notenschlüssel übernehmen",
             "gradeType": {
                 "title": "Notentyp",
                 "grade": "Note",
                 "bonus": "Bonus"
             },
             "inclusivity": {
-                "title": "Inklusivität",
-                "lower": "Untere Schranke inklusiv",
-                "upper": "Obere Schranke inklusiv"
+                "title": "Ergebnis genau auf einer Grenze",
+                "lower": "Gehört zur Stufe, die dort beginnt",
+                "upper": "Gehört zur Stufe, die dort endet"
             },
             "presentationType": {
                 "title": "Präsentationsmodus",
-                "description": "Wähle \"Einfach\", um die Anzahl der Präsentationen festzulegen, die ein Student halten muss, um den Notenbonus für den Kurs zu erhalten. Wähle \"Benotet\", um die Anzahl der von Tutoren benoteten Präsentationen, die ein Student halten kann, und die Gewichtung der Präsentationen für die Kursnote festzulegen.",
+                "description": "Einfach: Studierende müssen eine Anzahl an Präsentationen halten, um den Bonus für die Kursnote zu erhalten. Benotet: Tutor:innen benoten die Präsentationen, die mit der festgelegten Gewichtung in die Kursnote eingehen.",
                 "none": "Keine",
                 "basic": "Einfach",
                 "graded": "Benotet"
             },
-            "basicPresentation": {
-                "label": "Einfache Präsentationen",
-                "numberOfPresentations": "Präsentationen"
-            },
             "gradedPresentation": {
-                "label": "Benotete Präsentationen",
-                "number": "Anzahl",
+                "number": "Anzahl der Präsentationen",
                 "weight": "Gesamtgewichtung (%)"
             },
             "csv": {
-                "importButton": "Importiere CSV",
-                "exportButton": "Exportiere CSV"
+                "importButton": "CSV importieren",
+                "exportButton": "CSV exportieren"
             },
             "firstPassingGrade": "Bestanden ab",
             "min": "Min %",
@@ -46,8 +45,7 @@
             "delete": "Löschen",
             "deleteQuestion": "Willst Du den Notenschlüssel wirklich löschen?",
             "add": "Notenstufe hinzufügen",
-            "save": "Speichern",
-            "stickyGradeStep": "Der letzte Notenschritt ist immer offen, um Punkte zu verarbeiten, die das Maximum überschreiten. Es klebt am Boden.",
+            "stickyGradeStep": "Die letzte Notenstufe hat keine Obergrenze und gilt deshalb auch für Ergebnisse über 100 %. Sie steht immer am Ende der Liste.",
             "plagiarismGradeHelp": "Diese Note wird vergeben, wenn bei einem Studierenden in einer beliebigen Übung ein \"Unterschleif\" festgestellt wurde.",
             "noParticipationGradeHelp": "Diese besondere Note für Nichtbestehen wird vergeben, wenn ein Student nicht teilgenommen hat. Bei Kursen bedeutet dies, dass der Studierende keine Übung begonnen hat. Bei Prüfungen bedeutet dies, dass der Studierende nicht begonnen oder nicht abgegeben hat.",
             "defaultGradeName": "Standard: {{default}}",
@@ -55,27 +53,27 @@
                 "title": "Hilfe zum Notenschlüssel",
                 "general": {
                     "title": "Allgemeine Informationen",
-                    "explanation": "Ein Notenschlüssel besteht aus Notenstufen, die alle möglichen Prozentwerte von 0 bis 100 abdecken. Alle benachbarten Notenstufen sollten sich an ihren Schranken überschneiden (Beispiel: Notenstufen (60, 70) und (70, 80) überschneiden sich bei 70 %). Welche Notenstufe diese Schranke einschließt, wird durch die \"Inklusivität\" bestimmt. Alle Notenstufen haben außerdem entweder einen Namen (1,0, Ausreichend, A,...) oder eine damit verbundene Anzahl an Bonuspunkten (5, 10,..), abhängig von dem \"Notentyp\""
+                    "explanation": "Ein Notenschlüssel besteht aus Notenstufen, die zusammen alle Ergebnisse von 0 % bis 100 % abdecken. Jede Stufe beginnt dort, wo die vorherige endet, zum Beispiel 60 % bis 70 % und 70 % bis 80 %. Je nach Notentyp hat eine Stufe einen Notennamen (etwa 1,0 oder A) oder eine Anzahl an Bonuspunkten (etwa 5 oder 10)."
                 },
                 "maxPoints": {
                     "title": "Maximale Punktzahl",
-                    "explanation": "Legt die maximale Punktzahl für den gegebenen Kurs/die gegebene Prüfung fest. Der Wert wird benötigt, wenn ein Notenschlüssel mit absoluter Punktzahl als Schranke anstelle eines Prozentsatzes benötigt wird. Beachte, dass die maximale Punktzahl keinen Einfluss auf die Notenberechnung für Kurse hat, für Prüfungen jedoch schon."
+                    "explanation": "Die Punktzahl, die 100 % entspricht. Lege sie fest, um die Notenstufen in Punkten statt in Prozent zu sehen und zu bearbeiten. Bei einer Prüfung beeinflusst sie die Noten, bei einem Kurs nicht."
                 },
                 "gradeType": {
                     "title": "Notentyp",
                     "explanation": "Ein Notenschlüssel kann entweder direkt auf Noten oder auf Bonuspunkte für den Kurs oder die Abschlussprüfung abgebildet werden"
                 },
                 "inclusivity": {
-                    "title": "Inklusivität",
-                    "explanation": "Legt fest, ob die Min. % einer Notenstufe einbezogen und die Max. % ausgeschlossen wird oder umgekehrt (Ausnahme - 0 % und 100 % werden immer in der ersten bzw. letzten Notenstufe einbezogen). Beispiel: Ein Wert von 60 % wird einer Notenstufe mit einem Bereich von 60 % - 70 % zugeordnet, wenn \"Untere Schranke inklusiv\" für die Inklusivität eingestellt ist, aber nicht, wenn \"Obere Schranke inklusiv\" für die Inklusivität eingestellt ist (in diesem Fall würde er der vorherigen Notenstufe zugeordnet werden)"
+                    "title": "Ergebnis genau auf einer Grenze",
+                    "explanation": "Zwei benachbarte Notenstufen teilen sich eine Grenze, zum Beispiel 60 % zwischen den Stufen 50 % bis 60 % und 60 % bis 70 %. Diese Einstellung legt fest, zu welcher Stufe ein Ergebnis von genau 60 % gehört: zur Stufe, die dort beginnt (60 % bis 70 %), oder zur Stufe, die dort endet (50 % bis 60 %). 0 % gehört immer zur ersten und 100 % immer zur letzten Stufe."
                 },
                 "firstPassingGrade": {
                     "title": "Erste bestehende Note",
                     "explanation": "Legt für diesen Notenschlüssel fest, ab welcher Note die Leistung als bestanden gewertet wird"
                 },
                 "importExport": {
-                    "title": "Notenschritte importieren/exportieren",
-                    "explanation": "Notenstufen können über eine CSV-Datei importiert und exportiert werden.  Die Struktur ist wie folgt, abhängig von der Notenart. Grade Type 'Grade': 'gradeName,lowerBoundPercentage,upperBoundPercentage,isPassingGrade'. Grade Type 'Bonus': 'bonusPoints,lowerBoundPercentage,upperBoundPercentage'. Punkte und Inklusivität können nachträglich eingestellt werden."
+                    "title": "Import und Export von Notenstufen",
+                    "explanation": "Du kannst die Notenstufen als CSV-Datei importieren und exportieren. Für den Notentyp „Note“ sind die Spalten gradeName, lowerBoundPercentage, upperBoundPercentage und isPassingGrade. Für „Bonus“ sind es bonusPoints, lowerBoundPercentage und upperBoundPercentage. Die maximale Punktzahl und die Regel für ein Ergebnis genau auf einer Grenze sind nicht in der Datei enthalten."
                 }
             },
             "error": {
@@ -99,7 +97,10 @@
                 "valueTooHigh": "Der Wert darf {{ max }} nicht überschreiten."
             },
             "overview": {
-                "info": "Der Notenschlüssel basiert auf der erreichbaren Punktzahl. Er kann sich bis zum Ende des Kurses ändern, wenn mehr Übungen bewertet wurden.",
+                "gradeTitle": "Notenschlüssel für den Kurs",
+                "bonusTitle": "Bonusregeln für den Kurs",
+                "gradeInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Note</strong> in den Statistiken. Der Prozentsatz neben <strong>Maximale Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur maximalen Punktzahl des Kurses. Diese kann bereits freigegebene Aufgaben umfassen, deren Ergebnisse noch nicht zählen. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
+                "bonusInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Bonuspunkte</strong> in den Statistiken. Der Prozentsatz neben <strong>Erreichbare Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur bisher erreichbaren Punktzahl. Wenn du eine Aufgabe auslässt, verringert sich diese Punktzahl dadurch nicht. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
                 "intervals": {
                     "title": "Intervalle:",
                     "leftInclusiveRightExclusive": "Linke Schranke wird in das Intervall eingeschlossen und rechte wird ausgeschlossen",
@@ -109,14 +110,14 @@
             },
             "intervalTab": {
                 "title": "Intervall",
-                "mode": "Modus",
                 "pointsMode": "Punkte",
                 "percentageMode": "Prozentsatz"
             },
             "detailedTab": {
                 "title": "Ausführlich"
             },
-            "gradingStepsAboveMaxPointsWarning": "Mindestens eine Notenstufe überschreitet die maximale Punktzahl für diesen Kurs."
+            "gradingStepsAboveMaxPointsWarning": "Mindestens eine Notenstufe überschreitet die maximale Punktzahl für diesen Kurs.",
+            "pointsHint": "Lege die maximale Punktzahl fest, um die Notenstufen auch in Punkten zu sehen und zu bearbeiten."
         },
         "gradingScale": {
             "created": "Notenschlüssel wurde erstellt",

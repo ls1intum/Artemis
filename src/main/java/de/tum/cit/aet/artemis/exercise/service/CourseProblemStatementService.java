@@ -84,7 +84,7 @@ public class CourseProblemStatementService {
         if (result.isEmpty()) {
             return null;
         }
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(result.get()));
+        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(result.get()), null);
         Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
         for (var feedback : result.get().getFeedbacks()) {
             var test = feedback.getTestCase();

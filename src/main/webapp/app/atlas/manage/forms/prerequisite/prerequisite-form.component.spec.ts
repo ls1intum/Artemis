@@ -36,11 +36,11 @@ describe('PrerequisiteFormComponent', () => {
     };
     let originalResizeObserver: typeof ResizeObserver | undefined;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         originalResizeObserver = globalThis.ResizeObserver;
         courseCompetencyServiceMock.getCourseCompetencyTitles.mockReturnValue(of(new HttpResponse({ body: [] })));
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [CompetencyFormComponent, ReactiveFormsModule],
             providers: [
                 { provide: PrerequisiteService, useValue: prerequisiteServiceMock },
@@ -78,14 +78,7 @@ describe('PrerequisiteFormComponent', () => {
                 .spyOn(courseCompetencyServiceMock, 'getCourseCompetencyTitles')
                 .mockReturnValue(of(new HttpResponse({ body: ['test'], status: 200 })));
 
-            const competencyOfResponse: Prerequisite = { id: 1, title: 'test' };
-
-            const response: HttpResponse<Prerequisite[]> = new HttpResponse({
-                body: [competencyOfResponse],
-                status: 200,
-            });
-
-            vi.spyOn(prerequisiteServiceMock, 'getAllForCourse').mockReturnValue(of(response));
+            vi.spyOn(prerequisiteServiceMock, 'getAllForCourse').mockReturnValue(of([{ id: 1, title: 'test', masteryThreshold: 100 }]));
 
             prerequisiteFormComponentFixture.detectChanges();
 
@@ -130,6 +123,7 @@ describe('PrerequisiteFormComponent', () => {
             description: 'lorem ipsum',
             softDueDate: dayjs(),
             taxonomy: CompetencyTaxonomy.ANALYZE,
+            masteryThreshold: 100,
             optional: true,
         };
         prerequisiteFormComponentFixture.componentRef.setInput('formData', formData);

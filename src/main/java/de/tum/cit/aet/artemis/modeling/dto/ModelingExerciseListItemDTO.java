@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.util.ModelingDtoCollections;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Thin read DTO for listing {@link ModelingExercise} instances (course/exercise list and the cross-course import search).
@@ -28,10 +29,10 @@ import de.tum.cit.aet.artemis.modeling.util.ModelingDtoCollections;
  * so the import search table can show the exam-question marker (it checks {@code exercise.exerciseGroup}).
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingExerciseListItemDTO(Long id, String title, String shortName, String type, ExerciseType exerciseType, DiagramType diagramType, ZonedDateTime releaseDate,
-        ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore,
-        Boolean presentationScoreEnabled, Boolean teamMode, Set<String> categories, List<GradingCriterionDTO> gradingCriteria, Long courseId, CourseRefDTO course, Long examId,
-        String examTitle, ModelingExerciseExamGroupDTO exerciseGroup) implements Serializable {
+public record ModelingExerciseListItemDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, String shortName, String type, ExerciseType exerciseType,
+        DiagramType diagramType, ZonedDateTime releaseDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints,
+        IncludedInOverallScore includedInOverallScore, Boolean presentationScoreEnabled, Boolean teamMode, Set<String> categories, List<GradingCriterionDTO> gradingCriteria,
+        Long courseId, CourseRefDTO course, Long examId, String examTitle, ModelingExerciseExamGroupDTO exerciseGroup) implements Serializable {
 
     /**
      * @param row        the exercise and its course

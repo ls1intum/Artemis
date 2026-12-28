@@ -3,7 +3,7 @@
 This follows ``ProgrammingExerciseRepositoryService``: which template directories are copied and in which order, the
 optional sections of the build files, the sequential build stages and the placeholders. Java and Kotlin have their own
 test layout, every other language copies its ``test`` template as it is and its ``solution`` template as the ``assignment``
-directory. The repositories are built with the default settings of an instance without a Maven Central mirror. When the
+directory. Offline checks default to an instance without a mirror. Image builds can opt into a Maven Central mirror. When the
 service changes, this has to follow; a layout that no longer matches makes the offline build fail, which is the signal to adjust it.
 """
 
@@ -236,7 +236,8 @@ def _assemble_copied(templates_dir: Path, variant: Variant, target: Path, exerci
     replace_placeholders(target, variant, exercise_title)
 
 
-def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_title: str = EXERCISE_TITLE) -> None:
+def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_title: str = EXERCISE_TITLE,
+             mirror_url: str | None = None) -> None:
     """Writes the working directory of the build to ``target``: the test repository (in its checkout directory) and the solution as ``assignment``."""
     if not variant.is_jvm:
         shutil.rmtree(target, ignore_errors=True)
@@ -255,14 +256,20 @@ def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_ti
 
     sections = {
         "static-code-analysis": variant.static_code_analysis,
-        "maven-central-mirror": False,
-        "maven-central-fallback": True,
+        "maven-central-mirror": bool(mirror_url),
+        "maven-central-fallback": not mirror_url,
         "non-sequential": not variant.sequential,
         "sequential": variant.sequential,
     }
-    for build_file in ("build.gradle" if variant.is_gradle else "pom.xml", "settings.gradle"):
-        if (target / build_file).exists():
-            replace_sections(target / build_file, sections)
+
+    def configure_build(path: Path) -> None:
+        if path.is_file():
+            replace_sections(path, sections)
+            if mirror_url:
+                path.write_text(path.read_text(encoding="utf-8").replace("${mavenCentralMirrorUrl}", mirror_url), encoding="utf-8")
+
+    configure_build(target / ("build.gradle" if variant.is_gradle else "pom.xml"))
+    configure_build(target / "settings.gradle")
 
     package_folder = target / "test" / PACKAGE_FOLDER_PLACEHOLDER
     if variant.sequential:
@@ -273,6 +280,17 @@ def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_ti
                 stage_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(stage_pom, stage_dir / "pom.xml")
             _copy_flat(test_dir / "testFiles" / stage, stage_dir / "test" / PACKAGE_FOLDER_PLACEHOLDER)
+        stage_policy = test_dir / "stageSecurityPolicy.yaml"
+        if stage_policy.is_file():
+            (target / "SecurityPolicy.yaml").unlink(missing_ok=True)
+            for stage in BUILD_STAGES:
+                policy = target / stage / "SecurityPolicy.yaml"
+                shutil.copy2(stage_policy, policy)
+                replace_sections(policy, {name: name == stage for name in BUILD_STAGES})
+                tool = "GRADLE" if variant.is_gradle else "MAVEN"
+                policy.write_text(policy.read_text(encoding="utf-8").replace("${buildTool}", tool), encoding="utf-8")
+                for source in (target / stage / "test").rglob("*.java"):
+                    source.write_text(source.read_text(encoding="utf-8").replace('"SecurityPolicy.yaml"', f'"{stage}/SecurityPolicy.yaml"'), encoding="utf-8")
     else:
         _copy_flat(test_dir / "testFiles", package_folder)
         if variant.static_code_analysis:
@@ -282,5 +300,7 @@ def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_ti
     _copy_tree(language_dir / "solution", assignment)
     if project_type_dir is not None:
         _copy_tree(project_type_dir / "solution", assignment)
+    if variant.is_gradle:
+        configure_build(assignment / "build.gradle")
 
     replace_placeholders(target, variant, exercise_title)

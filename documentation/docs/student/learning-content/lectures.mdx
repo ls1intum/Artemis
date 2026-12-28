@@ -12,10 +12,15 @@ import lectureOverviewCurrent from '../assets/lectures/lecture-overview-current.
 import lectureOverviewPast from '../assets/lectures/lecture-overview-past.png';
 import lectureDetails from '../assets/lectures/lecture-details.png';
 import lectureCombinedView from '../assets/lectures/lecture-combined-view.png';
+import trailerStudent from './assets/trailer-student.mp4';
 
 ## Overview
 
 You can find published lectures of a course by clicking on the tab labeled *Lectures*.
+
+This one-minute trailer shows how you find a lecture, work through its units and ask Iris about what you are viewing:
+
+<video controls preload="metadata" src={trailerStudent} title="Lectures for students" style={{width: '100%', borderRadius: '8px'}} />
 
 <Image src={generalMenuLecture} alt="Course menu with the Lectures tab highlighted" size={ImageSize.small} caption={"Lectures Tab in Sidebar"}></Image>
 
@@ -29,7 +34,7 @@ The sidebar displays lectures categorized by time periods to help navigate cours
 - **Past:** Lectures whose end date has passed (or that started more than 7 days ago if no end date is set)
 - **No Date:** Lectures without specific dates assigned
 
-<Image src={lectureOverviewCollapse} alt="Lecture Overview Sidebar" size={ImageSize.small} caption={"Lecture Sidebar with collapsed categories"}></Image>
+<Image src={lectureOverviewCollapse} alt="The lecture sidebar with the collapsed groups Future, Current, Past and No Date" size={ImageSize.small} caption={"Lecture Sidebar with collapsed categories"}></Image>
 
 When a section (e.g., No date) contains more than 5 lectures, Artemis may create weekly subsections to improve navigation, though the exact grouping depends on lecture dates and distribution across weeks.
 
@@ -120,4 +125,4 @@ content no longer exists.
 ## Competencies
 
 Instructors can create competencies, which are desired learning objectives, and link lecture units to them.
-See the [Adaptive Learning](../progress-analytics/adaptive-learning) documentation for more information.
+See the [Adaptive Learning](/student/progress-analytics/adaptive-learning) documentation for more information.

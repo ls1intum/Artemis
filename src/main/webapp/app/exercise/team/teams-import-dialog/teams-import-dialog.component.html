@@ -184,7 +184,7 @@
                     <jhi-help-icon text="artemisApp.team.importStrategy.tooltip" class="me-1" />
                 </div>
                 <div class="flex flex-col mt-2 ps-2">
-                    <label for="import-strategy-purge-existing" class="items-start">
+                    <label for="import-strategy-purge-existing" class="flex items-start">
                         <tumaet-ui-radio-button
                             inputId="import-strategy-purge-existing"
                             name="importStrategy"
@@ -197,7 +197,7 @@
                             <strong>
                                 {{ 'artemisApp.team.importStrategy.options.purgeExisting.label' | artemisTranslate }}
                                 <span
-                                    class="inline-flex rounded-md px-2 py-1 text-xs bg-state-danger ms-1!"
+                                    class="inline-flex rounded-md px-2 py-1 text-xs bg-state-danger text-(--tumaet-ui-state-danger-contrast) ms-1!"
                                     jhiTranslate="artemisApp.team.importStrategy.options.purgeExisting.badge"
                                 ></span>
                             </strong>
@@ -208,7 +208,7 @@
                             ></p>
                         </div>
                     </label>
-                    <label for="import-strategy-create-only" class="items-start">
+                    <label for="import-strategy-create-only" class="flex items-start">
                         <tumaet-ui-radio-button
                             inputId="import-strategy-create-only"
                             name="importStrategy"
@@ -221,7 +221,7 @@
                             <strong>
                                 {{ 'artemisApp.team.importStrategy.options.createOnly.label' | artemisTranslate }}
                                 <span
-                                    class="inline-flex rounded-md px-2 py-1 text-xs bg-state-success ms-1!"
+                                    class="inline-flex rounded-md px-2 py-1 text-xs bg-state-success text-(--tumaet-ui-state-success-contrast) ms-1!"
                                     jhiTranslate="artemisApp.team.importStrategy.options.createOnly.badge"
                                 ></span>
                             </strong>

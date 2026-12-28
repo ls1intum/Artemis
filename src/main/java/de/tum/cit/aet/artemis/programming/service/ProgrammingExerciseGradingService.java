@@ -75,13 +75,13 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.BuildResultNotification;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
-import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTestCaseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 @Profile(PROFILE_CORE)
@@ -89,7 +89,7 @@ import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExercise
 @Service
 public class ProgrammingExerciseGradingService {
 
-    private static final String NOT_EXECUTED_MESSAGE = "Test was not executed.";
+    private static final String NOT_EXECUTED_MESSAGE = "The build reported no result for this test, so it does not count as passed. The test may have been skipped, or the build may have stopped before running it.";
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseGradingService.class);
 
@@ -121,6 +121,8 @@ public class ProgrammingExerciseGradingService {
     private final ExerciseDateService exerciseDateService;
 
     private final SubmissionPolicyService submissionPolicyService;
+
+    private final SubmissionPolicyRepository submissionPolicyRepository;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
@@ -160,7 +162,7 @@ public class ProgrammingExerciseGradingService {
             MavenCentralRateLimitNotificationService mavenCentralRateLimitNotificationService, FeedbackMessageService feedbackMessageService,
             TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, FeedbackRepository feedbackRepository, BuildJobRepository buildJobRepository,
-            SubmissionResultRepository submissionResultRepository) {
+            SubmissionResultRepository submissionResultRepository, SubmissionPolicyRepository submissionPolicyRepository) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.continuousIntegrationResultService = continuousIntegrationResultService;
         this.resultRepository = resultRepository;
@@ -172,6 +174,7 @@ public class ProgrammingExerciseGradingService {
         this.groupNotificationService = groupNotificationService;
         this.resultService = resultService;
         this.submissionPolicyService = submissionPolicyService;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.exerciseDateService = exerciseDateService;
         this.buildLogService = buildLogService;
@@ -1105,11 +1108,7 @@ public class ProgrammingExerciseGradingService {
         feedbackCreationService.categorizeScaFeedback(result, staticCodeAnalysisFeedback, exercise);
 
         if (applySubmissionPolicy) {
-            // Only the policy's own values are read. Loading the exercise again to reach them, which is what this used
-            // to do, fetched the problem statement and the course's code of conduct a second time for every result.
-            SubmissionPolicy submissionPolicy = programmingExerciseRepository.findSubmissionPolicyValuesByExerciseId(exercise.getId())
-                    .map(SubmissionPolicyValuesDTO::toDetachedPolicy).orElse(null);
-            exercise.setSubmissionPolicy(submissionPolicy);
+            submissionPolicyRepository.attachTo(exercise);
         }
 
         // Case 1: There are tests and test case feedback, find out which tests were not executed or should only count to the score after the due date.

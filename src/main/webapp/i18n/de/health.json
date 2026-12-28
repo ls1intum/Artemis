@@ -30,6 +30,7 @@
             "versionControlServer": "Versionskontrollserver",
             "websocketBroker": "Websocket Broker (Server -> Broker)",
             "athena": "Athena",
+            "logos": "Logos",
             "plantuml": "PlantUML-Diagrammrenderer",
             "apollon": "Apollon Conversion Server",
             "examPdf": "Klausur-PDF-Renderer",

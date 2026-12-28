@@ -2,9 +2,13 @@
     "artemisApp": {
         "gradingSystem": {
             "title": "Grading Key",
-            "titleCourse": "Grading Key for Course",
             "titleExam": "Grading Key",
             "titleBonus": "Grading Key for Bonus",
+            "sections": {
+                "general": "General",
+                "presentations": "Presentations",
+                "gradeSteps": "Grade Steps"
+            },
             "defaultButton": "Set Default Grading Key",
             "gradeType": {
                 "title": "Grade Type",
@@ -12,24 +16,19 @@
                 "bonus": "Bonus"
             },
             "inclusivity": {
-                "title": "Inclusivity",
-                "lower": "Lower Bound Inclusive",
-                "upper": "Upper Bound Inclusive"
+                "title": "Result Exactly on a Boundary",
+                "lower": "Belongs to the step that starts there",
+                "upper": "Belongs to the step that ends there"
             },
             "presentationType": {
                 "title": "Presentation Mode",
-                "description": "Select \"Basic\" to set the number of presentations a student must give to receive the course grade bonus. Select \"Graded\" to set the number of tutor graded presentations a student can give and the weighting of the presentations for the course grade.",
+                "description": "Basic: students must give a number of presentations to receive the bonus for the course grade. Graded: tutors grade the presentations, and they count for the course grade with the weight you set.",
                 "none": "None",
                 "basic": "Basic",
                 "graded": "Graded"
             },
-            "basicPresentation": {
-                "label": "Basic Presentations",
-                "numberOfPresentations": "Presentations"
-            },
             "gradedPresentation": {
-                "label": "Graded Presentations",
-                "number": "Number",
+                "number": "Number of Presentations",
                 "weight": "Combined Weight (%)"
             },
             "csv": {
@@ -46,8 +45,7 @@
             "delete": "Delete",
             "deleteQuestion": "Do you really wish to delete the grading key?",
             "add": "Add Grade Step",
-            "save": "Save",
-            "stickyGradeStep": "The last grade step is always open-ended to handle scores exceeding the maximum. It is stuck to the bottom.",
+            "stickyGradeStep": "The last grade step has no upper limit, so it also covers results above 100%. It always stays at the end of the list.",
             "plagiarismGradeHelp": "This special failing grade is assigned when a student has a confirmed \"Plagiarism\" verdict in any exercise.",
             "noParticipationGradeHelp": "This special failing grade is assigned when a student did not participate. For courses, this means the student did not start any exercise. For exams, this means the student did not start or did not submit.",
             "defaultGradeName": "Default: {{default}}",
@@ -55,27 +53,27 @@
                 "title": "Grading Key Help",
                 "general": {
                     "title": "General Information",
-                    "explanation": "A grading key consists of grade steps that cover all possible percentages from 0 to 100. All adjacent grade steps should overlap on their boundaries (Example: grade steps (60, 70) and (70, 80) overlap at 70%). Which grade step includes that boundary is determined by the \"Lower Bound Inclusivity\". All grade steps also have either a name (1.0, Ausreichend, A,...) or a bonus point count (5, 10,..) depending on the \"Grade Type\""
+                    "explanation": "A grading key consists of grade steps that together cover all results from 0% to 100%. Each step starts where the previous one ends, for example 60% to 70% and 70% to 80%. Depending on the grade type, a step has a grade name (such as 1.0 or A) or a number of bonus points (such as 5 or 10)."
                 },
                 "maxPoints": {
                     "title": "Maximum Points",
-                    "explanation": "Determines the maximum points for the given course/exam. The value is necessary if a grading key with absolute points as boundaries instead of percentages is needed. Note that the maximum points do not impact the grade calculation for courses, but they do for exams."
+                    "explanation": "The points that correspond to 100%. Set them to see and edit the grade steps in points instead of percentages. For an exam, they affect the grades. For a course, they do not."
                 },
                 "gradeType": {
                     "title": "Grade Type",
                     "explanation": "A grading key can either map directly to grades or to bonus points for the course or the final exam"
                 },
                 "inclusivity": {
-                    "title": "Inclusivity",
-                    "explanation": "Determines whether a grade step's Min % boundary gets included and Max % boundary gets excluded or vice versa (Exception - 0% and 100% always get included in the first and respectively last grade step). Example: 60% score will be mapped to a grade step with range 60% - 70% if lower bound inclusivity is set but not if upper bound inclusivity is set (in this case it would be mapped to the previous grade step)"
+                    "title": "Result Exactly on a Boundary",
+                    "explanation": "Two neighboring grade steps share a boundary, for example 60% between the steps 50% to 60% and 60% to 70%. This setting decides which of them a result of exactly 60% belongs to: the step that starts there (60% to 70%) or the step that ends there (50% to 60%). 0% always belongs to the first step and 100% to the last one."
                 },
                 "firstPassingGrade": {
                     "title": "First Passing Grade",
                     "explanation": "Sets the first passing grade for a grading key. Every grade with higher percentages will be considered passing as well"
                 },
                 "importExport": {
-                    "title": "Import/Export Grade Steps",
-                    "explanation": "Grade steps can be imported and exported via a CSV file.  The structure is as follows, depending on the grade type. Grade Type 'Grade': 'gradeName,lowerBoundPercentage,upperBoundPercentage,isPassingGrade'. Grade Type 'Bonus': 'bonusPoints,lowerBoundPercentage,upperBoundPercentage'. Points and inclusivity can be set afterwards."
+                    "title": "Import and Export of Grade Steps",
+                    "explanation": "You can import and export the grade steps as a CSV file. For the grade type \"Grade\", the columns are gradeName, lowerBoundPercentage, upperBoundPercentage and isPassingGrade. For \"Bonus\", they are bonusPoints, lowerBoundPercentage and upperBoundPercentage. The file does not contain the maximum points or the rule for a result exactly on a boundary."
                 }
             },
             "error": {
@@ -99,7 +97,10 @@
                 "valueTooHigh": "The value must not exceed {{ max }}."
             },
             "overview": {
-                "info": "The grading key is based on the attainable points. It could change until the end of the course when more exercises have been assessed.",
+                "gradeTitle": "Course Grading Key",
+                "bonusTitle": "Course Bonus Rules",
+                "gradeInfo": "Check <strong>Current grade</strong> in Statistics for your result. The percentage next to <strong>Overall points</strong> compares your credited points with the course maximum. This can include released exercises whose results do not count yet. Artemis can treat a score within 0.01 percentage points of a boundary as exactly on it.",
+                "bonusInfo": "Check <strong>Current bonus points</strong> in Statistics for your result. The percentage next to <strong>Attainable points</strong> compares your credited points with the maximum available so far. Skipping an exercise does not reduce this maximum. Artemis can treat a score within 0.01 percentage points of a boundary as exactly on it.",
                 "intervals": {
                     "title": "Intervals:",
                     "leftInclusiveRightExclusive": "Left boundary is included in and right is excluded from the interval",
@@ -109,14 +110,14 @@
             },
             "intervalTab": {
                 "title": "Interval",
-                "mode": "Mode",
                 "pointsMode": "Points",
                 "percentageMode": "Percentage"
             },
             "detailedTab": {
                 "title": "Detailed"
             },
-            "gradingStepsAboveMaxPointsWarning": "At least one grading step exceeds the maximum number of points for this course."
+            "gradingStepsAboveMaxPointsWarning": "At least one grading step exceeds the maximum number of points for this course.",
+            "pointsHint": "Set the maximum points to see and edit the grade steps in points as well."
         },
         "gradingScale": {
             "created": "Grading key has been created",

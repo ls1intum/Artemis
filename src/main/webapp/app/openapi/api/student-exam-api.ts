@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExamAttendanceCheckEvent } from '../model/exam-attendance-check-event';
 import { CreateTestRun } from '../model/create-test-run';
@@ -26,7 +26,7 @@ import { StudentExamForSummary } from '../model/student-exam-for-summary';
 import { SubmitStudentExam } from '../model/submit-student-exam';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class StudentExamApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -121,7 +121,8 @@ export class StudentExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'studentExamId', studentExamId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${query}`;
         return this.http.get<Array<StudentExamGetExamLiveEvents200ResponseInner>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -132,9 +133,9 @@ export class StudentExamApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<ExamExerciseStartPreparationStatus> {
+    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<(ExamExerciseStartPreparationStatus) | null> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/start-exercises/status`;
-        return this.http.get<ExamExerciseStartPreparationStatus>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ExamExerciseStartPreparationStatus) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -181,10 +182,15 @@ export class StudentExamApi {
      * @param courseId
      * @param examId
      * @param studentExamId
+     * @param includeStudentExam
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getStudentExamGradesForSummary(courseId: number, examId: number, studentExamId: number, options?: import('./request-options').RequestOptions): Observable<StudentExamWithGrade> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/grade-summary`;
+    getStudentExamGradesForSummary(courseId: number, examId: number, studentExamId: number, includeStudentExam?: boolean, options?: import('./request-options').RequestOptions): Observable<StudentExamWithGrade> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'includeStudentExam', includeStudentExam);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/grade-summary${query}`;
         return this.http.get<StudentExamWithGrade>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

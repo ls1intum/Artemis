@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ParamMap, Router, RouterModule, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
-import { ComplaintService, EntityResponseType } from 'app/assessment/shared/services/complaint.service';
+import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
@@ -45,8 +45,7 @@ import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
+import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
@@ -70,7 +69,7 @@ describe('ModelingAssessmentEditorComponent', () => {
     let paramMapSubject: BehaviorSubject<ParamMap>;
     let queryParamMapSubject: BehaviorSubject<ParamMap>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.spyOn(ApollonEditor.prototype, 'subscribeToModelChange').mockReturnValue(undefined as any);
         paramMapSubject = new BehaviorSubject(convertToParamMap({}));
         queryParamMapSubject = new BehaviorSubject(convertToParamMap({}));
@@ -106,7 +105,6 @@ describe('ModelingAssessmentEditorComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
-                MockProvider(TextAssessmentAnalytics),
                 MockProvider(DeleteDialogService),
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -123,7 +121,7 @@ describe('ModelingAssessmentEditorComponent', () => {
         mockAuth = TestBed.inject(AccountService) as any as MockAccountService;
         exampleSubmissionService = TestBed.inject(ExampleSubmissionApi);
         mockAuth.hasAnyAuthorityDirect([]);
-        mockAuth.identity();
+        await mockAuth.identity();
         // Athena active by default; the "module inactive" case is covered explicitly below.
         vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [MODULE_FEATURE_ATHENA] } as ProfileInfo);
         fixture.detectChanges();
@@ -178,9 +176,7 @@ describe('ModelingAssessmentEditorComponent', () => {
 
     it('should place the complaint banner and form beside the diagram, not in the scrolling feedback pane', async () => {
         vi.spyOn(modelingSubmissionService, 'getSubmission').mockReturnValue(of(getSubmissionWithData()));
-        vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(
-            of({ body: { id: 1, complaintText: 'Why only 80%?' } as ComplaintDTO } as HttpResponse<ComplaintDTO>),
-        );
+        vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(of({ id: 1, complaintText: 'Why only 80%?' }));
 
         component.ngOnInit();
         await fixture.whenStable();
@@ -218,8 +214,8 @@ describe('ModelingAssessmentEditorComponent', () => {
             const submission = getSubmissionWithData();
 
             modelingSubmissionSpy.mockReturnValue(of(submission));
-            const complaintDTO = <ComplaintDTO>{ id: 1, complaintText: 'Why only 80%?' };
-            complaintSpy.mockReturnValue(of({ body: complaintDTO } as HttpResponse<ComplaintDTO>));
+            const complaintDTO: ComplaintDTO = { id: 1, complaintText: 'Why only 80%?' };
+            complaintSpy.mockReturnValue(of(complaintDTO));
 
             const handleFeedbackSpy = vi.spyOn(submissionService, 'handleFeedbackCorrectionRoundTag');
             const verifyFeedbackSpy = vi.spyOn(component, 'validateFeedback');
@@ -672,7 +668,7 @@ describe('ModelingAssessmentEditorComponent', () => {
                 },
             } as ModelingSubmission;
             vi.spyOn(modelingSubmissionService, 'getSubmissionWithoutAssessment').mockReturnValue(of(mockSubmission));
-            vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(of(new HttpResponse<ComplaintDTO>({ body: undefined })));
+            vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(of(undefined));
             const createUrlTreeSpy = vi.spyOn(router, 'createUrlTree');
             const goSpy = vi.spyOn(TestBed.inject(Location), 'go').mockImplementation(() => {});
 
@@ -984,7 +980,7 @@ describe('ModelingAssessmentEditorComponent', () => {
                 ),
             );
         } else {
-            serviceSpy.mockReturnValue(of({ body: changedResult } as EntityResponseType));
+            serviceSpy.mockReturnValue(of(changedResult));
         }
 
         component.ngOnInit();

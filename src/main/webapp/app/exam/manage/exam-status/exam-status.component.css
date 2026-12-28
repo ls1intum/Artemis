@@ -1,18 +1,19 @@
 .instructor-view {
-    max-width: 750px;
-    min-width: 650px;
+    max-width: 570px;
+    min-width: 470px;
 }
 
 .tutor-view {
     max-width: 450px;
-    min-width: 350px;
+    min-width: 250px;
 }
 
 .exam-status-wrapper {
     display: flex;
     justify-content: space-between;
-    margin-left: 130px;
-    margin-right: 170px;
+
+    /* Room for the text of the first and the last step, which is centered below its icon. */
+    margin-inline: 90px;
 }
 
 .exam-status-wrapper .planned,
@@ -51,11 +52,13 @@
 }
 
 .exam-status-wrapper .status-step .status-step-content {
-    min-width: fit-content;
-    white-space: nowrap;
+    /* The longest a step can be without reaching into the next one. */
+    width: max-content;
+    max-width: 12.5rem;
 }
 
 .exam-status-wrapper .header-icon {
     z-index: 2;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 2em;
 }

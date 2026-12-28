@@ -87,15 +87,7 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
 
     @Query(LECTURE_UPDATES + """
-            HAVING MAX(""" + PUBLICATION + """
-            ) > :since
-            ORDER BY publicationDate DESC, m.lectureId
-            """)
-    List<Item> findUpdates(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
-            Pageable pageable);
-
-    @Query(LECTURE_UPDATES + """
             ORDER BY publicationDate DESC NULLS LAST, m.lectureId
             """)
-    List<Item> findReview(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
+    List<Item> findMostRecent(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
 }

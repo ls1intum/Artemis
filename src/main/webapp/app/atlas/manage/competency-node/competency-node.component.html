@@ -2,10 +2,8 @@
     <div class="progress-container inline-block" [class.green-competency]="isGreen()" [class.yellow-competency]="isYellow()" [class.gray-competency]="isGray()">
         <small
             ><strong>
-                @if (valueType() === CompetencyGraphNodeValueType.MASTERY_PROGRESS || valueType() === CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS) {
-                    {{ value() }} %
-                } @else {
-                    {{ value() }}
+                @if (percentage() !== undefined) {
+                    {{ percentage() }} %
                 }
             </strong></small
         >

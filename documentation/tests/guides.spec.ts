@@ -47,6 +47,30 @@ test('article links resolve on direct visits, including raw HTML links and fragm
     expect(broken).toEqual([]);
 });
 
+test('opening an instructor task after a direct visit reaches the guide', async ({ page }) => {
+    // A relative URL can look correct in static HTML but resolve below /intro/ after hydration.
+    await page.goto('./instructor/intro/');
+    await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+    await page.getByRole('article').getByRole('link', { name: 'Follow a worked example' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your First Exam' })).toBeVisible();
+    await page.getByRole('article').getByRole('link', { name: 'Create a test run' }).click();
+    await expect(page).toHaveURL(/\/instructor\/exams\/prepare-and-test\/?#conduct-a-test-run$/);
+});
+
+test('student links work from article and category URLs with or without a trailing slash', async ({ page }) => {
+    for (const suffix of ['', '/']) {
+        await page.goto('./student/getting-started' + suffix);
+        await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+        await page.getByRole('article').getByRole('link', { name: 'Join your course', exact: true }).click();
+        await expect(page).toHaveURL(/\/student\/getting-started\/courses\/?#enrollment$/);
+
+        await page.goto('./student/exercises/intro' + suffix);
+        await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+        await page.getByRole('article').getByRole('link', { name: 'Quiz', exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Quiz Exercise', exact: true })).toBeVisible();
+    }
+});
+
 test('screenshots, paired figures and videos fit the article on a phone', async ({ page, baseURL }) => {
     await page.route('**/*', (route) => route.request().url().startsWith(baseURL!) ? route.continue() : route.abort());
     await page.setViewportSize({ width: 390, height: 844 });

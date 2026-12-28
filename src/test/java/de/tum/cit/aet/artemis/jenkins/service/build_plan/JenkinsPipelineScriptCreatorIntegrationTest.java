@@ -6,6 +6,9 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationJenkinsLocalVCTest;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -13,8 +16,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPlan;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeatureService;
 
 class JenkinsPipelineScriptCreatorIntegrationTest extends AbstractProgrammingIntegrationJenkinsLocalVCTest {
+
+    @Autowired
+    private ProgrammingLanguageFeatureService programmingLanguageFeatureService;
 
     private ProgrammingExercise programmingExercise;
 
@@ -40,6 +47,18 @@ class JenkinsPipelineScriptCreatorIntegrationTest extends AbstractProgrammingInt
         jenkinsPipelineScriptCreator.createBuildPlanForExercise(programmingExercise);
         Optional<BuildPlan> optionalBuildPlan = buildPlanRepository.findByProgrammingExercises_IdWithProgrammingExercises(programmingExercise.getId());
         assertThat(optionalBuildPlan).isPresent();
+    }
+
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @MethodSource("de.tum.cit.aet.artemis.programming.util.ArgumentSources#generateJenkinsSupportedLanguages")
+    void testBuildPlanCreationForEveryLanguage(ProgrammingLanguage language) {
+        programmingExercise.setProgrammingLanguage(language);
+        programmingExercise.setProjectType(programmingLanguageFeatureService.getProgrammingLanguageFeatures(language).projectTypes().stream().findFirst().orElse(null));
+
+        jenkinsPipelineScriptCreator.createBuildPlanForExercise(programmingExercise);
+
+        BuildPlan buildPlan = buildPlanRepository.findByProgrammingExercises_IdWithProgrammingExercises(programmingExercise.getId()).orElseThrow();
+        assertThat(buildPlan.getBuildPlan()).isNotBlank().doesNotContain("#isStaticCodeAnalysisEnabled", "#dockerImage", "#dockerArgs");
     }
 
     @Test

@@ -6,15 +6,17 @@
 }
 
 .competency-node .progress-container {
-    color: var(--white);
+    color: var(--text-on-dark);
     padding: 2px 8px;
     border-radius: 0.5rem;
 }
 
 .competency-node .competency-container {
     background-color: var(--success);
+    color: var(--module-bg);
 }
 
 .competency-node .prerequisite-container {
     background-color: var(--warning);
+    color: var(--navbar-bg);
 }

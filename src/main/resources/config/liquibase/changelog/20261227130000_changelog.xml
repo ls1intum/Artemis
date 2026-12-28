@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    student_exam_participation links the participations of a practice attempt to the student exam. The table had no foreign keys, so a link outlived the
+    participation or the student exam it named, and nothing prevented a participation from belonging to two attempts.
+
+    The table is copied into one with the participation as primary key and foreign keys on both columns. A copy does not depend on the names of the old
+    constraints, which differ between installations that were moved from MySQL to PostgreSQL and those that were not. The order of the links is dropped,
+    because nothing reads it: the exam shows its exercises in the order of student_exam_exercise.
+
+    DDL commits implicitly on MySQL, so every step is its own changeset. If the connection is lost there after a step has run and before Liquibase records it,
+    the next start repeats that step and fails. Restore the database backup in this case.
+    -->
+
+    <changeSet id="20261227130000-01-create-strict-student-exam-participation" author="krusche">
+        <createTable tableName="student_exam_participation_strict">
+            <column name="participation_id" type="bigint">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_student_exam_participation"/>
+            </column>
+            <column name="student_exam_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="20261227130000-02-copy-the-links-that-name-existing-rows" author="krusche">
+        <comment>A participation in several attempts stays with the first one, which is the attempt it was created for.</comment>
+        <sql>INSERT INTO student_exam_participation_strict (participation_id, student_exam_id)
+            SELECT link.participation_id, MIN(link.student_exam_id)
+            FROM student_exam_participation link
+                JOIN participation ON participation.id = link.participation_id
+                JOIN student_exam ON student_exam.id = link.student_exam_id
+            GROUP BY link.participation_id;</sql>
+        <rollback>
+            <sql>DELETE FROM student_exam_participation_strict;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130000-03-replace-student-exam-participation" author="krusche">
+        <dropTable tableName="student_exam_participation"/>
+        <rollback>
+            <createTable tableName="student_exam_participation">
+                <column name="student_exam_id" type="bigint">
+                    <constraints nullable="false" primaryKey="true"/>
+                </column>
+                <column name="participation_id" type="bigint">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="participation_order" type="int">
+                    <constraints nullable="false" primaryKey="true"/>
+                </column>
+            </createTable>
+            <sql>INSERT INTO student_exam_participation (student_exam_id, participation_id, participation_order)
+                SELECT student_exam_id, participation_id, ROW_NUMBER() OVER (PARTITION BY student_exam_id ORDER BY participation_id) - 1
+                FROM student_exam_participation_strict;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130000-04-rename-student-exam-participation" author="krusche">
+        <renameTable oldTableName="student_exam_participation_strict" newTableName="student_exam_participation"/>
+    </changeSet>
+
+    <changeSet id="20261227130000-05-index-the-student-exam-of-a-participation" author="krusche">
+        <createIndex indexName="fk_student_exam_participation_student_exam" tableName="student_exam_participation">
+            <column name="student_exam_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20261227130000-06-links-follow-their-student-exam" author="krusche">
+        <addForeignKeyConstraint baseTableName="student_exam_participation" baseColumnNames="student_exam_id" constraintName="fk_student_exam_participation_student_exam"
+                                 referencedTableName="student_exam" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261227130000-07-links-follow-their-participation" author="krusche">
+        <addForeignKeyConstraint baseTableName="student_exam_participation" baseColumnNames="participation_id" constraintName="fk_student_exam_participation_participation"
+                                 referencedTableName="participation" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+
+</databaseChangeLog>

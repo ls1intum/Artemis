@@ -1035,7 +1035,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         newExercise.setCompetencyLinks(links);
 
         var created = assertThatDb(() -> request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
-                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(linkCount == 1 ? 120 : 260);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(115);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency ")).hasSizeLessThanOrEqualTo(4);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from competency_exercise ") && sql.contains(".competency_id=?"));
 
         // read the rows back, not the in-memory graph: the links are persisted only after the exercise has an id
         List<CompetencyExerciseLink> storedLinks = competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(created.id());
@@ -1313,7 +1315,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     private void assertStoredPolicy(long policyId, int submissionLimit) {
         // scope the row count to this exercise: the submission_policy table is shared with every other test in the run
         assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(programmingExercise.getId()))).extracting(entry -> entry.getId()).containsExactly(policyId);
-        var exerciseFromDb = programmingExerciseRepository.findWithSubmissionPolicyById(programmingExercise.getId()).orElseThrow();
+        var exerciseFromDb = programmingExerciseUtilService.findWithSubmissionPolicy(programmingExercise.getId());
         assertThat(exerciseFromDb.getSubmissionPolicy().getId()).isEqualTo(policyId);
         assertThat(exerciseFromDb.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(submissionLimit);
         assertThat(exerciseFromDb.getSubmissionPolicy().isActive()).isTrue();
@@ -1547,8 +1549,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
 
         assertThatDb(() -> request.putWithResponseBody("/api/programming/programming-exercises", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK))
-                // 49 plus the query that loads the stored submission policy for the response
-                .hasBeenCalledAtMostTimes(50);
+                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version
+                .hasBeenCalledAtMostTimes(51);
     }
 
     /**

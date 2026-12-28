@@ -30,8 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.CreatedConversationMessage;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -44,15 +42,15 @@ import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
+import de.tum.cit.aet.artemis.communication.service.PostingService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.security.Role;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -76,8 +74,6 @@ public class ConversationMessageResource {
 
     private final ConversationMessagingService conversationMessagingService;
 
-    private final UserRepository userRepository;
-
     private final AuthorizationCheckService authorizationCheckService;
 
     private final CourseRepository courseRepository;
@@ -86,12 +82,10 @@ public class ConversationMessageResource {
 
     private final ChannelService channelService;
 
-    public ConversationMessageResource(ConversationMessagingService conversationMessagingService, UserRepository userRepository,
-            AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository, ForwardedMessageService forwardedMessageService,
-            ChannelService channelService) {
+    public ConversationMessageResource(ConversationMessagingService conversationMessagingService, AuthorizationCheckService authorizationCheckService,
+            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService) {
         this.channelService = channelService;
         this.conversationMessagingService = conversationMessagingService;
-        this.userRepository = userRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
         this.forwardedMessageService = forwardedMessageService;
@@ -161,31 +155,31 @@ public class ConversationMessageResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getMessages(Pageable pageable, PostContextFilterDTO postContextFilter, Principal principal) {
         long timeNanoStart = System.nanoTime();
-        Page<Post> posts;
+        Page<PostResponseDTO> posts;
 
-        final var requestingUser = userRepository.getUserWithAuthorities();
-        final var course = courseRepository.findByIdElseThrow(postContextFilter.courseId());
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
+        long courseId = postContextFilter.courseId();
+        if (!courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
 
         if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
-            posts = conversationMessagingService.getMessages(pageable, postContextFilter, requestingUser, course.getId());
+            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer);
         }
         else {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        conversationMessagingService.setSavedFlags(posts.getContent(), requestingUser);
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
-        List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();
-        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+        return new ResponseEntity<>(posts.getContent(), headers, HttpStatus.OK);
     }
 
-    private void logDuration(List<Post> posts, Principal principal, long timeNanoStart) {
+    private void logDuration(List<PostResponseDTO> posts, Principal principal, long timeNanoStart) {
         if (log.isDebugEnabled()) {
-            long answerPosts = posts.stream().mapToLong(post -> post.getAnswers().size()).sum();
-            long reactions = posts.stream().mapToLong(post -> post.getReactions().size()).sum();
-            long answerReactions = posts.stream().flatMap(post -> post.getAnswers().stream()).mapToLong(answerPost -> answerPost.getReactions().size()).sum();
+            long answerPosts = posts.stream().mapToLong(post -> post.answers().size()).sum();
+            long reactions = posts.stream().mapToLong(post -> post.reactions().size()).sum();
+            long answerReactions = posts.stream().flatMap(post -> post.answers().stream()).mapToLong(answerPost -> answerPost.reactions().size()).sum();
             log.debug("/courses/{courseId}/messages finished in {} for {} posts with {} answer posts, {} reactions, and {} answer post reactions for user {}",
                     TimeLogUtil.formatDurationFrom(timeNanoStart), posts.size(), answerPosts, reactions, answerReactions, principal.getName());
         }
@@ -258,9 +252,10 @@ public class ConversationMessageResource {
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
     @GetMapping("courses/{courseId}/messages-source-posts")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getSourcePostsByIds(@PathVariable Long courseId, @RequestParam List<Long> postIds) {
         log.debug("GET getSourcePostsByIds invoked for course {} with {} posts", courseId, postIds != null ? postIds.size() : 0);
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
         long start = System.nanoTime();
 
         if (postIds == null || postIds.isEmpty()) {
@@ -279,11 +274,10 @@ public class ConversationMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        User user = userRepository.getUser();
         Set<Long> foundPostIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(posts, PostingType.POST, courseId, user);
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(posts, PostingType.POST, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundPostIds.size() ? Set.of()
-                : forwardedMessageService.findAccessibleSourceIds(foundPostIds, PostingType.POST, courseId, user);
+                : forwardedMessageService.findAccessibleSourceIds(foundPostIds, PostingType.POST, courseId, viewer.userId(), viewer.staff());
         if (foundPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("Post", foundPostIds);
         }
@@ -293,7 +287,7 @@ public class ConversationMessageResource {
         }
 
         // students must never receive unverified Iris replies attached to a source post (the eager answers are serialized as-is)
-        conversationMessagingService.hidePendingIrisRepliesFromStudents(posts, courseId);
+        PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
 
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
         List<PostResponseDTO> body = posts.stream()

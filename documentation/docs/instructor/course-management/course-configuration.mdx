@@ -2,7 +2,7 @@
 id: course-configuration
 title: Course Configuration
 sidebar_label: Course Configuration
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -16,7 +16,9 @@ import studentEnrollment from './assets/course-configuration/student-enrollment.
 
 Once a course exists — from a [course request](/instructor/course-management/course-requests) or from an
 administrator — instructors can open **Settings** at the foot of the management sidebar to edit the course.
-The form covers general information, exercises and grading, additional course features, and student enrollment.
+The form has the sections **General**, **Schedule**, **Exercises**, **Features** and **Enrollment**. The list beside it
+shows which of them are complete and jumps to a section. The bar at the bottom says when you have unsaved changes, and
+Artemis asks before you leave the page with them.
 
 For tutors and editors without instructor access, **Settings** in the management sidebar opens their personal
 [course notification preferences](/student/getting-started/courses#course-settings). Instructors can reach their own
@@ -24,20 +26,20 @@ notification preferences through **Settings** in the student view.
 
 <Callout variant={CalloutVariant.info}>
 
-  Some settings only appear when the instance supports them. **Online Course** is shown only where LTI is enabled, and
+  Some settings only appear when the instance supports them. **Online course (LTI)** is shown only where LTI is enabled, and
   the Iris settings only where an Iris service is configured. A setting you cannot find is usually one your instance
   does not offer rather than one that has moved.
 
 </Callout>
 
-## General Information
+## General
 
-<Image src={generalInformation} alt="General information section of the course settings" size={ImageSize.large} caption="General information" />
+<Image src={generalInformation} alt="General and Schedule sections of the course settings" size={ImageSize.large} caption="The course settings" />
 
 **Title** is the course name everywhere it appears — the dashboard, course headers, notifications. **Color** sets the
 accent used throughout the course, which is what lets a student tell two courses apart at a glance.
 
-**Short Name** is the identifier: 3 to 24 letters and digits, starting with a letter, used in repository names.
+**Short name** is the identifier: 3 to 24 letters and digits, starting with a letter, used in repository names.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -46,25 +48,15 @@ accent used throughout the course, which is what lets a student tell two courses
 
 </Callout>
 
-**Course Description** is what students read when they enroll and in the course header. **Start** and **End** bound
-the course; exercises and enrollment are expected to fall inside that window, and the end date is also what makes the
-course archivable.
+**Course description** is what students read when they enroll and in the course header. **Learning approach** is
+optional guidance on how to learn in the course, shown on the first visit of the home page of the course.
 
-**Test Course** marks a course as one used for trying things out. It is kept apart from the real ones rather than
+**Test course** marks a course as one used for trying things out. It is kept apart from the real ones rather than
 hidden: a student enrolled in it sees it on their dashboard under **Current test courses**, separate from the courses
 that count, and the same separation is made in their course archive.
 
-**Semester** groups courses on the student dashboard — `WS25`, `SS26` — so a student's older courses fall away from
-the current ones.
-
-**Tutorial Group Time Zone** is the zone tutorial group sessions are scheduled in and displayed against.
-
-<Callout variant={CalloutVariant.warning}>
-
-  Changing the time zone on a course that already has tutorial group sessions shifts the times those sessions display
-  at. Check the schedule afterwards.
-
-</Callout>
+**Previous instance of this course** links the course to its earlier instance, see
+[Import from another course](/instructor/course-management/import-from-course).
 
 ### Data Retention
 
@@ -78,6 +70,45 @@ grade-relevant and the data is deleted sooner, a year by default.
 **Data-retention hold** suspends that deletion entirely. Turn it on while an objection or legal proceeding about the
 course is pending, because a pending proceeding extends the retention period by law: a course on hold is never warned
 about, and never included in, the automatic deletion of old student data. Turn it off once the matter is settled.
+
+## Schedule
+
+**Semester** groups courses on the student dashboard — `WS25`, `SS26` — so a student's older courses fall away from
+the current ones. Selecting it fills in **Start** and **End**, unless you have set them yourself.
+
+**Start** and **End** bound the course; exercises and enrollment are expected to fall inside that window, and the end
+date is also what makes the course archivable.
+
+**Tutorial group time zone** is the zone tutorial group sessions are scheduled in and displayed against.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Changing the time zone on a course that already has tutorial group sessions shifts the times those sessions display
+  at. Check the schedule afterwards.
+
+</Callout>
+
+## Exercises
+
+<Image src={exercisesAndGrading} alt="Exercises section, with the complaint settings" size={ImageSize.large} caption="Exercises" />
+
+**Maximum points** is used for examples in the [grading key](/instructor/assessment-grading/grading).
+See [Understanding Course Scores](/instructor/assessment-grading/course-scores) for the points Artemis uses in **Statistics**.
+
+**Default programming language** pre-selects the language on the programming exercise form.
+You can change it for each exercise.
+
+These are the initial values for a new course. Check your course settings before announcing a deadline or grading rule.
+
+| Setting | Default | Effect |
+|---------|---------|--------|
+| **Decimal places of scores** | 1 | Choose 1 to 5 decimal places in the course form. This also sets the precision for [manual assessment points](/instructor/assessment-grading/assessment#how-a-manual-assessment-runs) |
+| **Complaints per student** | 3 | Number of open or rejected individual complaints a student can have |
+| **Complaints per team** | 3 | Same limit for a team |
+| **Days to complain** | 7 | Length of the complaint period in days |
+| **Characters per complaint** | 2000 | How much a student may write |
+| **Characters per response** | 2000 | How much the reviewer may write back |
+| **Days to request feedback** | 7 | Length of the separate request period in days |
 
 ### Author of the First Commit
 
@@ -107,83 +138,77 @@ another exercise keeps the history of its source, so its template, solution and 
 first commit they were copied with. The auxiliary repositories keep their author as well. The setting is part of the
 form of an existing course. It is not shown while a course is created, so it starts with the default.
 
-## Exercises and Grading
-
-<Image src={exercisesAndGrading} alt="Exercises and grading section, with the complaint settings" size={ImageSize.large} caption="Exercises and grading" />
-
-**Max. Points for Course** is used for the example calculations in the [grading key](/instructor/assessment-grading/grading).
-It does not itself decide anyone's grade — that comes from the exercise points and the key.
-
-**Decimal Places for Score Calculations** is the precision scores are calculated to, from 0 to 5 places, and defaults
-to 1. It is also the precision to which points typed in a
-[manual assessment](/instructor/assessment-grading/assessment#how-a-manual-assessment-runs) are rounded.
-
-**Default Programming Language** pre-selects the language on the programming exercise form. It is a convenience only
-and can be changed per exercise.
-
 ### Complaints
 
-**Enable Complaints** lets students dispute an assessment. It opens five further settings.
-
-| Setting | Default | Effect |
-|---------|---------|--------|
-| **Max. Number of Complaints per Student** | 3 | How many complaints a student may have open or rejected at once |
-| **Max. Number of Complaints per Team** | 3 | The same limit for a team |
-| **Complaint Due Date in Days After Result Date** | 7 | How long after their result a student may complain |
-| **Max. Number of Characters per Complaint** | 2000 | How much a student may write |
-| **Max. Number of Characters per Response** | 2000 | How much the reviewer may write back |
-
-An accepted complaint stops counting against the limit, so the cap only restrains students whose complaints are not
-upheld. See [Assessment and Grading](/instructor/assessment-grading/assessment#complaints) for how a reviewer answers
-one.
+**Complaints** lets students dispute eligible course assessments. Set a positive
+complaint period and allow at least one individual or team complaint. A limit of zero
+disables complaints for that type of work. Open and rejected complaints count towards
+the relevant limit. An accepted complaint frees a place. See [who can respond](/instructor/assessment-grading/assessment#who-can-respond)
+for the difference between individual and team work.
 
 ### More Feedback Requests
 
-**Enable More Feedback Requests** lets a student ask for their marks to be explained rather than changed, with
-**More feedback request due date in days after result date** setting the window, again seven days by default.
+**More feedback requests** lets students ask for an explanation of their score.
+You can set this deadline independently of the complaint deadline. Requests leave the
+score and complaint allowance unchanged. Once a student submits a request, they cannot
+complain about the same result.
 
-These requests do not count against the complaint limit and cannot change a score, which makes them the cheaper
-option for a student who is confused rather than aggrieved. They are also exclusive with complaints — Artemis keeps
-one or the other per result — so it is worth telling students which one they want before they choose.
+### When the deadlines fall
 
-## Additional Course Features
+For both actions, Artemis counts the configured days from the **latest** of the following
+dates that apply to the student.
 
-<Image src={additionalFeatures} alt="Additional course features, with the communication settings" size={ImageSize.large} caption="Additional course features" />
+- The submission deadline, including an individual extension
+- The assessment due date
+- The date the result was completed
 
-**Learning Paths Enabled** builds each student an individual path through the course's competencies and the material
+For example, if the submission was due on 3 May, the assessment was due on 8 May and
+the reviewer submitted the result on 10 May, a seven-day complaint period ends on 17 May
+at the time the result was completed. If the result was ready on 6 May, the same period
+ends on 15 May at the time of the assessment deadline.
+
+[Exam complaints](/instructor/exams/review-and-complaints) use the exam's student review period.
+
+## Features
+
+Each feature is switched on or off with **Enabled** and **Disabled**.
+
+<Image src={additionalFeatures} alt="Features section, with the communication settings" size={ImageSize.large} caption="Features" />
+
+**Learning paths** builds each student an individual path through the course's competencies and the material
 linked to them. See [Adaptive Learning](/instructor/analytics/adaptive-learning) for defining those competencies.
 
-**Communication Enabled** turns on course channels: staff create channels per topic, and students ask questions on
+**Communication** turns on course channels: staff create channels per topic, and students ask questions on
 exercise and lecture pages. Enabling it opens two more settings.
 
-**Direct Messages / Group Chats Enabled** allows private conversations, one to one or in groups of up to ten. With it
+**Direct messages** allows private conversations, one to one or in groups of up to ten. With it
 off, communication is limited to channels everyone can see.
 
-**Code of Conduct** is the rules for messaging in the course, written in markdown. A newly created course starts from
+**Code of conduct** is the rules for messaging in the course, written in markdown. A newly created course starts from
 a template, which is worth reading before you edit it — it is also what the iOS and Android clients show for a course
 that has none of its own. Every participant sees whatever is in it.
 
 See [Communication](/instructor/communication-support/communication) for managing and moderating channels.
 
-## Student Course Enrollment
+## Enrollment
 
-<Image src={studentEnrollment} alt="Student course enrollment section, with the enrollment period and the confirmation message" size={ImageSize.large} caption="Student enrollment" />
+<Image src={studentEnrollment} alt="Enrollment section, with the enrollment period and the confirmation message" size={ImageSize.large} caption="Enrollment" />
 
-**Student Course Enrollment Enabled** lets students join the course themselves while it is active. It opens four
+**Enrollment** lets students join the course themselves while it is active. It opens four
 further settings.
 
-**Enrollment Start** and **Enrollment End** bound the window in which students may join; left empty, they follow the
+**Enrollment start** and **Enrollment end** bound the window in which students may join; left empty, they follow the
 course's own start and end.
 
-**Enrollment Confirmation Message** is markdown a student must confirm as they enroll — terms of participation, an
+**Confirmation message** is markdown a student must confirm as they enroll — terms of participation, an
 honor code, anything they should acknowledge before joining.
 
-**Student Course Unenrollment Enabled** lets students leave again, and **Latest Date to Unenroll** is the last day
+**Unenrollment** lets students leave again, and **Latest date to unenroll** is the last day
 they may; left empty, it is the end of the course.
 
-**Online Course** marks the course as one run through an external platform over LTI, so accounts are created
-automatically for students arriving that way. It appears only when LTI is enabled on the instance and self-enrollment
-is off, because the two are mutually exclusive. See
+**Online course (LTI)** marks the course as one run through an external platform over LTI, so accounts are created
+automatically for students arriving that way. It appears only when LTI is enabled on the instance. Enabling it switches
+off **Enrollment** and removes the enrollment dates, because the two are mutually exclusive. See
 [LTI Configuration](/instructor/integrations/lti-configuration).
 
 ## Iris
@@ -198,27 +223,28 @@ makes for themselves about whether to use AI at all.
 
 ## AI-Assisted Feedback
 
-Athena's AI feedback is not on this form either. The **Athena AI Feedback** panel on the course overview, next to
-Iris, carries a single Enabled/Disabled toggle that switches both kinds of feedback together and takes effect as soon
+Athena's AI feedback is not on this form either. Under **AI features** on the course overview, below
+Iris, the **Enabled**/**Disabled** toggle of **Athena AI Feedback** turns both kinds of feedback on or off together and takes effect as soon
 as you set it — there is nothing to save. **Configure** opens the dedicated Athena settings page, where
-**Formative feedback requests** and **Grading feedback suggestions** can be switched independently; **Athena** in the
-course management sidebar opens the same page. The panel and the sidebar entry appear only where an administrator has
+**Preliminary feedback requests** and **Grading feedback suggestions** can be switched independently; **Athena** in the
+course management sidebar opens the same page. The toggle and the sidebar entry appear only where an administrator has
 configured Athena for the instance. The general step of the course onboarding wizard
 offers the same two independent switches.
 
-**Formative feedback requests** lets students ask Athena for preliminary feedback on a draft *before* the due date. It
+**Preliminary feedback requests** lets students ask Athena for preliminary feedback on a draft *before* the due date. It
 is feedback to learn from rather than a mark, and it does not replace the assessment that follows. With it off,
 students in the course no longer see the button to request AI feedback.
 
-While formative feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
+While preliminary feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
 Exercises**: a course default for how detailed and how formal the feedback reads. It applies to students' own requests
 on text exercises, and only to students who have not chosen a feedback style in their own preferences; a student's own
 choice always wins. Until you pick a level, students get the neutral style, which is what both sliders show. Pick a
 level by clicking it, or focus a slider and use the arrow keys. Grading suggestions, and modeling and programming
-feedback, are not affected. Turning formative feedback requests off hides the section but keeps the defaults for when
+feedback, are not affected. Turning preliminary feedback requests off hides the section but keeps the defaults for when
 you turn it on again.
 
-**Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions. A suggestion is a
+**Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions.
+For requests from the assessment editor, [the reviewer's AI mode](/instructor/assessment-grading/ai-feedback#what-a-reviewer-sees) applies. A suggestion is a
 starting point a person accepts, edits or ignores; nothing reaches a student without a reviewer submitting it. For
 programming and text exercises, turning it on or off also starts or stops Athena's processing of the submissions at
 each exercise's due date.

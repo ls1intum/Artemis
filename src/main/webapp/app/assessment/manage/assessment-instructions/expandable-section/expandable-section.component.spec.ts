@@ -12,17 +12,15 @@ describe('ExpandableSectionComponent', () => {
     let fixture: ComponentFixture<ExpandableSectionComponent>;
     let localStorageService: LocalStorageService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ExpandableSectionComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [LocalStorageService, { provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ExpandableSectionComponent);
-                localStorageService = TestBed.inject(LocalStorageService);
-                component = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(ExpandableSectionComponent);
+        localStorageService = TestBed.inject(LocalStorageService);
+        component = fixture.componentInstance;
     });
     afterEach(() => {
         vi.restoreAllMocks();

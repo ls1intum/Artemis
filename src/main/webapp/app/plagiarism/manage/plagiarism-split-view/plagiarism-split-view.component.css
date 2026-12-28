@@ -22,8 +22,6 @@
 }
 
 .plagiarism-split-pane {
-    /* The splitter host resets the font size to the kit base (1rem); the submissions keep the application base size. */
-    font-size: 0.9rem;
     padding-top: 30px;
     position: relative;
     height: 100%;
@@ -39,4 +37,9 @@
     transform: translateX(-50%);
     z-index: 2;
     background-color: var(--body-bg);
+}
+
+/* The lock-files control covers the start of the right header, so its text starts next to the control. */
+.behind-lock-button {
+    --split-pane-header-start: 1.75rem;
 }

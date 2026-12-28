@@ -49,10 +49,6 @@ export const textExerciseRoute: Routes = [
         canActivate: [UserRouteAccessService],
     },
     {
-        path: 'text-exercises/:exerciseId/tutor-effort-statistics',
-        loadChildren: () => import('../tutor-effort/tutor-effort-statistics.route').then((m) => m.tutorEffortStatisticsRoute),
-    },
-    {
         path: 'text-exercises/:exerciseId/example-submissions/:exampleSubmissionId',
         loadChildren: () => import('../example-text-submission/example-text-submission.route').then((m) => m.exampleTextSubmissionRoute),
     },

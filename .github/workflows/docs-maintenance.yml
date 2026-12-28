@@ -2,12 +2,14 @@ name: Documentation Maintenance
 
 # Documentation also goes stale while nobody changes it: a page is not reviewed for a year, or an external site moves.
 # Neither is the fault of a pull request, so neither fails one. This workflow runs weekly and keeps one open issue
-# per problem, which is closed again when the problem is gone. It lives in its own file because a `schedule:` cron
+# per problem, which is closed again when the problem is gone. The trailers are checked only every three months. It lives in its own file because a `schedule:` cron
 # cannot be declared inside a reusable workflow.
 
 on:
   schedule:
     - cron: '0 5 * * 1'
+    # The first day of January, April, July and October. The job outdated-trailers compares this line.
+    - cron: '0 5 1 1,4,7,10 *'
   workflow_dispatch:
 
 permissions: {}
@@ -32,12 +34,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          python-version: '3.14'
+          node-version-file: .nvmrc
       - name: List the stale pages
-        run: python supporting_scripts/check_docs_freshness.py --stale "${{ env.stale_after_days }}" > "${RUNNER_TEMP}/stale.md"
+        run: node supporting_scripts/check-docs-freshness.mjs --stale "${{ env.stale_after_days }}" > "${RUNNER_TEMP}/stale.md"
       - name: Open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,6 +106,50 @@ jobs:
             echo
             echo "A listed image may still be correct: look at the page first. To render the images again, run \`./supporting_scripts/e2e/render-docs-screenshots.sh\`, check what differs, and add \`--update\` to replace the images, as described in \"Generated screenshots\" in the documentation guideline."
             echo "This issue is kept up to date by \`.github/workflows/docs-maintenance.yml\`."
+          } > "${RUNNER_TEMP}/body.md"
+          node .github/scripts/limit-issue-body.cjs "${RUNNER_TEMP}/body.md" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body-file "${RUNNER_TEMP}/body.md"
+          else
+            gh issue create --title "$TITLE" --body-file "${RUNNER_TEMP}/body.md"
+          fi
+
+  outdated-trailers:
+    name: Trailers whose screenshots changed
+    if: github.repository == 'ls1intum/Artemis' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 5 1 1,4,7,10 *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # The videos are stored in Git LFS and only their names are needed, so they are not downloaded.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: List the outdated trailers
+        run: node supporting_scripts/trailer/check-trailers.mjs > "${RUNNER_TEMP}/trailers.md"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 'Documentation: trailers whose screenshots changed'
+        run: |
+          set -Eeuo pipefail
+          existing=$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq "[.[] | select(.title == \"${TITLE}\")][0].number // empty")
+          if grep -q '^0 trailer' "${RUNNER_TEMP}/trailers.md"; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "Every trailer shows the current screenshots."
+            fi
+            exit 0
+          fi
+          {
+            cat "${RUNNER_TEMP}/trailers.md"
+            echo
+            echo "Check the scenes with these screenshots and render the videos again, as described in \`skills/trailers/SKILL.md\`."
+            echo "This issue is updated every three months by \`.github/workflows/docs-maintenance.yml\`, which can also be started by hand."
           } > "${RUNNER_TEMP}/body.md"
           node .github/scripts/limit-issue-body.cjs "${RUNNER_TEMP}/body.md" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           if [ -n "$existing" ]; then

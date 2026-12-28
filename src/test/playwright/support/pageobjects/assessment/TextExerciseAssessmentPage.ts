@@ -17,7 +17,7 @@ export class TextExerciseAssessmentPage extends AbstractExerciseAssessmentPage {
     }
 
     private async typeIntoFeedbackEditor(sectionIndex: number, feedbackText: string) {
-        await this.getFeedbackSection(sectionIndex).locator('.unified-feedback-detail-input').fill(feedbackText);
+        await this.getFeedbackSection(sectionIndex).getByTestId('feedback-detail').fill(feedbackText);
     }
 
     private async typePointsIntoFeedbackEditor(sectionIndex: number, feedbackPoints: number) {
@@ -46,32 +46,22 @@ export class TextExerciseAssessmentPage extends AbstractExerciseAssessmentPage {
     }
 
     override async submit() {
-        // Retry transient assessment errors on multi-node runs.
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const responsePromise = this.page.waitForResponse(`${BASE_API}/text/participations/*/results/*/submit-text-assessment`);
-            await this.page.locator('#submit').click();
-            const response = await responsePromise;
-            if (response.status() < 400 || attempt === 2) {
-                return response;
-            }
-            await this.page.waitForTimeout(1500);
-        }
-        throw new Error('TextExerciseAssessment.submit exhausted retries');
+        return await this.submitAndRetryServerError(`${BASE_API}/text/participations/*/results/*/submit-text-assessment`, () => this.clickSubmit());
     }
 
     override async rejectComplaint(response: string, examMode: boolean) {
         return await super.rejectComplaint(response, examMode, ExerciseType.TEXT);
     }
 
-    override async acceptComplaint(response: string, examMode: boolean) {
-        return await super.acceptComplaint(response, examMode, ExerciseType.TEXT);
+    override async acceptComplaint(response: string, examMode: boolean, complaintExerciseTitle?: string) {
+        return await super.acceptComplaint(response, examMode, ExerciseType.TEXT, complaintExerciseTitle);
     }
 
     getWordCountElement() {
-        return this.page.locator('[data-testid="text-assessment-word-count"]');
+        return this.page.getByTestId('text-assessment-word-count');
     }
 
     getCharacterCountElement() {
-        return this.page.locator('[data-testid="text-assessment-character-count"]');
+        return this.page.getByTestId('text-assessment-character-count');
     }
 }

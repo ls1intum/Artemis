@@ -5,7 +5,7 @@ import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { admin, studentOne } from '../../support/users';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * Regression test for the exam conduction view's exercise column (#13916).
@@ -34,10 +34,7 @@ test.describe('Exam text editor scroll stability', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('keeps the scroll bar steady and only shows it when the exercise really is taller', async ({ page, examParticipation, examNavigation }) => {
         await page.setViewportSize({ width: 1400, height: 1000 });
@@ -45,7 +42,7 @@ test.describe('Exam text editor scroll stability', { tag: '@slow' }, () => {
         await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
         await expect(page.locator('#text-editor')).toBeVisible({ timeout: 30000 });
 
-        const scrollContainer = page.locator('.content-exam-height');
+        const scrollContainer = page.getByTestId('exam-content-scroller');
 
         /** How far the exercise column overflows its scroll container, sampled repeatedly over ~2s. */
         const sampleOverflow = () =>

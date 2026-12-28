@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { of, throwError } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 import { IrisEnabledComponent } from 'app/iris/manage/settings/shared/iris-enabled/iris-enabled.component';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -34,13 +33,13 @@ describe('IrisEnabledComponent', () => {
         applicationRateLimitDefaults: { requests: 50, timeframeHours: 12 },
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const mockIrisSettingsService = {
             getCourseSettingsWithRateLimit: vi.fn(),
             updateCourseSettings: vi.fn(),
         };
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [IrisEnabledComponent, TranslatePipeMock],
             providers: [provideRouter([]), { provide: IrisSettingsService, useValue: mockIrisSettingsService }, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
@@ -110,6 +109,14 @@ describe('IrisEnabledComponent', () => {
         });
     });
 
+    it('should block the toggle while the settings are unknown', () => {
+        vi.spyOn(irisSettingsService, 'getCourseSettingsWithRateLimit').mockReturnValue(throwError(() => new Error('Test error')));
+        componentRef.setInput('course', course);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-enabled-enable"]').disabled).toBe(true);
+    });
+
     describe('setEnabled', () => {
         beforeEach(() => {
             vi.spyOn(irisSettingsService, 'getCourseSettingsWithRateLimit').mockReturnValue(of(mockResponse));
@@ -117,13 +124,20 @@ describe('IrisEnabledComponent', () => {
             fixture.detectChanges();
         });
 
+        it('should save the state of the toggle', async () => {
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
+            await fixture.whenStable();
+
+            fixture.nativeElement.querySelector('[data-testid="iris-enabled-disable"]').click();
+
+            expect(updateSpy).toHaveBeenCalledExactlyOnceWith(5, { ...mockSettings, enabled: false });
+        });
+
         it('should enable Iris and update server', async () => {
             const disabledSettings = { ...mockSettings, enabled: false };
             comp.settings.set(disabledSettings);
 
-            const updateSpy = vi
-                .spyOn(irisSettingsService, 'updateCourseSettings')
-                .mockReturnValue(of(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, enabled: true } } })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of({ ...mockResponse, settings: { ...mockSettings, enabled: true } }));
 
             comp.setEnabled(true);
 
@@ -141,9 +155,7 @@ describe('IrisEnabledComponent', () => {
         it('should disable Iris and update server', async () => {
             comp.settings.set(mockSettings);
 
-            const updateSpy = vi
-                .spyOn(irisSettingsService, 'updateCourseSettings')
-                .mockReturnValue(of(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, enabled: false } } })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of({ ...mockResponse, settings: { ...mockSettings, enabled: false } }));
 
             comp.setEnabled(false);
 
@@ -195,22 +207,6 @@ describe('IrisEnabledComponent', () => {
             comp.setEnabled(false);
 
             expect(updateSpy).not.toHaveBeenCalled();
-        });
-
-        it('should keep optimistic update when response body is null', async () => {
-            const disabledSettings = { ...mockSettings, enabled: false };
-            comp.settings.set(disabledSettings);
-
-            const updateSpy = vi
-                .spyOn(irisSettingsService, 'updateCourseSettings')
-                .mockReturnValue(of(new HttpResponse({ body: null }) as unknown as HttpResponse<IrisCourseSettingsWithRateLimitDTO>));
-
-            comp.setEnabled(true);
-
-            expect(updateSpy).toHaveBeenCalledOnce();
-            await Promise.resolve();
-            // Optimistic update should remain since response.body was null
-            expect(comp.settings()?.enabled).toBe(true);
         });
     });
 

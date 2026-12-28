@@ -1,113 +1,10 @@
-/* Card-like surface shared by the content cards and the enable/disable toggle row. */
-.iris-toggle-row,
-.iris-card {
-    background: var(--iris-secondary-background);
-    border: 1px solid var(--iris-accent-background);
-    border-radius: 0.5rem;
-}
-
 /* Chat bubble shared between the user and Iris example messages. */
 .iris-message-iris .bubble,
 .iris-message-user .bubble {
     border-radius: 1rem;
     color: var(--body-color);
     padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-}
-
-.iris-settings-content {
-    max-width: 800px;
-    margin: 0 auto;
-}
-
-/*
- * The tab panels are TUM AET UI components, whose hosts reset the font size to the kit base (1rem) and the line height
- * with it. The page keeps the application's base size (0.9rem, 1.5), which is what everything inside inherits.
- */
-.iris-general-panel,
-.admin-section {
-    font-size: 0.9rem;
-    line-height: 1.5;
-}
-
-/*
- * Stacks the enable/disable toggle row and the revealed cards as flex children
- * so the spacing between them comes from a single `gap` instead of margins.
- */
-.iris-general-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.iris-card {
-    padding: 1.5rem;
-}
-
-.iris-card-title {
-    font-size: 1rem;
-}
-
-/* On a <small> this also overrides the element's default 0.875em shrink */
-.iris-card-subtitle {
-    color: var(--iris-label-color) !important;
-    font-size: 0.875rem;
-}
-
-/*
- * Layout of a toggle next to its label. The switch keeps its intrinsic width
- * (`shrink-0` in the template) and the label takes what is left; without the
- * shrink guard a long label squeezes the switch until only part of the pill is drawn.
- */
-.iris-toggle-line,
-.iris-toggle-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-
-/* Card variant: a toggle row that stands on its own surface. */
-.iris-toggle-row {
-    padding: 1.25rem 1.5rem;
-}
-
-/*
- * Group of cards revealed when the Iris toggle is switched on. Stacked as a
- * flex column so the inter-card spacing is a single `gap`, not stacked
- * margins. Each direct child also slides down and fades in, staggered so the
- * cards cascade out from under the toggle row.
- */
-.iris-enabled-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.iris-enabled-cards > * {
-    animation: iris-card-slide-in 0.32s cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-
-.iris-enabled-cards > *:nth-child(1) {
-    animation-delay: 0s;
-}
-
-.iris-enabled-cards > *:nth-child(2) {
-    animation-delay: 0.06s;
-}
-
-.iris-enabled-cards > *:nth-child(3) {
-    animation-delay: 0.12s;
-}
-
-.iris-enabled-cards > *:nth-child(4) {
-    animation-delay: 0.18s;
-}
-
-/* Respect users who prefer reduced motion — show the cards without sliding. */
-@media (prefers-reduced-motion: reduce) {
-    .iris-enabled-cards > * {
-        animation: none;
-    }
+    font-size: var(--text-sm);
 }
 
 /*
@@ -118,18 +15,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-}
-
-@keyframes iris-card-slide-in {
-    from {
-        opacity: 0;
-        transform: translateY(-0.75rem);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 /*
@@ -164,7 +49,7 @@
 
 .iris-slider-wrapper::before {
     right: 0;
-    background: var(--iris-accent-background);
+    background: var(--border-color);
 }
 
 .iris-slider-wrapper::after {
@@ -200,8 +85,8 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--white);
-    border: 2px solid var(--iris-accent-border-color);
+    background: var(--module-bg);
+    border: 2px solid var(--border-color);
     transform: translate(-50%, -50%);
     transition:
         border-color 0.15s ease,
@@ -256,7 +141,7 @@
     height: 20px;
     border: 2px solid var(--primary);
     border-radius: 50%;
-    background: var(--white);
+    background: var(--module-bg);
     cursor: pointer;
     margin-top: 2px; /* centres the thumb in the 24px track */
     appearance: none;
@@ -268,7 +153,7 @@
     height: 20px;
     border: 2px solid var(--primary);
     border-radius: 50%;
-    background: var(--white);
+    background: var(--module-bg);
     cursor: pointer;
 }
 
@@ -329,7 +214,7 @@
     /* Reserve room for the absolutely positioned labels */
     height: 1.5em;
     color: var(--body-color);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 .iris-slider-labels .iris-slider-label {
@@ -343,40 +228,14 @@
 }
 
 .iris-support-description {
-    background: var(--iris-primary-background);
-    border-radius: 0.5rem;
-    padding: 1.25rem;
     margin-top: 1rem;
-    font-size: 0.875rem;
-    color: var(--iris-label-color) !important;
-}
-
-.iris-support-description strong {
-    color: var(--body-color);
-    font-weight: 500;
-}
-
-/* "Best suited for" line — cancel the <small> shrink to match the body text */
-.iris-support-description > small {
-    font-size: 0.875rem;
-    color: var(--iris-label-color) !important;
-}
-
-/* The "Best suited for:" label is wrapped in <em>; render it upright */
-.iris-support-description > small em {
-    font-style: normal;
 }
 
 .iris-example-conversation {
-    background: var(--iris-secondary-background);
+    background: var(--raised-bg);
     border-radius: 0.5rem;
     padding: 1rem;
     margin-top: 1rem;
-}
-
-/* "Example conversation at this level" label */
-.iris-example-conversation > small {
-    font-size: 0.875rem;
 }
 
 .iris-user-avatar {
@@ -387,8 +246,9 @@
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: var(--iris-tertiary-background);
-    color: var(--iris-label-color);
+    background: var(--primary-bg);
+    color: var(--text-body-secondary);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1rem;
 }
 
@@ -400,7 +260,7 @@
 }
 
 .iris-message-user .bubble {
-    background: var(--iris-tertiary-background);
+    background: var(--primary-bg);
     border-bottom-right-radius: 0.25rem;
     max-width: 55%;
 }
@@ -416,7 +276,7 @@
 }
 
 .iris-message-iris .bubble {
-    background: var(--iris-primary-background);
+    background: var(--module-bg);
     border-bottom-left-radius: 0.25rem;
     max-width: 55%;
 
@@ -430,32 +290,10 @@
  */
 .iris-message-iris .bubble code {
     font-family: Menlo, Monaco, Consolas, 'Courier New', monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
-    background: var(--iris-accent-background);
+    background: var(--primary-bg);
     color: var(--body-color);
     padding: 0.1em 0.35em;
     border-radius: 0.25rem;
-}
-
-.iris-info-banner {
-    background: var(--iris-blue-background);
-    border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
-    border-radius: 0.5rem;
-    padding: 1rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--primary);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-}
-
-.admin-section .iris-save-row {
-    margin-top: 1rem;
-}
-
-.iris-save-row {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
 }

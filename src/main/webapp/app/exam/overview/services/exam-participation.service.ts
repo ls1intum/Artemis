@@ -13,7 +13,7 @@ import { StudentExamConductionApi } from 'app/openapi/api/student-exam-conductio
 import type { OwnStudentExam } from 'app/openapi/model/own-student-exam';
 import type { StudentExamForConduction } from 'app/openapi/model/student-exam-for-conduction';
 import type { StudentExamForSummary } from 'app/openapi/model/student-exam-for-summary';
-import { toExamsForOverview, toSidebarExam, toStudentExamDTOs } from 'app/exam/overview/util/generated-exam-participation.util';
+import { toExamsForOverview, toStudentExamDTOs } from 'app/exam/overview/util/generated-exam-participation.util';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
@@ -223,7 +223,7 @@ export class ExamParticipationService {
      * @param studentExamId the id of the student exam
      */
     public loadStudentExamGradeInfoForSummary(courseId: number, examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
-        return this.studentExamApi.getStudentExamGradesForSummary(courseId, examId, studentExamId).pipe(map((grades) => hydrate(new StudentExamWithGradeDTO(), grades)));
+        return this.studentExamApi.getStudentExamGradesForSummary(courseId, examId, studentExamId, false).pipe(map((grades) => hydrate(new StudentExamWithGradeDTO(), grades)));
     }
 
     /**
@@ -247,10 +247,6 @@ export class ExamParticipationService {
      */
     public getExamsForOverview(courseId: number): Observable<ExamForOverview[]> {
         return this.examApi.getExamsForCourseOverview(courseId).pipe(map((exams) => toExamsForOverview(exams)));
-    }
-
-    public getRealExamSidebarData(courseId: number): Observable<Exam[]> {
-        return this.examApi.getSidebarDataForRealExams(courseId).pipe(map((exams) => exams.map((exam) => toSidebarExam(exam))));
     }
 
     public loadTestRunWithExercisesForConduction(courseId: number, examId: number, testRunId: number): Observable<StudentExam> {

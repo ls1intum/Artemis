@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 
 import check_exercise_image_sync as sync_cli  # noqa: E402
 import verify_exercise_images_offline as offline_cli  # noqa: E402
-from prepare_gradle_grading_context import prepare_context  # noqa: E402
+from prepare_gradle_grading_context import REPOSILITE, prepare_context  # noqa: E402
 from exercise_images import assembly, offline, phases, sync_check  # noqa: E402
 from exercise_images.images import IMAGE_SOURCES, TEMPLATES_DIR, configured_images, read_mapping, split_image  # noqa: E402
 
@@ -375,7 +375,12 @@ class AssemblyTest(unittest.TestCase):
             self.assertEqual(files, {"grade.sh", "gradlew", "settings.gradle", "build.gradle", "gradle/AresReservedPackages.gradle",
                                      "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"})
             second = Path(directory) / "second"
-            assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", "plain_gradle"), second, exercise_title="Another Exercise")
+            assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", "plain_gradle"), second, exercise_title="Another Exercise", mirror_url=REPOSILITE)
+            for path, fallback in (("build.gradle", "mavenCentral()"), ("settings.gradle", "gradlePluginPortal()"),
+                                   ("assignment/build.gradle", "mavenCentral()")):
+                script = (second / path).read_text()
+                self.assertLess(script.index(REPOSILITE), script.index(fallback))
+                self.assertNotIn("${mavenCentralMirrorUrl}", script)
             for name in files - {"grade.sh"}:
                 self.assertEqual((context / name).read_bytes(), (second / name).read_bytes(), name)
             self.assertIn("Another-Exercise-Solution", (second / "readme.md").read_text())
@@ -420,6 +425,26 @@ class AssemblyTest(unittest.TestCase):
                 else:
                     self.assertTrue((target / "test" / package_folder).is_dir())
                 self.assertEqual((target / "staticCodeAnalysisConfig").is_dir(), variant.static_code_analysis and not variant.sequential)
+
+    def test_sequential_java_policies_name_only_the_classes_compiled_for_that_stage(self):
+        for project_type in ("plain_maven", "plain_gradle", "maven_maven", "gradle_gradle"):
+            with self.subTest(project_type=project_type), tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / "tests"
+                assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", project_type, sequential=True), target)
+                self.assertFalse((target / "SecurityPolicy.yaml").exists())
+                tool = project_type.split("_")[-1]
+                regular = (TEMPLATES_DIR / "java/test" / tool / "projectTemplate/SecurityPolicy.yaml").read_text(encoding="utf-8")
+                permissions = "theFollowingResourceAccessesArePermitted:"
+                for stage in assembly.BUILD_STAGES:
+                    policy = (target / stage / "SecurityPolicy.yaml").read_text(encoding="utf-8")
+                    if tool == "gradle":
+                        self.assertIn(f"inputs.files('{stage}/SecurityPolicy.yaml')", (target / "build.gradle").read_text(encoding="utf-8"))
+                    self.assertEqual(policy.split(permissions, 1)[1], regular.split(permissions, 1)[1])
+                    sources = list((target / stage / "test").rglob("*.java"))
+                    self.assertTrue(sources)
+                    self.assertEqual(set(re.findall(r'    - "([\w.]+)"', policy)), {f"{assembly.PACKAGE_NAME}.{file.stem}" for file in sources})
+                    for file in sources:
+                        self.assertIn(f'"{stage}/SecurityPolicy.yaml"', file.read_text(encoding="utf-8"))
 
     def test_rust_and_swift_repositories_keep_the_template_layout(self):
         with tempfile.TemporaryDirectory() as directory:

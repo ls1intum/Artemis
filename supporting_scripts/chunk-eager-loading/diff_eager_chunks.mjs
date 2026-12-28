@@ -2,7 +2,7 @@
 /**
  * Compares a freshly generated eager-chunk report (see analyze_eager_chunks.mjs) against a
  * baseline report -- in CI, the report of the develop commit a pull request was cut from (resolved
- * fresh every run via the GitHub API, see ci-build.yml's chunk-eager-quality job). There is no
+ * fresh every run via the GitHub API, see ci-quality.yml's chunk-eager-quality job). There is no
  * committed baseline file: with as many PRs merging to develop daily as this repo has, a stale
  * committed snapshot is worse than none -- see README.md.
  *
@@ -474,7 +474,7 @@ function main() {
     }
 
     // Exit code reflects regressions only (never improvements) -- kept mainly so this is usable
-    // as a merge gate later if desired; ci-build.yml's chunk-eager-quality job treats this as
+    // as a merge gate later if desired; ci-quality.yml's chunk-eager-quality job treats this as
     // advisory reporting (continue-on-error: true), not a gate.
     process.exitCode = counts.regressed > 0 ? 1 : 0;
 }

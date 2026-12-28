@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import de.tum.cit.aet.artemis.modeling.service.ModelingSubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -61,6 +62,9 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
     @Autowired
     private SubmissionService submissionService;
+
+    @Autowired
+    private ModelingSubmissionService modelingSubmissionService;
 
     @Autowired
     private UserTestRepository userRepository;
@@ -434,6 +438,21 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void modelingAssessmentReadsDoNotGrowWithEligibleStudents() {
+        var first = participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student1");
+        queryInterceptor.startQueryCount();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).contains((ModelingSubmission) first);
+        long single = queryInterceptor.getQueryCount();
+
+        participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student2");
+        participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student3");
+        queryInterceptor.startQueryCount();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).isPresent();
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(single);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testModelingExerciseGetRandomSubmissionEligibleForNewAssessmentNoAssessments() {
         submission1 = new ModelingSubmission();
         submission2 = new ModelingSubmission();
@@ -666,7 +685,10 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         complaintUtilService.addComplaintToSubmission(submissionWithRequestSameTutor, TEST_PREFIX + "student2", ComplaintType.MORE_FEEDBACK);
         complaintUtilService.addComplaintToSubmission(submissionWithRequestOtherTutor, TEST_PREFIX + "student3", ComplaintType.MORE_FEEDBACK);
 
-        List<SubmissionWithComplaintDTO> dtoList = submissionService.getSubmissionsWithMoreFeedbackRequestsForExercise(examTextExercise.getId());
+        var counts = assertThatDb(() -> complaintRepository.countForDashboard(Set.of(examTextExercise.getId()), false)).hasBeenCalledTimes(1);
+        assertThat(counts).isEqualTo(new ComplaintRepository.DashboardCounts(0, 0, 2, 0));
+
+        var dtoList = assertThatDb(() -> submissionService.getSubmissionsWithMoreFeedbackRequestsForExercise(examTextExercise.getId())).hasBeenCalledAtMostTimes(8);
 
         List<Long> submissionIdsFromDTO = dtoList.stream().map(SubmissionWithComplaintDTO::submission).filter(Objects::nonNull).map(SubmissionResponseDTO::id).toList();
         List<ComplaintDTO> requestsFromDTO = dtoList.stream().map(SubmissionWithComplaintDTO::complaint).filter(Objects::nonNull).toList();

@@ -14,9 +14,8 @@
                     changeset is recorded rather than executed and its rows would simply be missing.
 
         The history comes first so that this changelog is correct on its own. Applied by a plain
-        SpringLiquibase to an empty database (which is what test harnesses that build their own do,
-        Zonky's embedded-database provider among them) the history executes, and the baseline then
-        finds the schema already there and marks itself as ran. Same schema, just the slower way round.
+        SpringLiquibase to an empty database the history executes, and the baseline then finds the
+        schema already there and marks itself as ran. Same schema, just the slower way round.
         That makes the changelog-sync an optimisation rather than something correctness depends on.
     -->
 
@@ -113,6 +112,7 @@
     <include file="classpath:config/liquibase/changelog/20261201190139_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261202104641_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261201134109_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261203144748_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261204145202_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261207123719_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261205193312_changelog.xml" relativeToChangelogFile="false"/>
@@ -120,12 +120,19 @@
     <include file="classpath:config/liquibase/changelog/20261205193624_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261220200932_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261220203136_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261116223241_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261221100538_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261222075054_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261222105752_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261210091200_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261210091500_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261222154356_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261223093453_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261223163512_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261223225720_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/data/20261223225720_competency_refresh_cursor.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261227100133_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261227130000_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261227112500_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20261227130908_changelog.xml" relativeToChangelogFile="false"/>
 </databaseChangeLog>

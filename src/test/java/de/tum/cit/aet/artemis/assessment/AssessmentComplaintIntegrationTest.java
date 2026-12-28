@@ -438,8 +438,11 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach(feedback -> feedback.setType(FeedbackType.MANUAL));
+        queryInterceptor.startQueryCount();
         Result resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
                 modelingAssessmentUpdate(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text ") || sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into result ")).hasSize(1);
 
         // Accepting a complaint adds a further result rather than replacing the one complained about, and it takes the
         // round after the last one. The client relies on that: it opens the round after the one with the complaint.
@@ -1142,22 +1145,28 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getComplaintsForAssessmentDashboard_sameTutorAsAssessor_studentInfoHidden() throws Exception {
+    void getComplaintsForAssessmentDashboard_studentInfoHiddenAndOwnAssessmentNotListed() throws Exception {
         complaint.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         complaintRepo.save(complaint);
-        complaint.getResult().setHasComplaint(true);
-        resultRepository.save(complaint.getResult());
+        Result result = complaint.getResult();
+        result.setHasComplaint(true);
+        result.setAssessor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor2"));
+        resultRepository.save(result);
 
         final var params = new LinkedMultiValueMap<String, String>();
         params.add("complaintType", ComplaintType.COMPLAINT.name());
-        final var submissionWithComplaintDTOs = request.getList("/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints", HttpStatus.OK,
-                SubmissionWithComplaintDTO.class, params);
+        final String url = "/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints";
+        final var submissionWithComplaintDTOs = request.getList(url, HttpStatus.OK, SubmissionWithComplaintDTO.class, params);
 
-        submissionWithComplaintDTOs.forEach(dto -> {
+        assertThat(submissionWithComplaintDTOs).singleElement().satisfies(dto -> {
             assertThat(dto.complaint().participant()).as("No student information").isNull();
             assertThat(dto.complaint().result().submission().participation().exercise()).as("No additional exercise information").isNull();
             assertThat(dto.submission().participation().participantName()).as("No student information in participation").isNull();
         });
+
+        result.setAssessor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"));
+        resultRepository.save(result);
+        assertThat(request.getList(url, HttpStatus.OK, SubmissionWithComplaintDTO.class, params)).as("Tutors do not handle complaints about their own assessment").isEmpty();
     }
 
     @Test

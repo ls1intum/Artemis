@@ -77,7 +77,6 @@ import { InfoPanelComponent } from 'app/assessment/shared/info-panel/info-panel.
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { TutorParticipationApi } from 'app/openapi/api/tutor-participation-api';
 import type { TutorParticipationStatus as TutorParticipationStatusEnum } from 'app/openapi/model/tutor-participation-status';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetReason } from 'app/assessment/shared/util/assessment-availability.util';
 import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
@@ -253,7 +252,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         () =>
             new Set(
                 this.assessedSubmissionsByRound().flatMap((submissions, correctionRound) =>
-                    submissions
+                    (submissions ?? [])
                         .filter((submission) => submission.id !== undefined && getSubmissionResultByCorrectionRound(submission, correctionRound)?.completionDate)
                         .map((submission) => submission.id),
                 ),
@@ -600,10 +599,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                 error: (response: string) => this.onError(response),
             });
         } else {
-            this.complaintService.getComplaintsForTestRun(this.exerciseId()).subscribe({
-                next: (res: HttpResponse<ComplaintDTO[]>) => {
-                    this.complaints.set(res.body?.map((complaintDTO) => this.complaintService.convertComplaintFromServerInList(complaintDTO)) ?? []);
-                },
+            this.complaintService.findAll({ exerciseId: this.exerciseId() }).subscribe({
+                next: (complaints) => this.complaints.set(complaints),
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
         }
@@ -1052,8 +1049,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             for (let i = 0; i < (exam.numberOfCorrectionRoundsInExam ?? 0); i++) {
                 this.lockedSubmissionsByOtherTutor[i] = this.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound()[i]?.inTime;
 
-                // number of submissions in the particular round that still need assessment and are not locked
-                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime - this.lockedSubmissionsByOtherTutor[i];
+                // number of submissions in the particular round that still need assessment, including the locked ones
+                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime;
 
                 // The number of assessments which are still open but cannot be assessed as they were already assessed in the first round.
                 // Since if this will be displayed the number of assessments the tutor can create is 0 we can simply get this number by subtracting the

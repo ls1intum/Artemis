@@ -45,10 +45,12 @@ import org.springframework.util.StringUtils;
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
+import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO.MemberRoleRowDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
@@ -188,6 +190,10 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND u.deleted = FALSE
             """)
     Optional<Boolean> isInternalUserByEmailIgnoreCase(@Param("email") String email);
+
+    // Revoking access must also find a former member whose account was deleted or who left the course.
+    @EntityGraph(type = LOAD, attributePaths = { "authorities" })
+    Set<User> findAllWithAuthoritiesByLoginIn(Set<String> logins);
 
     @EntityGraph(type = LOAD, attributePaths = { "authorities" })
     Set<User> findAllWithAuthoritiesByDeletedIsFalseAndLoginIn(Set<String> logins);
@@ -357,9 +363,9 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @Query(COURSE_NOTIFICATION_RECIPIENTS + """
                 AND user.id IN :userIds
+                AND (user.id = :postAuthorId OR cp.user.id IS NOT NULL)
             """)
-    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(@Param("conversationId") long conversationId, @Param("courseId") long courseId,
-            @Param("userIds") Set<Long> userIds);
+    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(long conversationId, long courseId, Set<Long> userIds, long postAuthorId);
 
     /**
      * Like {@link #findAllNotificationRecipientsInCourseForConversation} but restricted to course staff
@@ -577,6 +583,18 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     List<User> findAllByCourseIdAndRoleAndRegistrationNumberIn(@Param("courseId") long courseId, @Param("role") CourseRole role,
             @Param("registrationNumbers") Set<String> registrationNumbers);
+
+    @Query("""
+            SELECT u.id, u.firstName, u.lastName, u.login,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT) > 0
+            FROM User u
+                JOIN u.courseRoles r
+            WHERE r.course.id = :courseId
+                AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND u.deleted = FALSE
+            GROUP BY u.id, u.firstName, u.lastName, u.login
+            """)
+    List<LeaderboardStaffDTO> findLeaderboardStaff(long courseId);
 
     /**
      * Fetches all non-deleted users enrolled in a course with any of the given roles.
@@ -1839,4 +1857,14 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 .and(orderByColumn(search.sortedColumn(), search.sortingOrder()));
         return findAll(spec, pageable);
     }
+
+    @Query("""
+            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR) > 0
+            FROM User u
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course.id = :courseId
+            WHERE u.login = :login
+            GROUP BY u.id
+            """)
+    Optional<CourseViewerDTO> findCourseViewer(String login, long courseId, Collection<CourseRole> staffRoles);
 }

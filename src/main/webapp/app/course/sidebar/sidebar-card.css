@@ -7,7 +7,7 @@
 }
 
 .bg-selected {
-    background-color: var(--sidebar-card-selected-bg);
+    background-color: var(--primary-bg);
 }
 
 .bg-selected.border-module,

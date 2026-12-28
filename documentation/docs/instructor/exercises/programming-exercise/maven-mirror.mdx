@@ -10,7 +10,7 @@ import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 
 If a build fails with HTTP 429 while downloading dependencies from Maven Central, first check whether
 your administrator has configured a shared mirror. Otherwise, add one to the test repository and
-[verify the build](./grade-and-verify) with the template and solution.
+[verify the build](/instructor/exercises/programming-exercise/grade-and-verify) with the template and solution.
 
 ## Prevent Maven Central Rate Limits (Java and Kotlin)
 
@@ -46,8 +46,9 @@ artemis:
 ```
 
 Artemis then declares this mirror as the first repository for both dependencies and plugins in the test repository of every
-Java and Kotlin exercise it creates. Leave the property unset to keep resolving from Maven Central directly. Exercises that
-already exist are not modified - use the instructions below for those.
+Java and Kotlin exercise it creates. For Java Gradle exercises, the exercise and solution repositories also use this
+mirror for dependencies when students or instructors build them separately. Leave the property unset to resolve from
+Maven Central directly. For existing exercises, update the repositories manually as described below.
 
 ### Recommended: Add the Mirror to the Test Repository
 

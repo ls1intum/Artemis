@@ -55,4 +55,5 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=plantuml
-          cache-to: type=gha,scope=plantuml,mode=max
+          # Only develop writes the layers. Every other run reads them, see "Docker layer cache" in README.md.
+          cache-to: ${{ github.ref == 'refs/heads/develop' && 'type=gha,scope=plantuml,mode=max' || '' }}

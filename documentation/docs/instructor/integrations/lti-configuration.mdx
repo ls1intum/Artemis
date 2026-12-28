@@ -23,30 +23,31 @@ import courseEditLtiConfigurationImg from "./assets/lti-configuration/course_edi
 import moodlePasswordPopupImg from "./assets/lti-configuration/moodle_password_popup.png";
 import edxChangeCourseLiveImg from "./assets/lti-configuration/edx_change_course_live.png";
 
-Use [LTI 1.3](https://www.imsglobal.org/spec/lti/v1p3) to launch Artemis content from Moodle or Open edX.
+Use [LTI 1.3](https://www.1edtech.org/standards/lti) to launch Artemis content from Moodle or Open edX.
 The learning management system is the **platform** and Artemis is the **tool**. Artemis supports
 deep linking for content selection and the score service for passing grades back to the platform.
 
 ## Overview
 
 If your platform is already registered, start with [course access](#sharing-access-to-a-course).
-To add an exercise or lecture, go straight to [linking content](./lti-content).
+To add an exercise or lecture, go straight to [linking content](/instructor/integrations/lti-content).
 
 | Who | Task |
 | --- | --- |
 | Artemis administrator | Enable `artemis.lti.enabled=true` on the core nodes. |
 | Platform and Artemis administrators | Register [Moodle](#dynamically-register-artemis-and-moodle) or [Open edX](#manually-register-artemis-and-edx). |
 | Course instructor | [Enable the online course](#enabling-online-course) and decide [who can join](#artemis-user-account-provisioning). |
-| Course instructor or administrator | [Choose the registered platform](#sharing-access-to-a-course) for the course. |
-| Course instructor | [Link the content](./lti-content) and test the launch with a student account. |
+| Artemis administrator | [Choose the registered platform](#sharing-access-to-a-course) for the course. |
+| Course instructor | [Link the content](/instructor/integrations/lti-content) and test the launch with a student account. |
 
 ## Enabling Online Course
 
-1. Open the course in course management and edit the [course settings](/instructor/course-management/course-configuration#student-course-enrollment).
-2. In **Student Course Enrollment**, clear **Student Course Enrollment Enabled** if selected.
-   Self-enrollment and **Online Course** are mutually exclusive. Check with the teaching team
-   before changing how students join an existing course.
-3. Select **Online Course** and save. If the option is missing, ask your administrator to check
+1. Open the course in course management and edit the [course settings](/instructor/course-management/course-configuration#enrollment).
+2. Go to the section **Enrollment**.
+   Self-enrollment and **Online course (LTI)** are mutually exclusive: enabling the online course switches
+   **Enrollment** off and removes its dates. Check with the teaching team before changing how students join an
+   existing course.
+3. Enable **Online course (LTI)** and save. If the option is missing, ask your administrator to check
    whether LTI is enabled.
 
 You can now configure LTI for the course. See [exercise types](/instructor/exercises/intro)
@@ -63,7 +64,7 @@ Recordings from March 2024 show earlier versions of the interfaces. Use the fiel
 In Artemis, open **Administration → LTI Configuration → Platform Registration** and copy the
 **Dynamic Registration URL**. The person completing registration needs administrator access to both systems.
 
-<Image src={serverLtiConfigurationImg} alt={"Server LTI 1.3 Configuration"} size={ImageSize.large} />
+<Image src={serverLtiConfigurationImg} alt="Platform Registration tab with the dynamic registration URL and a table of two configured platforms, Moodle and Open edX" size={ImageSize.large} />
 
 #### Dynamically Register Artemis and Moodle
 
@@ -90,7 +91,7 @@ In Artemis, open **Administration → LTI Configuration → Service URLs**. Shar
 the platform administrator. After saving the platform in Artemis, copy its **Registration ID**
 to complete the login URL in the platform.
 
-<Image src={serverLtiConfigServiceUrlsImg} alt={"Server LTI 1.3 Configuration - Service URLs"} size={ImageSize.large} />
+<Image src={serverLtiConfigServiceUrlsImg} alt="Service URLs tab with the deep linking URL, tool URL, keyset URL, initiate login URL and redirect URI" size={ImageSize.large} />
 
 Follow the steps for [Moodle](#manually-register-artemis-and-moodle) or [Open edX](#manually-register-artemis-and-edx).
 
@@ -219,7 +220,7 @@ its own client ID, so you need a separate platform registration in Artemis for e
    **Initiate Login URL**. Use the Artemis **Redirect URI**, **Keyset URL** and **Deep Linking URL**
    in the corresponding tool settings. Ensure the platform can share the email address needed for account matching.
 5. For a graded exercise, enable grading and set its weight. Save, publish the block and
-   [select the content](./lti-content#deep-linking-for-edx) before making it available to students.
+   [select the content](/instructor/integrations/lti-content#deep-linking-for-edx) before making it available to students.
 
 <Image src={edxLtiConsumerSettingsImg} alt={"Edx LTI Consumer Settings"} size={ImageSize.large} />
 
@@ -232,22 +233,22 @@ This video describes how to manually configure Artemis and edX in practice:
 ## Sharing access to a course
 
 Open the online course in course management. Under **LTI Configuration**, choose **Edit**.
-Select the registered platform under **External Tool Settings** and save. If the platform is unavailable,
-ask the administrator to check the registration and your access.
+Select the registered platform under **LTI Platform** and save. Only administrators see this setting, so instructors ask an administrator to select the platform.
+If the platform is unavailable, check its registration.
 
-<Image src={courseEditLtiConfigurationImg} alt={"Edit Course-wise LTI Configuration"} size={ImageSize.large} />
+<Image src={courseEditLtiConfigurationImg} alt="LTI configuration of a course with the user prefix, the option Require existing user and Moodle selected under LTI Platform" size={ImageSize.large} />
 
 ## Artemis user account provisioning
 
 A student launching from the platform may be offered a new account if account creation is enabled.
 To limit access to existing users, select **Edit** under **LTI Configuration**, enable
-**Require existing user** in **General Configuration** and save.
+**Require existing user** in **General** and save.
 
 <Image src={moodlePasswordPopupImg} alt={"Moodle - Password Pop-up"} size={ImageSize.large} />
 
 ## Linking Artemis Content
 
-Use the [content linking guide](./lti-content) once the course is connected.
+Use the [content linking guide](/instructor/integrations/lti-content) once the course is connected.
 
 | Method | Moodle | Open edX |
 | --- | --- | --- |

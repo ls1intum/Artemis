@@ -50,7 +50,11 @@
             "sundayShort": "Sun"
         },
         "importTable": {
-            "searchPlaceholder": "Search"
+            "searchPlaceholder": "Search by title",
+            "selectPage": "Select all on this page",
+            "selected": "{{ count }} selected",
+            "clearSelection": "Clear selection",
+            "importSelected": "Import ({{ count }})"
         },
         "search": {
             "title": "Search",
@@ -254,13 +258,6 @@
                 "shortAnswerMapping": "Short Answer Mapping",
                 "programmingExerciseTestCase": "Programming Exercise Test Case",
                 "exerciseHint": "Exercise Hint",
-                "exerciseTypes": {
-                    "programming": "Programming",
-                    "modeling": "Modeling",
-                    "text": "Text",
-                    "fileUpload": "File Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Post",
                     "answerPost": "Reply",
@@ -336,7 +333,6 @@
                 "collapseMenu": "Collapse Menu (Ctrl + M)",
                 "expandMenu": "Expand Menu (Ctrl + M)",
                 "upcomingExamsAndExercises": "Upcoming exams & exercises",
-                "userManagement": "User management",
                 "organizationManagement": "Organization management",
                 "systemNotifications": "System notifications",
                 "courseRequests": "Course requests",
@@ -563,11 +559,7 @@
             "addTutorial": "Add tutorial",
             "addExam": "Add exam",
             "addCompetency": "Add competency",
-            "addFaq": "Add FAQ",
-            "addStudent": "Add student",
-            "addTutor": "Add tutor",
-            "addEditor": "Add editor",
-            "addInstructor": "Add instructor"
+            "addFaq": "Add FAQ"
         },
         "detail": {
             "field": "Field",
@@ -618,7 +610,7 @@
             "number": "This field must be a number.",
             "datetimelocal": "This field must be a date and time.",
             "patternLogin": "This field may only contain letters, digits and e-mail addresses.",
-            "invalidPattern": "This field contains an invalid e-mail pattern."
+            "invalidPattern": "This is not a valid pattern. Enter a regular expression, for example .*@example\\.org"
         },
         "timeZoneWarning": "You are currently in the {{ timeZone }} time zone.",
         "dateMissingOrNotValid": "'{{labelName}}' is missing/invalid",

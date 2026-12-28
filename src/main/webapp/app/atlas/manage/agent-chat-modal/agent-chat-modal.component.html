@@ -2,8 +2,8 @@
     <!-- Header -->
     <div class="flex items-center justify-between gap-2 pt-4">
         <div class="flex items-center">
-            <fa-icon [icon]="robotIcon" class="me-2 text-xl text-primary" />
-            <span class="text-xl font-semibold" jhiTranslate="artemisApp.agent.chat.title"></span>
+            <fa-icon [icon]="robotIcon" class="me-2 text-lg text-primary" />
+            <span class="text-lg font-semibold" jhiTranslate="artemisApp.agent.chat.title"></span>
         </div>
         <button
             tumAetUiButton
@@ -38,7 +38,7 @@
                     class="relative inline-block max-w-[80%] rounded-t-2xl px-4 py-3 text-left break-words text-color max-md:me-[5%] max-md:ms-[5%] max-md:max-w-[90%]"
                     [class]="message.isUser ? 'agent-chat-user-bubble ms-[20%] rounded-bl-2xl rounded-br-sm' : 'agent-chat-agent-bubble me-[20%] rounded-br-2xl rounded-bl-sm'"
                 >
-                    <div class="mb-1 flex items-center text-[0.85rem] opacity-80">
+                    <div class="mb-1 flex items-center text-sm opacity-80">
                         <fa-icon [icon]="message.isUser ? userIcon : robotIcon" [class.text-primary]="message.isUser" [class.text-state-success]="!message.isUser" class="me-2" />
                         <span class="me-auto font-semibold">
                             {{ message.isUser ? ('artemisApp.agent.chat.you' | artemisTranslate) : ('artemisApp.agent.chat.aiAssistant' | artemisTranslate) }}
@@ -219,7 +219,7 @@
         @if (isAgentTyping()) {
             <div class="mb-6 text-left" data-testid="agent-chat-typing-indicator">
                 <div class="agent-chat-agent-bubble relative me-[20%] inline-block rounded-t-2xl rounded-br-2xl rounded-bl-sm px-4 py-3 text-color">
-                    <div class="mb-1 flex items-center text-[0.85rem] opacity-80">
+                    <div class="mb-1 flex items-center text-sm opacity-80">
                         <fa-icon [icon]="robotIcon" class="me-2 text-state-success" />
                         <span class="me-auto font-semibold" jhiTranslate="artemisApp.agent.chat.aiAssistant"></span>
                     </div>
@@ -244,7 +244,7 @@
                 cdkFocusInitial
                 [attr.aria-label]="'accessibility.message' | artemisTranslate"
                 #messageInput
-                class="max-h-[7.5rem] min-h-[2.375rem] flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                class="max-h-[7.5rem] min-h-8 flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 [ngModel]="currentMessage()"
                 (ngModelChange)="currentMessage.set($event)"
                 (keydown)="onKeyPress($event)"
@@ -258,7 +258,7 @@
                 rounded
                 type="button"
                 severity="primary"
-                class="ms-2 h-[2.375rem] min-w-11"
+                class="ms-2 min-w-11 self-end"
                 (click)="sendMessage()"
                 [disabled]="!canSendMessage()"
                 aria-label="Send"

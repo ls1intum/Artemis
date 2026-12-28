@@ -1,4 +1,5 @@
 import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
+import type { CourseGradeInformationStudent } from 'app/openapi/model/course-grade-information-student';
 import { onUserChange } from 'app/core/auth/user-change.util';
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
@@ -16,9 +17,10 @@ import { AccountService } from 'app/core/auth/account.service';
 import { createRequestOption } from 'app/foundation/util/request.util';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { CourseManagementDetailViewDto } from 'app/course/shared/entities/course-management-detail-view-dto.model';
-import { convertDateFromClient } from 'app/foundation/util/date.utils';
+import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { objectToJsonBlob } from 'app/foundation/util/blob-util';
-import { OnlineCourseConfiguration } from 'app/lti/shared/entities/online-course-configuration.model';
+import { OnlineCourseConfiguration } from 'app/openapi/model/online-course-configuration';
+import { LtiApi } from 'app/openapi/api/lti-api';
 import { CourseForDashboardDTO } from 'app/course/shared/entities/course-for-dashboard-dto';
 import { CourseAvailableTabs } from 'app/course/shared/entities/course-available-tabs.model';
 import { CourseExercisesForOverviewDTO } from 'app/course/shared/entities/course-exercises-for-overview-dto';
@@ -67,15 +69,8 @@ export type EntityArrayResponseType = HttpResponse<Course[]>;
 
 export type RoleGroup = 'tutors' | 'students' | 'instructors' | 'editors';
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class CourseGradeInformationDTO {
-    gradeScores!: GradeScoreDTO[];
-    students!: StudentGradeDTO[];
-    studentPoints?: Record<number, StudentCoursePointsDTO>;
-}
-
 export interface CourseScoreRow {
-    student: StudentGradeDTO;
+    student: CourseGradeInformationStudent;
     points: StudentCoursePointsDTO;
     score: number;
     participated: number;
@@ -98,28 +93,10 @@ export interface StudentCoursePointsDTO {
     pointsByType: Partial<Record<ExerciseType, number>>;
 }
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class StudentGradeDTO {
-    id!: number;
-    login!: string;
-    firstName!: string;
-    lastName!: string;
-    name!: string;
-    registrationNumber?: string;
-    email!: string;
-}
-
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class GradeScoreDTO {
-    userId!: number;
-    exerciseId!: number;
-    score!: number;
-    presentationScore?: number;
-}
-
 @Service()
 export class CourseManagementService implements OnDestroy {
     private http = inject(HttpClient);
+    private readonly ltiApi = inject(LtiApi);
     private courseStorageService = inject(CourseStorageService);
     private accountService = inject(AccountService);
     private entityTitleService = inject(EntityTitleService);
@@ -180,8 +157,8 @@ export class CourseManagementService implements OnDestroy {
      * @param courseId - the id of the course to be updated
      * @param onlineCourseConfiguration - the updates to the online course configuration
      */
-    updateOnlineCourseConfiguration(courseId: number, onlineCourseConfiguration: OnlineCourseConfiguration): Observable<EntityResponseType> {
-        return this.http.put<OnlineCourseConfiguration>(`api/lti/courses/${courseId}/online-course-configuration`, onlineCourseConfiguration, { observe: 'response' });
+    updateOnlineCourseConfiguration(courseId: number, onlineCourseConfiguration: OnlineCourseConfiguration): Observable<OnlineCourseConfiguration> {
+        return this.ltiApi.updateOnlineCourseConfiguration(courseId, onlineCourseConfiguration);
     }
 
     /**
@@ -193,8 +170,20 @@ export class CourseManagementService implements OnDestroy {
     }
 
     findAllOnlineCoursesWithRegistrationId(clientId: string): Observable<OnlineCourseDtoModel[]> {
-        const params = new HttpParams().set('clientId', '' + clientId);
-        return this.http.get<OnlineCourseDtoModel[]>('api/lti/courses/for-lti-dashboard', { params });
+        return this.ltiApi.findAllOnlineCoursesForLtiDashboard(clientId).pipe(
+            map((courses) =>
+                courses.map((course) => ({
+                    id: course.id,
+                    title: course.title,
+                    shortName: course.shortName,
+                    registrationId: course.registrationId,
+                    startDate: convertDateStringFromServer(course.startDate),
+                    endDate: convertDateStringFromServer(course.endDate),
+                    description: course.description,
+                    numberOfStudents: course.numberOfStudents,
+                })),
+            ),
+        );
     }
 
     /**
@@ -461,14 +450,6 @@ export class CourseManagementService implements OnDestroy {
 
     getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
         return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
-    }
-
-    /**
-     * Loads the full grade breakdown for export.
-     * @param courseId - the id of the course
-     */
-    findGradeScores(courseId: number): Observable<CourseGradeInformationDTO> {
-        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores/overview`);
     }
 
     /**

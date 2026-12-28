@@ -29,8 +29,10 @@ for other workloads. Keep the worker process in an isolated VM.
 
 ## Offline Java build image (Gradle and Maven)
 
-This image has an independent toolchain version, like the build agents' build images.
-The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
+For coordinated Java toolchain upgrades, publish the sandbox and the Java grading image with the same new tag.
+An image-specific fix can ship independently. The two images have separate caches, so verify that both
+build the updated exercises offline.
+The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-9`.
 It reuses a cached image or pulls it when missing, then uses the immutable local image ID.
 Normal Artemis upgrades and PR builds use the same default; no per-commit image is required.
 
@@ -72,9 +74,12 @@ and then offline. It uses the exercise templates' Gradle wrapper, Java 25 toolch
 Ares 2 policy and dependency versions, and a checksum-verified Maven distribution.
 The fixture has no static code analysis or sequential tests.
 
-After Gradle fills its cache, the image enables offline mode in `init.d/offline.init.gradle`.
-Otherwise Gradle can try to contact a Maven Central mirror before checking the cached
-Plugin Portal and Maven Central entries. The image build disables networking and
+The image downloads Maven and resolves dependencies and plugins for both build tools
+exclusively through TUM AET Reposilite. Before updating Maven, verify that the mirror
+serves the new distribution archive and check both pinned digests.
+Gradle keeps the mirror in `init.d/repositories.init.gradle` because the repository URL
+identifies the cached metadata. After warming, `init.d/offline.init.gradle` disables
+network access for Gradle. The image build disables networking and
 tests the Gradle harness with and without a mirror. The worker needs no mirror
 configuration. Exercises with additional dependencies or different repositories
 may need a custom image. Never copy repository credentials into it.
@@ -166,5 +171,5 @@ To qualify another toolchain:
 5. Deploy a worker with that adapter, image and toolchain ID. Core reserves only matching capacity;
    both ends check toolchain and image identity. Missing or duplicate adapters prevent startup.
 
-The non-Java fake adapter in `DefaultGenerationEngineTest` verifies the dispatch boundary, not
-production Python support. Java Gradle remains the only qualified production combination.
+The Java adapter supports Gradle and Maven. The fake adapter in `DefaultGenerationEngineTest`
+only tests dispatch to another toolchain. It does not enable Python in production.

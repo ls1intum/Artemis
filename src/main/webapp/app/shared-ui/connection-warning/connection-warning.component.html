@@ -2,7 +2,11 @@
 <ng-template #panel>
     <div class="connection-warning-panel pointer-events-none shadow-xl" role="alert" data-testid="connection-warning-panel">
         <fa-icon [icon]="faExclamationCircle" size="2x" />
-        <div jhiTranslate="artemisApp.disconnectedAlert"></div>
+        @if (sessionEnded()) {
+            <div jhiTranslate="artemisApp.sessionEndedAlert"></div>
+        } @else {
+            <div jhiTranslate="artemisApp.disconnectedAlert"></div>
+        }
         <jhi-close-circle (click)="close()" />
     </div>
 </ng-template>

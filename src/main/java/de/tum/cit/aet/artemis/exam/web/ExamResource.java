@@ -1039,9 +1039,9 @@ public class ExamResource {
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
             @Valid @RequestBody ScorePageRequestDTO request) {
-        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
-                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+        var access = examAccessService.checkScoreAccess(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page(access.userId(), "exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, access.accuracyOfScores()),
                 ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
@@ -1374,13 +1374,13 @@ public class ExamResource {
         // get all students enrolled in the course
         log.debug("REST request to add all students to exam {} with courseId {}", examId, courseId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        var exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Registration of course students is only allowed for real exams", ENTITY_NAME, "AddCourseStudentsOnlyForRealExams");
         }
 
-        examRegistrationService.addAllStudentsOfCourseToExam(courseId, exam);
+        examRegistrationService.addAllStudentsOfCourseToExam(exam);
         return ResponseEntity.ok().build();
     }
 
@@ -1410,7 +1410,7 @@ public class ExamResource {
             throw new EntityNotFoundException("User with login " + studentLogin + " does not exist");
         }
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deletion of users is only allowed for real exams", ENTITY_NAME, "unregisterStudentsOnlyForRealExams");
@@ -1440,7 +1440,7 @@ public class ExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deregister students is only allowed for real exams", ENTITY_NAME, "unregisterAllOnlyForRealExams");
@@ -1484,8 +1484,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamForOverviewDTO>> getExamsForCourseOverview(@PathVariable long courseId) {
         log.debug("REST request to get the exams of course {} for the course overview", courseId);
-        User user = userRepository.getUser();
-        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, user.getId(), ZonedDateTime.now()));
+        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, userRepository.getCurrentUserLogin(), ZonedDateTime.now()));
     }
 
     /**
@@ -1500,8 +1499,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamSidebarDataDTO>> getSidebarDataForRealExams(@PathVariable long courseId) {
         log.debug("REST request to get sidebar data for exams in course {}", courseId);
-        User user = userRepository.getUser();
-        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), user.getId());
+        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), userRepository.getUserIdElseThrow());
         return ResponseEntity.ok(sidebarData);
     }
 

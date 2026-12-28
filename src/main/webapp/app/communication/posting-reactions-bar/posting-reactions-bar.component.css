@@ -5,8 +5,8 @@
 }
 
 .reaction-button {
-    background: var(--reaction-button-default-color);
-    color: var(--communication-gray);
+    background: var(--raised-bg);
+    color: var(--text-body-secondary);
     border: none;
     border-radius: 1rem;
     align-items: center;
@@ -15,8 +15,8 @@
 }
 
 .reaction-button.open-selector {
-    box-shadow: inset 0 0 0 1px var(--communication-gray);
-    background: var(--reaction-button-hover-color);
+    box-shadow: inset 0 0 0 1px var(--text-body-secondary);
+    background: var(--module-bg);
 }
 
 .reaction-button fa-icon {
@@ -25,18 +25,18 @@
 }
 
 .reaction-button .emoji-count {
-    color: var(--reaction-button-emoji-count-color);
+    color: var(--body-color);
     padding-left: 0.2em;
 }
 
 .reaction-button .emoji-count.reaction-count--reacted {
     font-weight: 600;
-    color: var(--reaction-button-reacted-accent-color);
+    color: var(--tumaet-ui-accent-color);
 }
 
 .reaction-button:not(.reaction-button--not-hoverable):hover {
-    box-shadow: inset 0 0 0 1px var(--communication-gray);
-    background: var(--reaction-button-hover-color);
+    box-shadow: inset 0 0 0 1px var(--text-body-secondary);
+    background: var(--module-bg);
 }
 
 .reaction-button:active {
@@ -44,21 +44,22 @@
 }
 
 .reaction-button.reaction-button--reacted {
-    box-shadow: inset 0 0 0 1px var(--reaction-button-reacted-accent-color);
-    background: var(--reaction-button-reacted-color);
+    box-shadow: inset 0 0 0 1px var(--primary);
+    background: var(--primary-bg);
 }
 
 /*
  * The edit action is a kit button for its colour, but it sits among the pills above and must have their metrics. Without
- * this it kept the padding of a small kit button, was taller than the other actions and shifted the whole row.
+ * this it kept the size of a button, was taller than the other actions and shifted the whole row.
  */
 .reaction-edit-button {
     box-sizing: border-box;
     height: 1.2rem;
+    min-height: 0;
     padding-block: 0;
     padding-inline: 0.5rem;
     border-radius: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1;
 }
 
@@ -68,8 +69,8 @@
 }
 
 .search-result-in-answers-info {
-    color: var(--artemis-alert-info-color);
-    background: var(--artemis-alert-info-background);
+    color: var(--body-color);
+    background: var(--primary-bg);
     border-radius: 1rem;
     align-items: center;
     height: 1.2rem;
@@ -77,7 +78,7 @@
 }
 
 .search-result-in-answers-info .ng-fa-icon {
-    color: var(--artemis-alert-info-border);
+    color: var(--primary);
     justify-content: center;
     display: inline-flex;
     padding-left: 0.3rem;

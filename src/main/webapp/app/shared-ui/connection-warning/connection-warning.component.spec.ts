@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 import { JhiConnectionWarningComponent } from 'app/shared-ui/connection-warning/connection-warning.component';
@@ -12,26 +13,25 @@ describe('ConnectionWarning', () => {
     let component: JhiConnectionWarningComponent;
     let subject: BehaviorSubject<ConnectionState>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.useFakeTimers();
 
         subject = new BehaviorSubject<ConnectionState>(new ConnectionState(true, true));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: WebsocketService,
                     useValue: {
                         connectionState: subject.asObservable(),
+                        sessionEnded: signal(false),
                     },
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(JhiConnectionWarningComponent);
-                component = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(JhiConnectionWarningComponent);
+        component = fixture.componentInstance;
     });
 
     afterEach(() => {
@@ -70,6 +70,18 @@ describe('ConnectionWarning', () => {
         expect(component.isOpen()).toBe(false);
         expect(warningDiv.nativeElement.getAttribute('aria-expanded')).toBe('false');
         expect(warningDiv.classes['disconnected']).not.toBeTruthy();
+    });
+
+    it('explains a remote sign-out instead of reporting a lost network connection', () => {
+        fixture.detectChanges();
+        TestBed.inject(WebsocketService).sessionEnded.set(true);
+        subject.next(new ConnectionState(false, true));
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+
+        const panel = document.querySelector('[data-testid="connection-warning-panel"]');
+        expect(panel?.querySelector('[jhiTranslate="artemisApp.sessionEndedAlert"]')).not.toBeNull();
+        expect(panel?.querySelector('[jhiTranslate="artemisApp.disconnectedAlert"]')).toBeNull();
     });
 
     it('should keep a dismissed warning closed during the same disconnection', () => {

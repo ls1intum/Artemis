@@ -154,12 +154,6 @@ examples.forEach((activeConversation) => {
             expect(component).toBeTruthy();
         });
 
-        it('should set initial values correctly', () => {
-            fixture.componentRef.setInput('course', course);
-            component._activeConversation.set(activeConversation);
-            component.posts.set([examplePost]);
-        });
-
         it('should fetch posts on next page fetch', () => {
             const getFilteredPostSpy = vi.spyOn(communicationService, 'getFilteredPosts');
             component.searchText = 'loremIpsum';
@@ -182,7 +176,7 @@ examples.forEach((activeConversation) => {
             expect(storeSpy).toHaveBeenCalledWith(`${component.sessionStorageKey}${activeConversationId}`, 15);
         });
 
-        it('should scroll to the last selected element or fetch next page if not found', () => {
+        it('should scroll to the last selected element or fetch next page if not found', async () => {
             const mockMessages = [
                 { post: vi.fn().mockReturnValue({ id: 1 }), elementRef: { nativeElement: { scrollIntoView: vi.fn(), offsetTop: 0 } } },
                 { post: vi.fn().mockReturnValue({ id: 2 }), elementRef: { nativeElement: { scrollIntoView: vi.fn(), offsetTop: 100 } } },
@@ -192,12 +186,12 @@ examples.forEach((activeConversation) => {
             const fetchNextPageSpy = vi.spyOn(component, 'fetchNextPage').mockImplementation(() => {});
             const existingScrollPosition = 1;
 
-            component.goToLastSelectedElement(existingScrollPosition, false);
+            await component.goToLastSelectedElement(existingScrollPosition, false);
             vi.advanceTimersByTime(0);
             expect(fetchNextPageSpy).not.toHaveBeenCalled();
 
             const nonExistingScrollPosition = 999;
-            component.goToLastSelectedElement(nonExistingScrollPosition, false);
+            await component.goToLastSelectedElement(nonExistingScrollPosition, false);
             vi.advanceTimersByTime(0);
 
             expect(fetchNextPageSpy).toHaveBeenCalled();

@@ -222,6 +222,14 @@ describe('OnlineUnitFormComponent', () => {
         expect(onlineUnitFormComponent.isFormValid()).toBe(false);
     });
 
+    it('should know whether a new item holds input', () => {
+        onlineUnitFormComponentFixture.detectChanges();
+        expect(onlineUnitFormComponent.hasInput()).toBe(false);
+
+        onlineUnitFormComponent.descriptionControl!.setValue('Chapter 3');
+        expect(onlineUnitFormComponent.hasInput()).toBe(true);
+    });
+
     describe('when the item saves itself', () => {
         let changes: UnitFormChange<OnlineUnitFormData>[];
 

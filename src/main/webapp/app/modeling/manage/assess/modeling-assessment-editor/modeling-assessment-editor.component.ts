@@ -446,11 +446,11 @@ export class ModelingAssessmentEditorComponent implements OnInit {
             return;
         }
         this.complaintService.findBySubmissionIdForAssessment(this.submission()!.id!).subscribe({
-            next: (res) => {
-                if (!res.body) {
+            next: (complaint) => {
+                if (!complaint) {
                     return;
                 }
-                this.complaint.set(this.complaintService.convertComplaintFromServer(res.body, this.result()));
+                this.complaint.set(this.complaintService.convertComplaintFromServer(complaint, this.result()));
             },
             error: () => {
                 this.onError();
@@ -655,9 +655,9 @@ export class ModelingAssessmentEditorComponent implements OnInit {
         const complaintResponse = this.complaintService.getComplaintResponseForUpdateAfterComplaint(assessmentAfterComplaint.complaintResponse);
 
         this.modelingAssessmentService.updateAssessmentAfterComplaint(feedbacks, complaintResponse, this.submission()!.id!, this.result()?.assessmentNote?.note).subscribe({
-            next: (response) => {
+            next: (result) => {
                 assessmentAfterComplaint.onSuccess();
-                this.result.set(response.body!);
+                this.result.set(result);
                 this.alertService.closeAll();
                 this.alertService.success('artemisApp.modelingAssessmentEditor.messages.updateAfterComplaintSuccessful');
             },

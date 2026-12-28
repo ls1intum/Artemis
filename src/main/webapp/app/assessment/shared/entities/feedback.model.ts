@@ -8,12 +8,12 @@ import { GradingInstructionDTO } from 'app/exercise/shared/exercise-update-share
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 
 export enum FeedbackHighlightColor {
-    RED = 'rgba(219, 53, 69, 0.6)',
+    RED = 'color-mix(in srgb, var(--danger) 60%, transparent)',
     // Apollon paints this behind an element's own white body, so a low alpha washed out to nothing on the canvas.
-    CYAN = 'rgba(23, 162, 184, 0.6)',
-    BLUE = 'rgba(0, 123, 255, 0.6)',
-    YELLOW = 'rgba(255, 193, 7, 0.6)',
-    GREEN = 'rgba(40, 167, 69, 0.6)',
+    CYAN = 'color-mix(in srgb, var(--category-sky) 80%, transparent)',
+    BLUE = 'color-mix(in srgb, var(--primary) 60%, transparent)',
+    YELLOW = 'color-mix(in srgb, var(--warning) 60%, transparent)',
+    GREEN = 'color-mix(in srgb, var(--success) 60%, transparent)',
 }
 
 export type FeedbackSeverity = 'high' | 'medium' | 'low';

@@ -1,11 +1,17 @@
 <!-- Only the modeling editor may sit flush, because it draws its own frame. Before the participation starts there is
      no editor panel, so the problem statement takes the left panel, and flush would put its text on the panel edge. -->
+@if (learningPathLink(); as link) {
+    <a tumAetUiButton class="mb-2 self-start" [routerLink]="link" data-testid="learning-path-open-exercise">
+        {{ 'artemisApp.conversationsLayout.goToExercise' | artemisTranslate }}
+    </a>
+}
 <jhi-resizable-panels
     class="h-full! flex-auto overflow-hidden!"
     [useViewportWidthForCollapse]="true"
     [flushLeftPanel]="exercise().type === ExerciseType.MODELING && showEditorPanel()"
     [leftMinWidthPx]="320"
     storageKey="exercise-details-split"
+    [collapsedStateStorageKey]="showEditorPanel() ? undefined : 'course-side-panel-collapsed-' + courseId()"
 >
     @if (showEditorPanel()) {
         <ng-template jhiPanel [label]="editorLabelKey()" [icon]="getIcon(exercise().type)">
@@ -60,10 +66,10 @@
                             </dd>
                         }
                         @if (exampleSolutionInfo()?.exampleSolution) {
-                            <dd class="max-w-max bg-(--editor-outline-background)" [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
+                            <dd class="max-w-max bg-(--raised-bg)" [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
                         }
                         @if (exercise().type === ExerciseType.PROGRAMMING) {
-                            <dd class="max-w-max bg-(--editor-outline-background)">
+                            <dd class="max-w-max bg-(--raised-bg)">
                                 <jhi-programming-exercise-example-solution-repo-download
                                     class="ms-2"
                                     [exerciseId]="exercise().id!"
@@ -72,7 +78,7 @@
                                 />
                             </dd>
                             @if (exampleSolutionInfo()?.programmingExercise?.releaseTestsWithExampleSolution) {
-                                <dd class="max-w-max bg-(--editor-outline-background)">
+                                <dd class="max-w-max bg-(--raised-bg)">
                                     <jhi-programming-exercise-example-solution-repo-download
                                         class="ms-2"
                                         [exerciseId]="exercise().id!"

@@ -21,8 +21,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -41,7 +39,7 @@ import de.tum.cit.aet.artemis.course.service.CourseDemoService;
 import de.tum.cit.aet.artemis.demo.service.DemoCourseContentSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoDataSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoExerciseSeedingService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
@@ -59,8 +57,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurati
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The titles and the reason identify the demo tutorial groups and the free period on every startup, so they are spelled out here.
     private static final String MONDAY_GROUP = "Monday Tutorial";
@@ -167,8 +164,8 @@ class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationI
         seed();
 
         Course course = demoCourse();
-        assertThat(courseAvailableTabsService.getAvailableTabs(course, userTestRepository.findOneByLogin(UserDemoService.DEMO_STUDENT_LOGIN).orElseThrow()).tutorialGroups())
-                .as("the course shows its tutorial groups").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(course.getId(), UserDemoService.DEMO_STUDENT_LOGIN).tutorialGroups()).as("the course shows its tutorial groups")
+                .isTrue();
 
         Map<String, TutorialGroupSummaryDTO> groups = request
                 .getList("/api/tutorialgroup/courses/" + course.getId() + "/tutorial-groups", HttpStatus.OK, TutorialGroupSummaryDTO.class).stream()

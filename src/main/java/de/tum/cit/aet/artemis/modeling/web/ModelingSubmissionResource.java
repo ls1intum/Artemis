@@ -349,7 +349,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
         log.debug("REST request to get a modeling submission without assessment");
         final var exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        final var user = userRepository.getUserWithAuthorities();
+        final var user = userRepository.getUserWithCourseRolesAndAuthorities();
 
         if (!(exercise instanceof final ModelingExercise modelingExercise)) {
             throw new BadRequestAlertException("The exerciseId does not belong to a modeling exercise", ENTITY_NAME, "wrongExerciseType");
@@ -362,7 +362,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
         this.modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, correctionRound);
 
         // Check if the limit of simultaneously locked submissions has been reached
-        modelingSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId());
+        modelingSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
 
         var submission = modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(lockSubmission, correctionRound, modelingExercise, isExamMode).orElse(null);
 
@@ -394,8 +394,9 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
      * @param studentParticipation the validated student participation
      * @param modelingExercise     the validated modeling exercise
      * @param staffView            whether the endpoint selects the staff editor projection
+     * @param includeOwner         whether this viewer may see the participation owner
      */
-    private record ValidationResult(StudentParticipation studentParticipation, ModelingExercise modelingExercise, boolean staffView) {
+    private record ValidationResult(StudentParticipation studentParticipation, ModelingExercise modelingExercise, boolean staffView, boolean includeOwner) {
     }
 
     /**
@@ -412,14 +413,16 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
      *
      * @param participationId the ID of the student participation to validate
      * @param staffView       whether to authorize the fixed staff editor audience
+     * @param history         whether this request needs every submission and result
      * @return a {@link ValidationResult} containing the validated participation, modeling exercise, and permission flag
      * @throws BadRequestAlertException   if the participation has a null exercise or if the exercise is not a {@link ModelingExercise}
      * @throws AccessForbiddenException   if the user does not have the required access rights to view the participation
      * @throws ExamApiNotPresentException if the exam access API is required but not present
      */
-    private ValidationResult validateParticipation(long participationId, boolean staffView) {
-        var studentParticipation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);
-        var user = userRepository.getUserWithAuthorities();
+    private ValidationResult validateParticipation(long participationId, boolean staffView, boolean history) {
+        var studentParticipation = history ? studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId)
+                : studentParticipationRepository.findEditorContextById(participationId).orElseThrow(() -> new EntityNotFoundException("StudentParticipation", participationId));
+        var user = staffView ? userRepository.getUserWithAuthorities() : null;
         var exercise = studentParticipation.getExercise();
 
         if (exercise == null) {
@@ -433,7 +436,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
             throw new BadRequestAlertException("The exercise of the student participation is not a modeling exercise", ENTITY_NAME, "wrongExerciseType");
         }
 
-        if (!staffView && !authCheckService.isOwnerOfParticipation(studentParticipation, user)) {
+        if (!staffView && !authCheckService.isOwnerOfParticipation(studentParticipation)) {
             throw new AccessForbiddenException("You are not allowed to access this modeling submission.");
         }
 
@@ -447,7 +450,8 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
                 api.checkIfOwnerAllowedToGetExamResult(modelingExercise, studentParticipation);
             }
         }
-        return new ValidationResult(studentParticipation, modelingExercise, staffView);
+        boolean includeOwner = !staffView || authCheckService.isAtLeastInstructorForExercise(exercise, user) || authCheckService.isOwnerOfParticipation(studentParticipation, user);
+        return new ValidationResult(studentParticipation, modelingExercise, staffView, includeOwner);
     }
 
     /**
@@ -477,23 +481,17 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
     private ResponseEntity<ModelingSubmissionResponseDTO> getLatestModelingSubmission(long participationId, boolean staffView) {
         log.debug("REST request to get latest modeling submission for participation: {}", participationId);
-        var validationResult = validateParticipation(participationId, staffView);
+        var validationResult = validateParticipation(participationId, staffView, false);
         var studentParticipation = validationResult.studentParticipation;
         var exercise = validationResult.modelingExercise;
         // Decided before the exercise is stripped below, as it resolves the course through the exam of an exam exercise
-        boolean includeOwner = mayIncludeParticipationOwner(studentParticipation, exercise, staffView);
+        boolean includeOwner = validationResult.includeOwner;
 
-        Optional<Submission> optionalLatestSubmission = studentParticipation.findLatestSubmission();
-        ModelingSubmission modelingSubmission;
-        if (optionalLatestSubmission.isEmpty()) {
-            // this should never happen as the submission is initialized along with the participation when the exercise is started
-            modelingSubmission = new ModelingSubmission();
-            modelingSubmission.setParticipation(studentParticipation);
-        }
-        else {
-            // only try to get and set the model if the modelingSubmission existed before
-            modelingSubmission = (ModelingSubmission) optionalLatestSubmission.get();
-        }
+        // Use the same tie and missing-date rules as the history view. Only the selected model needs feedback.
+        ModelingSubmission modelingSubmission = modelingSubmissionRepository.findEditorSubmissionDates(participationId).stream()
+                .max((a, b) -> Submission.compareSubmissionDates(a.submissionDate(), a.id(), b.submissionDate(), b.id()))
+                .flatMap(row -> modelingSubmissionRepository.findEditorSubmissionByParticipationIdAndId(participationId, row.id())).orElseGet(ModelingSubmission::new);
+        modelingSubmission.setParticipation(studentParticipation);
 
         // Filter each result: a newer AI request must not make an older unfinished manual assessment visible.
         boolean assessmentPeriodOver = ExerciseDateService.isAfterAssessmentDueDate(exercise);
@@ -502,10 +500,6 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
         modelingSubmission.setResults(new LinkedHashSet<>(visibleResults));
         if (!staffView) {
             visibleResults.forEach(Result::filterSensitiveInformation);
-        }
-        else {
-            visibleResults.stream().filter(result -> result.getAssessor() != null)
-                    .forEach(result -> result.setAssessor(userRepository.findByIdElseThrow(result.getAssessor().getId())));
         }
 
         // make sure sensitive information are not sent to the client
@@ -519,17 +513,6 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
         // masked/filtered entity is mapped here, so the exercise carries no sensitive information and, for exams, the
         // exercise group carries no exam.
         return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(modelingSubmission, includeOwner));
-    }
-
-    /**
-     * The participation owner is part of the response for the owner and for instructors, but not for tutors who view the participation of somebody else.
-     */
-    private boolean mayIncludeParticipationOwner(StudentParticipation participation, ModelingExercise exercise, boolean staffView) {
-        if (!staffView) {
-            return true;
-        }
-        User user = userRepository.getUser();
-        return authCheckService.isAtLeastInstructorForExercise(exercise, user) || authCheckService.isOwnerOfParticipation(participation, user);
     }
 
     /**
@@ -563,7 +546,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
     private ResponseEntity<List<ModelingSubmissionResponseDTO>> getSubmissionsWithResultsForParticipation(long participationId, boolean staffView) {
         log.debug("REST request to get submissions with results for participation: {}", participationId);
 
-        var validationResult = validateParticipation(participationId, staffView);
+        var validationResult = validateParticipation(participationId, staffView, true);
         var studentParticipation = validationResult.studentParticipation;
         Comparator<Result> resultsByMostRecentCompletion = Comparator.comparing(Result::getCompletionDate, Comparator.nullsFirst(Comparator.naturalOrder())).reversed();
         boolean assessmentPeriodOver = ExerciseDateService.isAfterAssessmentDueDate(validationResult.modelingExercise);
@@ -600,7 +583,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
         // The consumer is the owning student's modeling editor (feedback timeline); include the participation owner so the
         // client can promote an element to the active editor submission and verify ownership.
-        boolean includeOwner = mayIncludeParticipationOwner(studentParticipation, validationResult.modelingExercise, staffView);
+        boolean includeOwner = validationResult.includeOwner;
         List<ModelingSubmissionResponseDTO> submissionDTOs = submissionsWithResults.stream()
                 .map(submission -> ModelingSubmissionResponseDTO.of((ModelingSubmission) submission, includeOwner)).toList();
         return ResponseEntity.ok().body(submissionDTOs);

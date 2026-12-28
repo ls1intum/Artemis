@@ -214,12 +214,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(statsForDashboardDTO.getNumberOfSubmissions().inTime()).isZero();
         assertThat(statsForDashboardDTO.getTotalNumberOfAssessments()).isZero();
         assertThat(statsForDashboardDTO.getNumberOfAutomaticAssistedAssessments().inTime()).isZero();
-
-        for (Exercise exercise : course.getExercises()) {
-            StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK, StatsForDashboardDTO.class);
-            assertThat(stats.getNumberOfComplaints()).isZero();
-            assertThat(stats.getNumberOfMoreFeedbackRequests()).isZero();
-        }
+        assertThat(statsForDashboardDTO.getNumberOfComplaints()).isZero();
+        assertThat(statsForDashboardDTO.getNumberOfMoreFeedbackRequests()).isZero();
     }
 
     @Test
@@ -373,6 +369,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var staffTitles = request.getList("/api/exercise/courses/" + course.getId() + "/exercise-titles/for-staff", HttpStatus.OK, ExerciseTitleDTO.class);
         assertThat(staffTitles).extracting(ExerciseTitleDTO::id).containsExactly(exercise.getId());
         request.get("/api/exercise/exercises/" + exercise.getId() + "/for-staff", HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.OK, String.class)).isEqualTo(exercise.getTitle());
     }
 
     @Test
@@ -383,6 +380,16 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
         request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void titleOfUnreleasedExerciseIsForbiddenForStudents() throws Exception {
+        var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
+        var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+        exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        exerciseRepository.save(exercise);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     @ParameterizedTest
@@ -1266,8 +1273,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         for (Course course : courses) {
             var tutors = findTutors(course);
             for (Exercise exercise : course.getExercises()) {
+                queryInterceptor.startQueryCount();
                 StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK,
                         StatsForDashboardDTO.class);
+                assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(3);
                 assertThat(stats.getTotalNumberOfAssessments()).as("Number of in-time assessments is correct").isZero();
 
                 assertThat(stats.getTutorLeaderboardEntries()).as("Number of tutor leaderboard entries is correct").hasSameSizeAs(tutors);
@@ -1311,13 +1320,13 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testResetExercise() throws Exception {
         List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, NUMBER_OF_TUTORS);
-        for (Course course : courses) {
-            for (Exercise exercise : course.getExercises()) {
-                request.delete("/api/exercise/exercises/" + exercise.getId() + "/reset", HttpStatus.OK);
-                assertThat(exercise.getStudentParticipations()).as("Student participations have been deleted").isEmpty();
-                assertThat(exercise.getTutorParticipations()).as("Tutor participations have been deleted").isEmpty();
-                assertThat(participationRepository.findWithIndividualDueDateByExerciseId(exercise.getId())).isEmpty();
-            }
+        List<Long> exerciseIds = courses.stream().flatMap(course -> course.getExercises().stream()).map(Exercise::getId).toList();
+        assertThat(exerciseIds).as("At least one exercise has participations before the reset")
+                .anySatisfy(exerciseId -> assertThat(participationRepository.countByExerciseId(exerciseId)).isPositive());
+
+        for (long exerciseId : exerciseIds) {
+            request.delete("/api/exercise/exercises/" + exerciseId + "/reset", HttpStatus.OK);
+            assertThat(participationRepository.countByExerciseId(exerciseId)).as("Student participations have been deleted").isZero();
         }
     }
 
@@ -1387,7 +1396,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         testGetExerciseTitle();
 
         // exam exercise
-        testGetExamExerciseTitle();
+        TextExercise examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        request.get("/api/exercise/exercises/" + examExercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     private void testGetExerciseTitle() throws Exception {

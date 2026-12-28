@@ -50,7 +50,11 @@
             "sundayShort": "So"
         },
         "importTable": {
-            "searchPlaceholder": "Suchen"
+            "searchPlaceholder": "Nach Titel suchen",
+            "selectPage": "Alle auf dieser Seite auswählen",
+            "selected": "{{ count }} ausgewählt",
+            "clearSelection": "Auswahl aufheben",
+            "importSelected": "Importieren ({{ count }})"
         },
         "search": {
             "title": "Suchen",
@@ -254,13 +258,6 @@
                 "shortAnswerMapping": "Kurzantwort-Zuordnung",
                 "programmingExerciseTestCase": "Programmingaufgabentestfall",
                 "exerciseHint": "Aufgabenhinweis",
-                "exerciseTypes": {
-                    "programming": "Programmierung",
-                    "modeling": "Modellierung",
-                    "text": "Text",
-                    "fileUpload": "Datei-Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Beitrag",
                     "answerPost": "Antwort",
@@ -336,7 +333,6 @@
                 "collapseMenu": "Menü einklappen (Strg + M)",
                 "expandMenu": "Menü ausklappen (Strg + M)",
                 "upcomingExamsAndExercises": "Kommende Prüfungen & Übungen",
-                "userManagement": "Verwaltung von Nutzer:innen",
                 "organizationManagement": "Organisationsverwaltung",
                 "systemNotifications": "Systemmitteilungen",
                 "courseRequests": "Kursanfragen",
@@ -563,11 +559,7 @@
             "addTutorial": "Tutorium hinzufügen",
             "addExam": "Klausur hinzufügen",
             "addCompetency": "Kompetenz hinzufügen",
-            "addFaq": "FAQ hinzufügen",
-            "addStudent": "Studierenden hinzufügen",
-            "addTutor": "Tutor:in hinzufügen",
-            "addEditor": "Editor:in hinzufügen",
-            "addInstructor": "Lehrenden hinzufügen"
+            "addFaq": "FAQ hinzufügen"
         },
         "detail": {
             "field": "Feld",
@@ -618,7 +610,7 @@
             "number": "Dieses Feld muss eine Zahl sein.",
             "datetimelocal": "Dieses Feld muss eine Datums- und Zeitangabe enthalten.",
             "patternLogin": "Dieses Feld darf nur Buchstaben, Ziffern und E-Mail-Adressen enthalten.",
-            "invalidPattern": "Dieses Feld beinhaltet ein ungültiges E-Mail Muster."
+            "invalidPattern": "Das ist kein gültiges Muster. Gib einen regulären Ausdruck ein, zum Beispiel .*@example\\.org"
         },
         "timeZoneWarning": "Du befindest dich aktuell in der {{ timeZone }} Zeitzone.",
         "dateMissingOrNotValid": "'{{labelName}}' fehlt/ungültig",

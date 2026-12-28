@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ForwardedMessageRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -56,19 +57,20 @@ public class ForwardedMessageService {
     }
 
     /**
-     * Finds messages the user can read in their original conversation, including channel and Iris visibility rules.
+     * Resolve source access with the same course role used to filter unpublished replies.
      *
-     * @param sources  messages to check
-     * @param type     source message type
-     * @param courseId course containing the messages
-     * @param user     requesting user
-     * @return IDs whose original conversation the user can access
+     * @param sources the postings in the request
+     * @param type    the type of the postings
+     * @param viewer  the authorized viewer
+     * @return the IDs whose original conversation the viewer can access
      */
-    public Set<Long> findDirectlyAccessibleIds(Collection<? extends Posting> sources, PostingType type, Long courseId, User user) {
+    public Set<Long> findDirectlyAccessibleIds(Collection<? extends Posting> sources, PostingType type, CourseViewerDTO viewer) {
+        return findDirectlyAccessibleIds(sources, type, viewer.userId(), viewer.staff());
+    }
+
+    private Set<Long> findDirectlyAccessibleIds(Collection<? extends Posting> sources, PostingType type, long userId, boolean isTutor) {
         Set<Long> ids = sources.stream().map(Posting::getId).collect(Collectors.toSet());
-        Set<Long> accessible = type == PostingType.POST ? postRepository.findAccessiblePostIds(ids, user.getId())
-                : answerPostRepository.findAccessibleAnswerPostIds(ids, user.getId());
-        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId);
+        Set<Long> accessible = type == PostingType.POST ? postRepository.findAccessiblePostIds(ids, userId) : answerPostRepository.findAccessibleAnswerPostIds(ids, userId);
         return sources.stream().filter(source -> accessible.contains(source.getId()) && isVisible(source, isTutor)).map(Posting::getId).collect(Collectors.toSet());
     }
 
@@ -82,8 +84,11 @@ public class ForwardedMessageService {
      * @return source IDs readable through existing forwards
      */
     public Set<Long> findAccessibleSourceIds(Collection<Long> sourceIds, PostingType type, Long courseId, User user) {
-        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId);
-        return forwardedMessageRepository.findAccessibleSourceIds(sourceIds, type, courseId, user.getId(), isTutor, ZonedDateTime.now(), User.IRIS_BOT_LOGIN);
+        return findAccessibleSourceIds(sourceIds, type, courseId, user.getId(), authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId));
+    }
+
+    public Set<Long> findAccessibleSourceIds(Collection<Long> sourceIds, PostingType type, long courseId, long userId, boolean isTutor) {
+        return forwardedMessageRepository.findAccessibleSourceIds(sourceIds, type, courseId, userId, isTutor, ZonedDateTime.now(), User.IRIS_BOT_LOGIN);
     }
 
     /**
@@ -119,7 +124,8 @@ public class ForwardedMessageService {
         var sharingConfiguration = course.getCourseInformationSharingConfiguration();
         boolean destinationEnabled = destinationConversation instanceof Channel ? sharingConfiguration.isAnyCommunicationEnabled() : sharingConfiguration.isMessagingEnabled();
         if (!destination.getAuthor().getId().equals(user.getId()) || !destinationEnabled
-                || !findDirectlyAccessibleIds(List.of(destination), destinationType, courseId, user).contains(destination.getId())) {
+                || !findDirectlyAccessibleIds(List.of(destination), destinationType, user.getId(), authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user))
+                        .contains(destination.getId())) {
             throw new AccessForbiddenException("You may only attach a forwarded message to your own accessible message.");
         }
         if (destinationConversation instanceof Channel channel) {
@@ -133,11 +139,12 @@ public class ForwardedMessageService {
         Long sourceCourseId = sourceConversation.getCourse().getId();
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, sourceConversation.getCourse(), user);
         // Pending Iris replies are not published to students, including through onward forwards.
-        if (source instanceof AnswerPost answer && answer.isUnverifiedIrisReply() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(sourceCourseId)) {
+        boolean sourceStaff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(sourceCourseId, user);
+        if (source instanceof AnswerPost answer && answer.isUnverifiedIrisReply() && !sourceStaff) {
             throw new AccessForbiddenException("The source reply has not been published.");
         }
-        if (!findDirectlyAccessibleIds(List.of(source), forward.getSourceType(), sourceCourseId, user).contains(source.getId())
-                && !findAccessibleSourceIds(Set.of(source.getId()), forward.getSourceType(), sourceCourseId, user).contains(source.getId())) {
+        if (!findDirectlyAccessibleIds(List.of(source), forward.getSourceType(), user.getId(), sourceStaff).contains(source.getId())
+                && !findAccessibleSourceIds(Set.of(source.getId()), forward.getSourceType(), sourceCourseId, user.getId(), sourceStaff).contains(source.getId())) {
             throw new AccessForbiddenException("You do not have access to the source message.");
         }
         // A course mismatch may be reported only after both messages are known to be accessible.

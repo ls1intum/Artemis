@@ -8,8 +8,8 @@ describe('MatchPercentageInfoModalComponent', () => {
     let component: MatchPercentageInfoModalComponent;
     let fixture: ComponentFixture<MatchPercentageInfoModalComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 

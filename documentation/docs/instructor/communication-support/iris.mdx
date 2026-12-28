@@ -2,7 +2,7 @@
 id: iris
 title: Iris, the AI Tutor
 sidebar_label: Iris
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -18,7 +18,7 @@ exercise and their latest work as context, so a question does not have to be exp
 it is built to guide rather than to answer: Artemis will not let it hand over a complete solution however you
 configure it.
 
-You decide two things per course — whether Iris is available at all, and how much help it gives.
+You decide per course whether Iris is available at all, how much help it gives, and whether it offers help on its own.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -31,14 +31,15 @@ You decide two things per course — whether Iris is available at all, and how m
 ## Turning Iris On
 
 **Iris** in the course management opens the settings, which are separate from the rest of the
-[course configuration](/instructor/course-management/course-configuration). The switch at the top decides whether
-every student in the course can use Iris; nothing below it applies while it is off.
+[course configuration](/instructor/course-management/course-configuration). **Iris** in the section **General** decides
+whether Iris is available in this course. Each student chooses whether to use it. The other settings for your course appear
+while Iris is enabled.
 
-<Image src={irisSettings} alt="Iris settings for a course, with the support level, its example conversation and the guidelines field" size={ImageSize.large} caption="The Iris settings of a course" />
+<Image src={irisSettings} alt="Iris settings for a course, with the support level, its example conversation, the guidelines field and the proactive help" size={ImageSize.large} caption="The Iris settings of a course" />
 
-**Save Changes** applies what you have set. **Reset to Default** puts the support level back to **Moderate** and
-clears the guidelines, and touches nothing else: whether Iris is enabled, and the administrative settings, are left
-as they are. It is a way to undo your tuning, not a way to switch Iris off.
+Nothing changes for your students until you select **Save**. This includes switching Iris on or off. **Reset to Default**
+puts the support level back to **Moderate** and clears the guidelines. It leaves all other settings as they are, and it
+also needs **Save**.
 
 ## Level of Instructional Support
 
@@ -84,7 +85,7 @@ Iris stricter than the support level already makes it.
 <Callout variant={CalloutVariant.info}>
 
   Whatever you write here, Artemis is globally restricted from providing complete solutions or full code blocks. The
-  settings page says so beneath the guidelines field, and that restriction is not yours to relax.
+  settings page says so below the guidelines, and that restriction is not yours to relax.
 
 </Callout>
 
@@ -99,15 +100,12 @@ In non-tutorial lectures, students can also open an Attachment Video Unit that h
 material. This follows from enabling Iris for the course; there is no separate lecture setting, and no other unit
 type offers the view.
 
-Before anything else happens, each student is asked to choose whether they want to use cloud AI at all — a choice
-they make once, for themselves, and which you cannot make for them.
-
-That means enabling Iris does not oblige anyone to use it, and a course cannot depend on every student having done
-so. See [Iris](/student/learning-content/iris) for the student's side of it, which is worth reading before you set the
-support level.
+Students can [choose their AI mode](/student/getting-started/ai-experience) and change
+it later. Make sure students who decline can complete the exercise using the problem
+statement and course materials. See [Iris](/student/learning-content/iris) for the student view.
 
 ## Rate Limits and Variants
 
-Two further settings sit on an **Admin** tab of the same page and are not yours to change: the pipeline **variant**
-Iris runs, and a **rate limit** of so many requests per timeframe. The page shows the effective limit for your course,
-so if students report Iris refusing to answer, that figure is the first thing to check with your administrator.
+The section **Administrator Settings**, which only administrators see, has two further settings: the pipeline **variant**
+Iris runs, and a **rate limit** of so many requests per timeframe. It also shows the effective limit for your course. If
+students report that Iris refuses to answer, ask your administrator to check this limit first.
