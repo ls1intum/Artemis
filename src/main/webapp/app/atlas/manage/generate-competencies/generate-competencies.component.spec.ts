@@ -37,10 +37,10 @@ describe('GenerateCompetenciesComponent', () => {
     type GenerationUpdate = { runState: IrisRunState; result?: CompetencyRecommendation[] };
     let mockWebSocketSubject: Subject<GenerationUpdate>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         mockWebSocketSubject = new Subject<GenerationUpdate>();
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 GenerateCompetenciesComponent,
                 CompetencyRecommendationDetailComponent,
@@ -69,12 +69,10 @@ describe('GenerateCompetenciesComponent', () => {
                 ArtemisTranslatePipe,
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(GenerateCompetenciesComponent);
-                comp = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(GenerateCompetenciesComponent);
+        comp = fixture.componentInstance;
     });
 
     afterEach(() => {

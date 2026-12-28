@@ -236,7 +236,7 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
 
         try (var reader = Files.newBufferedReader(extractedZipDirPath.resolve("science_events.csv")); var csvParser = CSVParser.parse(reader, format)) {
             var records = csvParser.getRecords();
-            assertThat(records.size()).isEqualTo(events.size());
+            assertThat(records).hasSize(events.size());
             for (var record : records) {
                 var scienceEvent = new ScienceEvent();
                 scienceEvent.setTimestamp(ZonedDateTime.parse(record.get("timestamp")));

@@ -4,8 +4,8 @@ import { Component, inject, input, output, signal, viewChild } from '@angular/co
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -14,11 +14,10 @@ import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseGroupImportResultDTO } from 'app/exam/shared/entities/exam-import-result.model';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { ExamExerciseImportComponent } from 'app/exam/manage/exams/exam-exercise-import/exam-exercise-import.component';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { ImportComponent } from 'app/shared-ui/import/import.component';
 import { onError } from 'app/foundation/util/global.utils';
-import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { ExamImportPagingService } from 'app/exam/manage/exams/exam-import/exam-import-paging.service';
 import { ExamImportProgressDialogComponent } from 'app/exam/manage/exams/exam-import/exam-import-progress-dialog.component';
@@ -29,12 +28,11 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
     selector: 'jhi-exam-import',
     templateUrl: './exam-import.component.html',
     imports: [
-        FormsModule,
         TranslateDirective,
-        ArtemisTranslatePipe,
+        ImportRowDetailsComponent,
         FaIconComponent,
         TumAetUiButtonDirective,
-        TumAetUiInputDirective,
+        TumAetUiSearchFieldComponent,
         TumAetUiPaginatorComponent,
         TumAetUiTableDirective,
         TumAetUiTableSortableColumnComponent,

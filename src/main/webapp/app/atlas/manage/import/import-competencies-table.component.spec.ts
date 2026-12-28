@@ -4,7 +4,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { MockDirective } from 'ng-mocks';
-import { ImportCompetenciesTableComponent } from 'app/atlas/manage/import/import-competencies-table.component';
+import { CompetencySelectionChange, ImportCompetenciesTableComponent } from 'app/atlas/manage/import/import-competencies-table.component';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TranslateService } from '@ngx-translate/core';
@@ -23,6 +23,8 @@ describe('ImportCompetenciesTableComponent', () => {
         componentFixture = TestBed.createComponent(ImportCompetenciesTableComponent);
         component = componentFixture.componentInstance;
         componentFixture.componentRef.setInput('content', { resultsOnPage: [], numberOfPages: 1 });
+        componentFixture.componentRef.setInput('emptyTitle', 'empty');
+        componentFixture.componentRef.setInput('selectedIds', new Set());
         componentFixture.componentRef.setInput('search', {
             sortedColumn: 'ID',
             sortingOrder: SortingOrder.DESCENDING,
@@ -38,6 +40,26 @@ describe('ImportCompetenciesTableComponent', () => {
     it('should initialize', () => {
         componentFixture.detectChanges();
         expect(component).toBeDefined();
+    });
+
+    it('should select one competency or all of the page that the course does not have yet', () => {
+        const competencies = [{ id: 1 }, { id: 2 }, { id: 3 }];
+        componentFixture.componentRef.setInput('content', { resultsOnPage: competencies, numberOfPages: 1 });
+        componentFixture.componentRef.setInput('selectedIds', new Set([1]));
+        componentFixture.componentRef.setInput('disabledIds', [3]);
+        componentFixture.detectChanges();
+        const changes: CompetencySelectionChange[] = [];
+        component.selectionChange.subscribe((change) => changes.push(change));
+        const checkbox = (id: string): HTMLInputElement => componentFixture.nativeElement.querySelector('#import-competency-select-' + id);
+
+        expect(checkbox('1').checked).toBe(true);
+        expect(checkbox('3').disabled).toBe(true);
+        checkbox('1').click();
+        checkbox('page').click();
+        expect(changes).toEqual([
+            { competencies: [{ id: 1 }], selected: false },
+            { competencies: [{ id: 1 }, { id: 2 }], selected: true },
+        ]);
     });
 
     it('should change page', () => {

@@ -36,8 +36,8 @@ public final class WeaviateTestContainerFactory {
      */
     public static synchronized WeaviateContainer getContainer() {
         if (!initialized) {
-            initialized = true;
             instance = tryStart();
+            initialized = true;
         }
         return instance;
     }

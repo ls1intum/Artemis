@@ -36,6 +36,8 @@ export abstract class AbstractExerciseFeedback {
     }
 
     async complain(complaint: string) {
+        // The exercise page routes to the participation and is built a second time then, which closes a form that is already open.
+        await this.page.waitForURL(/-exercises\/\d+\/(participate|code-editor)\/\d+/);
         const complainButton = this.page.locator('#complain');
         await Commands.reloadUntilFound(this.page, complainButton);
         await complainButton.click();

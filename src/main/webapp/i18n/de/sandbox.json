@@ -152,7 +152,6 @@
                     "nothing": "Alles ist gespeichert.",
                     "editorsOnly": "Nur Editor:innen und Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
                     "discard": "Verwerfen",
-                    "save": "Richtlinien speichern",
                     "review": "Prüfen und speichern"
                 },
                 "policy": {

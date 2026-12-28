@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-27
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -25,17 +25,25 @@ Two things in the tests repository control the sandbox:
   classes in `theFollowingClassesAreTestClasses` and the resources the student code may use in
   `theFollowingResourceAccessesArePermitted`. The [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
   describes every key.
-- **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
-
-  ```java
-  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-  ```
-
+- **The `@Policy` annotation** on each test class, which names the policy file the class enforces.
   With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
   a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
   which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
   own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
   sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
+
+When adding a test class, choose the annotation that matches the layout of the tests repository.
+New sequential Java exercises have a separate policy for each stage.
+
+| Test class | Annotation |
+| --- | --- |
+| Any test in an exercise with a shared root policy | `@de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")` |
+| Structural test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "structural/SecurityPolicy.yaml")` |
+| Behavior test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "behavior/SecurityPolicy.yaml")` |
+
+List each test class in the policy for its own stage. Ares 2.2.2 checks that every listed class has been compiled,
+and the behavior tests are still uncompiled when the structural tests run. If the solution needs an additional
+package in both stages, add it to both policies.
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
@@ -111,6 +119,7 @@ lists the reasons, which can be:
 - A `@Policy` annotation is on a method that is not a test, on one of several test methods with the same name
   (including a test method the class inherits), on a field or a nested class, or on an annotation type.
 - Tests or Ares annotations are inside a nested class or an interface.
+- A test class extends a nested class, so Artemis cannot tell which tests it inherits through it.
 - A test method has an active `@Policy` annotation of its own, although the annotation of its test class switches
   the sandbox off.
 - A test class inherits a test method with its own `@Policy` annotation from another test class without overriding
@@ -210,13 +219,14 @@ of a test class in the tests repository first.
 ## Choose the Framework Version
 
 **Framework version** is the Ares version pinned in the build file of the tests repository. Artemis supports Ares
-2.2.1 and later. By default, the version the Java templates use is the only one you can select. Administrators can
+2.2.1 and later. New Java exercises use Ares 2.2.2 by default. Existing exercises keep their pinned version.
+By default, you can select only the version used by the Java templates. Administrators can
 offer further versions with the `artemis.sandbox.supported-versions` setting; it should only
 list published versions, and versions older than 2.2.1 are ignored.
 
 Newer versions support more policy settings and fix sandbox issues, so keep the latest one unless you have a reason
 not to. Choose an older version only if an exercise must keep behaving exactly as it did with it, for example during a
-running course. The selector shows the versions as plain numbers, such as `2.2.1 (latest)`.
+running course. The selector shows the versions as plain numbers, such as `2.2.2 (latest)`.
 
 The version can be changed while the sandbox is **Configured** or **Misconfigured**, and the change is again one
 commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector is locked:

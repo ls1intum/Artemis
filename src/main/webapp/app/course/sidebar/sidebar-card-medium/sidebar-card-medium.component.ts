@@ -56,7 +56,8 @@ export class SidebarCardMediumComponent {
         }
 
         this.storeTargetComponentSubRoute();
-        if (this.itemSelected()) {
+        // Exercise links already navigate to the details route. A parent hop from a live quiz treats "quiz-exercises" as an ID.
+        if (this.itemSelected() && this.sidebarType() !== 'exercise') {
             this.refreshChildComponent();
         }
     }

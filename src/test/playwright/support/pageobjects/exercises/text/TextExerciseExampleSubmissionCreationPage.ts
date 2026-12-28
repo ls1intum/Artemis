@@ -12,11 +12,11 @@ export class TextExerciseExampleSubmissionCreationPage {
     }
 
     getInstructionsRootElement() {
-        return this.page.locator('[data-testid="instructions"]');
+        return this.page.getByTestId('instructions');
     }
 
     async typeExampleSubmission(example: string) {
-        await this.page.locator('[data-testid="example-text-submission-input"]').fill(example);
+        await this.page.getByTestId('example-text-submission-input').fill(example);
     }
 
     async clickCreateNewExampleSubmission() {

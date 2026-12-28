@@ -755,8 +755,27 @@ public class ProgrammingExerciseRepositoryService {
         final Optional<Resource> stagePomXml = getStagePomXml(templatePath, projectTemplatePath, isMaven);
 
         // This is done to prepare for a feature where instructors/tas can add multiple build stages.
-        setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, BuildStage.STRUCTURAL);
-        setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, BuildStage.BEHAVIOR);
+        Resource stagePolicy = resourceLoaderService.getResource(templatePath.resolve("stageSecurityPolicy.yaml"));
+        for (BuildStage stage : BuildStage.values()) {
+            setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, stage);
+            if (stagePolicy.exists()) {
+                setupStagePolicy(repoLocalPath, stagePolicy, stage, isMaven);
+            }
+        }
+        if (stagePolicy.exists()) {
+            Files.deleteIfExists(repoLocalPath.resolve("SecurityPolicy.yaml"));
+        }
+    }
+
+    // Ares 2.2.2 verifies every listed class before running a test. The next stage has not been compiled yet.
+    private static void setupStagePolicy(Path repository, Resource template, BuildStage stage, boolean isMaven) throws IOException {
+        Path stageDirectory = repository.resolve(stage.getTemplateDirectory());
+        Path policy = stageDirectory.resolve("SecurityPolicy.yaml");
+        FileUtils.copyInputStreamToFile(template.getInputStream(), policy.toFile());
+        FileUtil.replacePlaceholderSections(policy, Map.of("structural", stage == BuildStage.STRUCTURAL, "behavior", stage == BuildStage.BEHAVIOR));
+        FileUtil.replaceVariablesInFile(policy, Map.of("${buildTool}", isMaven ? "MAVEN" : "GRADLE"));
+        FileUtil.replaceVariablesInFileRecursive(stageDirectory.resolve(TEST_DIR),
+                Map.of("\"SecurityPolicy.yaml\"", "\"" + stage.getTemplateDirectory() + "/SecurityPolicy.yaml\""));
     }
 
     private Optional<Resource> getStagePomXml(final Path templatePath, final Path projectTemplatePath, final boolean isMaven) {
@@ -779,10 +798,7 @@ public class ProgrammingExerciseRepositoryService {
         STRUCTURAL, BEHAVIOR;
 
         Path getTemplateDirectory() {
-            return switch (this) {
-                case STRUCTURAL -> Path.of("structural");
-                case BEHAVIOR -> Path.of("behavior");
-            };
+            return Path.of(name().toLowerCase(Locale.ROOT));
         }
     }
 

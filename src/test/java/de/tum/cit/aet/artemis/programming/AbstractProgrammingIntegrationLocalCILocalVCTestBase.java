@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.programming;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Locale;
 
 import org.apache.sshd.server.SshServer;
 import org.junit.jupiter.api.AfterEach;
@@ -13,8 +12,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import com.github.dockerjava.api.DockerClient;
-
-import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
@@ -179,7 +176,7 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTestBase exten
     protected abstract String getTestPrefix();
 
     @BeforeEach
-    void initUsersAndExercise() throws JacksonException {
+    void initUsersAndExercise() {
         // The port cannot be injected into the LocalVCLocalCITestService because {local.server.port} is not available when the class is instantiated.
         // Thus, "inject" the port from here.
         localVCLocalCITestService.setPort(port);
@@ -194,39 +191,26 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTestBase exten
         instructor1 = users.stream().filter(user -> instructor1Login.equals(user.getLogin())).findFirst().orElseThrow();
         instructor2Login = testPrefix + "instructor2";
         instructor2 = users.stream().filter(user -> instructor2Login.equals(user.getLogin())).findFirst().orElseThrow();
-        course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(testPrefix);
+        course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(testPrefix, (exercise, buildConfig) -> {
+            exercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+            exercise.setProjectType(ProjectType.PLAIN_GRADLE);
+            exercise.setAllowOfflineIde(true);
+            var defaultPhases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(exercise, buildConfig);
+            var defaultDockerImage = buildPhasesTemplateService.getDefaultDockerImageFor(exercise);
+            buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(defaultPhases, defaultDockerImage).toBuildPlanConfiguration());
+        });
         // Explicitly remove instructor2 (not in course by design)
         userUtilService.unenrollUserFromCourse(instructor2, course);
-        programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+        long exerciseId = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class).getId();
+        programmingExercise = programmingExerciseRepository.findWithAllParticipationsById(exerciseId).orElseThrow();
         projectKey1 = programmingExercise.getProjectKey();
-        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
-        programmingExercise.setProjectType(ProjectType.PLAIN_GRADLE);
-        programmingExercise.setAllowOfflineIde(true);
-        programmingExercise.setTestRepositoryUri(localVCBaseUri + "/git/" + projectKey1 + "/" + projectKey1.toLowerCase(Locale.ROOT) + "-tests.git");
-        // The configuration is a row of its own, so it is read before it is changed.
-        var buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId());
-        var defaultPhases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(programmingExercise, buildConfig);
-        var defaultDockerImage = buildPhasesTemplateService.getDefaultDockerImageFor(programmingExercise);
-        var buildPlanPhasesDTO = new BuildPlanPhasesDTO(defaultPhases, defaultDockerImage);
-        buildConfig.setBuildPlanConfiguration(buildPlanPhasesDTO.toBuildPlanConfiguration());
-        programmingExerciseBuildConfigRepository.save(buildConfig);
-        // Capture the managed entity returned by merge() to avoid stale detached entity issues
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseRepository.findWithAllParticipationsById(programmingExercise.getId()).orElseThrow();
         staticCodeAnalysisService.createDefaultCategories(programmingExercise);
 
-        // Set the correct repository URIs for the template and the solution participation.
-        templateRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, "exercise");
         templateParticipation = programmingExercise.getTemplateParticipation();
-        templateParticipation.setRepositoryUri(localVCBaseUri + "/git/" + projectKey1 + "/" + templateRepositorySlug + ".git");
-        templateProgrammingExerciseParticipationRepository.save(templateParticipation);
-        solutionRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, "solution");
+        templateRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, "exercise");
         solutionParticipation = programmingExercise.getSolutionParticipation();
-        solutionParticipation.setRepositoryUri(localVCBaseUri + "/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git");
-        solutionProgrammingExerciseParticipationRepository.save(solutionParticipation);
-
+        solutionRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, "solution");
         assignmentRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, student1Login);
-
         testsRepositorySlug = localVCLocalCITestService.getRepositorySlug(projectKey1, "tests");
 
         localVCLocalCITestService.addTestCases(programmingExercise);

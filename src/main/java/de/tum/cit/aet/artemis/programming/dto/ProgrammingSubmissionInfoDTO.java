@@ -5,8 +5,6 @@ import java.time.ZonedDateTime;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-
 /**
  * Minimal information about a (pending) programming submission needed by the client to display the build state of a
  * participation. Deliberately excludes results, participation, and all other entity data: a pending submission has no
@@ -18,8 +16,4 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ProgrammingSubmissionInfoDTO(long id, String commitHash, ZonedDateTime submissionDate) implements Serializable {
-
-    public static ProgrammingSubmissionInfoDTO of(ProgrammingSubmission submission) {
-        return new ProgrammingSubmissionInfoDTO(submission.getId(), submission.getCommitHash(), submission.getSubmissionDate());
-    }
 }

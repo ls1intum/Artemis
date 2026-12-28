@@ -9,7 +9,6 @@ import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.atlas.profile.util.LearnerProfileUtilService;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
-import de.tum.cit.aet.artemis.core.util.CourseTestService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -99,9 +98,6 @@ public abstract class AbstractProgrammingIntegrationJenkinsLocalVCBatchTest exte
 
     @Autowired
     protected ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
-
-    @Autowired
-    protected CourseTestService courseTestService;
 
     @Autowired
     protected CourseUtilService courseUtilService;

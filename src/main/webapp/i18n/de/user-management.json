@@ -136,6 +136,7 @@
             "deactivated": "Deaktiviert",
             "isTestUser": "Testkonto",
             "isTestUserTooltip": "Markiert dieses Konto als Test- oder QA-Konto. Testkonten werden aus allen Nutzungsstatistiken ausgeschlossen (z. B. den Admin-Diagrammen und der Zahl aktiver Nutzer:innen). Dieses Kennzeichen wird explizit verwaltet und ist unabhängig vom Login.",
+            "account": "Konto",
             "globalRoles": "Globale Rollen",
             "roles": {
                 "superAdmin": "Super-Administrator:in",

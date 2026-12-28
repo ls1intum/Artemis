@@ -19,8 +19,8 @@ describe('MultipleChoiceQuestionComponent', () => {
     let component: MultipleChoiceQuestionComponent;
     let artemisMarkdownService: ArtemisMarkdownService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [FontAwesomeModule, MultipleChoiceQuestionComponent, MockPipe(ArtemisTranslatePipe), MockComponent(QuizScoringInfoStudentModalComponent)],
             providers: [ArtemisMarkdownService, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();

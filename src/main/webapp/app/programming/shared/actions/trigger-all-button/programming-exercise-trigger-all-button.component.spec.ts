@@ -32,8 +32,8 @@ describe('ProgrammingExercise Trigger All Button Component', () => {
     let submissionService: ProgrammingSubmissionService;
     let dialogService: TumAetUiDialogService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TumAetUiDialogService, useClass: MockDialogService },
                 LocalStorageService,

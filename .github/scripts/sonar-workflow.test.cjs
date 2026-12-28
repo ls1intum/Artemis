@@ -25,7 +25,7 @@ function fixture() {
         jobs: [
             { name: 'Test / Client Tests', conclusion: 'success' },
             { name: 'Test / Server Tests Report', conclusion: 'success' },
-            ...Array.from({ length: 7 }, (_, i) => ({ name: `Test / Server Tests (shard-${i})`, conclusion: 'success' })),
+            ...Array.from({ length: 4 }, (_, i) => ({ name: `Test / Server Tests (shard-${i})`, conclusion: 'success' })),
             { name: 'Quality / Server Code Style', conclusion: 'failure' },
         ],
     };

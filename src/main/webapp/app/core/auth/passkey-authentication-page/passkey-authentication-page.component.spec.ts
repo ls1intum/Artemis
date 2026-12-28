@@ -26,8 +26,8 @@ describe('PasskeyAuthenticationPageComponent', () => {
     let alertService: AlertService;
     let router: Router;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [PasskeyAuthenticationPageComponent],
             providers: [
                 { provide: AccountService, useClass: MockAccountService },

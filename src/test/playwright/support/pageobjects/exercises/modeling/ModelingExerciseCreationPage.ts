@@ -17,7 +17,6 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
 
     async setPoints(points: number) {
         const pointsField = this.page.locator('#field_points');
-        await pointsField.clear();
         await pointsField.fill(points.toString());
     }
 
@@ -34,7 +33,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async includeInOverallScore(selection: string = 'Optional') {
-        await this.page.locator('[data-testid="modeling-includeInScore-picker"]').getByTestId('picker-option').filter({ hasText: selection }).click({ force: true });
+        await this.page.getByTestId('modeling-includeInScore-picker').getByTestId('picker-option').filter({ hasText: selection }).click();
     }
 
     override async setReleaseDate(date: Dayjs) {
@@ -57,7 +56,6 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
 
     private async setTimelineDate(label: string, date: Dayjs) {
         const dateInput = this.page.getByLabel(label, { exact: true });
-        await dateInput.waitFor({ state: 'visible' });
         await dateInput.fill(date.format(TIMELINE_DATE_FORMAT));
         await dateInput.press('Tab');
     }

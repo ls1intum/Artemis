@@ -1,27 +1,14 @@
 import { Page, expect } from '@playwright/test';
 import { Fixtures } from '../../../fixtures/fixtures';
-import { annotateRecovery, getExercise } from '../../utils';
+import { getExercise } from '../../utils';
 import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
-import { Dayjs } from 'dayjs';
+import { annotateRecovery } from '../../recovery';
 
 export class ExamParticipationActions {
     protected readonly page: Page;
 
     constructor(page: Page) {
         this.page = page;
-    }
-
-    async selectExerciseOnOverview(index: number) {
-        await this.page.getByTestId('exercise-table').locator(`tr:nth-child(${index}) a`).click();
-    }
-
-    async clickSaveAndContinue() {
-        await this.page.click('#save');
-    }
-
-    async checkExerciseTitle(exerciseID: number, title: string) {
-        const exercise = getExercise(this.page, exerciseID);
-        await expect(exercise.locator('.exercise-title')).toContainText(title);
     }
 
     async checkExerciseProblemStatementDifference(differenceSlices: TextDifferenceSlice[]) {
@@ -50,7 +37,7 @@ export class ExamParticipationActions {
     }
 
     async checkExamTitle(title: string) {
-        await expect(this.page.locator('[data-testid="exam-title"]')).toContainText(title);
+        await expect(this.page.getByTestId('exam-title')).toContainText(title);
     }
 
     /**
@@ -80,7 +67,7 @@ export class ExamParticipationActions {
     }
 
     async checkExamFinishedTitle(title: string) {
-        await expect(this.page.locator('[data-testid="exam-finished-title"]')).toContainText(title, { timeout: 40000 });
+        await expect(this.page.getByTestId('exam-finished-title')).toContainText(title, { timeout: 40000 });
     }
 
     async checkExamFullnameInputExists() {
@@ -91,25 +78,6 @@ export class ExamParticipationActions {
 
     async checkYourFullname(name: string) {
         await expect(this.page.locator('#your-name')).toContainText(name, { timeout: 30000 });
-    }
-
-    async checkExamTimeLeft(timeLeft: string) {
-        await expect(this.page.locator('[data-testid="displayTime"]').getByText(timeLeft)).toBeVisible();
-    }
-
-    async checkExamTimeChangeDialog(previousWorkingTime: string, newWorkingTime: string, announcementTime: Dayjs, authorUsername: string, message: string) {
-        const timeChangeDialog = this.page.getByRole('dialog').first();
-        await expect(timeChangeDialog.getByTestId('old-time').getByText(previousWorkingTime)).toBeVisible();
-        await expect(timeChangeDialog.getByTestId('new-time').getByText(newWorkingTime)).toBeVisible();
-        const timeFormat = 'MMM D, YYYY HH:mm';
-        const announcementTimeFormatted = announcementTime.format(timeFormat);
-        const announcementTimeAfterMinute = announcementTime.add(1, 'minute').format(timeFormat);
-        await expect(timeChangeDialog.getByTestId('live-event-date').getByText(new RegExp(`(${announcementTimeFormatted}|${announcementTimeAfterMinute})`))).toBeVisible();
-        await expect(timeChangeDialog.getByTestId('live-event-content').getByText(message)).toBeVisible();
-    }
-
-    async closeDialog() {
-        await this.page.locator('button', { hasText: 'Acknowledge' }).nth(0).click({ force: true, timeout: 5000 });
     }
 
     async verifyExerciseTitleOnFinalPage(exerciseID: number, exerciseTitle: string): Promise<void> {
