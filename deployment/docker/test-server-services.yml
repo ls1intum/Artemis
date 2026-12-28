@@ -43,6 +43,8 @@ services:
                 ARTEMIS_ROLE: buildagent
         pull_policy: always
         restart: always
+        # same reason as in artemis.yml
+        stop_grace_period: 60s
         networks: [artemis]
         group_add:
             - ${DOCKER_GROUP_ID:-0}

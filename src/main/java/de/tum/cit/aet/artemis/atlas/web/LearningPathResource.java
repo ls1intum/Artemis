@@ -268,7 +268,7 @@ public class LearningPathResource {
         LearningPath learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
         User user = userRepository.getUser();
 
-        checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.of(user));
+        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.of(user));
 
         return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.getCourse().getId(), learningPath.getUser().getId()));
     }
@@ -314,7 +314,7 @@ public class LearningPathResource {
         log.debug("REST request to get navigation for learning path with id: {} relative to learning object with id: {} and type: {} in competency with id: {}", learningPathId,
                 learningObjectId, learningObjectType, competencyId);
         var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        checkLearningPathAccessElseThrow(Optional.empty(), learningPath, Optional.empty());
+        checkLearningPathOwnerElseThrow(learningPath);
 
         return ResponseEntity
                 .ok(learningPathNavigationService.getNavigationRelativeToLearningObject(learningPath, learningObjectId, learningObjectType, competencyId, repeatedTest));
@@ -336,7 +336,7 @@ public class LearningPathResource {
     public ResponseEntity<LearningPathNavigationDTO> getLearningPathNavigation(@PathVariable long learningPathId) {
         log.debug("REST request to get navigation for learning path with id: {}", learningPathId);
         var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        checkLearningPathAccessElseThrow(Optional.empty(), learningPath, Optional.empty());
+        checkLearningPathOwnerElseThrow(learningPath);
         return ResponseEntity.ok(learningPathNavigationService.getNavigation(learningPath));
     }
 
@@ -431,7 +431,7 @@ public class LearningPathResource {
     public ResponseEntity<Set<CompetencyProgressForLearningPathDTO>> getCompetencyProgressForLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get competency progress for learning path: {}", learningPathId);
         var learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
-        checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.empty());
+        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.empty());
         return ResponseEntity.ok(learningPathRepository.findPublishedProgress(learningPath.getCourse().getId(), learningPath.getUser().getId()));
     }
 
@@ -451,7 +451,7 @@ public class LearningPathResource {
         log.debug("REST request to get competency order for learning path: {}", learningPathId);
         final var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
 
-        checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.empty());
+        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.empty());
 
         var recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath);
         List<CompetencyNameDTO> competencyNames = recommendationState.recommendedOrderOfCompetencies().stream()
@@ -479,7 +479,7 @@ public class LearningPathResource {
         final var learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
         final var user = userRepository.getUserWithAuthorities();
 
-        checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.of(user));
+        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.of(user));
         if (learningPath.getCompetencies().stream().noneMatch(competency -> competency.getId() == competencyId)) {
             throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
         }
@@ -491,14 +491,21 @@ public class LearningPathResource {
      * Checks if the user has access to the learning path. This is the case if the user is the owner of the learning path or an instructor in the course.
      * If not, an AccessForbiddenException is thrown.
      *
-     * @param optionalCourse the optional course for which to check the access. If empty, the course is not checked.
-     * @param learningPath   the learning path to check the access for
-     * @param optionalUser   the optional user for which to check the access. If empty, the current user is used.
+     * @param course       the course whose instructors may view this path
+     * @param learningPath the learning path to check the access for
+     * @param optionalUser the optional user for which to check the access. If empty, the current user is used.
      */
-    private void checkLearningPathAccessElseThrow(Optional<Course> optionalCourse, LearningPath learningPath, Optional<User> optionalUser) {
+    private void checkLearningPathAccessElseThrow(Course course, LearningPath learningPath, Optional<User> optionalUser) {
         User user = optionalUser.orElseGet(userRepository::getUserWithAuthorities);
-        if (!user.equals(learningPath.getUser()) && optionalCourse.map(course -> !authorizationCheckService.isAtLeastInstructorInCourse(course, user)).orElse(true)) {
+        if (!user.equals(learningPath.getUser()) && !authorizationCheckService.isAtLeastInstructorInCourse(course, user)) {
             throw new AccessForbiddenException("You are not allowed to access another user's learning path.");
         }
     }
+
+    private void checkLearningPathOwnerElseThrow(LearningPath learningPath) {
+        if (!userRepository.getCurrentUserLogin().equals(learningPath.getUser().getLogin())) {
+            throw new AccessForbiddenException("You are not allowed to access another user's learning path.");
+        }
+    }
+
 }

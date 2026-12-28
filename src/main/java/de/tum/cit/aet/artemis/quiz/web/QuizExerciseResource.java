@@ -280,7 +280,7 @@ public class QuizExerciseResource {
         }
 
         // get the batch for synchronized quiz exercises and start-now action; otherwise it doesn't matter
-        var quizBatch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, "any").orElse(null);
+        var quizBatch = quizBatchService.getQuizBatchTimingForStudent(quizExercise, "any").orElse(null);
 
         // notify websocket channel of changes to the quiz exercise
         quizMessagingService.sendQuizExerciseToSubscribedClients(quizExercise, quizBatch, action);

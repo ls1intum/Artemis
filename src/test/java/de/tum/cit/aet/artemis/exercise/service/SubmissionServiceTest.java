@@ -685,7 +685,10 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         complaintUtilService.addComplaintToSubmission(submissionWithRequestSameTutor, TEST_PREFIX + "student2", ComplaintType.MORE_FEEDBACK);
         complaintUtilService.addComplaintToSubmission(submissionWithRequestOtherTutor, TEST_PREFIX + "student3", ComplaintType.MORE_FEEDBACK);
 
-        List<SubmissionWithComplaintDTO> dtoList = submissionService.getSubmissionsWithMoreFeedbackRequestsForExercise(examTextExercise.getId());
+        var counts = assertThatDb(() -> complaintRepository.countForDashboard(Set.of(examTextExercise.getId()), false)).hasBeenCalledTimes(1);
+        assertThat(counts).isEqualTo(new ComplaintRepository.DashboardCounts(0, 0, 2, 0));
+
+        var dtoList = assertThatDb(() -> submissionService.getSubmissionsWithMoreFeedbackRequestsForExercise(examTextExercise.getId())).hasBeenCalledAtMostTimes(8);
 
         List<Long> submissionIdsFromDTO = dtoList.stream().map(SubmissionWithComplaintDTO::submission).filter(Objects::nonNull).map(SubmissionResponseDTO::id).toList();
         List<ComplaintDTO> requestsFromDTO = dtoList.stream().map(SubmissionWithComplaintDTO::complaint).filter(Objects::nonNull).toList();
