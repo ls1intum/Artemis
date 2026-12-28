@@ -443,12 +443,18 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         attachmentOfAttachmentVideoUnit.setDisplayPageNumbers(List.of(75, 76, 77));
         attachmentRepository.save(attachmentOfAttachmentVideoUnit);
 
+        queryInterceptor.startQueryCount();
         LectureDetailsDTO receivedLectureWithDetails = request.get("/api/lecture/lectures/" + lecture1.getId() + "/details", HttpStatus.OK, LectureDetailsDTO.class);
         assertThat(receivedLectureWithDetails.id()).isEqualTo(lecture1.getId());
         assertThat(receivedLectureWithDetails.lectureUnits()).hasSize(4);
         LectureDetailsDTO.ExerciseUnitDTO exerciseUnitDTO = (LectureDetailsDTO.ExerciseUnitDTO) receivedLectureWithDetails.lectureUnits().stream()
                 .filter(unit -> unit instanceof LectureDetailsDTO.ExerciseUnitDTO).toList().getFirst();
-        assertThat(exerciseUnitDTO.competencyLinks()).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_exercise ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join course "));
+        assertThat(exerciseUnitDTO.competencyLinks()).singleElement().satisfies(link -> {
+            assertThat(link.competency()).isEqualTo(new LectureDetailsDTO.CompetencyDTO(competency.getId(), competency.getTitle(), competency.getTaxonomy()));
+            assertThat(link.generatedByAi()).isFalse();
+        });
         // the exercise is projected as on the course overview; the lecture page renders it with the same exercise row
         assertThat(exerciseUnitDTO.exercise().id()).isEqualTo(textExercise.getId());
         assertThat(exerciseUnitDTO.exercise().type()).isEqualTo(textExercise.getExerciseType());

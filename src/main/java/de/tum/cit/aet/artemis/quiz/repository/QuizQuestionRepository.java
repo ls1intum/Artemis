@@ -11,13 +11,15 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
+import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
 
 /**
  * Spring Data JPA repository for the QuizQuestion entity.
@@ -36,11 +38,16 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
-            SELECT question
-            FROM DragAndDropQuestion question
-            WHERE question.id = :questionId
+            SELECT e
+            FROM DragAndDropQuestion q
+                JOIN q.exercise e
+                JOIN FETCH e.exerciseGroup g
+                JOIN FETCH g.exam exam
+                JOIN FETCH exam.course
+            WHERE q.id = :questionId
+                AND g.id = :exerciseGroupId
             """)
-    Optional<DragAndDropQuestion> findDnDQuestionById(@Param("questionId") long questionId);
+    Optional<QuizExercise> findExamQuizForPicture(long questionId, long exerciseGroupId);
 
     @Query("""
             SELECT q
@@ -71,10 +78,6 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             """)
     long countAllQuizQuestionsByCourseIdBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now);
 
-    default DragAndDropQuestion findDnDQuestionByIdOrElseThrow(Long questionId) {
-        return getValueElseThrow(findDnDQuestionById(questionId), questionId);
-    }
-
     @Query("""
             SELECT q
             FROM QuizQuestion q
@@ -95,4 +98,17 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     default QuizQuestion findByIdAndCourseIdWithDueDateBeforeElseThrow(long questionId, long courseId, ZonedDateTime now) {
         return getValueElseThrow(findByIdAndCourseIdWithDueDateBefore(questionId, courseId, now), questionId);
     }
+
+    @Query("""
+            SELECT e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
+            FROM DragAndDropQuestion q
+                JOIN q.exercise e
+            WHERE q.id = :questionId
+            """)
+    Optional<QuizPictureDTO> findPictureByQuestionId(long questionId);
+
+    // The caller already has the quiz and its course or exam.
+    @EntityGraph(attributePaths = { "id" })
+    List<QuizQuestion> findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set<Long> exerciseIds);
+
 }
