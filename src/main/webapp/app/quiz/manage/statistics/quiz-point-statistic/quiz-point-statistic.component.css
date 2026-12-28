@@ -2,10 +2,6 @@
     font-size: var(--text-lg);
 }
 
-.question-title {
-    font-size: var(--text-sm);
-}
-
 .invalid-question {
     color: var(--tumaet-ui-state-danger);
 }
@@ -17,11 +13,5 @@
 @media (max-width: 575.98px) {
     .button-row {
         padding-left: 0;
-    }
-}
-
-@media (max-width: 430px) {
-    .show-solution {
-        margin-bottom: 0.25rem;
     }
 }

@@ -1028,6 +1028,34 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(result.progress()).isEqualTo(learningPath.getProgress());
     }
 
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void testGetRelativeLearningPathNavigationFromMasteredCompetency() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        competencyProgressUtilService.createCompetencyProgress(competencies[0], student, 100, 1);
+
+        final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/relative-navigation?learningObjectId=" + textUnit.getId() + "&learningObjectType="
+                + LearningPathNavigationObjectDTO.LearningObjectType.LECTURE + "&competencyId=" + competencies[0].getId(), HttpStatus.OK, LearningPathNavigationDTO.class);
+
+        verifyNavigationResult(result, null, textUnit, textExercise);
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void testGetRelativeLearningPathNavigationForCompetencyOfAnotherCourse_badRequest() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        final var otherCompetency = competencyUtilService.createCompetency(courseUtilService.createEnrolledCourse(TEST_PREFIX));
+
+        request.get(
+                "/api/atlas/learning-paths/" + learningPath.getId() + "/relative-navigation?learningObjectId=" + textUnit.getId() + "&learningObjectType="
+                        + LearningPathNavigationObjectDTO.LearningObjectType.LECTURE + "&competencyId=" + otherCompetency.getId(),
+                HttpStatus.BAD_REQUEST, LearningPathNavigationDTO.class);
+    }
+
     private static Stream<Arguments> relativeNavigationRepeatedTestProvider() {
         // null: the parameter is not sent, so the server uses its default (false)
         return Stream.of(Arguments.of((Boolean) null, false), Arguments.of(false, false), Arguments.of(true, true));

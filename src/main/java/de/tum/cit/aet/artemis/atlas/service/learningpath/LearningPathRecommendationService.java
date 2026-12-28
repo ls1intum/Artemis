@@ -185,15 +185,16 @@ public class LearningPathRecommendationService {
     /**
      * Finds the next learning object in the learning path. If a current learning object is present, the next learning object must come after it.
      *
-     * @param user                         the user that should get the recommendation
+     * @param learningPath                 the learning path of the user that should get the recommendation
      * @param courseLearnerProfile         the profile the user keeps for the course, read once for the whole navigation
      * @param recommendationState          the current state of the recommendation system
      * @param competenciesForRepeatedTests the competencies that should be repeated
      * @param currentLearningObject        the current learning object or null if the first learning object should be recommended
      * @return the recommended learning object
      */
-    public LearningPathNavigationObjectDTO findLearningObject(User user, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
+    public LearningPathNavigationObjectDTO findLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
             List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
+        User user = learningPath.getUser();
         List<Long> notMasteredCompetencies = recommendationState.recommendedOrderOfCompetencies();
 
         // We only need the completed learning objects if we look for the next learning object after a completed learning object
@@ -204,6 +205,14 @@ public class LearningPathRecommendationService {
         else {
             getLearningObjects = competency -> getOrderOfLearningObjectsForCompetency(competency, user, courseLearnerProfile, currentLearningObject.repeatedTest(),
                     recommendationState);
+        }
+
+        // Went back to a mastered competency -> continue from there in the order of all competencies, which the way back uses as well
+        if (currentLearningObject != null && !currentLearningObject.repeatedTest() && !notMasteredCompetencies.contains(currentLearningObject.competencyId())) {
+            RecommendationState stateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath, recommendationState.clusters());
+            List<CourseCompetency> remainingCompetencies = stateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
+                    .dropWhile(competencyId -> competencyId != currentLearningObject.competencyId()).map(recommendationState.competencyIdMap()::get).toList();
+            return findLearningObjectInCompetencies(remainingCompetencies, false, currentLearningObject, getLearningObjects);
         }
 
         // Finished learning path or finished last competency -> try to find a competency for repetition
