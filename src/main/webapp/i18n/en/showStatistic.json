@@ -22,32 +22,24 @@
                 "yAxes": "Amount"
             },
             "quizStatistic": {
-                "average": "Average",
-                "titleRated": "Quiz Statistic (graded)",
-                "titleUnrated": "Quiz Statistic (ungraded)",
-                "xAxes": "Questions",
-                "yAxes": "Correct Solutions"
+                "average": "On average, <strong>{{ share }}</strong> answered a question correctly, weighted by points",
+                "points": "{{ points }} P",
+                "titleRated": "Correctly answered questions (graded)",
+                "titleUnrated": "Correctly answered questions (ungraded)"
             },
             "questionStatistic": {
                 "titleRated": "Answer Distribution (graded)",
                 "titleUnrated": "Answer Distribution (unrated)",
-                "xAxes": "Answers",
-                "yAxes": "Amount",
                 "correct": "correct",
-                "incorrect": "incorrect"
+                "incorrect": "incorrect",
+                "correctOverall": "<strong>{{ share }}</strong> answered the whole question correctly"
             },
             "dragAndDropQuestionStatistic": {
-                "xAxes": "DropLocation",
-                "yAxes": "Amount",
                 "showSampleSolution": "Show Sample Solution",
                 "hideSampleSolution": "Hide Sample Solution"
             },
             "tooltip": {
-                "participantShare": "{{ count }} of {{ participants }} participants ({{ percent }}%)",
-                "correctSolutions": "{{ count }} of {{ participants }} participants answered this question correctly ({{ percent }}%)",
-                "average": "Average: {{ count }} correct solutions ({{ percent }}% of participants)",
-                "pointRange": "{{ count }} of {{ participants }} participants scored in this range ({{ percent }}%)",
-                "correctOverall": "{{ count }} of {{ participants }} participants answered the whole question correctly ({{ percent }}%)"
+                "pointRange": "{{ count }} of {{ participants }} participants ({{ percent }}%) scored in the range {{ range }}"
             },
             "invalid": "(invalid)",
             "quizHasEnded": "Quiz has ended!",
