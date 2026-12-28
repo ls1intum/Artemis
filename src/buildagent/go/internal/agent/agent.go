@@ -68,7 +68,7 @@ type completion struct {
 	attempt *attempt
 	outcome runner.Outcome
 	item    *model.Result
-	missing bool // the job was not registered at the last try
+	missing time.Time // since when the job is not registered
 }
 
 var errRequeue = errors.New("internal requeue")
@@ -394,16 +394,19 @@ func (a *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	err := a.publish(ctx, done)
-	missing := errors.Is(err, model.ErrMissing)
-	if missing && done.missing {
+	if !errors.Is(err, model.ErrMissing) {
+		done.missing = time.Time{}
+	} else if done.missing.IsZero() {
+		done.missing = time.Now()
+	} else if time.Since(done.missing) >= time.Second {
 		slog.Info("discarded result of a job that is no longer registered", "id", id)
 		err = nil
-	} else if missing || errors.Is(err, model.ErrContended) || errors.Is(err, model.ErrUnavailable) {
+	}
+	if errors.Is(err, model.ErrMissing) || errors.Is(err, model.ErrContended) || errors.Is(err, model.ErrUnavailable) {
 		// Keep the slot occupied and the original completion timestamp.
 		// Neither a lock held by Core nor a restart of the data store may
 		// lose this result or interrupt unrelated builds. Core removes a
 		// canceled job before it sends the command, so wait for that too.
-		done.missing = missing
 		done.attempt.pending = done
 		return nil
 	}

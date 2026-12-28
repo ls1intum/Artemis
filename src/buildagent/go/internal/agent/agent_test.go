@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
@@ -307,38 +308,74 @@ func TestCompletionOfMissingJob(t *testing.T) {
 	cancellation := model.Command{Action: model.Cancel, Target: "missing"}
 	for _, cause := range []error{nil, errRequeue, context.DeadlineExceeded} {
 		for _, canceledAt := range []int{0, 1, -1} {
-			store := &lockedStore{responses: []error{nil, nil}, missing: true}
-			a := New(config.Config{FailureLimit: 2}, store, nil)
-			ctx, cancel := context.WithCancelCause(t.Context())
-			att := &attempt{job: model.Job{ID: "missing"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
-			a.active["missing"] = att
-			if cause != nil {
-				cancel(cause)
-			}
-			done := &completion{attempt: att}
-			for try := range 2 {
-				if try == canceledAt {
-					a.control(cancellation)
+			synctest.Test(t, func(t *testing.T) {
+				store := &lockedStore{responses: []error{nil, nil}, missing: true}
+				a := New(config.Config{FailureLimit: 2}, store, nil)
+				ctx, cancel := context.WithCancelCause(t.Context())
+				att := &attempt{job: model.Job{ID: "missing"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+				a.active["missing"] = att
+				if cause != nil {
+					cancel(cause)
 				}
-				if a.active["missing"] == nil {
-					break
+				done := &completion{attempt: att}
+				for try := 0; try < 2 && a.active["missing"] != nil; try++ {
+					if try == canceledAt {
+						a.control(cancellation)
+					}
+					if err := a.finish(t.Context(), done); err != nil {
+						t.Fatal(err)
+					}
+					if try == 0 && canceledAt != 0 && att.pending == nil {
+						t.Fatal("did not wait for the cancellation")
+					}
+					time.Sleep(time.Second)
 				}
-				if err := a.finish(t.Context(), done); err != nil {
-					t.Fatal(err)
+				published := int64(1)
+				if canceledAt < 0 {
+					published = 0
 				}
-				if try == 0 && canceledAt != 0 && att.pending == nil {
-					t.Fatal("did not wait for the cancellation")
+				if int64(len(store.observed)) != published || a.details.TotalBuilds != published || len(a.active) != 0 {
+					t.Fatalf("cause %v, canceled at %d: %d results", cause, canceledAt, len(store.observed))
 				}
-			}
-			published := int64(1)
-			if canceledAt < 0 {
-				published = 0
-			}
-			if int64(len(store.observed)) != published || a.details.TotalBuilds != published || len(a.active) != 0 {
-				t.Fatalf("cause %v, canceled at %d: %d results", cause, canceledAt, len(store.observed))
-			}
+			})
 		}
 	}
+}
+
+type missingStore struct{ *lab }
+
+func (s *missingStore) Complete(ctx context.Context, item model.Result, canceled bool) (bool, error) {
+	if !canceled {
+		return false, model.ErrMissing
+	}
+	return s.lab.Complete(ctx, item, canceled)
+}
+
+// The first result has already started the retry timer. The second one must
+// still wait a full second for its cancellation.
+func TestMissingJobsWaitSeparately(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := &lab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), completed: make(chan model.Result, 8),
+			registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome), withdrawn: make(chan string, 1)}
+		a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2}, &missingStore{l}, l)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- a.Run(ctx) }()
+		for _, id := range []string{"dropped", "canceled"} {
+			l.submit(id)
+			receive(t, l.started)
+			l.returns <- runner.Outcome{}
+			time.Sleep(900 * time.Millisecond)
+		}
+		l.commands <- model.Command{Action: model.Cancel, Target: "canceled"}
+		if r := receive(t, l.completed); r.BuildJobQueueItem.ID != "canceled" {
+			t.Fatal("published the result of a job without a cancellation")
+		}
+		time.Sleep(3 * time.Second)
+		if cancel(); receive(t, stopped) != nil || len(l.completed) != 0 {
+			t.Fatal("did not finish cleanly")
+		}
+	})
 }
 
 func TestAmbiguousCompletionIsNotReplayed(t *testing.T) {
