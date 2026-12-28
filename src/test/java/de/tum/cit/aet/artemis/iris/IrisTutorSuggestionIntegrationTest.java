@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toInstant;
+import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.messageDTO;
+import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.statusDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -332,6 +334,10 @@ class IrisTutorSuggestionIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(messages.getFirst().getSender()).isEqualTo(IrisMessageSender.ARTIFACT);
         assertThat(messages.get(1).getContent().getFirst().toString()).contains("Test result");
         assertThat(messages.get(1).getSender()).isEqualTo(IrisMessageSender.LLM);
+
+        // Without the final state, the chat of the tutor would show "Thinking..." until a reload
+        verifyWebsocketActivityWasExactly(TEST_PREFIX + "tutor1", String.valueOf(irisSession.id()), messageDTO("Test suggestion"), messageDTO("Test result"),
+                statusDTO(PyrisRunState.FINISHED));
     }
 
     private static String tutorSuggestionUrl(long sessionId) {

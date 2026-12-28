@@ -195,8 +195,7 @@ export class CourseNotificationService implements OnDestroy {
             this.courseNotificationMap[courseId] = [];
         }
 
-        const unreadableCount = this.unreadableNotificationCountMap[courseId] ?? 0;
-        const page = Math.floor((this.courseNotificationMap[courseId].length + unreadableCount) / this.pageSize);
+        const page = Math.floor((this.courseNotificationMap[courseId].length + (this.unreadableNotificationCountMap[courseId] ?? 0)) / this.pageSize);
         const generation = this.stateGeneration;
         this.api.getCourseNotifications(courseId, page, this.pageSize).subscribe((pageResponse) => {
             if (this.stateGeneration !== generation) return;
@@ -212,10 +211,12 @@ export class CourseNotificationService implements OnDestroy {
                 return;
             }
             this.courseNotificationPageMap[courseId] = page + 1 >= response.totalPages;
-            this.unreadableNotificationCountMap[courseId] = unreadableCount + response.unreadableCount;
             for (const notification of response.content) {
                 this.addNotificationIfNotDuplicate(courseId, notification, false);
             }
+            // Not a sum over the responses: after a notification was dismissed, the same page can be fetched again.
+            const loadedEntryCount = page * this.pageSize + pageResponse.content!.length;
+            this.unreadableNotificationCountMap[courseId] = loadedEntryCount - this.courseNotificationMap[courseId].length;
             this.notifyNotificationSubscribers();
         });
 
@@ -537,7 +538,6 @@ export class CourseNotificationService implements OnDestroy {
     /** Converts the page and leaves out the entries that the server could not rebuild, which it sends as null. */
     private convertPageFromServer(page: CourseNotificationPage) {
         const content = page.content?.filter((notification) => notification !== null).map((notification) => CourseNotification.fromServer(notification));
-        const unreadableCount = (page.content?.length ?? 0) - (content?.length ?? 0);
-        return { content, unreadableCount, totalPages: page.totalPages };
+        return { content, totalPages: page.totalPages };
     }
 }
