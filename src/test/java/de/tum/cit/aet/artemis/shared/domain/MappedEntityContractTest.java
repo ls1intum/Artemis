@@ -207,17 +207,6 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
         statuses.saveAndFlush(loadedStatus);
         assertThat(load(CourseNotificationParameter.class, parameter.getId()).getValue()).isEqualTo("after");
         assertThat(load(UserCourseNotificationStatus.class, status.getId()).getStatus()).isEqualTo(UserCourseNotificationStatusType.SEEN);
-        // Serialize fresh, initialized instances so association loading is not part of this JSON contract.
-        notification = new CourseNotification();
-        notification.setId(1L);
-        user = new de.tum.cit.aet.artemis.account.domain.User();
-        user.setId(1L);
-        parameter = new CourseNotificationParameter(notification, "key", "value");
-        status = new UserCourseNotificationStatus(notification, user, UserCourseNotificationStatusType.UNSEEN);
-        assertThat(mapper.valueToTree(parameter).has("new")).isFalse();
-        assertThat(mapper.valueToTree(status).has("new")).isFalse();
-        assertThat(mapper.valueToTree(parameter).has("id")).isFalse();
-        assertThat(mapper.valueToTree(status).has("id")).isFalse();
         assertThat(Arrays.asList(mapping(CourseNotificationParameter.class).getPropertyNames())).doesNotContain("isNew");
         assertThat(Arrays.asList(mapping(UserCourseNotificationStatus.class).getPropertyNames())).doesNotContain("isNew");
     }

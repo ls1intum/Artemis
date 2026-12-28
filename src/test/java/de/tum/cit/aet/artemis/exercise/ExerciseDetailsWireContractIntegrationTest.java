@@ -2,27 +2,25 @@ package de.tum.cit.aet.artemis.exercise;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
@@ -31,7 +29,6 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -42,7 +39,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -50,7 +46,6 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
-import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -58,15 +53,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
-import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
-import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -75,13 +67,10 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /**
- * Pins the JSON of {@code GET exercises/{id}/details} and {@code GET participations/{id}/submissions} to what the routes
- * put on the wire while they returned entities.
+ * Pins which properties {@code GET exercises/{id}/details} and {@code GET participations/{id}/submissions} send.
  * <p>
- * The details route is also reachable with a SCORPIO tool token, so its consumer cannot be read in this repository and
- * the wire has to stay exactly as it was. Each test therefore loads and filters the entity graph the way the route did
- * before its migration, serializes it with the application mapper, and compares the whole document with the response:
- * every key, every value, down to the results of every submission. A difference is reported with its path.
+ * The details route is also reachable with a SCORPIO tool token, so its consumer cannot be read in this repository. Each test compares the property names of every object in
+ * the response with the recorded ones. A change of {@code exercise-details-properties.json} therefore changes what SCORPIO receives.
  */
 class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -97,19 +86,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
     private JsonMapper objectMapper;
 
     @Autowired
-    private ExerciseService exerciseService;
-
-    @Autowired
-    private CourseAthenaConfigRepository courseAthenaConfigRepository;
-
-    @Autowired
-    private QuizBatchService quizBatchService;
-
-    @Autowired
     private QuizBatchRepository quizBatchRepository;
-
-    @Autowired
-    private PlagiarismCaseApi plagiarismCaseApi;
 
     @Autowired
     private PlagiarismCaseRepository plagiarismCaseRepository;
@@ -128,9 +105,6 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
-
-    @Autowired
-    private SubmissionPolicyRepository submissionPolicyRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -160,18 +134,19 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = STUDENT, roles = "USER")
-    void details_everyExerciseType_withVisibleResults_matchesTheEntityWire() throws Exception {
+    void details_everyExerciseType_withVisibleResults_hasTheRecordedProperties() throws Exception {
         Course course = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, true);
         addRichSubmissions(course);
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         PlagiarismCase plagiarismCase = addNotifiedPlagiarismCase(textExercise);
 
         for (Exercise exercise : course.getExercises()) {
-            JsonNode response = assertDetailsMatchEntityWire(exercise.getId());
+            JsonNode response = assertDetailsAsRecorded("visible results, " + exercise.getType(), exercise);
             JsonNode submissions = response.at("/exercise/studentParticipations/0/submissions");
             assertThat(submissions.size()).as("submissions of %s", exercise.getType()).isGreaterThanOrEqualTo(1);
             assertThat(StreamSupport.stream(submissions.spliterator(), false).anyMatch(submission -> submission.path("results").size() > 0))
                     .as("a %s submission carries its visible results", exercise.getType()).isTrue();
+            submissions.forEach(submission -> assertStoredValues(submission, exercise));
         }
         JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimes(6);
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
@@ -184,10 +159,10 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = STUDENT, roles = "USER")
-    void details_everyExerciseType_beforeTheAssessmentDueDate_matchesTheEntityWire() throws Exception {
+    void details_everyExerciseType_beforeTheAssessmentDueDate_hasTheRecordedProperties() throws Exception {
         Course course = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, false);
         for (Exercise exercise : course.getExercises()) {
-            JsonNode response = assertDetailsMatchEntityWire(exercise.getId());
+            JsonNode response = assertDetailsAsRecorded("before the assessment due date, " + exercise.getType(), exercise);
             if (!(exercise instanceof ProgrammingExercise) && !(exercise instanceof QuizExercise)) {
                 assertThat(response.at("/exercise/studentParticipations/0/submissions/0").has("results")).as("manual results of %s stay hidden", exercise.getType()).isFalse();
             }
@@ -196,7 +171,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = STUDENT, roles = "USER")
-    void details_teamExercises_matchTheEntityWire() throws Exception {
+    void details_teamExercises_haveTheRecordedProperties() throws Exception {
         User student = userUtilService.getUserByLogin(STUDENT);
         User tutor = userUtilService.getUserByLogin(TUTOR);
 
@@ -229,7 +204,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addSubmissionWithResult(programmingParticipation, programmingSubmission, AssessmentType.AUTOMATIC);
 
         for (Exercise exercise : List.of(textExercise, programmingExercise)) {
-            JsonNode response = assertDetailsMatchEntityWire(exercise.getId());
+            JsonNode response = assertDetailsAsRecorded("team, " + exercise.getType(), exercise);
             assertThat(response.at("/exercise/studentAssignedTeamId").isNumber()).as("team id of %s", exercise.getType()).isTrue();
             assertThat(response.at("/exercise/studentParticipations/0/team/students/0/login").asString()).isEqualTo(STUDENT);
             assertThat(response.at("/exercise/studentParticipations/0/team/owner/login").asString()).isEqualTo(TUTOR);
@@ -254,7 +229,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         practiceSubmission.setText("practice text");
         addSubmissionWithResult(practiceParticipation, practiceSubmission, AssessmentType.AUTOMATIC);
 
-        JsonNode response = assertDetailsMatchEntityWire(textExercise.getId());
+        JsonNode response = assertDetailsAsRecorded("team with individual practice, text", textExercise);
 
         JsonNode participations = response.at("/exercise/studentParticipations");
         assertThat(participations).as("the team participation and the own practice participation").hasSize(2);
@@ -269,7 +244,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = STUDENT, roles = "USER")
-    void details_programmingExercise_forStudentAndTutor_matchesTheEntityWire() throws Exception {
+    void details_programmingExercise_forStudentAndTutor_hasTheRecordedProperties() throws Exception {
         Course course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         ProgrammingExercise exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
         exercise.setTestRepositoryUri("http://localhost:8080/git/TST/tst-tests.git");
@@ -292,20 +267,20 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         submission.setBuildFailed(true);
         addSubmissionWithResult(participation, submission, AssessmentType.AUTOMATIC);
 
-        JsonNode studentResponse = assertDetailsMatchEntityWire(exercise.getId());
+        JsonNode studentResponse = assertDetailsAsRecorded("student, programming", exercise);
         assertThat(studentResponse.at("/exercise/submissionPolicy/type").asString()).isEqualTo("submission_penalty");
         assertThat(studentResponse.at("/exercise/studentParticipations/0/type").asString()).isEqualTo("programming");
         assertThat(studentResponse.at("/exercise/studentParticipations/0").has("userIndependentRepositoryUri")).isTrue();
         assertThat(studentResponse.at("/exercise").has("testRepositoryUri")).as("students never see the test repository").isFalse();
 
         userUtilService.changeUser(TUTOR);
-        JsonNode tutorResponse = assertDetailsMatchEntityWire(exercise.getId());
+        JsonNode tutorResponse = assertDetailsAsRecorded("tutor, programming", exercise);
         assertThat(tutorResponse.at("/exercise").has("testRepositoryUri")).as("the owner details projection also hides the test repository from tutors").isFalse();
     }
 
     @Test
     @WithMockUser(username = STUDENT, roles = "USER")
-    void details_batchedQuizWithQuestions_forStudentAndTutor_matchesTheEntityWire() throws Exception {
+    void details_batchedQuizWithQuestions_forStudentAndTutor_hasTheRecordedProperties() throws Exception {
         Course course = courseUtilService.createCourse();
         userUtilService.enrollPrefixedUsersInCourse(course, TEST_PREFIX);
         QuizExercise quiz = quizExerciseUtilService.createAndSaveQuizWithAllQuestionTypes(course, ZonedDateTime.now().minusHours(2), null, null, QuizMode.BATCHED);
@@ -318,25 +293,26 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         submission.setQuizBatch(batch.getId());
         addSubmissionWithResult(participation, submission, AssessmentType.AUTOMATIC);
 
-        JsonNode studentResponse = assertDetailsMatchEntityWire(quiz.getId());
+        JsonNode studentResponse = assertDetailsAsRecorded("student, quiz with questions", quiz);
         assertThat(studentResponse.at("/exercise/quizBatches/0/password").asString()).isEqualTo("12345678");
         assertThat(studentResponse.at("/exercise/studentParticipations/0/submissions/0/quizBatch").asLong()).isEqualTo(batch.getId());
 
         userUtilService.changeUser(TEST_PREFIX + "student2");
-        assertThat(assertDetailsMatchEntityWire(quiz.getId()).at("/exercise/quizBatches").size()).isZero();
+        JsonNode otherStudentResponse = assertDetailsAsRecorded("without a batch, quiz with questions", quiz);
+        assertThat(otherStudentResponse.at("/exercise").has("quizBatches")).as("a student never sees the batch of another student").isFalse();
 
         userUtilService.changeUser(TUTOR);
-        assertDetailsMatchEntityWire(quiz.getId());
+        assertDetailsAsRecorded("without a batch, quiz with questions", quiz);
     }
 
     @Test
     @WithMockUser(username = INSTRUCTOR, roles = "USER")
-    void submissions_everyExerciseType_matchTheEntityWire() throws Exception {
+    void submissions_everyExerciseType_haveTheRecordedProperties() throws Exception {
         Course course = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, true);
         addRichSubmissions(course);
         for (Exercise exercise : course.getExercises()) {
             for (StudentParticipation participation : exercise.getStudentParticipations()) {
-                JsonNode response = assertSubmissionsMatchEntityWire(participation.getId());
+                JsonNode response = assertSubmissionsAsRecorded("submissions, " + exercise.getType(), participation.getId());
                 assertThat(response.at("/0/participation/exercise/type").asString()).isEqualTo(exercise.getType());
                 assertThat(StreamSupport.stream(response.spliterator(), false).anyMatch(submission -> submission.at("/results/0/assessor/login").asString("").equals(TUTOR)))
                         .as("the assessor of a %s result", exercise.getType()).isTrue();
@@ -346,7 +322,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = INSTRUCTOR, roles = "USER")
-    void submissions_teamAndProgrammingParticipations_matchTheEntityWire() throws Exception {
+    void submissions_teamAndProgrammingParticipations_haveTheRecordedProperties() throws Exception {
         Course course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         ProgrammingExercise exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
         exercise.setMode(ExerciseMode.TEAM);
@@ -363,7 +339,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addSubmissionWithResult(participation, submission, AssessmentType.SEMI_AUTOMATIC);
         addSubmissionWithResult(participation, new ProgrammingSubmission(), AssessmentType.AUTOMATIC);
 
-        JsonNode response = assertSubmissionsMatchEntityWire(participation.getId());
+        JsonNode response = assertSubmissionsAsRecorded("submissions, team programming", participation.getId());
         assertThat(response).hasSize(2);
         assertThat(response.at("/0/participation/type").asString()).isEqualTo("programming");
         assertThat(response.at("/0/participation/team/shortName").asString()).isEqualTo(TEST_PREFIX + "substeam");
@@ -371,14 +347,14 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = INSTRUCTOR, roles = "USER")
-    void submissions_examExerciseParticipation_matchesTheEntityWire() throws Exception {
+    void submissions_examExerciseParticipation_hasTheRecordedProperties() throws Exception {
         TextExercise examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(examExercise, STUDENT);
         TextSubmission submission = new TextSubmission();
         submission.setText("exam text");
         addSubmissionWithResult(participation, submission, AssessmentType.SEMI_AUTOMATIC);
 
-        JsonNode response = assertSubmissionsMatchEntityWire(participation.getId());
+        JsonNode response = assertSubmissionsAsRecorded("submissions, exam text", participation.getId());
         assertThat(response.at("/0/participation/exercise/type").asString()).isEqualTo("text");
     }
 
@@ -494,140 +470,65 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         return notified;
     }
 
-    // ---------------------------------------------------------------- wire comparison
+    // ---------------------------------------------------------------- comparison with the recorded properties
 
     private JsonNode getJson(String url) throws Exception {
         return objectMapper.readTree(request.get(url, HttpStatus.OK, String.class));
     }
 
-    /**
-     * Requests the details of an exercise as the current user and compares the response with the entity wire.
-     */
-    private JsonNode assertDetailsMatchEntityWire(long exerciseId) throws Exception {
-        // the request comes first: for a synchronized quiz it creates the batch the entity side then reads
-        JsonNode response = getJson("/api/exercise/exercises/" + exerciseId + "/details");
-        assertMatches(response, entityDetailsWire(exerciseId));
+    private JsonNode assertDetailsAsRecorded(String scenario, Exercise exercise) throws Exception {
+        JsonNode response = getJson("/api/exercise/exercises/" + exercise.getId() + "/details");
+        assertPropertiesAsRecorded(scenario, response);
+        assertThat(response.at("/exercise/id").asLong()).isEqualTo(exercise.getId());
+        assertThat(response.at("/exercise/title").asString()).isEqualTo(exercise.getTitle());
+        assertThat(response.at("/exercise/maxPoints").asDouble()).isEqualTo(exercise.getMaxPoints());
         return response;
     }
 
-    private JsonNode assertSubmissionsMatchEntityWire(long participationId) throws Exception {
+    private JsonNode assertSubmissionsAsRecorded(String scenario, long participationId) throws Exception {
         JsonNode response = getJson("/api/exercise/participations/" + participationId + "/submissions");
-        JsonNode entityWire = objectMapper.valueToTree(submissionRepository.findAllWithResultsAndAssessorByParticipationId(participationId));
-        assertMatches(response, entityWire);
+        assertPropertiesAsRecorded(scenario, response);
         return response;
     }
 
-    /**
-     * The details response as the route built it before the migration: the same loads and the same filters, applied to
-     * the entity graph, which the application mapper then serialized inside {@code ExerciseDetailsDTO}.
-     */
-    private JsonNode entityDetailsWire(long exerciseId) {
-        User user = userTestRepository.getUserWithAuthorities();
-        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
-        exerciseService.setAssignedTeamIds(List.of(exercise), user.getId());
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        List<StudentParticipation> participations = studentParticipationRepository.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
-        exercise.setStudentParticipations(new HashSet<>());
-        for (StudentParticipation participation : participations) {
-            exercise.filterResultsForStudents(participation);
-            participation.getSubmissions().stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).forEach(Result::filterSensitiveInformation);
-            exercise.addParticipation(participation);
+    private void assertStoredValues(JsonNode submission, Exercise exercise) {
+        for (JsonNode result : submission.path("results")) {
+            Result stored = resultRepository.findById(result.path("id").asLong()).orElseThrow();
+            if (stored.getCompletionDate() == null) {
+                assertThat(exercise).as("only a quiz shows all its results, because it has no manual assessment").isInstanceOf(QuizExercise.class);
+                continue;
+            }
+            assertThat(result.path("score").asDouble()).isEqualTo(stored.getScore());
+            assertThat(result.path("assessmentType").asString()).isEqualTo(stored.getAssessmentType().name());
         }
-        if (exercise instanceof QuizExercise quizExercise) {
-            quizExercise.setQuizBatches(quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.getLogin()).stream().collect(Collectors.toSet()));
-        }
-        // The owner details URL always has the student projection, including for a staff owner.
-        exercise.filterSensitiveInformation();
-        ObjectNode wire = objectMapper.createObjectNode();
-        ObjectNode exerciseWire = objectMapper.valueToTree(exercise);
-        // the entity carried its submission policy, which is read next to the exercise now
-        SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
-        if (submissionPolicy != null) {
-            exerciseWire.set("submissionPolicy", objectMapper.valueToTree(submissionPolicy));
-        }
-        wire.set("exercise", exerciseWire);
-        plagiarismCaseApi.getPlagiarismCaseInfoForExerciseAndUser(exercise.getId(), user.getId()).ifPresent(info -> wire.set("plagiarismCaseInfo", objectMapper.valueToTree(info)));
-        return wire;
-    }
-
-    private static void assertMatches(JsonNode response, JsonNode entityWire) {
-        List<String> differences = new ArrayList<>();
-        collectDifferences("$", entityWire, response, differences);
-        assertThat(differences).as("differences between the response and the entity wire").isEmpty();
-    }
-
-    /**
-     * Walks both documents and records every path at which they differ. Arrays are compared after sorting their elements
-     * by canonical text, because the entity side serialized sets whose order is not defined.
-     */
-    private static void collectDifferences(String path, JsonNode expected, JsonNode actual, List<String> differences) {
-        if (expected.isObject() && actual.isObject()) {
-            Set<String> names = new TreeSet<>(expected.propertyNames());
-            names.addAll(actual.propertyNames());
-            for (String name : names) {
-                if (!actual.has(name) && isIntentionalDifference(name, expected.get(name))) {
-                    continue;
-                }
-                if (!actual.has(name)) {
-                    differences.add(path + "." + name + " is missing, the entity wire had " + expected.get(name));
-                }
-                else if (!expected.has(name)) {
-                    differences.add(path + "." + name + " is new, the entity wire did not have it: " + actual.get(name));
-                }
-                else {
-                    collectDifferences(path + "." + name, expected.get(name), actual.get(name), differences);
-                }
+        switch (submissionRepository.findById(submission.path("id").asLong()).orElseThrow()) {
+            case TextSubmission text -> assertThat(submission.path("text").asString(null)).isEqualTo(text.getText());
+            case ProgrammingSubmission programming -> assertThat(submission.path("commitHash").asString(null)).isEqualTo(programming.getCommitHash());
+            default -> {
+                // the recorded properties are enough
             }
         }
-        else if (expected.isArray() && actual.isArray()) {
-            if (expected.size() != actual.size()) {
-                differences.add(path + " has " + actual.size() + " elements, the entity wire had " + expected.size());
-                return;
-            }
-            List<JsonNode> sortedExpected = sortedElements(expected);
-            List<JsonNode> sortedActual = sortedElements(actual);
-            for (int i = 0; i < sortedExpected.size(); i++) {
-                collectDifferences(path + "[" + i + "]", sortedExpected.get(i), sortedActual.get(i), differences);
-            }
-        }
-        else if (expected.isNumber() && actual.isNumber()) {
-            if (expected.isIntegralNumber() != actual.isIntegralNumber() || expected.decimalValue().compareTo(actual.decimalValue()) != 0) {
-                differences.add(path + " is " + actual + ", the entity wire had " + expected);
-            }
-        }
-        else if (!expected.equals(actual)) {
-            differences.add(path + " is " + actual + ", the entity wire had " + expected);
-        }
     }
 
-    /**
-     * The one place where the response may differ from the entity wire.
-     * <p>
-     * {@code userIndependentRepositoryUri}: the entity getter carried a bare {@code @JsonInclude}, so a programming
-     * participation without a repository wrote the key with {@code null}. The records leave a {@code null} key off, as
-     * {@code ProgrammingParticipationLatestResultDTO} already does on the SCORPIO latest-result route, because the
-     * architecture rules allow no other inclusion. The only client reader falls back with {@code ?? ''}, which treats a
-     * missing key and {@code null} alike. A non-null value is still compared.
-     */
-    private static boolean isIntentionalDifference(String name, JsonNode expectedValue) {
-        return "userIndependentRepositoryUri".equals(name) && expectedValue.isNull();
+    private void assertPropertiesAsRecorded(String scenario, JsonNode response) throws IOException {
+        Map<String, Set<String>> properties = new TreeMap<>();
+        collectProperties("$", response, properties);
+        Map<String, String> actual = new TreeMap<>();
+        properties.forEach((path, names) -> actual.put(path, String.join(", ", names)));
+        Map<String, Map<String, String>> recorded = objectMapper.readValue(new ClassPathResource("test-data/exercise/exercise-details-properties.json").getInputStream(),
+                new TypeReference<>() {
+                });
+        assertThat(actual).as("properties of: %s", scenario).isEqualTo(recorded.get(scenario));
     }
 
-    private static List<JsonNode> sortedElements(JsonNode array) {
-        return StreamSupport.stream(array.spliterator(), false).sorted(Comparator.comparing(ExerciseDetailsWireContractIntegrationTest::canonical)).toList();
-    }
-
-    private static String canonical(JsonNode node) {
+    /** Collects the property names of every object by its path. The elements of an array share one path. */
+    private static void collectProperties(String path, JsonNode node, Map<String, Set<String>> properties) {
         if (node.isObject()) {
-            return node.properties().stream().sorted(Map.Entry.comparingByKey()).map(entry -> entry.getKey() + "=" + canonical(entry.getValue()))
-                    .collect(Collectors.joining(",", "{", "}"));
+            properties.computeIfAbsent(path, ignored -> new TreeSet<>()).addAll(node.propertyNames());
+            node.properties().forEach(property -> collectProperties(path + "." + property.getKey(), property.getValue(), properties));
         }
-        if (node.isArray()) {
-            return StreamSupport.stream(node.spliterator(), false).map(ExerciseDetailsWireContractIntegrationTest::canonical).sorted().collect(Collectors.joining(",", "[", "]"));
+        else if (node.isArray()) {
+            node.forEach(element -> collectProperties(path + "[]", element, properties));
         }
-        if (node.isNumber()) {
-            return node.decimalValue().stripTrailingZeros().toPlainString();
-        }
-        return node.toString();
     }
 }

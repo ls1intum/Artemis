@@ -1,8 +1,13 @@
 package de.tum.cit.aet.artemis.iris.util;
 
+import java.util.List;
+import java.util.Map;
+
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageRequestDTO;
 
 public class IrisMessageFactory {
 
@@ -24,6 +29,17 @@ public class IrisMessageFactory {
         IrisMessage message = new IrisMessage();
         message.setSession(irisSession);
         return message;
+    }
+
+    /**
+     * Creates the request with which the client sends a text message.
+     *
+     * @param message the message to send
+     * @return the request
+     */
+    public static IrisMessageRequestDTO createRequest(IrisMessage message) {
+        List<IrisMessageContentDTO> content = message.getContent().stream().map(part -> new IrisMessageContentDTO("text", part.getContentAsString(), null)).toList();
+        return new IrisMessageRequestDTO(content, message.getMessageDifferentiator(), Map.of(), null, null);
     }
 
     public static IrisMessage createIrisMessageForSessionWithContent(IrisSession irisSession) {

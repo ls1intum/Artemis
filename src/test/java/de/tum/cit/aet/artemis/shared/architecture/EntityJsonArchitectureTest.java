@@ -53,6 +53,19 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
             "Lti13LaunchRequest", "converts a claim that the learning platform sent", //
             "PublicProgrammingExerciseResultResource", "converts the request body that the build server sent");
 
+    /** The modules whose entities still have JSON annotations. Remove a module once its entities have none, and never add one. */
+    private static final Set<String> MODULES_WITH_JSON_ANNOTATIONS = Set.of("account", "assessment", "atlas", "core", "course", "exam", "exercise", "lecture", "programming",
+            "quiz");
+
+    @Test
+    void entitiesHaveNoJsonAnnotations() {
+        Map<String, Set<String>> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect())).filter(EntityJsonArchitectureTest::hasJsonAnnotations)
+                .collect(Collectors.groupingBy(type -> type.getPackageName().substring(ARTEMIS_PACKAGE.length() + 1).split("\\.")[0],
+                        Collectors.mapping(JavaClass::getSimpleName, Collectors.toSet())));
+        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.")
+                .containsOnlyKeys(MODULES_WITH_JSON_ANNOTATIONS);
+    }
+
     @Test
     void websocketMessagesContainNoEntities() {
         assertThat(violations(productionClasses, EntityJsonArchitectureTest::websocketPayload))
@@ -94,6 +107,11 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
         JavaClasses examples = new ClassFileImporter().importClasses(DtoExamples.class, UnknownExamples.class);
         assertThat(violations(examples, EntityJsonArchitectureTest::websocketPayload)).hasSize(2)
                 .allMatch(violation -> violation.contains("UnknownExamples") && violation.contains("unknown type"));
+    }
+
+    private static boolean hasJsonAnnotations(JavaClass entity) {
+        return entity.getDirectDependenciesFromSelf().stream()
+                .anyMatch(dependency -> dependency.getTargetClass().getPackageName().matches("com\\.fasterxml\\.jackson\\.annotation|tools\\.jackson\\.databind\\.annotation"));
     }
 
     /** The payload is the last argument of each method that sends a message. */

@@ -51,7 +51,6 @@ the migrated schema. An optional reference such as `Result.assessor` has a diffe
 ```java
 @ManyToOne(optional = false)
 @JoinColumn(name = "result_id", nullable = false)
-@JsonIgnoreProperties("feedbacks")
 @Parent
 private Result result;
 ```
@@ -63,12 +62,11 @@ operations to the children even though the foreign key is on the other side.
 
 ```java
 @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-@JsonIgnoreProperties(value = "result", allowSetters = true)
 private Set<Feedback> feedbacks = new HashSet<>();
 ```
 
-Keep the safeguards against cycles on bidirectional associations. Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos)
-for REST inputs and outputs. A serialization annotation does not control which rows Hibernate fetches.
+Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos) for everything that becomes JSON. An entity has no
+Jackson annotations.
 
 ### One dependent row per parent {/* #onetoone */}
 
@@ -168,7 +166,6 @@ For an ordered one-to-many relationship, keep the foreign key on the child and u
 @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true,
         fetch = FetchType.LAZY)
 @OrderBy("sortOrder ASC, id ASC")
-@JsonIgnoreProperties(value = "exam", allowSetters = true)
 private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 ```
 
@@ -231,7 +228,6 @@ field. Such a field can cost a query per exercise just to determine whether the 
 ```java
 @OneToOne(fetch = FetchType.LAZY, optional = false)
 @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-@JsonIgnore
 @Parent
 private ProgrammingExercise programmingExercise;
 ```

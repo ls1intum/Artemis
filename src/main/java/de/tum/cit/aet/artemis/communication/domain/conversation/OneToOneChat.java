@@ -9,9 +9,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -19,7 +16,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 
 @Entity
 @DiscriminatorValue("O")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class OneToOneChat extends Conversation {
 
     /**
@@ -27,7 +23,6 @@ public class OneToOneChat extends Conversation {
      * pair, however many requests start one at the same time. It is null for a chat whose other user was deleted.
      */
     @Column(name = "participant_pair_key", length = 40)
-    @JsonIgnore
     private String participantPairKey;
 
     public OneToOneChat(Long id, User creator, Set<ConversationParticipant> conversationParticipants, Set<Post> posts, Course course, ZonedDateTime creationDate,
