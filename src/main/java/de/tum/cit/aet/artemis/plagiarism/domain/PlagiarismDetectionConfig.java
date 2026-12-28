@@ -11,9 +11,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -23,7 +20,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
  */
 @Entity
 @Table(name = "plagiarism_detection_config")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismDetectionConfig extends DomainObject {
 
     /**
@@ -34,7 +30,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private Exercise exercise;
 
@@ -42,7 +37,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
      * The key of {@link #exercise}, read without touching the lazy association, so that the configurations of many
      * exercises can be matched to their exercises after one query. Written through {@link #exercise} only.
      */
-    @JsonIgnore
     @Column(name = "exercise_id", insertable = false, updatable = false)
     private Long exerciseId;
 

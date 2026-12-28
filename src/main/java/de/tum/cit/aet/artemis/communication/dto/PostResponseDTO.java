@@ -68,6 +68,15 @@ public record PostResponseDTO(Long id, @Nullable UserSummaryDTO author, @Nullabl
     public static PostResponseDTO from(Post post) {
         Set<ReactionResponseDTO> reactions = post.getReactions() == null ? Set.of()
                 : post.getReactions().stream().map(ReactionResponseDTO::from).collect(Collectors.toUnmodifiableSet());
+        return from(post, reactions);
+    }
+
+    /**
+     * @param post      post with its replies
+     * @param reactions projected reactions for this post
+     * @return the same response without reading the post's reaction collection
+     */
+    public static PostResponseDTO from(Post post, Set<ReactionResponseDTO> reactions) {
         List<AnswerPostResponseDTO> answers = post.getAnswers() == null ? List.of()
                 : post.getAnswers().stream()
                         // Sort by creation date with a stable id tie-breaker so two answers with identical

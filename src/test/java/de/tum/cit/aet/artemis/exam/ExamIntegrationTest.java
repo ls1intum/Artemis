@@ -58,7 +58,7 @@ import tools.jackson.databind.node.ObjectNode;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
@@ -1954,15 +1954,23 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        var exams = request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
+        var assigned = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 5400);
+        examUtilService.addStudentExamWithUserAndWorkingTime(practiceExam, student1, 8100);
+        var exams = assertThatDb(() -> request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class))
+                .hasBeenCalledAtMostTimes(2);
+        var sidebar = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
 
         assertThat(exams).hasSize(3);
 
         ExamForOverviewDTO returnedExam = exams.stream().filter(e -> e.id() == exam.getId()).findFirst().orElseThrow();
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
+        assertThat(returnedExam.workingTime()).isEqualTo(exam.getWorkingTime());
+        assertThat(returnedExam.personalWorkingTime()).isEqualTo(assigned.getWorkingTime());
+        assertThat(sidebar).extracting(ExamSidebarDataDTO::workingTime).containsExactly(returnedExam.personalWorkingTime());
 
         ExamForOverviewDTO returnedPracticeExam = exams.stream().filter(e -> e.id() == practiceExam.getId()).findFirst().orElseThrow();
         assertThat(returnedPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        assertThat(returnedPracticeExam.personalWorkingTime()).isNull();
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
         assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
@@ -2339,7 +2347,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
                 ExamForAssessmentDashboardDTO.class);
 
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from example_submission ")).hasSize(1);
+        // the query for the training of the tutor also joins the examples, but it does not load them
+        assertThat(queryInterceptor.getStatements())
+                .filteredOn(sql -> sql.contains(" from participation ") && sql.contains("discriminator='EP'") && !sql.contains(" from tutor_participation ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
 
@@ -2384,14 +2394,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
 
         // Example #1: the tutor has already trained on (and assessed) this one.
-        ExampleSubmission trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, false, true);
+        ExampleParticipation trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, false, true);
         trainedExample = exampleSubmissionService.save(trainedExample);
         var trainedResult = submissionService.saveNewEmptyResult(trainedExample.getSubmission(), textExercise.getId());
         trainedResult.setExampleResult(true);
         resultRepository.save(trainedResult);
 
         // Example #2: a newly-added example the tutor has NOT trained on yet -- the "unreviewed" example from the finding.
-        ExampleSubmission untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, false, true);
+        ExampleParticipation untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, false, true);
         untrainedExample = exampleSubmissionService.save(untrainedExample);
         var untrainedResult = submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
         untrainedResult.setExampleResult(true);
@@ -2403,7 +2413,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // The tutor's status is TRAINED, but they have only trained on example #1.
         TutorParticipation tutorParticipation = tutorParticipationService.createNewParticipation(textExercise, tutor);
         tutorParticipation.setStatus(TutorParticipationStatus.TRAINED);
-        tutorParticipation.addTrainedExampleSubmissions(trainedExample);
+        tutorParticipation.addTrainedExampleParticipation(trainedExample);
         tutorParticipationRepository.save(tutorParticipation);
 
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
@@ -2464,6 +2474,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examRepository.save(exam);
 
         request.get("/api/exam/courses/" + course10.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, Course.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamScore_wrongCourseAndMissingExam() throws Exception {
+        var page = Map.of("page", 0, "size", 50, "sort", "name", "ascending", true);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
     }
 
     @Test

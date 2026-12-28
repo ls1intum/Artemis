@@ -103,7 +103,7 @@ class GenerationVariantDraftServiceTest {
                 inTransaction.set(false);
             }
         });
-        when(imports.prepareImport(eq(source), eq(config), any(), isNull())).thenAnswer(invocation -> {
+        when(imports.prepareImport(eq(source), eq(config), any(), isNull(), isNull())).thenAnswer(invocation -> {
             assertThat(inTransaction).isTrue();
             ProgrammingExercise draft = invocation.getArgument(2);
             draft.setId(2L);

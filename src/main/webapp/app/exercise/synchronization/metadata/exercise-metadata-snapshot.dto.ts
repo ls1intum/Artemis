@@ -42,12 +42,11 @@ export interface TeamAssignmentConfigSnapshot {
 }
 
 export interface CompetencyExerciseLinkSnapshotDTO {
-    competencyId?: CompetencyExerciseIdSnapshotDTO;
+    competencyId?: CompetencyIdSnapshotDTO;
     weight?: number;
 }
 
-export interface CompetencyExerciseIdSnapshotDTO {
-    exerciseId?: number;
+export interface CompetencyIdSnapshotDTO {
     competencyId?: number;
 }
 

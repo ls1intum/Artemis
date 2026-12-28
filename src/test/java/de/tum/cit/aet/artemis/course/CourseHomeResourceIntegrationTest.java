@@ -55,6 +55,9 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var before = visits.count();
         queryInterceptor.startQueryCount();
         var result = get();
+        // The tabs have an independent feature projection. Discussions reuse the header instead of a third lookup.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("info_sharing_config")).hasSize(2)
+                .anySatisfy(sql -> assertThat(sql).contains("student_welcome_context"));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course_iris_settings ")).hasSizeLessThanOrEqualTo(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(result.course().id()).isEqualTo(course.getId());

@@ -15,13 +15,15 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExerciseForCompetencyDTO(long id, String title, String shortName, ExerciseType type, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate,
         @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable Double maxPoints, @Nullable Double bonusPoints,
         @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable IncludedInOverallScore includedInOverallScore, @Nullable ExerciseMode mode,
-        @Nullable Set<String> categories, boolean teamMode, @Nullable Long studentAssignedTeamId, boolean studentAssignedTeamIdComputed, @Nullable Boolean allowOnlineEditor,
-        @Nullable Boolean allowOfflineIde, @Nullable Boolean quizStarted, @Nullable Boolean quizEnded) {
+        @Nullable Set<String> categories, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Nullable Long studentAssignedTeamId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean studentAssignedTeamIdComputed, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
+        @Nullable Boolean quizStarted, @Nullable Boolean quizEnded) {
 
     /**
      * Maps an exercise to a competency exercise DTO.

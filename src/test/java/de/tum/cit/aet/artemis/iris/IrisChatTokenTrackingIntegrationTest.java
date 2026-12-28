@@ -137,7 +137,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World", FINISHED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();
@@ -167,7 +167,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         // The reported USD amount supersedes the historical unit-rate estimate.
-        assertThat(irisLLMTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(0.9, Offset.offset(0.001));
+        assertThat(irisLLMTokenUsageTraceRepository.findCourseCost(course.getId()).totalCostUsd()).isCloseTo(0.9, Offset.offset(0.001));
     }
 
     @Test
@@ -199,7 +199,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), null, FAILED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();

@@ -119,7 +119,7 @@ public class ProgrammingExerciseParticipationUtilService {
      */
     public ProgrammingExercise addTemplateParticipationForProgrammingExercise(ProgrammingExercise exercise) {
         return testEntityStore.inOneTransaction(() -> {
-            var participation = storeTemplateParticipation(exercise);
+            var participation = storeTemplateParticipation(exercise, findOrCreateTemplateParticipation(exercise));
             ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
             participation.setProgrammingExercise(storedExercise);
             return storedExercise;
@@ -135,7 +135,7 @@ public class ProgrammingExerciseParticipationUtilService {
      */
     public ProgrammingExercise addSolutionParticipationForProgrammingExercise(ProgrammingExercise exercise) {
         return testEntityStore.inOneTransaction(() -> {
-            var participation = storeSolutionParticipation(exercise);
+            var participation = storeSolutionParticipation(exercise, findOrCreateSolutionParticipation(exercise));
             ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
             participation.setProgrammingExercise(storedExercise);
             return storedExercise;
@@ -151,8 +151,8 @@ public class ProgrammingExerciseParticipationUtilService {
      */
     public ProgrammingExercise addTemplateAndSolutionParticipation(ProgrammingExercise exercise) {
         return testEntityStore.inOneTransaction(() -> {
-            var templateParticipation = storeTemplateParticipation(exercise);
-            var solutionParticipation = storeSolutionParticipation(exercise);
+            var templateParticipation = storeTemplateParticipation(exercise, findOrCreateTemplateParticipation(exercise));
+            var solutionParticipation = storeSolutionParticipation(exercise, findOrCreateSolutionParticipation(exercise));
             ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
             templateParticipation.setProgrammingExercise(storedExercise);
             solutionParticipation.setProgrammingExercise(storedExercise);
@@ -161,8 +161,8 @@ public class ProgrammingExerciseParticipationUtilService {
     }
 
     /**
-     * Stores a new programming exercise with its settings, its build configuration, its template and solution participation and their repositories. The participations are stored
-     * first, so that the exercise refers to them from the start and does not have to be saved again.
+     * Stores a new programming exercise with its settings, its build configuration, its template and solution participation and their repositories. The participations name
+     * their exercise, so the exercise is stored first and does not have to be saved again.
      *
      * @param newExercise The exercise, which must not be stored yet.
      * @param buildConfig The build configuration of the exercise, which must not be stored yet either.
@@ -170,26 +170,36 @@ public class ProgrammingExerciseParticipationUtilService {
      */
     public ProgrammingExercise storeWithParticipations(ProgrammingExercise newExercise, ProgrammingExerciseBuildConfig buildConfig) {
         return testEntityStore.inOneTransaction(() -> {
-            var templateParticipation = storeTemplateParticipation(newExercise);
-            var solutionParticipation = storeSolutionParticipation(newExercise);
             ProgrammingExercise storedExercise = testEntityStore.store(newExercise);
-            templateParticipation.setProgrammingExercise(storedExercise);
-            solutionParticipation.setProgrammingExercise(storedExercise);
+            storeTemplateParticipation(storedExercise, new TemplateProgrammingExerciseParticipation());
+            storeSolutionParticipation(storedExercise, new SolutionProgrammingExerciseParticipation());
             programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, storedExercise);
             return storedExercise;
         });
     }
 
-    private TemplateProgrammingExerciseParticipation storeTemplateParticipation(ProgrammingExercise exercise) {
-        var participation = new TemplateProgrammingExerciseParticipation();
+    /** An exercise has at most one template participation, so adding it a second time updates it. */
+    private TemplateProgrammingExerciseParticipation findOrCreateTemplateParticipation(ProgrammingExercise exercise) {
+        return templateProgrammingExerciseParticipationTestRepo.findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exercise.getId())
+                .orElseGet(TemplateProgrammingExerciseParticipation::new);
+    }
+
+    /** An exercise has at most one solution participation, so adding it a second time updates it. */
+    private SolutionProgrammingExerciseParticipation findOrCreateSolutionParticipation(ProgrammingExercise exercise) {
+        return solutionProgrammingExerciseParticipationRepo.findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exercise.getId())
+                .orElseGet(SolutionProgrammingExerciseParticipation::new);
+    }
+
+    private TemplateProgrammingExerciseParticipation storeTemplateParticipation(ProgrammingExercise exercise, TemplateProgrammingExerciseParticipation participation) {
+        participation.setProgrammingExercise(exercise);
         participation.setBuildPlanId(exercise.generateBuildPlanId(BuildPlanType.TEMPLATE));
         initializeWithRepository(participation, exercise, RepositoryType.TEMPLATE);
         exercise.setTemplateParticipation(templateProgrammingExerciseParticipationTestRepo.save(participation));
         return participation;
     }
 
-    private SolutionProgrammingExerciseParticipation storeSolutionParticipation(ProgrammingExercise exercise) {
-        var participation = new SolutionProgrammingExerciseParticipation();
+    private SolutionProgrammingExerciseParticipation storeSolutionParticipation(ProgrammingExercise exercise, SolutionProgrammingExerciseParticipation participation) {
+        participation.setProgrammingExercise(exercise);
         participation.setBuildPlanId(exercise.generateBuildPlanId(BuildPlanType.SOLUTION));
         initializeWithRepository(participation, exercise, RepositoryType.SOLUTION);
         localVCRepositoryTestService.ensureRepositoryExists(exercise.getProjectKey(), exercise.generateRepositoryName(RepositoryType.TESTS));

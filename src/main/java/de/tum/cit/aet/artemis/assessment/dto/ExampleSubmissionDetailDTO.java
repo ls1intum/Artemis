@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -19,12 +19,14 @@ import de.tum.cit.aet.artemis.text.dto.TextBlockDTO;
  * The example assessment is not part of it; the pages load it through the exercise type's example assessment endpoint.
  *
  * @param id                    the id of the example submission
+ * @param title                 the title, null if it has none
  * @param usedForTutorial       whether tutors have to assess the example correctly before assessing students
  * @param assessmentExplanation the instructor's explanation of the example assessment
  * @param submission            the submitted content
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExampleSubmissionDetailDTO(Long id, boolean usedForTutorial, @Nullable String assessmentExplanation, @Nullable SubmissionContentDTO submission) {
+public record ExampleSubmissionDetailDTO(Long id, @Nullable String title, boolean usedForTutorial, @Nullable String assessmentExplanation,
+        @Nullable SubmissionContentDTO submission) {
 
     /**
      * The content of the example submission, flattened over the two supported submission types. {@code text},
@@ -70,11 +72,11 @@ public record ExampleSubmissionDetailDTO(Long id, boolean usedForTutorial, @Null
     /**
      * Maps an example submission to the response.
      *
-     * @param exampleSubmission the example submission to map
+     * @param exampleParticipation the example submission to map
      * @return the response
      */
-    public static ExampleSubmissionDetailDTO of(ExampleSubmission exampleSubmission) {
-        return new ExampleSubmissionDetailDTO(exampleSubmission.getId(), exampleSubmission.isUsedForTutorial(), exampleSubmission.getAssessmentExplanation(),
-                SubmissionContentDTO.of(exampleSubmission.getSubmission()));
+    public static ExampleSubmissionDetailDTO of(ExampleParticipation exampleParticipation) {
+        return new ExampleSubmissionDetailDTO(exampleParticipation.getId(), exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(),
+                exampleParticipation.getAssessmentExplanation(), SubmissionContentDTO.of(exampleParticipation.getSubmission()));
     }
 }

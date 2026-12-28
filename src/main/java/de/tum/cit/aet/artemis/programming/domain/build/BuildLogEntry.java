@@ -10,10 +10,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -22,7 +18,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "build_log_entry")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class BuildLogEntry extends DomainObject {
 
     // Maximum characters for the attribute log as defined in the database model
@@ -37,11 +32,9 @@ public class BuildLogEntry extends DomainObject {
     // The build container that produced this line, null for a single-container build. Not persisted: only the files of
     // FailedBuildLogService carry it, since nothing writes this table any more.
     @Transient
-    @JsonIgnore
     private String containerName;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private ProgrammingSubmission programmingSubmission;
@@ -58,7 +51,7 @@ public class BuildLogEntry extends DomainObject {
     }
 
     public BuildLogEntry() {
-        // added for Hibernate and Jackson, because we have custom constructors
+        // added for Hibernate, because we have custom constructors
     }
 
     public ZonedDateTime getTime() {

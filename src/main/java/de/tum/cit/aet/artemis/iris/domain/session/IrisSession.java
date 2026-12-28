@@ -22,12 +22,6 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
@@ -42,14 +36,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = IrisChatSession.class, name = "chat"),
-    @JsonSubTypes.Type(value = IrisTutorSuggestionSession.class, name = "tutor_suggestion"),
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class IrisSession extends DomainObject {
 
     @Parent
@@ -106,8 +92,7 @@ public abstract class IrisSession extends DomainObject {
         return List.copyOf(messages);
     }
 
-    /** @return the messages for serialization, or null if the query omitted them */
-    @JsonGetter("messages")
+    /** @return the messages, or null if the query omitted them */
     public @Nullable List<IrisMessage> messagesIfLoaded() {
         return Hibernate.isInitialized(messages) ? getMessages() : null;
     }
@@ -133,7 +118,6 @@ public abstract class IrisSession extends DomainObject {
         this.latestSuggestions = latestSuggestions;
     }
 
-    @JsonProperty("citationInfo")
     public List<IrisCitationMetaDTO> getCitationInfo() {
         return citationInfo;
     }

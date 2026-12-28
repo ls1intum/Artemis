@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -6,39 +7,30 @@ import { CompetencyGraphModalComponent } from 'app/atlas/manage/competency-graph
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiDialogConfig, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { CompetencyGraphDTO, CompetencyGraphEdgeDTO, CompetencyGraphNodeDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
+import { RelationType } from 'app/openapi/model/relation-type';
 import { CompetencyGraphComponent } from 'app/atlas/manage/competency-graph/competency-graph.component';
 import { MockComponent } from 'ng-mocks';
 
 describe('CompetencyGraphModalComponent', () => {
     let component: CompetencyGraphModalComponent;
     let fixture: ComponentFixture<CompetencyGraphModalComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
     let getCompetencyPathSpy: ReturnType<typeof vi.spyOn>;
 
     const learningPathId = 1;
 
-    const competencyGraph = <CompetencyGraphDTO>{
+    const competencyGraph: LearningPathCompetencyGraph = {
         nodes: [
-            {
-                id: '1',
-                label: 'Node 1',
-            } as CompetencyGraphNodeDTO,
-            {
-                id: '2',
-                label: 'Node 2',
-            } as CompetencyGraphNodeDTO,
+            { id: '1', label: 'Node 1', value: 12, valueType: CompetencyNodeValueType.MasteryProgress },
+            { id: '2', label: 'Node 2', value: 0, valueType: CompetencyNodeValueType.MasteryProgress },
         ],
-        edges: [
-            {
-                source: '1',
-                target: '2',
-            } as CompetencyGraphEdgeDTO,
-        ],
+        edges: [{ id: '7', source: '1', target: '2', relationType: RelationType.Extends }],
     };
 
     beforeEach(async () => {
@@ -64,10 +56,10 @@ describe('CompetencyGraphModalComponent', () => {
             })
             .compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
 
-        getCompetencyPathSpy = vi.spyOn(learningPathApiService, 'getLearningPathCompetencyGraph').mockReturnValue(Promise.resolve(competencyGraph));
+        getCompetencyPathSpy = vi.spyOn(learningPathApi, 'getLearningPathCompetencyGraph').mockReturnValue(of(competencyGraph));
 
         fixture = TestBed.createComponent(CompetencyGraphModalComponent);
         component = fixture.componentInstance;
@@ -87,7 +79,7 @@ describe('CompetencyGraphModalComponent', () => {
     });
 
     it('should show alert on failed data loading', async () => {
-        getCompetencyPathSpy.mockReturnValue(Promise.reject());
+        getCompetencyPathSpy.mockReturnValue(throwError(() => undefined));
         const errorSpy = vi.spyOn(alertService, 'error');
 
         fixture.detectChanges();

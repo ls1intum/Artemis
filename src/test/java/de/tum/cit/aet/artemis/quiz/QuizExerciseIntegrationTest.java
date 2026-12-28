@@ -112,6 +112,7 @@ import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 
 class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
@@ -310,15 +311,12 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void omittedQuestionsStayAbsentWhenSerializingADetachedQuiz() throws Exception {
+    void omittedQuestionsStayAbsentInADetachedQuiz() throws Exception {
         var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
         var detached = quizExerciseTestRepository.findByIdElseThrow(quiz.getId());
         assertThat(detached.quizQuestionsIfLoaded()).isNull();
-        assertThat(objectMapper.writeValueAsString(detached)).doesNotContain("\"quizQuestions\"");
-        assertThat(detached.quizQuestionsIfLoaded()).isNull();
         var loaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
         assertThat(loaded.quizQuestionsIfLoaded()).containsExactlyElementsOf(quiz.getQuizQuestions());
-        assertThat(objectMapper.writeValueAsString(loaded)).contains("\"quizQuestions\"").doesNotContain("\"sortOrder\"");
     }
 
     @Test
@@ -375,7 +373,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/add-batch", null, QuizBatch.class, BAD_REQUEST);
         request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/join", new QuizBatchJoinDTO("1234"), QuizBatch.class, HttpStatus.BAD_REQUEST);
-        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", quizExercise, QuizExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", null, QuizExercise.class, HttpStatus.BAD_REQUEST);
     }
 
     /**
@@ -963,8 +961,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         batch.setStartTime(ZonedDateTime.now().plusHours(5));
         quizBatchRepository.save(batch);
+        queryInterceptor.startQueryCount();
         QuizExercise notStarted = request.get(url, OK, QuizExercise.class);
         assertThat(notStarted.getQuizQuestions()).isEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("quiz_question "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(".password", " join exercise "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ")).hasSize(1);
 
         batch.setStartTime(ZonedDateTime.now().minusMinutes(1));
         quizBatchRepository.save(batch);
@@ -974,9 +977,12 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExercise.setGradingInstructions("Only for tutors");
         quizExercise.setDueDate(ZonedDateTime.now().minusSeconds(1));
         quizExerciseTestRepository.save(quizExercise);
+        queryInterceptor.startQueryCount();
         QuizExercise ended = request.get(url, OK, QuizExercise.class);
         assertThat(ended.getQuizQuestions()).hasSize(3).extracting(QuizQuestion::getExplanation).containsOnly("Explanation");
         assertThat(ended.getGradingInstructions()).isNull();
+        assertThat(ended.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_question ")).hasSize(1);
     }
 
     @Test
@@ -1473,7 +1479,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, quizMode);
         quizExercise.setReleaseDate(ZonedDateTime.now().minusHours(5));
 
-        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", quizExercise, QuizExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", null, QuizExercise.class, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -1741,7 +1747,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testPerformPutActionAsNonEditorForbidden(String action) throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusDays(1), null, QuizMode.SYNCHRONIZED);
 
-        request.put("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/" + action, quizExercise, FORBIDDEN);
+        request.put("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/" + action, null, FORBIDDEN);
     }
 
     /**
@@ -1879,7 +1885,8 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         // Create and submit a quiz submission
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", quizSubmission, QuizSubmission.class, OK);
+        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=true", QuizSubmissionRequests.of(quizSubmission),
+                QuizSubmission.class, OK);
 
         // Switch back to instructor
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
@@ -2383,14 +2390,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         // set-visible
         assertThat(quizExercise.isVisibleToStudents()).isTrue();
-        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/set-visible", quizExercise, QuizExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/set-visible", null, QuizExercise.class, HttpStatus.BAD_REQUEST);
 
         // start-now
         assertThat(quizExercise.isQuizStarted()).isTrue();
-        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", quizExercise, QuizExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-now", null, QuizExercise.class, HttpStatus.BAD_REQUEST);
 
         // misspelled request
-        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/lorem-ipsum", quizExercise, QuizExercise.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/lorem-ipsum", null, QuizExercise.class, HttpStatus.BAD_REQUEST);
     }
 
     /**

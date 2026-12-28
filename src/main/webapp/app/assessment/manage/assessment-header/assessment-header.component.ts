@@ -1,18 +1,19 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { Component, HostListener, inject, input, model, output } from '@angular/core';
+import { Component, HostListener, input, model, output, signal } from '@angular/core';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { RouterLink } from '@angular/router';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { TranslateService } from '@ngx-translate/core';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { faSquareCaretRight } from '@fortawesome/free-regular-svg-icons/faSquareCaretRight';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { AssessmentTrainingDialogComponent } from 'app/assessment/manage/assessment-training-dialog/assessment-training-dialog.component';
+import type { ExampleSubmissionImportRequest } from 'app/openapi/model/example-submission-import-request';
 import { AssessmentWarningComponent } from '../assessment-warning/assessment-warning.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -31,6 +32,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         TumAetUiTooltipDirective,
         FaIconComponent,
         RouterLink,
+        AssessmentTrainingDialogComponent,
         AssessmentWarningComponent,
         ArtemisTranslatePipe,
         TumAetUiMessageComponent,
@@ -38,8 +40,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     ],
 })
 export class AssessmentHeaderComponent {
-    private translateService = inject(TranslateService);
-
     readonly isLoading = input.required<boolean>();
     readonly saveBusy = input.required<boolean>();
     readonly submitBusy = input.required<boolean>();
@@ -70,7 +70,8 @@ export class AssessmentHeaderComponent {
     readonly onSubmit = output();
     readonly onCancel = output();
     readonly nextSubmission = output();
-    readonly useAsExampleSubmission = output();
+    readonly useAsExampleSubmission = output<ExampleSubmissionImportRequest>();
+    protected readonly trainingDialogVisible = signal(false);
 
     readonly ExerciseType = ExerciseType;
     readonly ComplaintType = ComplaintType;
@@ -155,6 +156,9 @@ export class AssessmentHeaderComponent {
     @HostListener('document:keydown.control.enter', ['$event'])
     submitOnControlAndEnter(event: Event) {
         event.preventDefault();
+        if (this.trainingDialogVisible()) {
+            return;
+        }
         if (!this.overrideDisabled) {
             this.commitFocusedInput();
             this.onSubmit.emit();
@@ -166,6 +170,9 @@ export class AssessmentHeaderComponent {
 
     @HostListener('document:keydown.control.shift.arrowRight', ['$event'])
     assessNextOnControlShiftAndArrowRight(event: Event) {
+        if (this.trainingDialogVisible()) {
+            return;
+        }
         event.preventDefault();
         if (!this.assessNextDisabled) {
             this.nextSubmission.emit();
@@ -178,15 +185,5 @@ export class AssessmentHeaderComponent {
      */
     public toggleHighlightDifferences() {
         this.highlightDifferences.update((value) => !value);
-    }
-
-    /**
-     * Opens dialog to verify that instructor wants to use current submission as example submission
-     */
-    onUseAsExampleSolutionClicked() {
-        const verificationMessage = this.translateService.instant('artemisApp.assessment.useAsExampleSubmissionVerificationQuestion');
-        if (confirm(verificationMessage)) {
-            this.useAsExampleSubmission.emit();
-        }
     }
 }

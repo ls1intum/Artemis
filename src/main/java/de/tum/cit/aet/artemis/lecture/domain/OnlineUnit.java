@@ -4,11 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 @Entity
 @DiscriminatorValue("O")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class OnlineUnit extends LectureUnit {
 
     @Column(name = "description")

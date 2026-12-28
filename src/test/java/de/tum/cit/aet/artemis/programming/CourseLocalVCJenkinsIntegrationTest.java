@@ -164,6 +164,7 @@ import de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lti.domain.LtiPlatformConfiguration;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
+import de.tum.cit.aet.artemis.lti.dto.OnlineCourseConfigurationDTO;
 import de.tum.cit.aet.artemis.lti.test_repository.LtiPlatformConfigurationTestRepository;
 import de.tum.cit.aet.artemis.lti.test_repository.OnlineCourseConfigurationTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -1683,8 +1684,12 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
             CourseAssessmentDashboardDTO course = request.get("/api/course/courses/" + testCourse.getId() + "/for-assessment-dashboard", HttpStatus.OK,
                     CourseAssessmentDashboardDTO.class);
             if (course.exercises() != null && !course.exercises().isEmpty()) {
-                assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from example_submission ") || sql.contains("trained_example_submissions"));
+                assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("discriminator='EP'") || sql.contains("tutor_participation_trained_example"));
                 assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
+                if (course.exercises().stream().anyMatch(exercise -> !"programming".equals(exercise.type()))) {
+                    assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(" join submission ")
+                            && sql.contains("count(distinct") && sql.contains("due_date") && !sql.contains(" join result ")).hasSize(1);
+                }
                 assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
             }
             // @JsonInclude(NON_EMPTY) omits the field entirely when there are no exercises, so it round-trips as null.
@@ -3296,12 +3301,13 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         String courseId = createdCourse.getId().toString();
 
         // without online course configuration
-        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), null, OnlineCourseConfiguration.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), null, OnlineCourseConfigurationDTO.class, HttpStatus.BAD_REQUEST);
 
         var ocConfiguration = onlineCourseConfigurationRepository.findByCourseId(createdCourse.getId()).orElseThrow();
         // with invalid user prefix - not matching regex
         CourseFactory.updateOnlineCourseConfiguration(ocConfiguration, "with space", null, "10000");
-        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), ocConfiguration, OnlineCourseConfiguration.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), OnlineCourseConfigurationDTO.of(ocConfiguration), OnlineCourseConfigurationDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -3314,7 +3320,8 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         String courseId = course.getId().toString();
 
-        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), configuration, OnlineCourseConfiguration.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), OnlineCourseConfigurationDTO.of(configuration), OnlineCourseConfigurationDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -3327,7 +3334,8 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         OnlineCourseConfiguration onlineCourseConfiguration = CourseFactory.generateOnlineCourseConfiguration(course, "prefix", null);
 
-        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), onlineCourseConfiguration, OnlineCourseConfiguration.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), OnlineCourseConfigurationDTO.of(onlineCourseConfiguration),
+                OnlineCourseConfigurationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -3341,7 +3349,8 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         OnlineCourseConfiguration ocConfiguration = onlineCourseConfigurationRepository.findByCourseId(createdCourse.getId()).orElseThrow();
         ocConfiguration.setId(10000L);
-        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), ocConfiguration, OnlineCourseConfiguration.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), OnlineCourseConfigurationDTO.of(ocConfiguration), OnlineCourseConfigurationDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -3355,10 +3364,9 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         String courseId = course.getId().toString();
 
-        OnlineCourseConfiguration response = request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), ocConfiguration, OnlineCourseConfiguration.class,
-                HttpStatus.OK);
-        // the course is not part of the response: the configuration holds the key to it and hides it from JSON
-        assertThat(response).usingRecursiveComparison().ignoringFields("id", "course").isEqualTo(ocConfiguration);
+        OnlineCourseConfigurationDTO response = request.putWithResponseBody(getUpdateOnlineCourseConfigurationPath(courseId), OnlineCourseConfigurationDTO.of(ocConfiguration),
+                OnlineCourseConfigurationDTO.class, HttpStatus.OK);
+        assertThat(response).usingRecursiveComparison().ignoringFields("id").isEqualTo(OnlineCourseConfigurationDTO.of(ocConfiguration));
     }
 
     /**
@@ -3430,12 +3438,13 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         byte[] iconBytes = CourseRequestUtilService.pngImage("icon");
         MockMultipartFile iconFile = new MockMultipartFile("file", "icon.png", MediaType.APPLICATION_JSON_VALUE, iconBytes);
-        CourseManagementDTO savedCourseWithFile = request.putWithMultipartFile("/api/course/courses/" + course.getId(), course, "course", iconFile, CourseManagementDTO.class,
-                HttpStatus.OK, null);
+        CourseManagementDTO savedCourseWithFile = request.putWithMultipartFile("/api/course/courses/" + course.getId(), CourseRequestUtilService.toCourseUpdateDTO(course),
+                "course", iconFile, CourseManagementDTO.class, HttpStatus.OK, null);
         Path path = new FileSystemLocation.CourseIcon(savedCourseWithFile.courseIcon()).path();
 
         course.setCourseIcon(null);
-        request.putWithMultipartFile("/api/course/courses/" + savedCourseWithFile.id(), course, "course", null, CourseManagementDTO.class, HttpStatus.OK, null);
+        request.putWithMultipartFile("/api/course/courses/" + savedCourseWithFile.id(), CourseRequestUtilService.toCourseUpdateDTO(course), "course", null,
+                CourseManagementDTO.class, HttpStatus.OK, null);
         await().until(() -> !Files.exists(path));
         course = courseRepository.findByIdElseThrow(course.getId());
         assertThat(course.getCourseIcon()).as("course icon was deleted correctly").isNull();

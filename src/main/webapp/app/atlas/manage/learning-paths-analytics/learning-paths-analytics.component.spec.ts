@@ -1,45 +1,33 @@
 import { vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LearningPathsAnalyticsComponent } from 'app/atlas/manage/learning-paths-analytics/learning-paths-analytics.component';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { CompetencyGraphDTO, CompetencyGraphEdgeDTO, CompetencyGraphNodeDTO, CompetencyGraphNodeValueType } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
+import { RelationType } from 'app/openapi/model/relation-type';
 
 describe('LearningPathsAnalyticsComponent', () => {
     let component: LearningPathsAnalyticsComponent;
     let fixture: ComponentFixture<LearningPathsAnalyticsComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
     let getInstructorCompetencyGraphSpy: ReturnType<typeof vi.spyOn>;
 
     const courseId = 1;
 
-    const competencyGraph = <CompetencyGraphDTO>{
+    const competencyGraph: LearningPathCompetencyGraph = {
         nodes: [
-            {
-                id: '1',
-                label: 'Node 1',
-                valueType: CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS,
-                value: 12,
-            } as CompetencyGraphNodeDTO,
-            {
-                id: '2',
-                label: 'Node 2',
-                valueType: CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS,
-                value: 0,
-            } as CompetencyGraphNodeDTO,
+            { id: '1', label: 'Node 1', value: 0.12, valueType: CompetencyNodeValueType.AverageMasteryProgress },
+            { id: '2', label: 'Node 2', value: 0, valueType: CompetencyNodeValueType.AverageMasteryProgress },
         ],
-        edges: [
-            {
-                source: '1',
-                target: '2',
-            } as CompetencyGraphEdgeDTO,
-        ],
+        edges: [{ id: '7', source: '1', target: '2', relationType: RelationType.Extends }],
     };
 
     beforeEach(async () => {
@@ -56,10 +44,10 @@ describe('LearningPathsAnalyticsComponent', () => {
             ],
         }).compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
 
-        getInstructorCompetencyGraphSpy = vi.spyOn(learningPathApiService, 'getLearningPathInstructorCompetencyGraph').mockResolvedValue(competencyGraph);
+        getInstructorCompetencyGraphSpy = vi.spyOn(learningPathApi, 'getLearningPathCompetencyInstructorGraph').mockReturnValue(of(competencyGraph));
 
         fixture = TestBed.createComponent(LearningPathsAnalyticsComponent);
         component = fixture.componentInstance;
@@ -86,7 +74,7 @@ describe('LearningPathsAnalyticsComponent', () => {
 
     it('should show error on load instructor competency graph', async () => {
         const alertServiceErrorSpy = vi.spyOn(alertService, 'addAlert');
-        getInstructorCompetencyGraphSpy.mockRejectedValue(new Error('Error'));
+        getInstructorCompetencyGraphSpy.mockReturnValue(throwError(() => new Error('Error')));
 
         fixture.detectChanges();
         await fixture.whenStable();

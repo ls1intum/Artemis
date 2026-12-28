@@ -14,18 +14,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
@@ -54,25 +51,11 @@ class CourseOverviewExerciseVisibilityTest {
 
     private final GradingScaleRepository grading = mock(GradingScaleRepository.class);
 
-    private final AuthorizationCheckService authorization = mock(AuthorizationCheckService.class);
-
     private final PlagiarismCaseApi plagiarism = mock(PlagiarismCaseApi.class);
 
-    private final CourseOverviewExerciseService service = new CourseOverviewExerciseService(exercises, participations, teams, grading, authorization, Optional.of(plagiarism));
+    private final CourseOverviewExerciseService service = new CourseOverviewExerciseService(exercises, participations, teams, grading, Optional.of(plagiarism));
 
-    private Course course;
-
-    private User student;
-
-    @BeforeEach
-    void setUp() {
-        course = new Course();
-        course.setId(1L);
-        course.setAccuracyOfScores(1);
-        student = new User();
-        student.setId(2L);
-        student.setLogin("student");
-    }
+    private ExerciseOverviewContextDTO viewer = new ExerciseOverviewContextDTO(2L, "student", true, false, false, 1, null);
 
     @ParameterizedTest
     @MethodSource("visibilityCases")
@@ -82,7 +65,7 @@ class CourseOverviewExerciseVisibilityTest {
         var row = row(10L, submittedAt, submitted, individualDue, resultId, rated, completed, assessmentType);
         prepare(exercise, List.of(row));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(response.exercises()).hasSize(1);
         var participation = response.exercises().iterator().next().studentParticipations().iterator().next();
@@ -128,7 +111,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, PAST, PAST),
                 List.of(row(10L, PAST, true, null, 21L, true, PAST, AssessmentType.SEMI_AUTOMATIC), row(10L, PAST, true, null, 22L, true, null, AssessmentType.AUTOMATIC)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         var submission = response.exercises().iterator().next().studentParticipations().iterator().next().submissions().iterator().next();
         assertThat(submission.results()).singleElement().satisfies(result -> assertThat(result.id()).isEqualTo(21L));
@@ -138,7 +121,7 @@ class CourseOverviewExerciseVisibilityTest {
     void showsASubmissionWhoseOnlyResultIsStillBuildingWithoutAResult() {
         prepare(exercise(ExerciseType.PROGRAMMING, null, null), List.of(row(10L, PAST, true, null, 22L, true, null, AssessmentType.AUTOMATIC)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         var participation = response.exercises().iterator().next().studentParticipations().iterator().next();
         assertThat(participation.submissions()).singleElement().satisfies(submission -> {
@@ -152,7 +135,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, PAST, FUTURE), List.of(row(10L, PAST, true, null, 21L, true, PAST, AssessmentType.MANUAL),
                 row(10L, PAST, true, null, 19L, true, PAST, AssessmentType.AUTOMATIC), row(10L, PAST, true, null, 20L, true, PAST, AssessmentType.AUTOMATIC_ATHENA)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         var submission = response.exercises().iterator().next().studentParticipations().iterator().next().submissions().iterator().next();
         assertThat(submission.results()).singleElement().satisfies(result -> {
@@ -167,7 +150,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, PAST, FUTURE), List.of(row(10L, PAST.minusHours(1), true, null, 19L, true, PAST, AssessmentType.AUTOMATIC),
                 row(11L, PAST, true, null, 21L, rated, completed ? PAST : null, AssessmentType.SEMI_AUTOMATIC)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(response.exercises().iterator().next().studentParticipations().iterator().next().submissions()).singleElement().satisfies(submission -> {
             assertThat(submission.id()).isEqualTo(10L);
@@ -180,7 +163,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, null, null),
                 List.of(row(10L, PAST.minusHours(1), true, null, 19L, true, PAST, AssessmentType.AUTOMATIC), row(11L, PAST, true, null, null, null, null, null)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(response.exercises().iterator().next().studentParticipations().iterator().next().submissions()).singleElement().satisfies(submission -> {
             assertThat(submission.id()).isEqualTo(10L);
@@ -193,7 +176,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, PAST, FUTURE),
                 List.of(row(10L, PAST, true, null, 19L, true, PAST, AssessmentType.AUTOMATIC), row(10L, PAST, true, null, 21L, false, null, AssessmentType.SEMI_AUTOMATIC)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(response.exercises().iterator().next().studentParticipations().iterator().next().submissions()).singleElement().satisfies(submission -> {
             assertThat(submission.id()).isEqualTo(10L);
@@ -207,7 +190,7 @@ class CourseOverviewExerciseVisibilityTest {
         prepare(exercise(ExerciseType.PROGRAMMING, null, null),
                 List.of(row(10L, firstDate, true, null, null, null, null, null), row(11L, secondDate, true, null, null, null, null, null)));
 
-        var response = service.getCourseExercisesForOverview(course, student);
+        var response = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(response.exercises().iterator().next().studentParticipations().iterator().next().submissions()).singleElement()
                 .satisfies(submission -> assertThat(submission.id()).isEqualTo(expectedId));
@@ -221,11 +204,10 @@ class CourseOverviewExerciseVisibilityTest {
     @ParameterizedTest
     @CsvSource({ "false, false, false", "true, false, true", "true, true, false", "false, true, false" })
     void restrictsUnreleasedAndLtiExercisesForAnEmptyCourse(boolean online, boolean teachingAssistant, boolean requireLti) {
-        course.setOnlineCourse(online);
-        when(authorization.isAtLeastTeachingAssistantInCourse(course, student)).thenReturn(teachingAssistant);
+        viewer = new ExerciseOverviewContextDTO(2L, "student", true, teachingAssistant, online, 1, null);
         when(exercises.findForCourseOverview(eq(1L), any(), eq(teachingAssistant), eq(requireLti), eq("student"))).thenReturn(List.of());
 
-        var overview = service.getCourseExercisesForOverview(course, student);
+        var overview = service.getCourseExercisesForOverview(1L, viewer, viewer.staff());
 
         assertThat(overview.exercises()).isEmpty();
         assertThat(overview.participationResults()).isEmpty();

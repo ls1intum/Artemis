@@ -62,6 +62,7 @@ function toSubmissionRequest(submission: Submission): SubmissionRequest {
 export function toExampleSubmissionRequest(exampleSubmission: ExampleSubmission): ExampleSubmissionRequest {
     return {
         id: exampleSubmission.id,
+        title: exampleSubmission.title,
         usedForTutorial: exampleSubmission.usedForTutorial,
         assessmentExplanation: exampleSubmission.assessmentExplanation,
         exercise: exampleSubmission.exercise ? { id: exampleSubmission.exercise.id } : undefined,
@@ -110,6 +111,7 @@ function toSubmission(content: SubmissionContent): Submission | undefined {
 export function toExampleSubmission(detail: ExampleSubmissionDetail): ExampleSubmission {
     return {
         id: detail.id,
+        title: detail.title,
         usedForTutorial: detail.usedForTutorial,
         assessmentExplanation: detail.assessmentExplanation,
         submission: detail.submission ? toSubmission(detail.submission) : undefined,

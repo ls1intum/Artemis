@@ -94,7 +94,8 @@ public record ModelingExerciseResponseDTO(@Schema(requiredMode = Schema.Required
         }
 
         // Only populated on the single-exercise detail endpoint, which explicitly loads example submissions; null/omitted elsewhere.
-        Set<ModelingExampleSubmissionDTO> exampleSubmissionDTOs = ModelingDtoCollections.setFromInitializedSet(exercise.getExampleSubmissions(), ModelingExampleSubmissionDTO::of);
+        Set<ModelingExampleSubmissionDTO> exampleSubmissionDTOs = ModelingDtoCollections.setFromInitializedSet(exercise.getExampleParticipations(),
+                ModelingExampleSubmissionDTO::of);
 
         // The exercise edit form renders its timeline as read-only "locked to group" pickers when the exercise belongs to a
         // variant group, so the group reference has to travel with the exercise.

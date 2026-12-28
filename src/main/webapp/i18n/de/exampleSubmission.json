@@ -2,7 +2,7 @@
     "artemisApp": {
         "exampleSubmission": {
             "home": {
-                "title": "Beispielabgaben",
+                "title": "Bewertungstraining",
                 "editor": "Beispielabgabe-Editor",
                 "assessmentTraining": "Das ist ein Beurteilungstraining"
             },
@@ -51,7 +51,7 @@
             "submitAssessment": "Bewertung einreichen",
             "readAndUnderstood": "Ich habe das Beispiel gelesen und verstanden.",
             "exampleSubmission": "Beispielabgabe",
-            "exampleSubmissions": "Beispielabgaben für Bewertungstraining",
+            "exampleSubmissions": "Bewertungstraining",
             "assessmentInstruction": "Doppelklicke auf ein Element im Modell, um dessen Bewertung zu öffnen und zu bearbeiten.",
             "deleted": "Beispielabgabe gelöscht",
             "assessmentExplanation": "Bewertungsbegründung",
@@ -68,7 +68,17 @@
             "exampleAssessmentWarning": "Du musst die Bewertung abschließen, um diese Einreichung im Bewertungstraining zu verwenden.",
             "empty": {
                 "title": "Noch keine Beispielabgaben vorhanden",
-                "description": "Erstelle oder importiere eine Beispielabgabe, um Tutor:innen zu zeigen, wie sie bewerten sollen."
+                "description": "Erstelle eine Beispielabgabe, um Tutor:innen zu zeigen, wie sie bewerten sollen."
+            },
+            "title": "Titel",
+            "titlePlaceholder": "Was Tutor:innen aus diesem Beispiel lernen können",
+            "trainingDialog": {
+                "header": "Für Bewertungstraining verwenden",
+                "description": "Tutor:innen üben mit dieser Abgabe und ihrer Bewertung, bevor sie Studierende bewerten. Das Beispiel nennt die Person nicht, von der die Abgabe stammt. Prüfe, dass auch die Abgabe selbst keinen Namen enthält.",
+                "readAndConfirm": "Tutor:innen lesen die Bewertung und bestätigen, dass sie sie verstanden haben.",
+                "assessCorrectly": "Tutor:innen bewerten die Abgabe selbst. Artemis vergleicht ihre Bewertung mit deiner.",
+                "confirm": "Beispiel erstellen",
+                "success": "Das Beispiel wurde erstellt. Tutor:innen können jetzt damit üben."
             }
         },
         "tutorParticipation": {

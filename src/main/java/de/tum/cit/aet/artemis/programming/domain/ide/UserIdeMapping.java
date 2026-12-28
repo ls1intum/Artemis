@@ -18,8 +18,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -33,7 +31,6 @@ public class UserIdeMapping {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
-    @JsonIgnore
     @Parent
     private User user;
 

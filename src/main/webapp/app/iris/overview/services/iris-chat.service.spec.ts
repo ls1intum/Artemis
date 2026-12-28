@@ -23,7 +23,7 @@ import {
     mockWebsocketServerMessage,
     mockWebsocketStatusMessage,
 } from 'test/helpers/sample/iris-sample-data';
-import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
+import { IrisMessageResponse } from 'app/openapi/model/iris-message-response';
 import 'app/foundation/util/array.extension';
 import { Router } from '@angular/router';
 import { IrisSessionDTO } from 'app/iris/shared/entities/iris-session-dto.model';
@@ -35,7 +35,8 @@ import { User } from 'app/account/user/user.model';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { IrisSlidesContextDTO } from 'app/iris/shared/entities/iris-message-context-dto.model';
 import { IrisRateLimitInformation } from 'app/iris/shared/entities/iris-ratelimit-info.model';
-import { IrisActivityItem, IrisActivityKind, IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { IrisActivityItem, IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { PyrisActivityKind } from 'app/openapi/model/pyris-activity-kind';
 import { IrisCommand } from 'app/iris/shared/entities/iris-command.model';
 import dayjs from 'dayjs/esm';
 import { IrisMaterialVersionService } from 'app/iris/overview/services/iris-material-version.service';
@@ -61,6 +62,9 @@ describe('IrisChatService', () => {
         acceptExternalLLMUsage: vi.fn(),
         updateLLMSelectionDecision: vi.fn().mockReturnValue(of(new HttpResponse<void>())),
     };
+
+    /** The message as the server sends it: with an ISO string as date. */
+    const toResponse = (message: IrisMessage): IrisMessageResponse => ({ ...message, sentAt: message.sentAt?.toISOString() });
 
     const waitForSessionId = () => firstValueFrom(service.currentSessionId().pipe(filter((value): value is number => value !== undefined)));
 
@@ -134,7 +138,7 @@ describe('IrisChatService', () => {
     it('should initialize current chat context from newly loaded session', async () => {
         const relatedEntityId = 77;
         const newSession: IrisSession = { ...mockConversationWithNoMessages, id: 333, mode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: relatedEntityId };
-        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of({ body: newSession } as HttpResponse<IrisSession>));
+        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(newSession));
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
 
@@ -152,7 +156,7 @@ describe('IrisChatService', () => {
             mode: ChatServiceMode.LECTURE,
             entityId: relatedEntityId,
         };
-        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of({ body: newSession } as HttpResponse<IrisSession>));
+        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(newSession));
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
 
@@ -168,7 +172,7 @@ describe('IrisChatService', () => {
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
         const createdMessage = mockUserMessageWithContent(message);
-        const stub = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        const stub = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
         service.openChat(ChatServiceMode.COURSE, id);
         await waitForSessionId();
         await firstValueFrom(service.sendMessage(message));
@@ -206,10 +210,21 @@ describe('IrisChatService', () => {
         expect(messages).toHaveLength(mockConversation.messages!.length);
     });
 
+    it('should load a stored message whose empty content list the server left out', async () => {
+        const session: IrisSession = { ...mockConversation, messages: [{ id: 99, sender: IrisSender.LLM }] };
+        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(session));
+        vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
+        vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
+        service.openChat(ChatServiceMode.COURSE, id);
+        await waitForSessionId();
+        const messages = await firstValueFrom(service.currentMessages());
+        expect(messages.map((message) => message.content)).toEqual([[]]);
+    });
+
     it('should hide stored conversation summaries', async () => {
-        const compaction = { id: 99, sender: IrisSender.SUMMARY, content: [], sentAt: dayjs() };
+        const compaction = { id: 99, sender: IrisSender.SUMMARY, content: [], sentAt: dayjs().toISOString() };
         const session: IrisSession = { ...mockConversation, messages: [...mockConversation.messages!, compaction] };
-        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of({ body: session } as HttpResponse<IrisSession>));
+        vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(session));
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
         service.openChat(ChatServiceMode.COURSE, id);
@@ -240,7 +255,9 @@ describe('IrisChatService', () => {
             expect(service.displayContext()?.entityId).toBe(newEntityId);
 
             // Messages and citations are untouched
-            expect(service.messages.getValue()).toEqual(mockConversation.messages);
+            const messages = service.messages.getValue();
+            expect(messages.map((message) => message.sentAt?.toISOString())).toEqual(mockConversation.messages?.map((message) => message.sentAt));
+            expect(messages.map((message) => message.id)).toEqual(mockConversation.messages?.map((message) => message.id));
         });
 
         it('should include pendingContext in the request DTO when context differs from session', async () => {
@@ -248,7 +265,7 @@ describe('IrisChatService', () => {
             vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
             const createdMessage = mockUserMessageWithContent('hi');
-            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
 
             service.openChat(ChatServiceMode.COURSE, id);
             await waitForSessionId();
@@ -268,7 +285,7 @@ describe('IrisChatService', () => {
             vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
             const createdMessage = mockUserMessageWithContent('hi');
-            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
             const context: IrisSlidesContextDTO[] = [{ type: 'slides', lectureUnitId: 7, page: 3 }];
 
             service.openChat(ChatServiceMode.COURSE, id);
@@ -285,7 +302,7 @@ describe('IrisChatService', () => {
             vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
             const createdMessage = mockUserMessageWithContent('hi');
-            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+            const createMessageSpy = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
 
             service.openChat(ChatServiceMode.COURSE, id);
             await waitForSessionId();
@@ -317,7 +334,7 @@ describe('IrisChatService', () => {
         it('should be a no-op when the current session is already an empty COURSE session for the same course', async () => {
             // Session entityId must match the course id so isFreshCourseSession evaluates to true:
             // adoptServerContext overwrites the committed context with the session's entityId.
-            const courseSession = { body: { ...mockConversationWithNoMessages, id: 999, entityId: courseId } } as HttpResponse<IrisSession>;
+            const courseSession: IrisSession = { ...mockConversationWithNoMessages, id: 999, entityId: courseId };
             vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(courseSession));
             vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
@@ -351,7 +368,7 @@ describe('IrisChatService', () => {
             // The session response must carry entityId === courseId so adoptServerContext keeps the committed
             // context aligned with the requested course — otherwise the second call would treat
             // the context as different and re-trigger closeAndStart.
-            const courseSession = { body: { ...mockConversationWithNoMessages, id: 999, entityId: courseId } } as HttpResponse<IrisSession>;
+            const courseSession: IrisSession = { ...mockConversationWithNoMessages, id: 999, entityId: courseId };
             const httpStub = vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValue(of(courseSession));
             vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
@@ -536,7 +553,7 @@ describe('IrisChatService', () => {
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
         const message = mockServerMessage;
         const updatedMessage = Object.assign({}, message, { helpful: true });
-        vi.spyOn(httpService, 'rateMessage').mockReturnValueOnce(of({ body: updatedMessage } as unknown as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'rateMessage').mockReturnValueOnce(of(toResponse(updatedMessage)));
         service.openChat(ChatServiceMode.COURSE, id);
         await waitForSessionId();
         await firstValueFrom(service.rateMessage(message, true));
@@ -551,7 +568,7 @@ describe('IrisChatService', () => {
 
         const message = mockUserMessageWithContent('resend message');
         message.id = mockClientMessage.id;
-        vi.spyOn(httpService, 'resendMessage').mockReturnValueOnce(of({ body: message } as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'resendMessage').mockReturnValueOnce(of(message as IrisMessageResponse));
 
         service.openChat(ChatServiceMode.COURSE, id);
         await waitForSessionId();
@@ -608,7 +625,7 @@ describe('IrisChatService', () => {
     it('should update session title from websocket STATUS payload', async () => {
         const myTitle = 'My new session title';
         vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(mockServerSessionHttpResponseWithId(id)));
-        vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([{ id, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1 } as IrisSessionDTO]));
+        vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([{ id, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1 } as IrisSessionDTO]));
 
         const wsPayloadWithTitle = {
             type: IrisChatWebsocketPayloadType.STATUS,
@@ -677,13 +694,13 @@ describe('IrisChatService', () => {
             // sentAt, while the websocket message arrives afterwards with an earlier sentAt: it must end up
             // first. (This is what guarantees a CTXSWAP divider renders before the message that triggered it.)
             const websocketSubject = sessionWithNoMessages();
-            const httpMessage: IrisMessageResponseDTO = {
+            const httpMessage: IrisMessageResponse = {
                 sender: IrisSender.USER,
                 id: 51,
                 content: [{ type: 'text', textContent: 'second' }],
                 sentAt: '2024-01-01T10:00:01Z',
             };
-            vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: httpMessage } as HttpResponse<IrisMessageResponseDTO>));
+            vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(httpMessage as IrisMessageResponse));
 
             service.openChat(ChatServiceMode.COURSE, id);
             await waitForSessionId();
@@ -697,13 +714,13 @@ describe('IrisChatService', () => {
         it('should break ties on equal sentAt by id so the earlier-saved message comes first', async () => {
             const websocketSubject = sessionWithNoMessages();
             const sentAt = '2024-01-01T10:00:00Z';
-            const httpMessage: IrisMessageResponseDTO = {
+            const httpMessage: IrisMessageResponse = {
                 sender: IrisSender.USER,
                 id: 61,
                 content: [{ type: 'text', textContent: 'tie' }],
                 sentAt,
             };
-            vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: httpMessage } as HttpResponse<IrisMessageResponseDTO>));
+            vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(httpMessage as IrisMessageResponse));
 
             service.openChat(ChatServiceMode.COURSE, id);
             await waitForSessionId();
@@ -1028,7 +1045,7 @@ describe('IrisChatService', () => {
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
         const createdMessage = mockUserMessageWithContent('test message');
-        const stub = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        const stub = vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
 
         service.openChat(ChatServiceMode.COURSE, id);
         await waitForSessionId();
@@ -1093,7 +1110,7 @@ describe('IrisChatService', () => {
 
         it('should commit the marker context and update the sidebar entry on an incoming CTXSWAP message', async () => {
             const websocketSubject = new Subject<IrisChatWebsocketDTO>();
-            const sidebarSessions = [{ id, title: 'Chat', creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: id } as IrisSessionDTO];
+            const sidebarSessions = [{ id, title: 'Chat', creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: id } as IrisSessionDTO];
             await startSessionWithWebsocket(websocketSubject, sidebarSessions);
 
             websocketSubject.next(ctxswapMessage({ transition: 'added', entityMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 11, name: 'Sorting' }));
@@ -1129,7 +1146,7 @@ describe('IrisChatService', () => {
     describe('run-state frame policy', () => {
         const runningActivity = (idValue: string, name = 'lecture_content_retrieval'): IrisActivityItem => ({
             id: idValue,
-            kind: IrisActivityKind.TOOL as IrisActivityItem['kind'],
+            kind: PyrisActivityKind.Tool,
             name,
             state: IrisActivityState.RUNNING,
             detail: 'Searching lecture content',
@@ -1158,14 +1175,14 @@ describe('IrisChatService', () => {
         it('guard: awaitingAnswer opens on local send and survives the user-message HTTP response', async () => {
             const websocketSubject = new Subject<IrisChatWebsocketDTO>();
             await startSessionWithWebsocket(websocketSubject);
-            const inFlight = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+            const inFlight = new Subject<IrisMessageResponse>();
             vi.spyOn(httpService, 'createMessage').mockReturnValue(inFlight.asObservable());
 
             const result = firstValueFrom(service.sendMessage('new question'));
 
             expect(service.awaitingAnswer()).toBe(true);
 
-            inFlight.next({ body: mockUserMessageWithContent('new question') } as HttpResponse<IrisMessageResponseDTO>);
+            inFlight.next(toResponse(mockUserMessageWithContent('new question')));
             inFlight.complete();
             await result;
 
@@ -1333,7 +1350,7 @@ describe('IrisChatService', () => {
             await startSessionWithWebsocket(websocketSubject);
             websocketSubject.next(statusFrame('run-1', IrisRunState.RUNNING, { activities: [runningActivity('act-1')], activitySeq: 1 }));
 
-            const inFlight = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+            const inFlight = new Subject<IrisMessageResponse>();
             vi.spyOn(httpService, 'createMessage').mockReturnValue(inFlight.asObservable());
             const result = firstValueFrom(service.sendMessage('follow up'));
 
@@ -1346,7 +1363,7 @@ describe('IrisChatService', () => {
             expect(service.runInfo.getValue()).toEqual({ runId: 'run-2', state: IrisRunState.RUNNING });
             expect(service.activities.getValue()).toEqual([runningActivity('act-2')]);
 
-            inFlight.next({ body: mockUserMessageWithContent('follow up') } as HttpResponse<IrisMessageResponseDTO>);
+            inFlight.next(toResponse(mockUserMessageWithContent('follow up')));
             inFlight.complete();
             await result;
         });
@@ -1357,11 +1374,11 @@ describe('IrisChatService', () => {
             const freshTitle = 'Fresh current-run title';
             const websocketSubject = new Subject<IrisChatWebsocketDTO>();
             await startSessionWithWebsocket(websocketSubject, [
-                { id, title: originalTitle, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: id } as IrisSessionDTO,
+                { id, title: originalTitle, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: id } as IrisSessionDTO,
             ]);
             websocketSubject.next(statusFrame('run-1', IrisRunState.RUNNING));
 
-            const inFlight = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+            const inFlight = new Subject<IrisMessageResponse>();
             vi.spyOn(httpService, 'createMessage').mockReturnValue(inFlight.asObservable());
             const result = firstValueFrom(service.sendMessage('follow up'));
 
@@ -1378,7 +1395,7 @@ describe('IrisChatService', () => {
             websocketSubject.next(statusFrame('run-2', IrisRunState.RUNNING, { sessionTitle: freshTitle }));
             expect((await firstValueFrom(service.availableChatSessions())).find((session) => session.id === id)?.title).toBe(freshTitle);
 
-            inFlight.next({ body: mockUserMessageWithContent('follow up') } as HttpResponse<IrisMessageResponseDTO>);
+            inFlight.next(toResponse(mockUserMessageWithContent('follow up')));
             inFlight.complete();
             await result;
         });
@@ -1438,7 +1455,7 @@ describe('IrisChatService', () => {
 
     it('should request tutor suggestion if sessionId is set', async () => {
         service.sessionId = id;
-        const httpStub = vi.spyOn(httpService, 'createTutorSuggestion').mockReturnValueOnce(of(new HttpResponse<void>()));
+        const httpStub = vi.spyOn(httpService, 'createTutorSuggestion').mockReturnValueOnce(of(undefined));
 
         const res = await firstValueFrom(service.requestTutorSuggestion());
         expect(res).toBeUndefined();
@@ -1464,7 +1481,7 @@ describe('IrisChatService', () => {
         });
 
         it('should switch to a different session if llm usage is accepted', async () => {
-            const newSession = { ...mockConversation, id: 456, mode: ChatServiceMode.COURSE, entityName: 'Course 1' };
+            const newSession = { ...mockConversation, id: 456, entityId: 1, mode: ChatServiceMode.COURSE, entityName: 'Course 1' };
 
             const closeSpy = vi.spyOn(service as any, 'close');
             vi.spyOn(httpService, 'getChatSessionById').mockReturnValue(of(newSession));
@@ -1480,7 +1497,7 @@ describe('IrisChatService', () => {
 
             expect(closeSpy).toHaveBeenCalled();
             const messages = await firstValueFrom(service.currentMessages());
-            expect(messages).toEqual(newSession.messages);
+            expect(messages).toEqual(newSession.messages?.map((message) => ({ ...message, sentAt: message.sentAt ? dayjs(message.sentAt) : undefined })));
             expect(wsStub).toHaveBeenCalledWith(newSession.id);
         });
 
@@ -1489,8 +1506,8 @@ describe('IrisChatService', () => {
             service['hasJustAcceptedLLMUsage'] = false;
             service['contextService']['_committed'].set({ mode: ChatServiceMode.TUTOR_SUGGESTION, entityId: 1 });
 
-            const newSession = { id: 12, mode: ChatServiceMode.TUTOR_SUGGESTION, creationDate: new Date(), entityId: 1 } as IrisSessionDTO;
-            const newSessionFull = { id: 12, mode: ChatServiceMode.TUTOR_SUGGESTION, creationDate: new Date(), entityId: 1, userId: 1 } as IrisSession;
+            const newSession = { id: 12, mode: ChatServiceMode.TUTOR_SUGGESTION, creationDate: new Date().toISOString(), entityId: 1 } as IrisSessionDTO;
+            const newSessionFull = { id: 12, mode: ChatServiceMode.TUTOR_SUGGESTION, creationDate: new Date().toISOString(), entityId: 1, userId: 1 } as IrisSession;
 
             const closeSpy = vi.spyOn(service as any, 'close');
             const wsStub = vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
@@ -1513,8 +1530,8 @@ describe('IrisChatService', () => {
             service['hasJustAcceptedLLMUsage'] = true;
             service['contextService']['_committed'].set({ mode: ChatServiceMode.COURSE, entityId: 1 });
 
-            const newSession = { id: 12, mode: ChatServiceMode.COURSE, creationDate: new Date(), entityId: 1 } as IrisSessionDTO;
-            const newSessionFull = { id: 12, mode: ChatServiceMode.COURSE, creationDate: new Date(), entityId: 1, userId: 1 } as IrisSession;
+            const newSession = { id: 12, mode: ChatServiceMode.COURSE, creationDate: new Date().toISOString(), entityId: 1 } as IrisSessionDTO;
+            const newSessionFull = { id: 12, mode: ChatServiceMode.COURSE, creationDate: new Date().toISOString(), entityId: 1, userId: 1 } as IrisSession;
 
             const closeSpy = vi.spyOn(service as any, 'close');
             const wsStub = vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
@@ -1570,13 +1587,13 @@ describe('IrisChatService', () => {
     describe('deleteSession', () => {
         it('should delete a non-active session and remove it from the list', async () => {
             const sessions = [
-                { id: 1, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
-                { id: 2, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
+                { id: 1, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
+                { id: 2, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
             ];
             service.chatSessions.next(sessions);
             service.sessionId = 1;
 
-            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(new HttpResponse<void>({ status: 204 })));
+            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(undefined));
             const closeSpy = vi.spyOn(service as any, 'close');
 
             await firstValueFrom(service.deleteSession(2));
@@ -1589,13 +1606,13 @@ describe('IrisChatService', () => {
 
         it('should delete the active session and switch to the next available session', async () => {
             const sessions = [
-                { id: 1, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
-                { id: 2, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
+                { id: 1, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
+                { id: 2, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO,
             ];
             service.chatSessions.next(sessions);
             service.sessionId = 1;
 
-            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(new HttpResponse<void>({ status: 204 })));
+            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(undefined));
             // switchToSession internally calls getChatSessionById, so we need to mock it
             vi.spyOn(httpService, 'getChatSessionById').mockReturnValue(of({ ...mockConversation, id: 2 }));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
@@ -1607,11 +1624,11 @@ describe('IrisChatService', () => {
         });
 
         it('should delete the last remaining session and stay in closed state', async () => {
-            const sessions = [{ id: 1, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO];
+            const sessions = [{ id: 1, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO];
             service.chatSessions.next(sessions);
             service.sessionId = 1;
 
-            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(new HttpResponse<void>({ status: 204 })));
+            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(undefined));
             const startFreshChatSpy = vi.spyOn(service, 'startFreshChat');
             const switchSpy = vi.spyOn(service, 'switchToSession');
 
@@ -1624,12 +1641,12 @@ describe('IrisChatService', () => {
         });
 
         it('should clear latestStartedSession if the deleted session matches', async () => {
-            const session = { id: 5, creationDate: new Date(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO;
+            const session = { id: 5, creationDate: new Date().toISOString(), mode: ChatServiceMode.COURSE, entityId: 1, entityName: 'C1' } as IrisSessionDTO;
             service.chatSessions.next([session]);
             service.latestStartedSession = session;
             service.sessionId = 99; // different from 5
 
-            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(new HttpResponse<void>({ status: 204 })));
+            vi.spyOn(httpService, 'deleteSession').mockReturnValue(of(undefined));
 
             await firstValueFrom(service.deleteSession(5));
 
@@ -1927,7 +1944,7 @@ describe('IrisChatService', () => {
         it('should clear messages even when sessionId was never set (resetState must not depend on close)', () => {
             // Populate subjects without going through handleNewSession (e.g. via direct manipulation).
             scopedService.messages.next([mockServerMessage]);
-            scopedService.activities.next([{ id: 'act-1', kind: IrisActivityKind.TOOL, name: 'lecture_content_retrieval', state: IrisActivityState.RUNNING }]);
+            scopedService.activities.next([{ id: 'act-1', kind: PyrisActivityKind.Tool, name: 'lecture_content_retrieval', state: IrisActivityState.RUNNING }]);
             scopedService.runInfo.next({ runId: 'run-1', state: IrisRunState.RUNNING });
             scopedService.chatSessions.next([{ id: 1 } as IrisSessionDTO]);
             expect(scopedService.sessionId).toBeUndefined();
@@ -1972,7 +1989,7 @@ describe('IrisChatService', () => {
         });
 
         it('should cancel an in-flight session-loading subscription on logout so it cannot repopulate state', () => {
-            const inFlight = new Subject<HttpResponse<IrisSession>>();
+            const inFlight = new Subject<IrisSession>();
             const httpServiceMock = TestBed.inject(IrisChatHttpService);
             vi.spyOn(httpServiceMock, 'createCourseSession').mockReturnValue(inFlight.asObservable());
             vi.spyOn(httpServiceMock, 'getChatSessions').mockReturnValue(of([]));
@@ -1985,7 +2002,7 @@ describe('IrisChatService', () => {
             authState.next(undefined);
 
             // The in-flight HTTP completes after logout; tap operators must not run because the subscription was cancelled.
-            inFlight.next({ body: { ...mockConversation, id: 999 } } as HttpResponse<IrisSession>);
+            inFlight.next({ ...mockConversation, id: 999 });
             inFlight.complete();
 
             expect(scopedService.sessionId).toBeUndefined();
@@ -1999,7 +2016,7 @@ describe('IrisChatService', () => {
             vi.spyOn(httpServiceMock, 'getChatSessions').mockReturnValue(of([]));
             vi.spyOn(wsMock, 'subscribeToSession').mockReturnValue(of());
 
-            scopedService.switchToSession({ id: 7, mode: ChatServiceMode.COURSE, entityId: 1, creationDate: new Date() } as IrisSessionDTO);
+            scopedService.switchToSession({ id: 7, mode: ChatServiceMode.COURSE, entityId: 1, creationDate: new Date().toISOString() } as IrisSessionDTO);
             expect(scopedService['chatSessionByIdSubscription']).toBeDefined();
 
             authState.next(undefined);
@@ -2029,7 +2046,7 @@ describe('IrisChatService', () => {
         });
 
         it('should not allow an in-flight sendMessage tap to repopulate messages after logout', async () => {
-            const inFlight = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+            const inFlight = new Subject<IrisMessageResponse>();
             const httpServiceMock = TestBed.inject(IrisChatHttpService);
             vi.spyOn(httpServiceMock, 'createMessage').mockReturnValue(inFlight.asObservable());
 
@@ -2042,7 +2059,7 @@ describe('IrisChatService', () => {
             authState.next(undefined);
 
             // HTTP eventually responds after the user has logged out and resetState ran.
-            inFlight.next({ body: mockServerMessage2 } as unknown as HttpResponse<IrisMessageResponseDTO>);
+            inFlight.next(toResponse(mockServerMessage2));
             inFlight.complete();
             await callerResult;
 
@@ -2052,7 +2069,7 @@ describe('IrisChatService', () => {
         });
 
         it('should ignore an in-flight sendMessage response after switching to another session', async () => {
-            const inFlight = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+            const inFlight = new Subject<IrisMessageResponse>();
             const httpServiceMock = TestBed.inject(IrisChatHttpService);
             vi.spyOn(httpServiceMock, 'createMessage').mockReturnValue(inFlight.asObservable());
 
@@ -2071,7 +2088,7 @@ describe('IrisChatService', () => {
             scopedService.messages.next([mockServerMessage2]);
             scopedService['contextService'].adoptServerContext({ mode: ChatServiceMode.COURSE, entityId: 2 });
 
-            inFlight.next({ body: mockServerMessage } as unknown as HttpResponse<IrisMessageResponseDTO>);
+            inFlight.next(toResponse(mockServerMessage));
             inFlight.complete();
             await callerResult;
 
@@ -2084,7 +2101,7 @@ describe('IrisChatService', () => {
         });
 
         it('should not allow an in-flight requestTutorSuggestion catchError to surface an error after logout', async () => {
-            const inFlight = new Subject<HttpResponse<void>>();
+            const inFlight = new Subject<void>();
             const httpServiceMock = TestBed.inject(IrisChatHttpService);
             vi.spyOn(httpServiceMock, 'createTutorSuggestion').mockReturnValue(inFlight.asObservable());
 

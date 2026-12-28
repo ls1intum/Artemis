@@ -48,8 +48,8 @@ public interface FileUploadExerciseRepository extends ArtemisJpaRepository<FileU
             SELECT DISTINCT fileUploadExercise
             FROM FileUploadExercise fileUploadExercise
                 LEFT JOIN FETCH fileUploadExercise.course
-                LEFT JOIN FETCH fileUploadExercise.exampleSubmissions exampleSubmissions
-                LEFT JOIN FETCH exampleSubmissions.submission submission
+                LEFT JOIN FETCH fileUploadExercise.exampleParticipations exampleParticipations
+                LEFT JOIN FETCH exampleParticipations.submissions submission
                 LEFT JOIN FETCH submission.results results
                 LEFT JOIN FETCH results.feedbacks
                 LEFT JOIN FETCH results.assessor

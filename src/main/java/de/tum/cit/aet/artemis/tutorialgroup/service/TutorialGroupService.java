@@ -574,7 +574,6 @@ public class TutorialGroupService {
                 }
             }
         });
-        tutorialGroups.forEach(TutorialGroup::preventCircularJsonConversion);
         return tutorialGroups;
     }
 

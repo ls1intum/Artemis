@@ -17,6 +17,7 @@ import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExampleSubmissionRequest } from '../model/example-submission-request';
 import { ExampleSubmissionDetail } from '../model/example-submission-detail';
+import { ExampleSubmissionImportRequest } from '../model/example-submission-import-request';
 import { appendQueryParam } from './query-params';
 
 @Service()
@@ -63,15 +64,16 @@ export class ExampleSubmissionApi {
      *
      * @param exerciseId
      * @param sourceSubmissionId
+     * @param exampleSubmissionImportRequest
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    importExampleSubmission(exerciseId: number, sourceSubmissionId: number, options?: import('./request-options').RequestOptions): Observable<ExampleSubmissionDetail> {
+    importExampleSubmission(exerciseId: number, sourceSubmissionId: number, exampleSubmissionImportRequest: ExampleSubmissionImportRequest, options?: import('./request-options').RequestOptions): Observable<ExampleSubmissionDetail> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceSubmissionId', sourceSubmissionId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/example-submissions/import${query}`;
-        return this.http.post<ExampleSubmissionDetail>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<ExampleSubmissionDetail>(url, exampleSubmissionImportRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

@@ -12,6 +12,7 @@ import type { TextSubmissionResponse } from './text-submission-response';
 
 export interface TextExampleSubmission {
     id: number;
+    title?: string;
     usedForTutorial: boolean;
     submission?: TextSubmissionResponse;
 }

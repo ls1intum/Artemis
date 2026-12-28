@@ -86,7 +86,7 @@ describe('CompetencySelection', () => {
     });
 
     it('shows the guidance for the activity beside the competency choices', async () => {
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' }] });
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics', masteryThreshold: 100 }] });
         const guidance = 'Link the competencies this exercise assesses.';
         fixture.componentRef.setInput('description', guidance);
         fixture.detectChanges();
@@ -100,6 +100,7 @@ describe('CompetencySelection', () => {
             title: 'Competency ' + (index + 1),
             description: index % 2 ? 'Compare algorithms' : 'Read diagrams',
             taxonomy: index % 2 ? CompetencyTaxonomy.ANALYZE : CompetencyTaxonomy.UNDERSTAND,
+            masteryThreshold: 100,
         }));
 
         const renderedIds = () =>
@@ -346,13 +347,18 @@ describe('CompetencySelection', () => {
     it('should report the number of available competencies to consuming forms', () => {
         const counts: number[] = [];
         component.availableCount.subscribe((count) => counts.push(count));
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1 }, { id: 2 }] });
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({
+            competencies: [
+                { id: 1, masteryThreshold: 100 },
+                { id: 2, masteryThreshold: 100 },
+            ],
+        });
         fixture.detectChanges();
         expect(counts).toEqual([2]);
     });
 
     it('should keep selection, disabled controls and touched state connected to the form', async () => {
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Test' }] });
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Test', masteryThreshold: 100 }] });
         const onTouched = vi.fn();
         const onChange = vi.fn();
         component.registerOnTouched(onTouched);

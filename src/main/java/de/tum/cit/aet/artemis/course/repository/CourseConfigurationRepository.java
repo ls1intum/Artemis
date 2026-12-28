@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.domain.InitialCommitAuthorMode;
 import de.tum.cit.aet.artemis.course.dto.InitialCommitAuthorDTO;
 
@@ -225,6 +226,8 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
     /** Home header and the optional welcome guidance. Keep courses without a configuration visible. */
     interface HomeHeader {
 
+        CourseInformationSharingConfiguration getSharing();
+
         @Nullable
         String getStudentWelcomeContext();
 
@@ -249,7 +252,7 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
     @Query("""
             SELECT c.id AS id, c.title AS title, SUBSTRING(c.description, 1, 4000) AS description,
                 c.language AS language, c.startDate AS startDate, c.endDate AS endDate,
-                config.studentWelcomeContext AS studentWelcomeContext
+                config.studentWelcomeContext AS studentWelcomeContext, c.courseInformationSharingConfiguration AS sharing
             FROM Course c
                 LEFT JOIN CourseConfiguration config ON config.course = c
             WHERE c.id = :courseId

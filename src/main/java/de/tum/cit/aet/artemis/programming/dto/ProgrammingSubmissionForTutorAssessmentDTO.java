@@ -119,10 +119,8 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
             if (criteria != null && Hibernate.isInitialized(criteria)) {
                 gradingCriteria = GradingCriterionDTO.ofAll(criteria);
             }
-            var solution = exercise.getSolutionParticipation();
-            var solutionParticipation = solution != null && Hibernate.isInitialized(solution)
-                    ? new SolutionParticipationDTO(TemplateSolutionParticipationDTO.TYPE_SOLUTION, solution.getRepositoryUri())
-                    : null;
+            var solution = exercise.getLoadedSolutionParticipation();
+            var solutionParticipation = solution != null ? new SolutionParticipationDTO(TemplateSolutionParticipationDTO.TYPE_SOLUTION, solution.getRepositoryUri()) : null;
 
             CourseDTO course = null;
             ExerciseGroupDTO exerciseGroup = null;

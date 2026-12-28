@@ -9,14 +9,15 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Gatherers;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -37,18 +38,17 @@ public class ScorePageService {
 
     private final JsonMapper mapper;
 
-    private final UserRepository userRepository;
+    private static final int BLOCK_SIZE = 50;
 
-    public ScorePageService(DistributedDataProvider provider, JsonMapper mapper, UserRepository userRepository) {
+    public ScorePageService(DistributedDataProvider provider, JsonMapper mapper) {
         this.snapshots = provider.getExpiringMap("instructor-score-pages", Duration.ofMinutes(5));
         this.mapper = mapper;
-        this.userRepository = userRepository;
     }
 
     public record Table<T, S>(List<T> rows, S summary) {
     }
 
-    private record Snapshot<T>(UUID id, List<T> rows) {
+    private record Snapshot(UUID id, int total, String sort, boolean ascending) {
     }
 
     /**
@@ -56,6 +56,7 @@ public class ScorePageService {
      *
      * @param <T>        row type
      * @param <S>        summary type
+     * @param viewerId   authorized viewer for this request
      * @param scope      course or exam identifier scoped by the caller
      * @param request    zero-based page, filters and snapshot from the current view
      * @param rowType    type used to read stored rows
@@ -65,33 +66,61 @@ public class ScorePageService {
      * @param tieBreaker fixed order for equal column values
      * @return the requested page, clamped to the last available page
      */
-    public <T, S> ScorePageDTO<T, S> page(String scope, ScorePageRequestDTO request, Class<T> rowType, Supplier<Table<T, S>> load, Predicate<T> matches, Comparator<T> order,
-            Comparator<T> tieBreaker) {
-        var key = userRepository.getUserIdElseThrow() + ":" + scope;
-        Snapshot<T> snapshot = null;
-        S summary = null;
-        if (request.snapshot() != null) {
-            var stored = snapshots.get(key);
-            if (stored != null) {
-                snapshot = mapper.readValue(stored, mapper.getTypeFactory().constructParametricType(Snapshot.class, rowType));
+    public <T, S> ScorePageDTO<T, S> page(long viewerId, String scope, ScorePageRequestDTO request, Class<T> rowType, Supplier<Table<T, S>> load, Predicate<T> matches,
+            Comparator<T> order, Comparator<T> tieBreaker) {
+        // Old nodes store one JSON object. A different key lets those entries expire during a rolling update.
+        var key = "v2:" + viewerId + ":" + scope;
+        var comparator = (request.ascending() ? order : order.reversed()).thenComparing(tieBreaker);
+        var stored = request.snapshot() == null ? null : snapshots.get(key);
+        if (stored != null) {
+            var header = mapper.readValue(stored.lines().findFirst().orElseThrow(), Snapshot.class);
+            if (header.id().equals(request.snapshot())) {
+                boolean sameOrder = header.sort().equals(request.sort()) && header.ascending() == request.ascending();
+                boolean unfiltered = (request.search() == null || request.search().isBlank()) && request.minScore() == null && request.maxScore() == null
+                        && request.submitted() == null;
+                if (sameOrder && unfiltered) {
+                    int page = clampedPage(request, header.total());
+                    int from = page * request.size();
+                    var rows = readRows(stored, rowType, from, Math.min(request.size(), header.total() - from));
+                    return new ScorePageDTO<>(rows, header.total(), page, header.id(), null);
+                }
+                var matched = readRows(stored, rowType, 0, header.total()).stream().filter(matches);
+                return slice(request, (sameOrder ? matched : matched.sorted(comparator)).toList(), header.id(), null);
             }
         }
-        if (snapshot == null || !snapshot.id().equals(request.snapshot())) {
-            var table = load.get();
-            summary = table.summary();
-            snapshot = new Snapshot<>(UUID.randomUUID(), table.rows());
-            if (table.rows().isEmpty()) {
-                snapshots.remove(key);
-            }
-            else {
-                snapshots.put(key, mapper.writeValueAsString(snapshot));
-            }
+
+        var table = load.get();
+        var rows = table.rows().stream().sorted(comparator).toList();
+        var header = new Snapshot(UUID.randomUUID(), rows.size(), request.sort(), request.ascending());
+        if (rows.isEmpty()) {
+            snapshots.remove(key);
         }
-        var comparator = request.ascending() ? order : order.reversed();
-        var filtered = snapshot.rows().stream().filter(matches).sorted(comparator.thenComparing(tieBreaker)).toList();
-        int page = Math.min(request.page(), Math.max(0, filtered.size() - 1) / request.size());
+        else {
+            // JSON Lines with a metadata record followed by blocks of rows. JSON escapes embedded newlines.
+            var writer = mapper.writer().without(SerializationFeature.INDENT_OUTPUT);
+            var encoded = new StringBuilder(writer.writeValueAsString(header));
+            rows.stream().gather(Gatherers.windowFixed(BLOCK_SIZE)).forEach(block -> encoded.append('\n').append(writer.writeValueAsString(block)));
+            snapshots.put(key, encoded.toString());
+        }
+        return slice(request, rows.stream().filter(matches).toList(), header.id(), table.summary());
+    }
+
+    private <T> List<T> readRows(String stored, Class<T> rowType, int from, int count) {
+        int first = from / BLOCK_SIZE;
+        int last = (from + count - 1) / BLOCK_SIZE;
+        var type = mapper.getTypeFactory().constructCollectionType(List.class, rowType);
+        return stored.lines().skip(1L + first).limit(last - first + 1L).flatMap(block -> mapper.<List<T>>readValue(block, type).stream()).skip(from % BLOCK_SIZE).limit(count)
+                .toList();
+    }
+
+    private static int clampedPage(ScorePageRequestDTO request, int total) {
+        return Math.min(request.page(), Math.max(0, total - 1) / request.size());
+    }
+
+    private static <T, S> ScorePageDTO<T, S> slice(ScorePageRequestDTO request, List<T> rows, UUID snapshot, S summary) {
+        int page = clampedPage(request, rows.size());
         int from = page * request.size();
-        return new ScorePageDTO<>(filtered.subList(from, Math.min(from + request.size(), filtered.size())), filtered.size(), page, snapshot.id(), summary);
+        return new ScorePageDTO<>(rows.subList(from, Math.min(from + request.size(), rows.size())), rows.size(), page, snapshot, summary);
     }
 
     /**

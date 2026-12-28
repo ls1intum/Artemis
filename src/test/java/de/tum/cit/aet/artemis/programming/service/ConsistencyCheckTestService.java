@@ -29,7 +29,9 @@ import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.ConsistencyErrorDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.MockDelegate;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -49,6 +51,12 @@ public class ConsistencyCheckTestService {
 
     @Autowired
     private ProgrammingExerciseTestRepository programmingExerciseRepository;
+
+    @Autowired
+    private TemplateProgrammingExerciseParticipationTestRepository templateProgrammingExerciseParticipationRepository;
+
+    @Autowired
+    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
 
     @Autowired
     private UserTestRepository userRepository;
@@ -157,11 +165,10 @@ public class ConsistencyCheckTestService {
 
         submissionRepository.deleteAll(submissionRepository.findAllByParticipationId(exercise1.getTemplateParticipation().getId()));
         submissionRepository.deleteAll(submissionRepository.findAllByParticipationId(exercise1.getSolutionParticipation().getId()));
-        exercise1.setTemplateRepositoryUri(null);
+        templateProgrammingExerciseParticipationRepository.deleteById(exercise1.getTemplateParticipation().getId());
+        solutionProgrammingExerciseParticipationRepository.deleteById(exercise1.getSolutionParticipation().getId());
+        exercise1 = programmingExerciseRepository.findByIdElseThrow(exercise1.getId());
         exercise1.setTestRepositoryUri(null);
-        exercise1.setSolutionRepositoryUri(null);
-        exercise1.setTemplateParticipation(null);
-        exercise1.setSolutionParticipation(null);
         exercise1 = programmingExerciseRepository.save(exercise1);
 
         final var expectedErrors = getConsistencyErrorDTOS();
