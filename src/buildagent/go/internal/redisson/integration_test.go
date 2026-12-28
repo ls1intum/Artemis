@@ -39,6 +39,16 @@ func testStore(t *testing.T) *Provider {
 	}
 	p := New(config.Redis{Address: addr}, "artemis-go-test")
 	t.Cleanup(func() { p.Close() })
+	// Docker opens the port before Valkey answers on it.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		err := p.client.Ping(ctx).Err()
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Valkey did not start: %v", err)
+		}
+	}
 	if err := p.client.Set(ctx, schema, "2", 0).Err(); err != nil {
 		t.Fatal(err)
 	}
