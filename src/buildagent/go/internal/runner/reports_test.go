@@ -125,3 +125,34 @@ func TestWhitespaceAndLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+// Both reports are small, but their result would not fit into memory.
+func TestRepeatedText(t *testing.T) {
+	long := strings.Repeat("x", 1<<20)
+	findings := strings.Repeat(`{"ruleId":"r","message":{"id":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]},`, 1000)
+	sarif := `{"runs":[{"tool":{"driver":{"name":"Ruff","rules":[{"id":"r","messageStrings":{"m":{"text":"` + long + `"}}}]}},"results":[` + strings.TrimSuffix(findings, ",") + `]}]}`
+	junit := "<testsuite><testsuite name=\"" + long + "\">" + strings.Repeat("<testcase name=\"a\"/>", 1000) + "</testsuite></testsuite>"
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for name, data := range map[string]string{"ruff.sarif": sarif, "result.xml": junit} {
+		if err := w.WriteHeader(&tar.Header{Name: name, Size: int64(len(data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.StaticCodeAnalysisReports) != 1 || len(result.StaticCodeAnalysisReports[0].Issues) != 63 {
+		t.Fatalf("unexpected reports: %d", len(result.StaticCodeAnalysisReports))
+	}
+	if passed := result.Jobs[0].SuccessfulTests; len(passed) != 1000 || len(passed[0].Name) > maxPrefix+1 {
+		t.Fatalf("unexpected tests: %d", len(passed))
+	}
+}

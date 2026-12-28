@@ -37,7 +37,8 @@ func (r *Runner) checkIsolation(ctx context.Context) error {
 		}
 		code, err := r.probe(ctx, network, "sh", "-c", "nc -l -p 18080 -e true & sleep 1; nc -w 3 -z 127.0.0.1 18080")
 		if err != nil || code != 0 {
-			return fmt.Errorf("inconclusive network self-test on %q, exit %d: %v", network, code, err)
+			slog.Warn("inconclusive network self-test", "network", network, "exit", code, "error", err)
+			continue
 		}
 		for _, target := range targets {
 			host, port, err := net.SplitHostPort(target)

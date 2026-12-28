@@ -21,6 +21,7 @@ const (
 	maxTests   = 50000
 	maxReports = 100
 	maxIssues  = 100000
+	maxPrefix  = 1000
 )
 
 // Read the untrusted archive as a stream. No entry, link or path is ever
@@ -28,7 +29,7 @@ const (
 func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxFeedback int) error {
 	reader := tar.NewReader(src)
 	var total int64
-	remaining := maxIssues
+	remaining, text := maxIssues, maxTotal
 	tests := &result.Jobs[0]
 	for {
 		h, err := reader.Next()
@@ -62,7 +63,7 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			}
 			report, parseErr := analysisReport(tool, data)
 			if parseErr == nil {
-				report.Issues = report.Issues[:min(remaining, len(report.Issues))]
+				report.Issues = limitText(report.Issues[:min(remaining, len(report.Issues))], &text)
 				remaining -= len(report.Issues)
 				result.StaticCodeAnalysisReports = append(result.StaticCodeAnalysisReports, report)
 			}
@@ -82,6 +83,20 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			logs.line("Error while parsing report file %s, ignoring.", name)
 		}
 	}
+}
+
+// Findings can share a text, such as the message of a rule. The result repeats
+// it for each of them, so a small report could exhaust the memory of the agent.
+func limitText(issues []model.Issue, left *int) []model.Issue {
+	for i, issue := range issues {
+		for _, s := range []*string{issue.FilePath, issue.Rule, issue.Category, issue.Message, issue.Priority} {
+			*left -= len(model.Value(s))
+		}
+		if *left < 0 {
+			return issues[:i]
+		}
+	}
+	return issues
 }
 
 func addTest(t *model.Tests, passed bool, test model.Test) {
@@ -183,7 +198,8 @@ func (s *suite) collect(prefix string, tests *model.Tests, limit int) {
 		child := &s.Suites[i]
 		next := prefix
 		if child.Name != nil {
-			next += *child.Name + "."
+			// Every test below repeats the prefix.
+			next = truncate(next+*child.Name+".", maxPrefix)
 		}
 		child.collect(next, tests, limit)
 	}
