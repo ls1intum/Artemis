@@ -49,6 +49,8 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.FaqSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Faqs.
@@ -63,6 +65,10 @@ public class FaqResource {
     private static final Logger log = LoggerFactory.getLogger(FaqResource.class);
 
     private static final String ENTITY_NAME = "faq";
+
+    private static final String STATE_DESCRIPTION = "Only ACCEPTED is available to this audience; any other state is rejected with 403, regardless of the caller's course role";
+
+    private static final String MANAGEMENT_STATE_DESCRIPTION = "Optional state filter; all states are returned when omitted";
 
     @Value("${jhipster.clientApp.name}")
     private String applicationName;
@@ -95,9 +101,10 @@ public class FaqResource {
      *         if the faq has already an ID or if the faq course id does not match with the path variable
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
+    @ApiResponse(responseCode = "201", description = "The created FAQ")
     @PostMapping("courses/{courseId}/faqs")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<FaqDTO> createFaq(@Valid @RequestBody CreateFaqDTO createFaqDTO, @PathVariable Long courseId) throws URISyntaxException {
+    public ResponseEntity<FaqDTO> createFaq(@PathVariable Long courseId, @Valid @RequestBody CreateFaqDTO createFaqDTO) throws URISyntaxException {
         log.debug("REST request to save Faq : {}", createFaqDTO);
 
         checkIsInstructorForAcceptedFaq(createFaqDTO.faqState(), courseId);
@@ -126,7 +133,7 @@ public class FaqResource {
      */
     @PutMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<FaqDTO> updateFaq(@Valid @RequestBody UpdateFaqDTO updateFaqDTO, @PathVariable Long faqId, @PathVariable Long courseId) {
+    public ResponseEntity<FaqDTO> updateFaq(@PathVariable Long courseId, @PathVariable Long faqId, @Valid @RequestBody UpdateFaqDTO updateFaqDTO) {
         log.debug("REST request to update Faq : {}", updateFaqDTO);
         if (faqId == null || !faqId.equals(updateFaqDTO.id())) {
             throw new BadRequestAlertException("Id of FAQ and path must match", ENTITY_NAME, "idNull");
@@ -157,7 +164,7 @@ public class FaqResource {
      */
     @GetMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastStudentInCourse
-    public ResponseEntity<FaqDTO> getFaq(@PathVariable Long faqId, @PathVariable Long courseId) {
+    public ResponseEntity<FaqDTO> getFaq(@PathVariable Long courseId, @PathVariable Long faqId) {
         Faq faq = loadFaqInCourse(faqId, courseId);
         checkAcceptedFaq(faq.getFaqState());
         return ResponseEntity.ok(new FaqDTO(faq));
@@ -172,7 +179,7 @@ public class FaqResource {
      */
     @GetMapping("courses/{courseId}/faqs/{faqId}/for-management")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<FaqDTO> getFaqForManagement(@PathVariable Long faqId, @PathVariable Long courseId) {
+    public ResponseEntity<FaqDTO> getFaqForManagement(@PathVariable Long courseId, @PathVariable Long faqId) {
         return ResponseEntity.ok(new FaqDTO(loadFaqInCourse(faqId, courseId)));
     }
 
@@ -191,9 +198,10 @@ public class FaqResource {
      * @param courseId the id of the course the faq belongs to
      * @return the ResponseEntity with status 200 (OK)
      */
+    @ApiResponse(responseCode = "200", description = "The FAQ was deleted. The response has no body.")
     @DeleteMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<Void> deleteFaq(@PathVariable Long faqId, @PathVariable Long courseId) {
+    public ResponseEntity<Void> deleteFaq(@PathVariable Long courseId, @PathVariable Long faqId) {
 
         log.debug("REST request to delete faq {}", faqId);
         Faq existingFaq = faqRepository.findByIdElseThrow(faqId);
@@ -228,7 +236,8 @@ public class FaqResource {
      */
     @GetMapping("courses/{courseId}/faqs/for-management")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<List<FaqDTO>> getFaqsForManagement(@PathVariable Long courseId, @RequestParam(required = false) FaqState faqState) {
+    public ResponseEntity<List<FaqDTO>> getFaqsForManagement(@PathVariable Long courseId,
+            @Parameter(description = MANAGEMENT_STATE_DESCRIPTION) @RequestParam(required = false) FaqState faqState) {
         return ResponseEntity.ok(loadFaqs(courseId, faqState));
     }
 
@@ -247,7 +256,7 @@ public class FaqResource {
      */
     @GetMapping("courses/{courseId}/faq-state/{faqState}")
     @EnforceAtLeastStudentInCourse
-    public ResponseEntity<List<FaqDTO>> getAllFaqsForCourseByStatus(@PathVariable Long courseId, @PathVariable FaqState faqState) {
+    public ResponseEntity<List<FaqDTO>> getAllFaqsForCourseByStatus(@PathVariable Long courseId, @Parameter(description = STATE_DESCRIPTION) @PathVariable FaqState faqState) {
         log.debug("REST request to get all Faqs for the course with id {} and status {}", courseId, faqState);
         checkAcceptedFaq(faqState);
         return ResponseEntity.ok(loadFaqs(courseId, faqState));
@@ -268,9 +277,16 @@ public class FaqResource {
         return ResponseEntity.ok().body(faqs);
     }
 
+    /**
+     * GET /courses/:courseId/faq-categories/:faqState : get the categories of the FAQs of a course in the given state, which must be accepted for this audience.
+     *
+     * @param courseId the course whose FAQ categories are requested
+     * @param faqState the state of the FAQs; any state other than accepted is forbidden
+     * @return the ResponseEntity with status 200 (OK) and the categories, each a JSON string
+     */
     @GetMapping("courses/{courseId}/faq-categories/{faqState}")
     @EnforceAtLeastStudentInCourse
-    public ResponseEntity<Set<String>> getFaqCategoriesForCourseByState(@PathVariable Long courseId, @PathVariable FaqState faqState) {
+    public ResponseEntity<Set<String>> getFaqCategoriesForCourseByState(@PathVariable Long courseId, @Parameter(description = STATE_DESCRIPTION) @PathVariable FaqState faqState) {
         log.debug("REST request to get all Faq Categories for the course with id : {} and the state {}", courseId, faqState);
         checkAcceptedFaq(faqState);
         Set<String> faqs = faqRepository.findAllCategoriesByCourseIdAndState(courseId, faqState);
@@ -286,7 +302,8 @@ public class FaqResource {
      */
     @GetMapping("courses/{courseId}/faq-categories/for-management")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<Set<String>> getFaqCategoriesForManagement(@PathVariable Long courseId, @RequestParam(required = false) FaqState faqState) {
+    public ResponseEntity<Set<String>> getFaqCategoriesForManagement(@PathVariable Long courseId,
+            @Parameter(description = MANAGEMENT_STATE_DESCRIPTION) @RequestParam(required = false) FaqState faqState) {
         return ResponseEntity.ok(faqState == null ? faqRepository.findAllCategoriesByCourseId(courseId) : faqRepository.findAllCategoriesByCourseIdAndState(courseId, faqState));
     }
 
