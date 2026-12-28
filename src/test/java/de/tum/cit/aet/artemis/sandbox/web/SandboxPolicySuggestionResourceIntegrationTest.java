@@ -72,7 +72,6 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.FindingDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.ViolationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
-import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionLoopService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionModelService;
 
 /**
@@ -282,7 +281,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     }
 
     private DistributedMap<String, String> loops() {
-        return distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
+        return distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", Duration.ofHours(2));
     }
 
     private String loopPath(int maxRounds) {

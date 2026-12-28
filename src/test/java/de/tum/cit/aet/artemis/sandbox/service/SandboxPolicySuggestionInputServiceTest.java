@@ -182,7 +182,7 @@ class SandboxPolicySuggestionInputServiceTest {
         submission.setCommitHash(baseCommit);
         when(programmingSubmissionRepository.findByResultId(RESULT_ID + 1)).thenReturn(Optional.of(submission));
         SandboxPolicyService.Snapshot snapshot = new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED,
-                new SandboxPoliciesDTO(baseCommit, null, "2.2.1", false, List.of(), null), null, Map.of(), new BuildFiles(null, null), Set.of(), Set.of(), _ -> false);
+                new SandboxPoliciesDTO(baseCommit, null, "2.2.1", false, List.of(), null), null, Map.of(), new BuildFiles(null, null), Set.of(), Set.of());
 
         BuildOutcome pinned = service.collect(exercise, snapshot, true).builds().getLast();
         BuildOutcome latest = service.collect(exercise, snapshot, false).builds().getLast();
