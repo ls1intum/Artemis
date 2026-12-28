@@ -112,9 +112,7 @@ public class LearningPathService {
      */
     public void enableLearningPathsForCourse(@NonNull Course course) {
         course.setLearningPathsEnabled(true);
-        Set<User> students = userRepository.getStudentsWithAuthorities(course);
-        courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        generateLearningPaths(course);
         courseRepository.save(course);
         log.debug("Enabled learning paths for course (id={})", course.getId());
     }
@@ -127,18 +125,27 @@ public class LearningPathService {
     public void generateLearningPaths(@NonNull Course course) {
         Set<User> students = userRepository.getStudentsWithAuthorities(course);
         courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        if (students.isEmpty()) {
+            return;
+        }
+        var existing = learningPathRepository.findPathUserIds(course.getId());
+        var missing = students.stream().filter(student -> !existing.contains(student.getId())).toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        learningPathRepository.saveAll(missing.stream().map(student -> newPath(course, student)).toList());
+        // Calculate the progress after the insert, so that a result arriving in the meantime is not lost.
+        learningPathRepository.refreshProgress(course.getId(), missing.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    /**
-     * Generate learning paths for all students enrolled in the course
-     *
-     * @param course   course the learning paths are created for
-     * @param students students for which the learning paths are generated with eager loaded learner profiles
-     */
-    public void generateLearningPaths(@NonNull Course course, Set<User> students) {
-        students.forEach(student -> generateLearningPathForUser(course, student));
-        log.debug("Successfully created learning paths for all {} students in course (id={})", students.size(), course.getId());
+    private static LearningPath newPath(Course course, User user) {
+        var path = new LearningPath();
+        path.setUser(user);
+        path.setCourse(course);
+        path.addCompetencies(course.getCompetencies());
+        path.addCompetencies(course.getPrerequisites());
+        return path;
     }
 
     /**
@@ -154,12 +161,7 @@ public class LearningPathService {
         if (existingLearningPath.isPresent()) {
             return existingLearningPath.get();
         }
-        LearningPath lpToCreate = new LearningPath();
-        lpToCreate.setUser(user);
-        lpToCreate.setCourse(course);
-        lpToCreate.addCompetencies(course.getCompetencies());
-        lpToCreate.addCompetencies(course.getPrerequisites());
-        var persistedLearningPath = learningPathRepository.save(lpToCreate);
+        var persistedLearningPath = learningPathRepository.save(newPath(course, user));
         log.debug("Created LearningPath (id={}) for user (id={}) in course (id={})", persistedLearningPath.getId(), user.getId(), course.getId());
         updateLearningPathProgress(persistedLearningPath);
         return persistedLearningPath;

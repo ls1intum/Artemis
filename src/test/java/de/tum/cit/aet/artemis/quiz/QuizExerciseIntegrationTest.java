@@ -963,8 +963,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         batch.setStartTime(ZonedDateTime.now().plusHours(5));
         quizBatchRepository.save(batch);
+        queryInterceptor.startQueryCount();
         QuizExercise notStarted = request.get(url, OK, QuizExercise.class);
         assertThat(notStarted.getQuizQuestions()).isEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("quiz_question "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(".password", " join exercise "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ")).hasSize(1);
 
         batch.setStartTime(ZonedDateTime.now().minusMinutes(1));
         quizBatchRepository.save(batch);
@@ -974,9 +979,12 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExercise.setGradingInstructions("Only for tutors");
         quizExercise.setDueDate(ZonedDateTime.now().minusSeconds(1));
         quizExerciseTestRepository.save(quizExercise);
+        queryInterceptor.startQueryCount();
         QuizExercise ended = request.get(url, OK, QuizExercise.class);
         assertThat(ended.getQuizQuestions()).hasSize(3).extracting(QuizQuestion::getExplanation).containsOnly("Explanation");
         assertThat(ended.getGradingInstructions()).isNull();
+        assertThat(ended.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_question ")).hasSize(1);
     }
 
     @Test

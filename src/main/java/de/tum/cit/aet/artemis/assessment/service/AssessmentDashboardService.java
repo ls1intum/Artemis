@@ -165,9 +165,11 @@ public class AssessmentDashboardService {
             programmingExerciseRepository.countSubmissionsByExerciseIdsSubmittedIgnoreTestRun(programming).forEach(row -> inTime.put(row.exerciseId(), row.value()));
         }
         if (!other.isEmpty()) {
-            submissionRepository.countByExerciseIdsSubmittedBeforeDueDateIgnoreTestRuns(other).forEach(row -> inTime.put(row.exerciseId(), row.value()));
-            if (!examMode) {
-                submissionRepository.countByExerciseIdsSubmittedAfterDueDate(other).forEach(row -> late.put(row.exerciseId(), row.value()));
+            for (var counts : submissionRepository.countSubmittedParticipationsByExercise(other)) {
+                inTime.put(counts.exerciseId(), counts.onTime());
+                if (!examMode) {
+                    late.put(counts.exerciseId(), counts.late());
+                }
             }
         }
         exercises.forEach((id, exercise) -> exercise.setNumberOfSubmissions(new DueDateStat(inTime.getOrDefault(id, 0L), late.getOrDefault(id, 0L))));

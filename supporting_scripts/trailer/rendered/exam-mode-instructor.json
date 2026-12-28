@@ -1,0 +1,17 @@
+{
+    "video": "documentation/docs/instructor/exams/assets/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/exams/assets/add_students.png": "b94b0ec2382d5756b66af33319044a6246e277e2f39035d185e10cb4a5bb280a",
+        "documentation/docs/instructor/exams/assets/complaint_response.png": "abf2da14ae94b08ea3707f687fa04e5b5be451a52fd3776eeface42b2142384b",
+        "documentation/docs/instructor/exams/assets/exam_assessment.png": "10f8fab5f75b00e4216ed60c968f902cbc8a91fa712ac8d8e4ba7c9319e1546c",
+        "documentation/docs/instructor/exams/assets/exam_assessment_dashboard_second_correction.png": "425246676989e4a6b302898b6d7acce5565ff6f91bad201c38f35d60e71b7d4e",
+        "documentation/docs/instructor/exams/assets/exam_checklist_overview.png": "a764f90aaaa27ccaab6f5d919953559926279ac584f4a629e86496f989d08f86",
+        "documentation/docs/instructor/exams/assets/exam_conduction.png": "a17e96dd1885438c1d51ede689dd940f4d5939ebfd5165fb8548b453ee0c1df5",
+        "documentation/docs/instructor/exams/assets/exam_statistics.png": "de694d9eaa9fe364d34b7458a373d585683c21eace9514c1844eff7f80338135",
+        "documentation/docs/instructor/exams/assets/exercise_variants.png": "f81649f123bf49921ab0386de299596f55b945e09a2d0e1659c77c7a48caa68c",
+        "documentation/docs/instructor/exams/assets/grade_key_editor.png": "ed37ab30fb581da34e00a37a3b2224299bad9c067d831ad746fe65df385b6156",
+        "documentation/docs/instructor/exams/assets/individual_working_time.png": "fd54d1a1118b25ccbb4ee2920c36642cc143914a8b0900e25b9e62b180136201",
+        "documentation/docs/instructor/exams/assets/suspicious_behavior_analysis_results.png": "88ed33614f5b8b718ed4e64bd9cb9d83fcc55fab7d16cc5038001ad13a6e613a",
+        "documentation/docs/instructor/exams/assets/test_run_management.png": "2f9caa8f864711ddeeb5d01044aa8a3960d6b9f56d50da9212a01a6b549180a2"
+    }
+}

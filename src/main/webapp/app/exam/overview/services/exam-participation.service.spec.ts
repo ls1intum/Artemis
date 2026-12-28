@@ -277,6 +277,7 @@ describe('ExamParticipationService', () => {
             visibleDate,
             startDate,
             endDate,
+            personalWorkingTime: 8100,
             workingTime: 7200,
             examMaxPoints: 100,
             examMode: ExamMode.REAL,
@@ -291,6 +292,7 @@ describe('ExamParticipationService', () => {
         expect(received).toHaveLength(1);
         expect(received?.[0]).toMatchObject({ id: 17, title: 'Overview exam', moduleNumber: 'M1', workingTime: 7200, examMaxPoints: 100, examMode: ExamMode.REAL });
         expect(dayjs.isDayjs(received?.[0].visibleDate)).toBe(true);
+        expect(received?.[0].personalWorkingTime).toBe(8100);
         expect(dayjs.isDayjs(received?.[0].startDate)).toBe(true);
         expect(dayjs.isDayjs(received?.[0].endDate)).toBe(true);
         expect(received?.[0].visibleDate?.toISOString()).toBe(visibleDate);
@@ -427,18 +429,6 @@ describe('ExamParticipationService', () => {
         req.flush(null);
         expect(received).toBeNull();
     });
-    it('should fetch real exam sidebar data successfully', () => {
-        let received: Exam[] | undefined;
-        service.getRealExamSidebarData(1).subscribe((exams) => (received = exams));
-
-        const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/real-exams-sidebar-data' });
-        req.flush([{ id: 1, title: 'Exam 1', startDate: '2026-01-01T10:00:00Z', workingTime: 3600, examMaxPoints: 10, moduleNumber: 'M1' }]);
-
-        expect(received).toHaveLength(1);
-        expect(received![0]).toMatchObject({ id: 1, title: 'Exam 1', workingTime: 3600, examMaxPoints: 10, moduleNumber: 'M1' });
-        expect(received![0].startDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
-    });
-
     it('should throw error if submission is not in time', async () => {
         const errorHeaders = new HttpHeaders({ 'x-null-error': 'error.submissionNotInTime' });
         const errorResponse = new HttpErrorResponse({

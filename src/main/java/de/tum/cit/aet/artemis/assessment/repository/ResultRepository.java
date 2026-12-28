@@ -502,8 +502,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
      * Every such submission counts exactly once, no matter whether it was submitted in time or late, whether its result is rated and how many results it has
      * (e.g. after a complaint response). A participation can contain several submitted submissions, which are counted separately.
-     * This matches how {@code SubmissionRepository#countAllByExerciseIdsSubmittedBeforeDueDate} and {@code SubmissionRepository#countAllByExerciseIdsSubmittedAfterDueDate}
-     * count the submissions of the same exercises.
+     * This matches how {@code SubmissionRepository#countCourseSubmissions} counts the submissions of the same exercises.
      *
      * @param exerciseIds set of exercise IDs
      * @return the number of assessed submissions for the given exercise IDs, ignoring test runs

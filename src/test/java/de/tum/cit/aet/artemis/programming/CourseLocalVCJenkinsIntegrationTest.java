@@ -1685,6 +1685,10 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
             if (course.exercises() != null && !course.exercises().isEmpty()) {
                 assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from example_submission ") || sql.contains("trained_example_submissions"));
                 assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
+                if (course.exercises().stream().anyMatch(exercise -> !"programming".equals(exercise.type()))) {
+                    assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(" join submission ")
+                            && sql.contains("count(distinct") && sql.contains("due_date") && !sql.contains(" join result ")).hasSize(1);
+                }
                 assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
             }
             // @JsonInclude(NON_EMPTY) omits the field entirely when there are no exercises, so it round-trips as null.

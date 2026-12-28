@@ -1,11 +1,7 @@
 package de.tum.cit.aet.artemis.lecture.web;
 
-import static java.util.function.Function.identity;
-import static java.util.stream.Collectors.toMap;
-
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -47,9 +43,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateServi
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
-import de.tum.cit.aet.artemis.lecture.domain.LectureTranscription;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitProcessingState;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.dto.LectureDetailsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCombinedStatusDTO;
@@ -58,7 +52,6 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitForLearningPathNodeDetailsD
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureTranscriptionRepository;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProcessingStateRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.service.LectureContentProcessingService;
 import de.tum.cit.aet.artemis.lecture.service.LectureService;
@@ -94,8 +87,6 @@ public class LectureUnitResource {
 
     private final Optional<LectureContentProcessingService> lectureContentProcessingService;
 
-    private final LectureUnitProcessingStateRepository processingStateRepository;
-
     private final LectureTranscriptionRepository transcriptionRepository;
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
@@ -104,8 +95,8 @@ public class LectureUnitResource {
 
     public LectureUnitResource(UserRepository userRepository, LectureRepository lectureRepository, LectureUnitRepository lectureUnitRepository,
             LectureUnitService lectureUnitService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<LectureContentProcessingService> lectureContentProcessingService,
-            LectureUnitProcessingStateRepository processingStateRepository, LectureTranscriptionRepository transcriptionRepository,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, LectureService lectureService, TumLiveUploadService tumLiveUploadService) {
+            LectureTranscriptionRepository transcriptionRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
+            LectureService lectureService, TumLiveUploadService tumLiveUploadService) {
         this.tumLiveUploadService = tumLiveUploadService;
         this.userRepository = userRepository;
         this.lectureUnitRepository = lectureUnitRepository;
@@ -113,7 +104,6 @@ public class LectureUnitResource {
         this.lectureUnitService = lectureUnitService;
         this.competencyProgressApi = competencyProgressApi;
         this.lectureContentProcessingService = lectureContentProcessingService;
-        this.processingStateRepository = processingStateRepository;
         this.transcriptionRepository = transcriptionRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateServiceOptional;
         this.lectureService = lectureService;
@@ -297,24 +287,10 @@ public class LectureUnitResource {
             return ResponseEntity.ok(List.of());
         }
 
-        Lecture lecture = lectureRepository.findByIdWithLectureUnitsElseThrow(lectureId);
-
-        // Bulk fetch processing states for all units in the lecture
-        List<LectureUnitProcessingState> processingStates = processingStateRepository.findByLectureId(lectureId);
-        Map<Long, LectureUnitProcessingState> stateByUnitId = processingStates.stream().collect(toMap(s -> s.getLectureUnit().getId(), identity(), (a, b) -> a));
-
-        // Bulk fetch transcriptions for all units in the lecture
-        List<LectureTranscription> transcriptions = transcriptionRepository.findByLectureId(lectureId);
-        Map<Long, LectureTranscription> transcriptionByUnitId = transcriptions.stream().collect(toMap(t -> t.getLectureUnit().getId(), identity(), (a, b) -> a));
-
-        // Build status list for attachment video units only
-        List<LectureUnitCombinedStatusDTO> statuses = lecture.getLectureUnits().stream().filter(AttachmentVideoUnit.class::isInstance).map(unit -> {
-            var processingState = stateByUnitId.get(unit.getId());
-            var transcription = transcriptionByUnitId.get(unit.getId());
-            var transcriptionStatus = transcription != null ? transcription.getTranscriptionStatus() : null;
-            return LectureUnitCombinedStatusDTO.of(unit.getId(), processingState, transcriptionStatus);
-        }).toList();
-
+        var statuses = lectureUnitRepository.findCombinedStatuses(lectureId);
+        if (statuses.isEmpty() && !lectureRepository.existsById(lectureId)) {
+            throw new EntityNotFoundException("Lecture", lectureId);
+        }
         return ResponseEntity.ok(statuses);
     }
 

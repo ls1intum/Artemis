@@ -300,8 +300,9 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
         assertThat(byModel.getFirst()[0]).isEqualTo(model);
         assertThat(((Number) byModel.getFirst()[2]).doubleValue()).isCloseTo(expectedCost, within(0.001));
         assertThat(((Number) byModel.getFirst()[3]).longValue()).isEqualTo(1);
-        assertThat(llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(expectedCost, within(0.001));
-        assertThat(llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId())).isEqualTo(1);
+        var cost = llmTokenUsageTraceRepository.findCourseCost(course.getId());
+        assertThat(cost.totalCostUsd()).isCloseTo(expectedCost, within(0.001));
+        assertThat(cost.unpricedRequests()).isEqualTo(1);
         var courseStats = courseStatsService.getStatsForDetailView(course, null);
         assertThat(courseStats.currentTotalLlmCostInUsd()).isCloseTo(expectedCost, within(0.001));
         assertThat(courseStats.unpricedLlmRequestCount()).isEqualTo(1);
