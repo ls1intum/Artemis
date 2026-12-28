@@ -56,9 +56,11 @@ const PREFIX = 'artemisApp.sandbox.editor';
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string }
-    /** A failed save keeps the unsaved changes; the action is what the instructor can do about it. */
+    /**
+     * A failed save keeps the unsaved changes; the action is what the instructor can do about it. With `resume`,
+     * the change is pushed, but the builds it should start did not; Retry resumes them.
+     */
     | { kind: 'failed'; message: string; action: 'retry' | 'reload' | 'resume' }
-    /** The change is pushed, but the builds it should start did not; Retry resumes them. */
     | { kind: 'info'; text: string };
 
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */
