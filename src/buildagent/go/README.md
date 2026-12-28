@@ -35,7 +35,7 @@ LocalVC supplies a short-lived clone token per job. For SSH set `ARTEMIS_VERSION
 
 The agent exposes `/management/health/readiness` on port 8080. Readiness goes down if Docker is unavailable or the agent cannot decode a queued job. An unreadable job stays in the queue. Check the schema and agent version before restarting.
 
-Use a restart policy such as `restart: on-failure`. After a short outage of the data store the agent reconnects and then hands over its finished builds. It drops the result of a job that the core has given to another agent in the meantime. It exits if the connection breaks while it writes a result, because the result may or may not have arrived. The core then recovers the unfinished work. Send SIGTERM with enough time for the configured pause grace period and container cleanup. A paused agent returns interrupted jobs to the queue after the grace period.
+Use a restart policy such as `restart: on-failure`. After a short outage of the data store the agent reconnects and then hands over its finished builds. It drops a result if the job is no longer registered and the core has not canceled it, because the core then builds the job again. It exits if the connection breaks while it writes a result, because the result may or may not have arrived. The core then recovers the unfinished work. Send SIGTERM with enough time for the configured pause grace period and container cleanup. A paused agent returns interrupted jobs to the queue after the grace period.
 
 ## Compatibility tests
 

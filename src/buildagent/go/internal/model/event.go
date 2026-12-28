@@ -10,6 +10,10 @@ var ErrContended = errors.New("concurrent distributed data update")
 // example while the data store restarts. It is safe to try again later.
 var ErrUnavailable = errors.New("distributed data is unavailable")
 
+// ErrMissing means that a finished job is no longer registered. Core has
+// either canceled it or given it to another agent.
+var ErrMissing = errors.New("job is no longer registered")
+
 type Action uint8
 
 const (

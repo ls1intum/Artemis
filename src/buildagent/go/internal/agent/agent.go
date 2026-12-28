@@ -21,7 +21,7 @@ import (
 type DistributedDataProvider interface {
 	Subscribe(context.Context) (<-chan model.Command, error)
 	Claim(context.Context, model.Agent) (*model.Job, error)
-	Complete(ctx context.Context, result model.Result, allowMissing bool) (bool, error)
+	Complete(ctx context.Context, result model.Result, canceled bool) (bool, error)
 	Requeue(context.Context, model.Job) (bool, error)
 	Register(context.Context, model.Registration) error
 	Withdraw(context.Context, string) error
@@ -60,12 +60,15 @@ type attempt struct {
 	stale    int
 	timeout  time.Duration
 	pending  *completion
+	ended    chan struct{} // closed when the runner has returned
+	canceled bool          // Core has canceled the job
 }
 
 type completion struct {
 	attempt *attempt
 	outcome runner.Outcome
 	item    *model.Result
+	missing bool // the job was not registered at the last try
 }
 
 var errRequeue = errors.New("internal requeue")
@@ -254,8 +257,9 @@ func (a *Agent) fill(ctx context.Context) {
 			budget = min(budget, limit)
 		}
 		run, cancel := context.WithCancelCause(ctx)
-		att := &attempt{job: *job, ctx: run, cancel: cancel, timeout: budget}
-		if old := a.active[job.ID]; old != nil {
+		att := &attempt{job: *job, ctx: run, cancel: cancel, timeout: budget, ended: make(chan struct{})}
+		old := a.active[job.ID]
+		if old != nil {
 			// During an outage Core has given up on this agent and has queued
 			// its job again. finish discards the result of the old attempt.
 			old.cancel(context.Canceled)
@@ -266,10 +270,13 @@ func (a *Agent) fill(ctx context.Context) {
 		}
 		slog.Info("claimed job", "id", job.ID, "retry", job.RetryCount)
 		go func() {
-			finished := make(chan struct{})
-			go att.enforceTimeout(finished)
+			if old != nil {
+				// Both attempts use the same container name.
+				<-old.ended
+			}
+			go att.enforceTimeout(att.ended)
 			out := a.runner.Run(run, *job, &att.progress)
-			close(finished)
+			close(att.ended)
 			a.finished <- completion{attempt: att, outcome: out}
 		}()
 		if err != nil {
@@ -281,6 +288,7 @@ func (a *Agent) fill(ctx context.Context) {
 func (a *Agent) control(cmd model.Command) bool {
 	if cmd.Action == model.Cancel {
 		if att := a.active[cmd.Target]; att != nil {
+			att.canceled = true
 			att.cancel(context.Canceled)
 		}
 		return false
@@ -386,10 +394,16 @@ func (a *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	err := a.publish(ctx, done)
-	if errors.Is(err, model.ErrContended) || errors.Is(err, model.ErrUnavailable) {
+	missing := errors.Is(err, model.ErrMissing)
+	if missing && done.missing {
+		slog.Info("discarded result of a job that is no longer registered", "id", id)
+		err = nil
+	} else if missing || errors.Is(err, model.ErrContended) || errors.Is(err, model.ErrUnavailable) {
 		// Keep the slot occupied and the original completion timestamp.
 		// Neither a lock held by Core nor a restart of the data store may
-		// lose this result or interrupt unrelated builds.
+		// lose this result or interrupt unrelated builds. Core removes a
+		// canceled job before it sends the command, so wait for that too.
+		done.missing = missing
 		done.attempt.pending = done
 		return nil
 	}
@@ -420,10 +434,7 @@ func (a *Agent) publish(ctx context.Context, done *completion) error {
 		done.item = &item
 	}
 	item := done.item
-	// While a result waits, Core may give the job to another agent. A missing
-	// attempt then means a new build, unless Core has canceled this one.
-	allowMissing := att.pending == nil || errors.Is(context.Cause(att.ctx), context.Canceled)
-	sent, err := a.store.Complete(ctx, *item, allowMissing)
+	sent, err := a.store.Complete(ctx, *item, att.canceled)
 	if err != nil {
 		return fmt.Errorf("complete job %s: %w", job.ID, err)
 	}

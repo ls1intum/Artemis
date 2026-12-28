@@ -148,15 +148,36 @@ func TestSlotsAndExternalCancellation(t *testing.T) {
 	}
 }
 
+// slowRunner needs time to remove the container of a stopped build.
+type slowRunner struct {
+	*lab
+	cleanup chan struct{}
+}
+
+func (r *slowRunner) Run(ctx context.Context, j model.Job, progress *runner.Progress) runner.Outcome {
+	out := r.lab.Run(ctx, j, progress)
+	<-r.cleanup
+	return out
+}
+
 // Core has queued the job again, and the same agent claims it a second time.
 func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
 	for _, oldFirst := range []bool{true, false} {
 		l := &lab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
-		store := &lockedStore{lab: l, responses: []error{nil, nil}, missing: true}
-		a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, l)
+		store := &lockedStore{lab: l, responses: []error{nil, nil}}
+		cleanup := make(chan struct{})
+		a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, &slowRunner{l, cleanup})
 		for retry := range 2 {
 			l.pending <- model.Job{ID: "job", RetryCount: retry}
 			a.fill(t.Context())
+			if retry == 1 {
+				select {
+				case <-l.started:
+					t.Fatal("started before the old attempt has cleaned up")
+				case <-time.After(20 * time.Millisecond):
+				}
+				close(cleanup)
+			}
 			receive(t, l.started)
 		}
 		old := receive(t, a.finished)
@@ -243,11 +264,14 @@ type lockedStore struct {
 	missing   bool
 }
 
-func (s *lockedStore) Complete(_ context.Context, item model.Result, allowMissing bool) (bool, error) {
-	s.observed = append(s.observed, item)
+func (s *lockedStore) Complete(_ context.Context, item model.Result, canceled bool) (bool, error) {
 	err := s.responses[0]
 	s.responses = s.responses[1:]
-	return err == nil && (allowMissing || !s.missing), err
+	if err == nil && s.missing && !canceled {
+		return false, model.ErrMissing
+	}
+	s.observed = append(s.observed, item)
+	return err == nil, err
 }
 
 func (s *lockedStore) Requeue(context.Context, model.Job) (bool, error) { return !s.missing, nil }
@@ -277,23 +301,42 @@ func testDelayedCompletion(t *testing.T, reason error) {
 	}
 }
 
-// Core gives the job to another agent while the result waits for the store.
-func TestDelayedCompletionOfRecoveredAttempt(t *testing.T) {
-	for _, reason := range []error{nil, errRequeue} {
-		store := &lockedStore{responses: []error{model.ErrUnavailable, nil}, missing: true}
-		a := New(config.Config{FailureLimit: 2}, store, nil)
-		ctx, cancel := context.WithCancelCause(t.Context())
-		att := &attempt{job: model.Job{ID: "recovered"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
-		a.active["recovered"] = att
-		item := a.result(att, runner.Outcome{}, nil)
-		if reason != nil {
-			cancel(reason)
-		}
-		if err := a.finish(t.Context(), &completion{attempt: att, item: &item}); err != nil || att.pending == nil {
-			t.Fatal("unwritten result released a slot")
-		}
-		if err := a.finish(t.Context(), att.pending); err != nil || len(a.active) != 0 || a.details.TotalBuilds != 0 {
-			t.Fatal("published the result of a recovered attempt")
+// A job that is no longer registered was canceled or given to another agent.
+// Core sends the cancellation after it has removed the job.
+func TestCompletionOfMissingJob(t *testing.T) {
+	cancellation := model.Command{Action: model.Cancel, Target: "missing"}
+	for _, cause := range []error{nil, errRequeue, context.DeadlineExceeded} {
+		for _, canceledAt := range []int{0, 1, -1} {
+			store := &lockedStore{responses: []error{nil, nil}, missing: true}
+			a := New(config.Config{FailureLimit: 2}, store, nil)
+			ctx, cancel := context.WithCancelCause(t.Context())
+			att := &attempt{job: model.Job{ID: "missing"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+			a.active["missing"] = att
+			if cause != nil {
+				cancel(cause)
+			}
+			done := &completion{attempt: att}
+			for try := range 2 {
+				if try == canceledAt {
+					a.control(cancellation)
+				}
+				if a.active["missing"] == nil {
+					break
+				}
+				if err := a.finish(t.Context(), done); err != nil {
+					t.Fatal(err)
+				}
+				if try == 0 && canceledAt != 0 && att.pending == nil {
+					t.Fatal("did not wait for the cancellation")
+				}
+			}
+			published := int64(1)
+			if canceledAt < 0 {
+				published = 0
+			}
+			if int64(len(store.observed)) != published || a.details.TotalBuilds != published || len(a.active) != 0 {
+				t.Fatalf("cause %v, canceled at %d: %d results", cause, canceledAt, len(store.observed))
+			}
 		}
 	}
 }

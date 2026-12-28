@@ -143,7 +143,7 @@ func TestRedissonPeer(t *testing.T) {
 	fmt.Fprint(in, "x")
 	barrier("finish")
 	r := model.Result{BuildJobQueueItem: job.Finish(model.Failed, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}, Exception: &model.Failure{Status: model.Failed, Message: "Build failed"}}
-	if sent, err := p.Complete(ctx, r, true); err != nil || !sent {
+	if sent, err := p.Complete(ctx, r, false); err != nil || !sent {
 		t.Fatalf("missing completion: %v", err)
 	}
 	fmt.Fprint(in, "x")
@@ -251,11 +251,10 @@ func TestResultOfRemovedAttempt(t *testing.T) {
 	admin := redis.NewClient(p.client.Options())
 	defer admin.Close()
 	p.client.AddHook(&removeOnWrite{do: func() { admin.Del(ctx, processing) }})
-	if ok, err := p.Complete(ctx, result, true); ok || !errors.Is(err, model.ErrContended) {
-		t.Fatalf("attempt removed during the write: %v %v", ok, err)
-	}
-	if ok, err := p.Complete(ctx, result, false); ok || err != nil || p.client.LLen(ctx, results).Val() != 0 {
-		t.Fatalf("recovered attempt: %v %v", ok, err)
+	for _, when := range []string{"during", "before"} {
+		if ok, err := p.Complete(ctx, result, false); ok || !errors.Is(err, model.ErrMissing) || p.client.LLen(ctx, results).Val() != 0 {
+			t.Fatalf("attempt removed %s the write: %v %v", when, ok, err)
+		}
 	}
 	if ok, err := p.Complete(ctx, result, true); !ok || err != nil || p.client.LLen(ctx, results).Val() != 1 {
 		t.Fatalf("canceled attempt: %v %v", ok, err)
