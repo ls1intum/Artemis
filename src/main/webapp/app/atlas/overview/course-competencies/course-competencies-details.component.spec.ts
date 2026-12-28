@@ -21,7 +21,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Competency, CompetencyExerciseLink, CompetencyLectureUnitLink, CompetencyProgress } from 'app/atlas/shared/entities/competency.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { MockHasAnyAuthorityDirective } from 'test/helpers/mocks/directive/mock-has-any-authority.directive';
 import { By } from '@angular/platform-browser';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -113,7 +113,7 @@ describe('CourseCompetenciesDetails', () => {
             lectureUnitLinks: [new CompetencyLectureUnitLink(this, new TextUnit(), 1)],
             exerciseLinks: [new CompetencyExerciseLink(this, { id: 5 } as TextExercise, 1)],
         } as Competency;
-        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(competency));
 
         fixture.detectChanges();
 
@@ -132,7 +132,7 @@ describe('CourseCompetenciesDetails', () => {
             exerciseLinks: [new CompetencyExerciseLink(this, { id: 5 } as ModelingExercise, 1)],
         } as Competency;
 
-        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(competency));
 
         fixture.detectChanges();
 
@@ -153,7 +153,7 @@ describe('CourseCompetenciesDetails', () => {
                 } as CompetencyProgress,
             ],
         } as Competency;
-        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        const findByIdSpy = vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(competency));
 
         fixture.detectChanges();
         expect(findByIdSpy).toHaveBeenCalledOnce();

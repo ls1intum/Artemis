@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CompetencyWithTailRelationDTO, CourseCompetency, CourseCompetencyType, getIcon } from 'app/atlas/shared/entities/competency.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
-import { Subscription, firstValueFrom, map } from 'rxjs';
+import { Subscription, firstValueFrom, lastValueFrom, map } from 'rxjs';
 import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons/faCircleQuestion';
 import { faEdit } from '@fortawesome/free-solid-svg-icons/faEdit';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
@@ -25,7 +25,8 @@ import {
     ImportAllCourseCompetenciesModalData,
     ImportAllCourseCompetenciesResult,
 } from 'app/atlas/manage/import-all-course-competencies-modal/import-all-course-competencies-modal.component';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { toCompetencyWithTailRelation, toCourseCompetency } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { CompetencyManagementTableComponent } from 'app/atlas/manage/competency-management/competency-management-table.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -62,7 +63,7 @@ import { getErrorMessage } from 'app/foundation/util/global.utils';
 })
 export class CompetencyManagementComponent implements OnInit, OnDestroy {
     private readonly activatedRoute = inject(ActivatedRoute);
-    private readonly courseCompetencyApiService = inject(CourseCompetencyApiService);
+    private readonly courseCompetencyApi = inject(CourseCompetencyApi);
     private readonly alertService = inject(AlertService);
     private readonly dialogService = inject(TumAetUiDialogService);
     private readonly translateService = inject(TranslateService);
@@ -148,18 +149,18 @@ export class CompetencyManagementComponent implements OnInit, OnDestroy {
         try {
             this.isLoading.set(true);
             const [competenciesResult, progressResult] = await Promise.allSettled([
-                this.courseCompetencyApiService.getCourseCompetenciesByCourseId(courseId),
-                this.courseCompetencyApiService.getCourseProgressForCourse(courseId),
+                lastValueFrom(this.courseCompetencyApi.getCourseCompetenciesWithProgress(courseId)),
+                lastValueFrom(this.courseCompetencyApi.getAllCompetenciesCourseProgress(courseId)),
             ]);
             if (competenciesResult.status === 'rejected') {
                 this.alertService.error(competenciesResult.reason);
                 return;
             }
-            const courseCompetencies = competenciesResult.value;
+            const courseCompetencies = competenciesResult.value.map(toCourseCompetency);
             if (progressResult.status === 'fulfilled') {
                 const progressMap = new Map(progressResult.value.map((p) => [p.competencyId, p]));
                 courseCompetencies.forEach((c) => {
-                    c.courseProgress = progressMap.get(c.id);
+                    c.courseProgress = c.id === undefined ? undefined : progressMap.get(c.id);
                 });
             }
             this.courseCompetencies.set(courseCompetencies);
@@ -207,7 +208,8 @@ export class CompetencyManagementComponent implements OnInit, OnDestroy {
         }
         const courseTitle = importResults.course.title ?? '';
         try {
-            const importedCompetencies = await this.courseCompetencyApiService.importAllByCourseId(this.courseId(), importResults.courseCompetencyImportOptions);
+            const response = await lastValueFrom(this.courseCompetencyApi.importAllCompetenciesFromCourse(this.courseId(), importResults.courseCompetencyImportOptions));
+            const importedCompetencies = response.map((entry) => toCompetencyWithTailRelation(entry, toCourseCompetency));
             if (importedCompetencies.length) {
                 this.alertService.success(`artemisApp.courseCompetency.importAll.success`, {
                     noOfCompetencies: importedCompetencies.length,
