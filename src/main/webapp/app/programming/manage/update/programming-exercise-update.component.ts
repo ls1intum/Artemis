@@ -955,9 +955,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 this.revalidateGenerationContents().subscribe((valid) => {
                     if (!valid || this.saveBlocked()) return;
                     this.updateStoredExercise(() =>
-                        this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions).pipe(
-                            catchError((error: HttpErrorResponse) => this.rememberSettingsOfIncompleteReEvaluation(error)),
-                        ),
+                        this.programmingExerciseService
+                            .reevaluateAndUpdate(this.programmingExercise, requestOptions)
+                            .pipe(catchError((error: HttpErrorResponse) => this.rememberSettingsOfIncompleteReEvaluation(error))),
                     );
                 });
             },
