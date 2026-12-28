@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchab
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
@@ -190,7 +191,7 @@ class ExerciseWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILo
             // Update problem statement via endpoint
             final var newProblem = "updated problem statement for weaviate test";
             final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-            request.patchWithResponseBody(endpoint, newProblem, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
+            request.patchWithResponseBody(endpoint, newProblem, ProgrammingExerciseResponseDTO.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
             // Wait for async update from the endpoint to complete and verify Weaviate has the updated problem statement
             awaitIndexing(() -> {
@@ -213,7 +214,7 @@ class ExerciseWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILo
             exerciseForUpdate.setDueDate(newDueDate);
 
             final var endpoint = "/api/programming/programming-exercises/timeline";
-            request.putWithResponseBody(endpoint, ProgrammingRequests.timeline(exerciseForUpdate), ProgrammingExercise.class, HttpStatus.OK);
+            request.putWithResponseBody(endpoint, ProgrammingRequests.timeline(exerciseForUpdate), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
             // Wait for async update from the endpoint to complete and verify Weaviate has the updated due date
             awaitIndexing(() -> {

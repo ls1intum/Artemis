@@ -67,13 +67,13 @@ class ProgrammingExerciseTest extends AbstractProgrammingIntegrationJenkinsLocal
 
         var programmingExerciseCountBefore = programmingExerciseRepository.count();
 
-        ProgrammingExercise updatedProgrammingExercise = request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+        var updatedProgrammingExercise = request.putWithResponseBody("/api/programming/programming-exercises",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         // The result from the put response should be updated with the new data.
-        assertThat(updatedProgrammingExercise.getProblemStatement()).isEqualTo(newProblem);
-        assertThat(updatedProgrammingExercise.getTitle()).isEqualTo(newTitle);
+        assertThat(updatedProgrammingExercise.problemStatement()).isEqualTo(newProblem);
+        assertThat(updatedProgrammingExercise.title()).isEqualTo(newTitle);
 
         // There should still be the same number of programming exercises.
         assertThat(programmingExerciseRepository.count()).isEqualTo(programmingExerciseCountBefore);
@@ -131,9 +131,9 @@ class ProgrammingExerciseTest extends AbstractProgrammingIntegrationJenkinsLocal
 
         final var newProblem = "a new problem statement";
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        ProgrammingExercise updatedProgrammingExercise = request.patchWithResponseBody(endpoint, newProblem, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
+        var updatedProgrammingExercise = request.patchWithResponseBody(endpoint, newProblem, ProgrammingExerciseResponseDTO.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
-        assertThat(updatedProgrammingExercise.getProblemStatement()).isEqualTo(newProblem);
+        assertThat(updatedProgrammingExercise.problemStatement()).isEqualTo(newProblem);
         verify(examLiveEventsService, timeout(2000).times(1)).createAndSendProblemStatementUpdateEvent(any(), any(), any());
         verify(groupNotificationScheduleService, never()).checkAndCreateAppropriateNotificationsWhenUpdatingExercise(any(), any(), any(), any());
 
@@ -200,10 +200,10 @@ class ProgrammingExerciseTest extends AbstractProgrammingIntegrationJenkinsLocal
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         var dto = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
-        ProgrammingExercise updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", dto, ProgrammingExercise.class, HttpStatus.OK);
+        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", dto, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
         // Check that controller processed the assessment type correctly
-        assertThat(updatedExercise.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        assertThat(updatedExercise.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
 
         // Check that assessment type was stored correctly
         ProgrammingExercise fromDb = programmingExerciseRepository.findWithTemplateAndSolutionParticipationCategoriesById(programmingExercise.getId()).orElseThrow();
@@ -223,10 +223,10 @@ class ProgrammingExerciseTest extends AbstractProgrammingIntegrationJenkinsLocal
 
         programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
         var dto = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
-        ProgrammingExercise updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", dto, ProgrammingExercise.class, HttpStatus.OK);
+        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", dto, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
         // Check that controller processed the assessment type correctly
-        assertThat(updatedExercise.getAssessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
+        assertThat(updatedExercise.assessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
 
         // Check that assessment type was stored correctly
         ProgrammingExercise fromDb = programmingExerciseRepository.findWithTemplateAndSolutionParticipationCategoriesById(programmingExercise.getId()).orElseThrow();

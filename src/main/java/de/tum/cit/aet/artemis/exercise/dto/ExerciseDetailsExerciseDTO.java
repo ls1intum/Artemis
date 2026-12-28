@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
@@ -25,35 +26,38 @@ import de.tum.cit.aet.artemis.quiz.dto.QuizBatchWithPasswordDTO;
  * {@code exercise} is unwrapped, so the wire carries its components at the top level, exactly where the entity put
  * them.
  *
- * @param exercise              the exercise, already filtered for the requesting user
- * @param studentAssignedTeamId the team the requesting user belongs to, for team exercises
- * @param submissionPolicy      the submission policy, for programming exercises
- * @param buildConfig           for programming exercises with a build time window, the part of the build configuration that students read: only that window
- * @param quizBatches           the batch of the requesting user, for quiz exercises
- * @param studentParticipations the participations of the requesting user with their submissions and visible results
+ * @param exercise                      the exercise, already filtered for the requesting user
+ * @param studentAssignedTeamId         the team the requesting user belongs to, for team exercises
+ * @param studentAssignedTeamIdComputed whether the team of the requesting user was looked up, so that the page can tell "no team" from "not a team exercise"
+ * @param submissionPolicy              the submission policy, for programming exercises
+ * @param buildConfig                   for programming exercises with a build time window, the part of the build configuration that students read: only that window
+ * @param quizBatches                   the batch of the requesting user, for quiz exercises
+ * @param studentParticipations         the participations of the requesting user with their submissions and visible results
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exercise, @Nullable Long studentAssignedTeamId, @Nullable SubmissionPolicyDTO submissionPolicy,
-        @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfig, @Nullable List<QuizBatchWithPasswordDTO> quizBatches,
+public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exercise, @Nullable Long studentAssignedTeamId, boolean studentAssignedTeamIdComputed,
+        @Nullable SubmissionPolicyDTO submissionPolicy, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfig, @Nullable List<QuizBatchWithPasswordDTO> quizBatches,
         @Nullable List<DetailedParticipationDTO> studentParticipations) {
 
     /**
      * Maps a filtered exercise with the requesting student’s participation details.
      *
      * @param exercise              the exercise to map
+     * @param athenaConfig          the Athena settings of the course the exercise belongs to
+     * @param studentAssignedTeamId the team of the requesting student in a team exercise, null without a team
      * @param buildTimeWindow       the build time window of a programming exercise, null if there is none or the exercise is of another type
      * @param submissionPolicy      the submission policy of a programming exercise, null if there is none or the exercise is of another type
      * @param studentParticipations the current student’s attempts and visible results
      * @return the exercise as the details page reads it
      */
-    public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow, @Nullable SubmissionPolicy submissionPolicy,
-            List<DetailedParticipationDTO> studentParticipations) {
+    public static ExerciseDetailsExerciseDTO of(Exercise exercise, CourseAthenaConfigDTO athenaConfig, @Nullable Long studentAssignedTeamId,
+            @Nullable BuildTimeWindow buildTimeWindow, @Nullable SubmissionPolicy submissionPolicy, List<DetailedParticipationDTO> studentParticipations) {
         List<QuizBatchWithPasswordDTO> quizBatches = null;
         if (exercise instanceof QuizExercise quizExercise) {
             Set<QuizBatch> batches = quizExercise.getQuizBatches();
             quizBatches = batches != null && Hibernate.isInitialized(batches) ? batches.stream().map(QuizBatchWithPasswordDTO::of).toList() : null;
         }
-        return new ExerciseDetailsExerciseDTO(ExerciseResponseDTO.of(exercise), exercise.getStudentAssignedTeamId(), SubmissionPolicyDTO.of(submissionPolicy),
-                UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), quizBatches, studentParticipations);
+        return new ExerciseDetailsExerciseDTO(ExerciseResponseDTO.of(exercise, null, athenaConfig, null), studentAssignedTeamId, exercise.isTeamMode(),
+                SubmissionPolicyDTO.of(submissionPolicy), UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), quizBatches, studentParticipations);
     }
 }

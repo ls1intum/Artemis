@@ -643,6 +643,18 @@ public class ProgrammingExerciseValidationService {
     }
 
     /**
+     * Refuses the build script of a request that creates an exercise, because LocalCI runs the build phases of the build plan configuration. Only the import from a file still
+     * accepts a build script and converts it into phases.
+     *
+     * @param buildScript the build script that the request carries, or null if it carries none
+     */
+    public void validateNoBuildScript(@Nullable String buildScript) {
+        if (buildScript != null && profileService.isLocalCIActive()) {
+            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
+        }
+    }
+
+    /**
      * Validates custom build phase names in phases-based build plan configurations.
      * Phase names must match the configured pattern and be unique case-insensitively.
      *
@@ -651,10 +663,6 @@ public class ProgrammingExerciseValidationService {
     public void validateBuildPhaseNames(ProgrammingExerciseBuildConfig buildConfig) {
         if (!profileService.isLocalCIActive()) {
             return;
-        }
-
-        if (buildConfig.getBuildScript() != null) {
-            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
         }
 
         BuildPlanPhasesDTO buildPlan;

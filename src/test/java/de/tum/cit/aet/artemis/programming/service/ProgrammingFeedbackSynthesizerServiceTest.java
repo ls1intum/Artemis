@@ -13,10 +13,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackMessage;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -59,11 +59,14 @@ class ProgrammingFeedbackSynthesizerServiceTest {
         exercise.setId(1L);
         when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())).thenReturn(List.of());
 
-        synthesizerService.attachSynthesizedFeedback(result, exercise, false);
+        List<FeedbackItemDTO> items = synthesizerService.loadFeedbackItems(result, exercise, false);
 
-        Feedback view = result.getFeedbacks().stream().findFirst().orElseThrow();
-        assertThat(view.getDetailText()).hasSizeLessThanOrEqualTo(Constants.FEEDBACK_DETAIL_TEXT_DATABASE_MAX_LENGTH);
-        StaticCodeAnalysisIssue issue = objectMapper.readValue(view.getDetailText(), StaticCodeAnalysisIssue.class);
+        // the result itself stays as it is stored
+        assertThat(result.getFeedbacks()).isEmpty();
+        assertThat(items).hasSize(1);
+        FeedbackItemDTO item = items.getFirst();
+        assertThat(item.detailText()).hasSizeLessThanOrEqualTo(Constants.FEEDBACK_DETAIL_TEXT_DATABASE_MAX_LENGTH);
+        StaticCodeAnalysisIssue issue = objectMapper.readValue(item.detailText(), StaticCodeAnalysisIssue.class);
         assertThat(issue.message()).isNotEmpty().isSubstringOf(scaFeedback.getMessageText());
     }
 

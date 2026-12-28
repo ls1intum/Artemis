@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -35,11 +36,11 @@ public class TextExerciseImportApi extends AbstractTextApi {
     }
 
     public TextExercise importTextExercise(final TextExercise newExercise, final TextExercise sourceExercise) {
-        return textExerciseImportService.importTextExercise(newExercise, sourceExercise);
+        return textExerciseImportService.importTextExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE);
     }
 
     public Optional<TextExercise> importTextExercise(final long sourceExerciseId, final TextExercise newExercise) {
         final Optional<TextExercise> optionalSourceExercise = textExerciseRepository.findWithExampleSubmissionsAndResultsAndGradingCriteriaById(sourceExerciseId);
-        return optionalSourceExercise.map(sourceExercise -> textExerciseImportService.importTextExercise(newExercise, sourceExercise));
+        return optionalSourceExercise.map(sourceExercise -> textExerciseImportService.importTextExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE));
     }
 }

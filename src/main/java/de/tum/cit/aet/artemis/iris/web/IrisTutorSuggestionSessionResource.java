@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.web;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -82,7 +83,7 @@ public class IrisTutorSuggestionSessionResource {
         var sessionOptional = irisTutorSuggestionSessionRepository.findLatestSessionsByPostIdAndUserIdWithMessages(postId, user.getId(), Pageable.ofSize(1)).stream().findFirst();
         if (sessionOptional.isPresent()) {
             var session = sessionOptional.get();
-            return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session));
+            return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session, List.of()));
         }
         return createSessionForPost(postId);
     }

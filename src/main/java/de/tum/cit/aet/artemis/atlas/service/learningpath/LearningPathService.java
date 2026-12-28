@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -143,8 +144,6 @@ public class LearningPathService {
         var path = new LearningPath();
         path.setUser(user);
         path.setCourse(course);
-        path.addCompetencies(course.getCompetencies());
-        path.addCompetencies(course.getPrerequisites());
         return path;
     }
 
@@ -163,7 +162,7 @@ public class LearningPathService {
         }
         var persistedLearningPath = learningPathRepository.save(newPath(course, user));
         log.debug("Created LearningPath (id={}) for user (id={}) in course (id={})", persistedLearningPath.getId(), user.getId(), course.getId());
-        updateLearningPathProgress(persistedLearningPath);
+        updateLearningPathProgress(persistedLearningPath, course);
         return persistedLearningPath;
     }
 
@@ -182,17 +181,18 @@ public class LearningPathService {
     }
 
     /**
-     * Updates progress of the given learning path. Competencies of the learning path must be loaded eagerly.
+     * Updates progress of the given learning path.
      *
      * @param learningPath learning path that is updated
+     * @param course       course of the learning path with its competencies and prerequisites
      */
-    private void updateLearningPathProgress(@NonNull LearningPath learningPath) {
+    private void updateLearningPathProgress(@NonNull LearningPath learningPath, @NonNull Course course) {
         final var userId = learningPath.getUser().getId();
-        final var competencyIds = learningPath.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toSet());
+        final var competencyIds = Stream.concat(course.getCompetencies().stream(), course.getPrerequisites().stream()).map(CourseCompetency::getId).collect(Collectors.toSet());
         final var competencyProgresses = competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId);
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
-        final var numberOfCompetencies = learningPath.getCompetencies().size();
+        final var numberOfCompetencies = competencyIds.size();
         int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
         learningPathRepository.updateProgress(learningPath.getId(), progress);
         learningPath.setProgress(progress);
@@ -330,7 +330,7 @@ public class LearningPathService {
      */
     public LearningPathNavigationOverviewDTO getLearningPathNavigationOverview(long learningPathId) {
         var learningPath = findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        if (!userRepository.getUser().equals(learningPath.getUser())) {
+        if (!userRepository.getUser().equals(learningPath.learningPath().getUser())) {
             throw new AccessForbiddenException("You are not allowed to access this learning path");
         }
         return learningPathNavigationService.getNavigationOverview(learningPath);
@@ -345,29 +345,29 @@ public class LearningPathService {
      * @param learningPathId the id of the learning path to fetch
      * @return the learning path with fetched data
      */
-    public LearningPath findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(long learningPathId) {
-        LearningPath learningPath = learningPathRepositoryService.findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(learningPathId);
+    public LearningPathWithCompetencies findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(long learningPathId) {
+        LearningPathWithCompetencies learningPath = learningPathRepositoryService.findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(learningPathId);
+        Set<CourseCompetency> competencies = learningPath.competencies();
 
         // Remove exercises that are not visible to students
-        learningPath.getCompetencies().forEach(competency -> competency
+        competencies.forEach(competency -> competency
                 .setExerciseLinks(competency.getExerciseLinks().stream().filter(exerciseLink -> exerciseLink.getExercise().isVisibleToStudents()).collect(Collectors.toSet())));
         // Remove unreleased lecture units as well as exercise units, since they are already retrieved as exercises
-        learningPath.getCompetencies()
-                .forEach(competency -> competency.setLectureUnitLinks(competency.getLectureUnitLinks().stream()
-                        .filter(lectureUnitLink -> !(lectureUnitLink.getLectureUnit() instanceof ExerciseUnit) && lectureUnitLink.getLectureUnit().isVisibleToStudents())
-                        .collect(Collectors.toSet())));
+        competencies.forEach(competency -> competency.setLectureUnitLinks(competency.getLectureUnitLinks().stream()
+                .filter(lectureUnitLink -> !(lectureUnitLink.getLectureUnit() instanceof ExerciseUnit) && lectureUnitLink.getLectureUnit().isVisibleToStudents())
+                .collect(Collectors.toSet())));
 
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
-        Long userId = learningPath.getUser().getId();
-        Set<Long> competencyIds = learningPath.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toSet());
+        Long userId = learningPath.learningPath().getUser().getId();
+        Set<Long> competencyIds = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
         Map<Long, CompetencyProgress> competencyProgresses = competencyIds.isEmpty() ? Map.of()
                 : competencyProgressRepository.findForDisplayByCompetencyIdInAndUserId(competencyIds, userId).stream()
                         .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
-        Set<LectureUnit> lectureUnits = learningPath.getCompetencies().stream()
-                .flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)).collect(Collectors.toSet());
+        Set<LectureUnit> lectureUnits = competencies.stream().flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit))
+                .collect(Collectors.toSet());
         Map<Long, LectureUnitCompletion> completions = lectureUnits.isEmpty() ? Map.of()
                 : api.findByLectureUnitsAndUserId(lectureUnits, userId).stream().collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
-        learningPath.getCompetencies().forEach(competency -> {
+        competencies.forEach(competency -> {
             if (competencyProgresses.containsKey(competency.getId())) {
                 var progress = competencyProgresses.get(competency.getId());
                 progress.setCompetency(competency);

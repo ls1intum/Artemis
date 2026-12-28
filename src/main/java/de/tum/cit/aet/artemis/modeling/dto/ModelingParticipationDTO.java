@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
@@ -87,9 +88,10 @@ public record ModelingParticipationDTO(@Schema(requiredMode = Schema.RequiredMod
      *
      * @param participation  the participation to convert (may be {@code null})
      * @param includeStudent whether the owning student or team should be included
+     * @param athenaConfig   the Athena settings of the course the exercise belongs to, or {@code null} if the response does not report them
      * @return the converted DTO, or {@code null} if the participation is {@code null}
      */
-    public static ModelingParticipationDTO of(StudentParticipation participation, boolean includeStudent) {
+    public static ModelingParticipationDTO of(StudentParticipation participation, boolean includeStudent, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (participation == null) {
             return null;
         }
@@ -107,7 +109,7 @@ public record ModelingParticipationDTO(@Schema(requiredMode = Schema.RequiredMod
 
         ModelingExerciseResponseDTO exercise = null;
         if (participation.getExercise() instanceof ModelingExercise modelingExercise && Hibernate.isInitialized(modelingExercise)) {
-            exercise = ModelingExerciseResponseDTO.of(modelingExercise);
+            exercise = ModelingExerciseResponseDTO.ofForAssessment(modelingExercise, athenaConfig);
         }
 
         return new ModelingParticipationDTO(participation.getId(), participation.getType(), participation.isTestRun(), participation.getInitializationState(),

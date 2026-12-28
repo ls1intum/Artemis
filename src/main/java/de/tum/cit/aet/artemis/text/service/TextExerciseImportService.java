@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -87,10 +88,11 @@ public class TextExerciseImportService extends ExerciseImportService {
      *
      * @param newExercise    the exercise to build; already carries the destination (course / exercise group) and any overrides
      * @param sourceExercise the source exercise whose content is copied
+     * @param settings       the settings the import request carried; a missing configuration is taken from the source
      * @return The newly created exercise
      */
     @NonNull
-    public TextExercise importTextExercise(final TextExercise newExercise, final TextExercise sourceExercise) {
+    public TextExercise importTextExercise(final TextExercise newExercise, final TextExercise sourceExercise, ExerciseSettingsDTO settings) {
         log.debug("Creating a new text exercise based on exercise {}", sourceExercise);
         Map<Long, GradingInstruction> gradingInstructionCopyTracker = new HashMap<>();
         copyTextExerciseBasis(newExercise, sourceExercise, gradingInstructionCopyTracker);
@@ -101,7 +103,7 @@ public class TextExerciseImportService extends ExerciseImportService {
         // otherwise the freshly added competency links keep their unset embedded id on the returned graph.
         TextExercise savedExercise = textExerciseRepository.save(newExercise);
         // The permanent configuration rows are created right after the exercise exists, before anything else can fail.
-        initializeConfigurations(savedExercise, newExercise);
+        exerciseConfigurationService.initializeImport(savedExercise, sourceExercise, settings);
         if (!competencyLinks.isEmpty()) {
             TextExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
@@ -110,7 +112,7 @@ public class TextExerciseImportService extends ExerciseImportService {
         }
         final TextExercise persistedExercise = savedExercise;
 
-        channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(persistedExercise.getChannelName()));
+        channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(settings.channelName()));
         persistedExercise.setExampleParticipations(copyExampleSubmission(sourceExercise, persistedExercise, gradingInstructionCopyTracker));
 
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(persistedExercise));

@@ -12,9 +12,9 @@
         </encoder>
     </appender>
 
-    <logger name="de.tum.cit.aet.artemis" level="INFO"/>
+    <logger name="de.tum.cit.aet.artemis" level="DEBUG"/>
 
-    <logger name="tech.jhipster" level="WARN"/>
+    <logger name="tech.jhipster" level="INFO"/>
 
     <logger name="javax.mail" level="WARN"/>
     <logger name="javax.xml.bind" level="WARN"/>
@@ -42,7 +42,7 @@
     <logger name="LiquibaseSchemaResolver" level="INFO"/>
     <logger name="sun.rmi.transport" level="WARN"/>
 
-    <root level="WARN">
+    <root level="INFO">
         <appender-ref ref="ParallelConsoleAppender"/>
     </root>
 

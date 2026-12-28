@@ -33,6 +33,9 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.athena.dto.ModelingFeedbackDTO;
+import de.tum.cit.aet.artemis.athena.dto.ProgrammingFeedbackDTO;
+import de.tum.cit.aet.artemis.athena.dto.TextFeedbackDTO;
 import de.tum.cit.aet.artemis.atlas.profile.util.LearnerProfileUtilService;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -51,6 +54,7 @@ import de.tum.cit.aet.artemis.modeling.test_repository.ModelingSubmissionTestRep
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentResultDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
@@ -195,13 +199,12 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", MockRestRequestMatchers.jsonPath("$.submission.text").value(text == null ? "" : text),
                 MockRestRequestMatchers.jsonPath("$.latestSubmission.text").value(text == null ? "" : text));
-        List<Feedback> response = request.getList("/api/athena/text-exercises/" + textExercise.getId() + "/submissions/" + textSubmission.getId() + "/feedback-suggestions",
-                HttpStatus.OK, Feedback.class);
+        List<TextFeedbackDTO> response = request.getList("/api/athena/text-exercises/" + textExercise.getId() + "/submissions/" + textSubmission.getId() + "/feedback-suggestions",
+                HttpStatus.OK, TextFeedbackDTO.class);
         assertThat(response).as("response is not empty").isNotEmpty();
     }
 
@@ -213,13 +216,12 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("programming");
-        List<Feedback> response = request.getList(
+        List<ProgrammingFeedbackDTO> response = request.getList(
                 "/api/athena/programming-exercises/" + programmingExercise.getId() + "/submissions/" + programmingSubmission.getId() + "/feedback-suggestions", HttpStatus.OK,
-                Feedback.class);
+                ProgrammingFeedbackDTO.class);
         assertThat(response).as("response is not empty").isNotEmpty();
     }
 
@@ -231,13 +233,12 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling");
-        List<Feedback> response = request.getList(
+        List<ModelingFeedbackDTO> response = request.getList(
                 "/api/athena/modeling-exercises/" + modelingExercise.getId() + "/submissions/" + modelingSubmission.getId() + "/feedback-suggestions", HttpStatus.OK,
-                Feedback.class);
+                ModelingFeedbackDTO.class);
         assertThat(response).as("response is not empty").isNotEmpty();
     }
 
@@ -259,8 +260,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         var server = athenaRequestMockProvider.getMockServer();
         server.reset();
@@ -279,8 +279,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         userUtilService.setAiSelectionDecision(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), AiSelectionDecision.NO_AI);
 
         // No Athena mock is set up: the request must be rejected before any call to Athena is made.
@@ -297,8 +296,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         userUtilService.clearAiSelectionDecision(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"));
 
         // No Athena mock is set up: the request must be rejected before any call to Athena is made.
@@ -378,15 +376,14 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // Mock the async Athena /feedbacks call triggered when the result is submitted
         athenaRequestMockProvider.mockSendFeedbackAndExpect("programming");
 
         result.setSubmission(null); // avoid sending the submission to the server, keep the payload small
-        Result response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         assertThat(response).as("response is not null").isNotNull();
         // Wait for the async sendFeedback call to complete and consume the mock expectation
@@ -401,8 +398,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
@@ -427,8 +423,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // Create a programming student participation with a submission and result
         var studentLogin = TEST_PREFIX + "student1";
@@ -462,7 +457,8 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         final var authHeaders = getAuthHeaders(athenaSecret);
 
         // Expect status 503 because Athena is not enabled for the exercise
-        request.get("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.SERVICE_UNAVAILABLE, Result.class, authHeaders);
+        request.getMap("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.SERVICE_UNAVAILABLE, String.class, String.class,
+                new LinkedMultiValueMap<>(), authHeaders);
     }
 
     @ParameterizedTest
@@ -471,7 +467,8 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         final var authHeaders = getAuthHeaders(athenaSecret + "-wrong");
 
         // Expect status 403 because the Authorization header is wrong
-        request.get("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.FORBIDDEN, Result.class, authHeaders);
+        request.getMap("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.FORBIDDEN, String.class, String.class,
+                new LinkedMultiValueMap<>(), authHeaders);
     }
 
     @ParameterizedTest
@@ -479,7 +476,8 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
     void testRepositoryExportEndpointsFailWithInvalidRepositoryType(String urlSuffix) throws Exception {
         final var authHeaders = getAuthHeaders(athenaSecret);
 
-        request.get("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.NOT_FOUND, Result.class, authHeaders);
+        request.getMap("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.NOT_FOUND, String.class, String.class,
+                new LinkedMultiValueMap<>(), authHeaders);
     }
 
     // Removed legacy public endpoint test that expected BAD_REQUEST for invalid repository type
@@ -493,8 +491,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         var pastDueDateExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now().minusDays(3), ZonedDateTime.now().minusDays(2),
                 ZonedDateTime.now().plusDays(1));
@@ -525,8 +522,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var config = new CourseAthenaConfig();
         config.setCourse(course);
         config.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(config);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, config);
         var foreignCourse = textExerciseUtilService.addCourseWithOneReleasedTextExercise("ForeignAthena");
         var foreignExercise = (TextExercise) foreignCourse.getExercises().iterator().next();
         var foreignSubmission = participationUtilService.addSubmission(foreignExercise,
@@ -547,8 +543,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var config = new CourseAthenaConfig();
         config.setCourse(course);
         config.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(config);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, config);
         var foreignCourse = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
         var foreignExercise = ExerciseUtilService.getFirstExerciseWithType(foreignCourse, ProgrammingExercise.class);
         var template = templateParticipationRepository.findByProgrammingExerciseIdElseThrow(foreignExercise.getId());

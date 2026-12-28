@@ -342,8 +342,7 @@ class ChannelWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILoc
             assertThat(createdChannel).isNotNull();
             assertChannelExistsInWeaviate(weaviateService, createdChannel);
 
-            exercise.setChannelName("exercise-renamed");
-            channelService.updateExerciseChannel(exercise, exercise);
+            channelService.updateExerciseChannel(exercise.getId(), "exercise-renamed");
 
             awaitIndexing(() -> {
                 var properties = queryChannelProperties(weaviateService, createdChannel.getId());

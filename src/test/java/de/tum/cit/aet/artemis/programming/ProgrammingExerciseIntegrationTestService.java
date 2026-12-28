@@ -911,9 +911,9 @@ public class ProgrammingExerciseIntegrationTestService {
         mockBuildPlanAndRepositoryCheck(programmingExercise);
 
         var response = request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(response.getProblemStatement()).as("the REST endpoint should return a problem statement with test names").isEqualTo(problemStatement);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
+        assertThat(response.problemStatement()).as("the REST endpoint should return a problem statement with test names").isEqualTo(problemStatement);
 
         programmingExercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
         assertThat(programmingExercise.getProblemStatement()).as("test saved exercise contains test ids").isEqualTo(problemStatementWithId);
@@ -1076,7 +1076,7 @@ public class ProgrammingExerciseIntegrationTestService {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExercise.class, HttpStatus.FORBIDDEN, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, params);
     }
 
     void updateTimeline_invalidId_notFound() throws Exception {
@@ -1084,25 +1084,25 @@ public class ProgrammingExerciseIntegrationTestService {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExercise.class, HttpStatus.NOT_FOUND, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.NOT_FOUND, params);
     }
 
     void updateTimeline_ok() throws Exception {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExercise.class, HttpStatus.OK, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.OK, params);
     }
 
     void updateProblemStatement_instructorNotInCourse_forbidden() throws Exception {
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExercise.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
     }
 
     void updateProblemStatement_invalidId_forbidden() throws Exception {
         programmingExercise.setId(getMaxProgrammingExerciseId() + 1);
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExercise.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
     }
 
     void createProgrammingExercise_exerciseIsNull_badRequest() throws Exception {
@@ -1171,8 +1171,8 @@ public class ProgrammingExerciseIntegrationTestService {
 
         var params = new LinkedMultiValueMap<String, String>();
         params.add("emptyRepositories", "true");
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                params, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
     }
 
     void createProgrammingExercise_sameShortNameInCourse_badRequest() throws Exception {
@@ -1479,7 +1479,7 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExercise.setShortName("NewShortname1");
         programmingExercise.setStaticCodeAnalysisEnabled(true);
         request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
-                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), ProgrammingExercise.class, params, HttpStatus.BAD_REQUEST);
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
 
         // true -> false
         sourceId = programmingExerciseSca.getId();
@@ -1489,7 +1489,7 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExerciseSca.setTitle("NewTitle2");
         programmingExerciseSca.setShortName("NewShortname2");
         request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
-                ImportProgrammingExerciseRequestDTO.of(programmingExerciseSca, null), ProgrammingExercise.class, params, HttpStatus.BAD_REQUEST);
+                ImportProgrammingExerciseRequestDTO.of(programmingExerciseSca, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_eitherCourseOrExerciseGroupSet_badRequest() throws Exception {
@@ -1538,13 +1538,13 @@ public class ProgrammingExerciseIntegrationTestService {
         doNothing().when(continuousIntegrationService).updatePlanRepository(any(), any(), any(), any(), any(), any(), any());
 
         var response = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExercise.class, HttpStatus.OK);
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        assertThat(response.getProblemStatement()).isEqualTo("[task][Taskname](test1)");
+        assertThat(response.problemStatement()).isEqualTo("[task][Taskname](test1)");
 
-        var newTestCase = programmingExerciseTestCaseRepository.findByExerciseIdAndTestName(response.getId(), test1.getTestName()).orElseThrow();
+        var newTestCase = programmingExerciseTestCaseRepository.findByExerciseIdAndTestName(response.id(), test1.getTestName()).orElseThrow();
         String newProblemStatement = "[task][Taskname](<testid>" + newTestCase.getId() + "</testid>)";
-        var savedProgrammingExercise = programmingExerciseRepository.findByIdElseThrow(response.getId());
+        var savedProgrammingExercise = programmingExerciseRepository.findByIdElseThrow(response.id());
 
         assertThat(savedProgrammingExercise.getProblemStatement()).isEqualTo(newProblemStatement);
     }
@@ -2012,7 +2012,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testGetPlagiarismResultWithoutExercise() throws Exception {
-        PlagiarismResult result = request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.FORBIDDEN, PlagiarismResult.class);
+        var result = request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class);
         assertThat(result).isNull();
     }
 
@@ -2230,7 +2230,7 @@ public class ProgrammingExerciseIntegrationTestService {
     private void testAuxRepo(List<AuxiliaryRepository> body, HttpStatus expectedStatus) throws Exception {
         programmingExercise.setAuxiliaryRepositories(new LinkedHashSet<>(body));
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
-        request.putWithResponseBody(defaultAuxiliaryRepositoryEndpoint(), updateDTO, ProgrammingExercise.class, expectedStatus);
+        request.putWithResponseBody(defaultAuxiliaryRepositoryEndpoint(), updateDTO, ProgrammingExerciseResponseDTO.class, expectedStatus);
     }
 
     private static class AuxiliaryRepositoryBuilder {

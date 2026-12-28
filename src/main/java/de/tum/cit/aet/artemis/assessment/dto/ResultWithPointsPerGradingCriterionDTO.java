@@ -44,19 +44,16 @@ public record ResultWithPointsPerGradingCriterionDTO(ResultForExportDTO result, 
          * Converts a result into its export projection. Lazy associations are guarded with {@link Hibernate#isInitialized}
          * so an uninitialized proxy maps to null instead of failing outside the session.
          *
-         * @param result to convert
+         * @param result        to convert
+         * @param feedbackItems all feedback items of the result
          * @return the converted DTO
          */
-        public static ResultForExportDTO of(Result result) {
+        public static ResultForExportDTO of(Result result, List<FeedbackItemDTO> feedbackItems) {
             SubmissionForExportDTO submission = null;
             if (result.getSubmission() != null && Hibernate.isInitialized(result.getSubmission())) {
                 submission = SubmissionForExportDTO.of(result.getSubmission());
             }
-            List<FeedbackDTO> feedbacks = null;
-            if (Hibernate.isInitialized(result.getFeedbacks())) {
-                feedbacks = result.getFeedbacks().stream().map(FeedbackDTO::of).toList();
-            }
-            return new ResultForExportDTO(result.getId(), result.getScore(), result.getCompletionDate(), submission, feedbacks);
+            return new ResultForExportDTO(result.getId(), result.getScore(), result.getCompletionDate(), submission, feedbackItems.stream().map(FeedbackDTO::of).toList());
         }
     }
 

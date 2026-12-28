@@ -48,7 +48,7 @@ class FileUploadExerciseWithSubmissionsExportServiceTest extends AbstractSpringI
         exercise.setMode(ExerciseMode.TEAM);
         exercise = exerciseRepository.save(exercise);
         exerciseUtilService.saveTeamAssignmentConfig(exercise, teamAssignmentConfig());
-        assertThat(exercise.getTeamAssignmentConfig().getId()).as("the fixture stores the configuration").isNotNull();
+        assertThat(exerciseUtilService.teamAssignmentConfigOf(exercise.getId()).getId()).as("the fixture stores the configuration").isNotNull();
         List<String> exportErrors = new ArrayList<>();
 
         fileUploadExerciseWithSubmissionsExportService.exportFileUploadExerciseWithSubmissions(exercise, SubmissionExportOptionsDTO.exportAll(), exportDir, exportErrors,

@@ -1,14 +1,15 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CourseCompetenciesRelationModalComponent } from 'app/atlas/manage/course-competencies-relation-modal/course-competencies-relation-modal.component';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
+import { CompetencyRelation } from 'app/openapi/model/competency-relation';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
-import { Subject } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CourseCompetenciesRelationGraphComponent } from 'app/atlas/manage/course-competencies-relation-graph/course-competencies-relation-graph.component';
@@ -17,7 +18,7 @@ import { MockComponent } from 'ng-mocks';
 describe('CourseCompetenciesRelationModalComponent', () => {
     let component: CourseCompetenciesRelationModalComponent;
     let fixture: ComponentFixture<CourseCompetenciesRelationModalComponent>;
-    let courseCompetencyApiService: CourseCompetencyApiService;
+    let courseCompetencyApi: CourseCompetencyApi;
     let alertService: AlertService;
     let dialogRef: TumAetUiDialogRef;
 
@@ -26,10 +27,10 @@ describe('CourseCompetenciesRelationModalComponent', () => {
         { id: 1, type: CourseCompetencyType.COMPETENCY },
         { id: 2, type: CourseCompetencyType.PREREQUISITE },
     ];
-    const relations: CompetencyRelationDTO[] = [
+    const relations: CompetencyRelation[] = [
         {
             id: 1,
-            relationType: CompetencyRelationType.EXTENDS,
+            relationType: 'EXTENDS',
             tailCompetencyId: 1,
             headCompetencyId: 2,
         },
@@ -61,12 +62,6 @@ describe('CourseCompetenciesRelationModalComponent', () => {
                     provide: AlertService,
                     useClass: MockAlertService,
                 },
-                {
-                    provide: CourseCompetencyApiService,
-                    useValue: {
-                        getCourseCompetencyRelationsByCourseId: vi.fn(),
-                    },
-                },
             ],
         })
             .overrideComponent(CourseCompetenciesRelationModalComponent, {
@@ -75,18 +70,18 @@ describe('CourseCompetenciesRelationModalComponent', () => {
             })
             .compileComponents();
 
-        courseCompetencyApiService = TestBed.inject(CourseCompetencyApiService);
+        courseCompetencyApi = TestBed.inject(CourseCompetencyApi);
         alertService = TestBed.inject(AlertService);
         dialogRef = TestBed.inject(TumAetUiDialogRef);
 
         fixture = TestBed.createComponent(CourseCompetenciesRelationModalComponent);
         component = fixture.componentInstance;
 
-        vi.spyOn(courseCompetencyApiService, 'getCourseCompetencyRelationsByCourseId').mockResolvedValue(relations);
+        vi.spyOn(courseCompetencyApi, 'getCompetencyRelations').mockReturnValue(of(relations));
     });
 
     afterEach(() => {
-        vi.clearAllMocks();
+        vi.restoreAllMocks();
     });
 
     it('should initialize', () => {
@@ -94,7 +89,9 @@ describe('CourseCompetenciesRelationModalComponent', () => {
     });
 
     it('should load relations', async () => {
+        vi.mocked(courseCompetencyApi.getCompetencyRelations).mockRestore();
         fixture.detectChanges();
+        TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/courses/1/course-competencies/relations' }).flush(relations);
         await fixture.whenStable();
 
         expect(component.relations()).toEqual(relations);
@@ -102,7 +99,7 @@ describe('CourseCompetenciesRelationModalComponent', () => {
 
     it('should show alert on error', async () => {
         const errorSpy = vi.spyOn(alertService, 'addAlert');
-        vi.spyOn(courseCompetencyApiService, 'getCourseCompetencyRelationsByCourseId').mockReturnValue(Promise.reject(new Error('Error')));
+        vi.spyOn(courseCompetencyApi, 'getCompetencyRelations').mockReturnValue(throwError(() => new Error('Error')));
 
         fixture.detectChanges();
         await fixture.whenStable();

@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.hibernate.LazyInitializationException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,8 +26,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -56,7 +56,7 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -103,7 +103,11 @@ public class HyperionCodeGenerationExecutionService {
         SUCCESS, FAILED, TIMED_OUT, PARTICIPATION_NOT_FOUND, CI_TRIGGER_FAILED,
     }
 
-    private record BuildResultOutcome(Result result, BuildResultState state) {
+    private record BuildResultOutcome(@Nullable Result result, List<FeedbackItemDTO> feedback, BuildResultState state) {
+
+        private static BuildResultOutcome withoutResult(BuildResultState state) {
+            return new BuildResultOutcome(null, List.of(), state);
+        }
     }
 
     private record GenerationExecutionResult(Result result, BuildResultOutcome buildResultOutcome, String lastCommitHash, int attemptsUsed, boolean generatedFilesCommitted,
@@ -123,7 +127,7 @@ public class HyperionCodeGenerationExecutionService {
 
         private Result result;
 
-        private BuildResultOutcome buildResultOutcome = new BuildResultOutcome(null, BuildResultState.TIMED_OUT);
+        private BuildResultOutcome buildResultOutcome = BuildResultOutcome.withoutResult(BuildResultState.TIMED_OUT);
 
         private String lastCommitHash;
 
@@ -371,9 +375,9 @@ public class HyperionCodeGenerationExecutionService {
         }
         // The build logs of a failed build live on disk, keyed by submission; a build that failed before that store existed is still served from the table.
         try {
-            List<BuildLogEntry> buildLogEntries = buildLogEntryService.getLatestBuildLogs(programmingSubmission);
-            if (!buildLogEntries.isEmpty()) {
-                return buildLogEntries.stream().map(BuildLogEntry::getLog).collect(Collectors.joining("\n"));
+            List<BuildLogLine> buildLogLines = buildLogEntryService.getLatestBuildLogs(programmingSubmission);
+            if (!buildLogLines.isEmpty()) {
+                return buildLogLines.stream().map(BuildLogLine::log).collect(Collectors.joining("\n"));
             }
         }
         catch (RuntimeException e) {
@@ -382,34 +386,25 @@ public class HyperionCodeGenerationExecutionService {
         return "Build logs could not be retrieved. Build failed with errors.";
     }
 
-    private String extractBuildFeedback(Result result) {
+    private String extractBuildFeedback(Result result, List<FeedbackItemDTO> feedback) {
         String buildLogs = extractBuildLogs(result);
-        String testFeedback = extractTestFeedbackSummary(result);
+        String testFeedback = extractTestFeedbackSummary(feedback);
         if (testFeedback.isBlank()) {
             return buildLogs;
         }
         return buildLogs + "\n\nTest feedback summary:\n" + testFeedback;
     }
 
-    private String extractTestFeedbackSummary(Result result) {
-        if (result == null) {
-            return "";
-        }
-        try {
-            return result.getFeedbacks().stream().filter(Objects::nonNull).filter(feedback -> feedback.getTestCase() != null)
-                    .sorted((left, right) -> Boolean.compare(Boolean.TRUE.equals(left.isPositive()), Boolean.TRUE.equals(right.isPositive()))).limit(MAX_FEEDBACK_SUMMARY_ITEMS)
-                    .map(this::formatFeedbackSummary).filter(summary -> !summary.isBlank()).collect(Collectors.joining("\n"));
-        }
-        catch (LazyInitializationException e) {
-            log.warn("Could not load feedback entries for result {}: {}. Continuing with build logs only.", result.getId(), e.getMessage());
-            return "";
-        }
+    private String extractTestFeedbackSummary(List<FeedbackItemDTO> feedback) {
+        return feedback.stream().filter(item -> item.testCase() != null)
+                .sorted((left, right) -> Boolean.compare(Boolean.TRUE.equals(left.positive()), Boolean.TRUE.equals(right.positive()))).limit(MAX_FEEDBACK_SUMMARY_ITEMS)
+                .map(this::formatFeedbackSummary).filter(summary -> !summary.isBlank()).collect(Collectors.joining("\n"));
     }
 
-    private String formatFeedbackSummary(Feedback feedback) {
-        String testName = Optional.ofNullable(feedback.getTestCase().getTestName()).filter(name -> !name.isBlank()).orElse("Unnamed test");
-        String status = Boolean.TRUE.equals(feedback.isPositive()) ? "PASSED" : "FAILED";
-        String text = Optional.ofNullable(feedback.getDetailText()).filter(detail -> !detail.isBlank()).orElse(feedback.getText());
+    private String formatFeedbackSummary(FeedbackItemDTO item) {
+        String testName = Optional.ofNullable(item.testCase().testName()).filter(name -> !name.isBlank()).orElse("Unnamed test");
+        String status = Boolean.TRUE.equals(item.positive()) ? "PASSED" : "FAILED";
+        String text = Optional.ofNullable(item.detailText()).filter(detail -> !detail.isBlank()).orElse(item.text());
         if (text == null || text.isBlank()) {
             return "- " + testName + ": " + status;
         }
@@ -523,7 +518,7 @@ public class HyperionCodeGenerationExecutionService {
                 break;
             }
 
-            lastBuildLogs = extractBuildFeedback(executionProgress.result);
+            lastBuildLogs = extractBuildFeedback(executionProgress.result, executionProgress.buildResultOutcome.feedback());
         }
 
         return executionProgress.snapshot();
@@ -584,7 +579,7 @@ public class HyperionCodeGenerationExecutionService {
         }
         String commitHash = commitTriggerResult.commitHash();
         if (!commitTriggerResult.buildTriggered()) {
-            return new GenerationAttemptResult(commitHash, new BuildResultOutcome(null, BuildResultState.CI_TRIGGER_FAILED));
+            return new GenerationAttemptResult(commitHash, BuildResultOutcome.withoutResult(BuildResultState.CI_TRIGGER_FAILED));
         }
         return new GenerationAttemptResult(commitHash, waitForBuildResult(exercise, commitHash, repositoryType));
     }
@@ -808,7 +803,7 @@ public class HyperionCodeGenerationExecutionService {
         };
         if (participation == null) {
             log.warn("Could not find participation for repoType {} in exercise {}", repositoryType, exercise.getId());
-            return new BuildResultOutcome(null, BuildResultState.PARTICIPATION_NOT_FOUND);
+            return BuildResultOutcome.withoutResult(BuildResultState.PARTICIPATION_NOT_FOUND);
         }
 
         int pollCount = 0;
@@ -822,12 +817,11 @@ public class HyperionCodeGenerationExecutionService {
 
                     if (result.isPresent()) {
                         log.debug("Found build result for commit {} after {} polls ({}ms)", commitHash, pollCount, System.currentTimeMillis() - startTime);
-                        // attach the automatic test-case feedback (stored in typed tables) as legacy views so
-                        // the retry prompt can include the failed-test summary; the result graph is detached,
-                        // so the exercise context is passed explicitly
-                        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), exercise,
+                        // the retry prompt includes a summary of the failed tests; the exercise is passed explicitly because the result is detached
+                        List<FeedbackItemDTO> feedback = programmingFeedbackSynthesizerService.loadFeedbackItems(result.get(), exercise,
                                 repositoryType == RepositoryType.SOLUTION || repositoryType == RepositoryType.TESTS);
-                        return new BuildResultOutcome(result.get(), hasReachedTargetResult(repositoryType, result.get()) ? BuildResultState.SUCCESS : BuildResultState.FAILED);
+                        return new BuildResultOutcome(result.get(), feedback,
+                                hasReachedTargetResult(repositoryType, result.get()) ? BuildResultState.SUCCESS : BuildResultState.FAILED);
                     }
                 }
 
@@ -840,7 +834,7 @@ public class HyperionCodeGenerationExecutionService {
             }
         }
         log.warn("Timed out waiting for build result for commit {} in exercise {} after {} polls ({}ms)", commitHash, exercise.getId(), pollCount, TIMEOUT);
-        return new BuildResultOutcome(null, BuildResultState.TIMED_OUT);
+        return BuildResultOutcome.withoutResult(BuildResultState.TIMED_OUT);
     }
 
     private boolean hasReachedTargetResult(RepositoryType repositoryType, Result result) {

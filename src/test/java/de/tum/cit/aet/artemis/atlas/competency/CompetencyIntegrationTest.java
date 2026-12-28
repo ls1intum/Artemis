@@ -72,13 +72,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         }
     }
 
-    Competency getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
-        return request.get("/api/atlas/courses/" + courseId + "/competencies/" + competencyId, expectedStatus, Competency.class);
-    }
-
-    private static CourseCompetencyRequestDTO toRequestDto(CourseCompetency competency) {
-        return new CourseCompetencyRequestDTO(competency.getId(), competency.getTitle(), competency.getDescription(), competency.getSoftDueDate(), competency.getMasteryThreshold(),
-                competency.getTaxonomy(), competency.isOptional());
+    CourseCompetencyResponseDTO getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/competencies/" + competencyId, expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -108,8 +103,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     }
 
     @Override
-    List<? extends CourseCompetency> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
-        return request.getList("/api/atlas/courses/" + courseId + "/competencies", expectedStatus, Competency.class);
+    List<CourseCompetencyResponseDTO> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
+        return request.getList("/api/atlas/courses/" + courseId + "/competencies", expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -119,7 +114,7 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     }
 
     @Override
-    List<? extends CourseCompetency> getAllFilteredCall(long courseId, HttpStatus expectedStatus) {
+    List<CourseCompetencyResponseDTO> getAllFilteredCall(long courseId, HttpStatus expectedStatus) {
         throw new UnsupportedOperationException("Not implemented for competencies");
     }
 
@@ -169,8 +164,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         super.deleteLectureUnitShouldUpdateCompetency();
     }
 
-    CourseCompetency updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
-        return request.putWithResponseBody("/api/atlas/courses/" + courseId + "/competencies", toRequestDto(competency), Competency.class, expectedStatus);
+    CourseCompetencyResponseDTO updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
+        return request.putWithResponseBody("/api/atlas/courses/" + courseId + "/competencies", toRequestDto(competency), CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
@@ -192,8 +187,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         super.shouldUpdateCompetencyToOptionalWhenSettingOptional(new Competency(), includedInOverallScore);
     }
 
-    CourseCompetency createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
-        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/competencies", toRequestDto(competency), Competency.class, expectedStatus);
+    CourseCompetencyResponseDTO createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
+        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/competencies", toRequestDto(competency), CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
@@ -205,9 +200,9 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldPersistHyperionChecklistProvenanceForCompetency() throws Exception {
-        Competency generatedCompetency = competencyForBulkCreation("Hyperion generated");
         String collectionPath = "/api/atlas/courses/" + course.getId() + "/competencies";
-        var response = request.postWithoutResponseBody(collectionPath + "/generated-from-hyperion-checklist", toRequestDto(generatedCompetency), HttpStatus.CREATED, null);
+        var response = request.postWithoutResponseBody(collectionPath + "/generated-from-hyperion-checklist", competencyForBulkCreation("Hyperion generated"), HttpStatus.CREATED,
+                null);
         CourseCompetencyResponseDTO created = readCreatedCourseCompetency(collectionPath, response);
         assertThat(created.generatedByAi()).isTrue();
     }
@@ -236,8 +231,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         super.shouldReturnForbiddenForInstructorOfOtherCourseForCreate(new Competency());
     }
 
-    CourseCompetency importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
-        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/competencies/import", importOptions, Competency.class, expectedStatus);
+    CourseCompetencyResponseDTO importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
+        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/competencies/import", importOptions, CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
@@ -264,8 +259,9 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         super.shouldReturnForbiddenForInstructorOfOtherCourseForImport();
     }
 
-    List<? extends CourseCompetency> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception {
-        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/competencies/bulk", competencies, Competency.class, expectedStatus, null,
+    List<CourseCompetencyResponseDTO> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception {
+        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/competencies/bulk",
+                competencies.stream().map(AbstractCompetencyPrerequisiteIntegrationTest::toRequestDto).toList(), CourseCompetencyResponseDTO.class, expectedStatus, null,
                 Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + courseId + "/competencies/"));
     }
 
@@ -278,14 +274,12 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldDistinguishManualAndGeneratedBulkCreation() throws Exception {
-        Competency manualCompetency = competencyForBulkCreation("Manual");
         List<CourseCompetencyResponseDTO> manuallyCreated = request.postListWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies/bulk",
-                List.of(manualCompetency), CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
+                List.of(competencyForBulkCreation("Manual")), CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
 
-        Competency generatedCompetency = competencyForBulkCreation("Generated");
         List<CourseCompetencyResponseDTO> generatedFromDescription = request.postListWithResponseBody(
-                "/api/atlas/courses/" + course.getId() + "/competencies/bulk/generated-from-description", List.of(generatedCompetency), CourseCompetencyResponseDTO.class,
-                HttpStatus.CREATED, null, Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + course.getId() + "/competencies/"));
+                "/api/atlas/courses/" + course.getId() + "/competencies/bulk/generated-from-description", List.of(competencyForBulkCreation("Generated")),
+                CourseCompetencyResponseDTO.class, HttpStatus.CREATED, null, Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + course.getId() + "/competencies/"));
 
         assertThat(manuallyCreated).singleElement().satisfies(competency -> assertThat(competency.generatedByAi()).isFalse());
         assertThat(generatedFromDescription).singleElement().satisfies(competency -> assertThat(competency.generatedByAi()).isTrue());
@@ -300,13 +294,8 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         request.post("/api/atlas/courses/" + course.getId() + "/competencies/bulk/generated-from-description", requestBody, HttpStatus.BAD_REQUEST);
     }
 
-    private static Competency competencyForBulkCreation(String title) {
-        Competency competency = new Competency();
-        competency.setTitle(title);
-        competency.setDescription(title + " competency");
-        competency.setTaxonomy(CompetencyTaxonomy.UNDERSTAND);
-        competency.setMasteryThreshold(42);
-        return competency;
+    private static CourseCompetencyRequestDTO competencyForBulkCreation(String title) {
+        return new CourseCompetencyRequestDTO(null, title, title + " competency", null, 42, CompetencyTaxonomy.UNDERSTAND, false);
     }
 
     @Test

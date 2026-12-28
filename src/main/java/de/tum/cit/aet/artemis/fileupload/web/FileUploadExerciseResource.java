@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -69,6 +70,7 @@ import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -221,6 +223,7 @@ public class FileUploadExerciseResource {
         }
         validateNoGradingCriterionIds(inputDTO);
         FileUploadExercise fileUploadExercise = inputDTO.toEntity();
+        ExerciseSettingsDTO settings = inputDTO.settings();
         // File upload exercises are always assessed manually.
         fileUploadExercise.setAssessmentType(AssessmentType.MANUAL);
         fileUploadExercise.validateTitle();
@@ -234,22 +237,20 @@ public class FileUploadExerciseResource {
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, null);
         competencyExerciseLinkService.updateCompetencyLinks(inputDTO, fileUploadExercise);
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(fileUploadExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(settings.plagiarismDetectionConfig(), ENTITY_NAME);
 
         var competencyLinks = competencyExerciseLinkService.extractCompetencyLinksForCreation(fileUploadExercise);
         FileUploadExercise savedExercise = fileUploadExerciseRepository.save(fileUploadExercise);
         // The configurations hold the key to their exercise, so their permanent rows are created right after the exercise
         // exists: nothing that can fail in between may leave an exercise without them.
-        exerciseConfigurationService.initialize(savedExercise, fileUploadExercise.getTeamAssignmentConfig(), fileUploadExercise.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initialize(savedExercise, settings);
         if (!competencyLinks.isEmpty()) {
-            FileUploadExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
             savedExercise = fileUploadExerciseRepository.save(savedExercise);
-            exerciseConfigurationService.carryOver(firstSave, savedExercise);
         }
         final FileUploadExercise result = savedExercise;
 
-        channelService.createExerciseChannel(result, Optional.ofNullable(fileUploadExercise.getChannelName()));
+        channelService.createExerciseChannel(result, Optional.ofNullable(settings.channelName()));
         groupNotificationScheduleService.checkNotificationsForNewExerciseAsync(fileUploadExercise);
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(result));
 
@@ -293,6 +294,7 @@ public class FileUploadExerciseResource {
             throw new BadRequestAlertException("Either the courseId or exerciseGroupId must be set for an import", ENTITY_NAME, "noCourseIdOrExerciseGroupId");
         }
         FileUploadExercise importedFileUploadExercise = inputDTO.toEntity();
+        ExerciseSettingsDTO settings = inputDTO.settings();
         importedFileUploadExercise.setAssessmentType(AssessmentType.MANUAL);
         // Resolve and attach the ID-only course or exercise-group reference from the DTO before authorization.
         courseService.retrieveCourseOverExerciseGroupOrCourseId(importedFileUploadExercise);
@@ -309,13 +311,15 @@ public class FileUploadExerciseResource {
         // validates general settings: points, dates, exam score included completely
         importedFileUploadExercise.validateGeneralSettings();
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(importedFileUploadExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(settings.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        final var newFileUploadExercise = fileUploadExerciseImportService.importFileUploadExercise(importedFileUploadExercise, originalFileUploadExercise);
+        final var newFileUploadExercise = fileUploadExerciseImportService.importFileUploadExercise(importedFileUploadExercise, originalFileUploadExercise, settings);
 
         exerciseVersionService.createExerciseVersion(newFileUploadExercise);
 
-        return ResponseEntity.created(new URI("/api/fileupload/file-upload-exercises/" + newFileUploadExercise.getId())).body(FileUploadExerciseDTO.of(newFileUploadExercise));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(newFileUploadExercise).withChannelName(settings.channelName());
+        return ResponseEntity.created(new URI("/api/fileupload/file-upload-exercises/" + newFileUploadExercise.getId()))
+                .body(FileUploadExerciseDTO.of(newFileUploadExercise, storedSettings));
     }
 
     private boolean isFilePatternValid(FileUploadExercise exercise) {
@@ -463,7 +467,7 @@ public class FileUploadExerciseResource {
         exerciseService.checkForConversionBetweenExamAndCourseExercise(updatedExercise, originalExercise, ENTITY_NAME);
 
         // Update the communication channel if the channel name changed
-        channelService.updateExerciseChannel(originalExercise, updatedExercise);
+        channelService.updateExerciseChannel(originalExercise.getId(), updateFileUploadExerciseDTO.channelName());
 
         // ========== 3. Persist changes ==========
         var persistedExercise = fileUploadExerciseRepository.save(updatedExercise);
@@ -590,7 +594,7 @@ public class FileUploadExerciseResource {
         if (forExam ? !exercise.isExamExercise() : !exercise.isCourseExercise()) {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
-        return ResponseEntity.ok(FileUploadExerciseDTO.of(enrichFileUploadExerciseForResponse(exercise)));
+        return ResponseEntity.ok(mapFileUploadExerciseForResponse(exercise));
     }
 
     /**
@@ -604,32 +608,24 @@ public class FileUploadExerciseResource {
     }
 
     /**
-     * Enriches an authorized file upload exercise with the remaining data required by the full response DTO.
+     * Maps an authorized file upload exercise together with the remaining data required by the full response DTO.
      *
      * @param exercise the authorized exercise
-     * @return the response-ready exercise
+     * @return the full response
      */
-    private FileUploadExercise enrichFileUploadExerciseForResponse(FileUploadExercise exercise) {
-        // The response reports the team assignment and the plagiarism detection configuration, which an exercise does not
-        // carry by itself.
-        teamAssignmentConfigRepository.attachTo(exercise);
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-        if (exercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(exercise.getId());
-            if (channelName != null) {
-                exercise.setChannelName(channelName);
-            }
-        }
+    private FileUploadExerciseDTO mapFileUploadExerciseForResponse(FileUploadExercise exercise) {
+        // The response reports these settings, which an exercise does not carry by itself.
+        String channelName = exercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exercise.getId()) : null;
+        ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(exercise).withChannelName(channelName);
 
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
         exercise.setGradingCriteria(gradingCriteria);
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, exercise);
-        return exercise;
+        return FileUploadExerciseDTO.ofForManagement(exercise, settings, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria));
     }
 
     private FileUploadExerciseDTO loadFileUploadExerciseDTOForResponse(Long exerciseId) {
-        // Do not map the entity returned by save(): its merged instance can lose initialized lazy associations and transient channel data.
-        return FileUploadExerciseDTO.of(enrichFileUploadExerciseForResponse(loadFileUploadExercise(exerciseId)));
+        // Do not map the entity returned by save(): its merged instance can lose initialized lazy associations.
+        return mapFileUploadExerciseForResponse(loadFileUploadExercise(exerciseId));
     }
 
     /**
@@ -745,7 +741,7 @@ public class FileUploadExerciseResource {
         // Apply DTO changes BEFORE re-evaluation so that updated grading criteria take effect.
         FileUploadExercise exerciseForReevaluation = update(updateFileUploadExerciseDTO, existingExercise);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        List<Result> failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateFileUploadExercise() to avoid double side effects.
         FileUploadExercise savedExercise = fileUploadExerciseRepository.save(exerciseForReevaluation);
@@ -761,6 +757,7 @@ public class FileUploadExerciseResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
         return ResponseEntity.ok(loadFileUploadExerciseDTOForResponse(savedExercise.getId()));
     }
 

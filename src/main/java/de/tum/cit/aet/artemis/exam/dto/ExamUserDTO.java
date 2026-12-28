@@ -44,12 +44,11 @@ public record ExamUserDTO(
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamUserDetailsDTO(
         @Size(max = 50) String login,
-        @Size(max = 50) String name,
-        @Nullable @Size(max = 10) String visibleRegistrationNumber,
+        @Size(max = 101) String name, // first and last name with a space
         Long id
     ) {
         public static ExamUserDetailsDTO fromUser(User user) {
-            return new ExamUserDetailsDTO(user.getLogin(), user.getName(), user.getVisibleRegistrationNumber(), user.getId());
+            return new ExamUserDetailsDTO(user.getLogin(), user.getName(), user.getId());
         }
     }
 }

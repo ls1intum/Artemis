@@ -446,7 +446,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         newQuiz.randomizeQuestionOrder = true;
         newQuiz.quizQuestions = [];
         newQuiz.quizMode = QuizMode.SYNCHRONIZED;
-        newQuiz.allowedNumberOfAttempts = 1;
         newQuiz.isEditable = true;
         this.prepareEntity(newQuiz);
         return newQuiz;

@@ -30,7 +30,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param individualDueDate            the individual due date, if one was granted
  * @param testRun                      whether it is a test run or practice participation
  * @param attempt                      the attempt counter
- * @param submissionCount              the number of submissions, where a route counted them
  * @param presentationScore            the presentation score
  * @param participantIdentifier        the login of the student or the short name of the team
  * @param participantName              the name of the student or the team
@@ -45,10 +44,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record DetailedParticipationDTO(String type, Long id, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
-        @Nullable ZonedDateTime individualDueDate, boolean testRun, int attempt, @Nullable Integer submissionCount, @Nullable Double presentationScore,
-        @Nullable String participantIdentifier, @Nullable String participantName, @Nullable ParticipantUserDTO student, @Nullable ParticipantTeamDTO team,
-        @Nullable ExerciseResponseDTO exercise, @Nullable List<DetailedSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId,
-        @Nullable String branch, @Nullable String userIndependentRepositoryUri) {
+        @Nullable ZonedDateTime individualDueDate, boolean testRun, int attempt, @Nullable Double presentationScore, @Nullable String participantIdentifier,
+        @Nullable String participantName, @Nullable ParticipantUserDTO student, @Nullable ParticipantTeamDTO team, @Nullable ExerciseResponseDTO exercise,
+        @Nullable List<DetailedSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch,
+        @Nullable String userIndependentRepositoryUri) {
 
     /**
      * Maps an already filtered participation with its submissions, for a participation nested under its exercise.
@@ -90,9 +89,8 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
             userIndependentRepositoryUri = programmingParticipation.getUserIndependentRepositoryUri();
         }
         return new DetailedParticipationDTO(participation.getType(), participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
-                participation.getIndividualDueDate(), participation.isTestRun(), participation.getAttempt(), participation.getSubmissionCount(),
-                participation.getPresentationScore(), participation.getParticipantIdentifier(), participation.getParticipantName(),
-                ParticipantUserDTO.of(participation.getStudent().orElse(null)), ParticipantTeamDTO.of(participation.getTeam().orElse(null), studentId), exercise, submissions,
-                repositoryUri, buildPlanId, branch, userIndependentRepositoryUri);
+                participation.getIndividualDueDate(), participation.isTestRun(), participation.getAttempt(), participation.getPresentationScore(),
+                participation.getParticipantIdentifier(), participation.getParticipantName(), ParticipantUserDTO.of(participation.getStudent().orElse(null)),
+                ParticipantTeamDTO.of(participation.getTeam().orElse(null), studentId), exercise, submissions, repositoryUri, buildPlanId, branch, userIndependentRepositoryUri);
     }
 }

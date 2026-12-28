@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 
 /**
  * DTO for the team-assignment settings of a file upload exercise.
@@ -22,30 +22,17 @@ public record FileUploadTeamAssignmentConfigDTO(@Nullable Long id, @Nullable Int
      * @param config the configuration to map
      * @return the mapped configuration
      */
-    public static FileUploadTeamAssignmentConfigDTO of(TeamAssignmentConfig config) {
-        return new FileUploadTeamAssignmentConfigDTO(config.getId(), config.getMinTeamSize(), config.getMaxTeamSize());
+    public static FileUploadTeamAssignmentConfigDTO of(TeamAssignmentConfigDTO config) {
+        return new FileUploadTeamAssignmentConfigDTO(config.id(), config.minTeamSize(), config.maxTeamSize());
     }
 
     /**
-     * Returns the same configuration without the row id, for payloads that are written to a file and read back
-     * elsewhere, where the id of this instance's row means nothing.
+     * Returns the settings of a create or import request.
+     * The DTO identifier is intentionally ignored so that requests cannot name an existing configuration.
      *
-     * @return a copy of this DTO with a {@code null} id
+     * @return the requested team-assignment settings
      */
-    public FileUploadTeamAssignmentConfigDTO withoutId() {
-        return new FileUploadTeamAssignmentConfigDTO(null, minTeamSize, maxTeamSize);
-    }
-
-    /**
-     * Creates a new configuration for a create or import request.
-     * The DTO identifier is intentionally ignored so that requests cannot attach an existing configuration.
-     *
-     * @return a new team-assignment configuration
-     */
-    public TeamAssignmentConfig toNewEntity() {
-        TeamAssignmentConfig config = new TeamAssignmentConfig();
-        config.setMinTeamSize(minTeamSize);
-        config.setMaxTeamSize(maxTeamSize);
-        return config;
+    public TeamAssignmentConfigDTO toTeamAssignmentConfigDTO() {
+        return new TeamAssignmentConfigDTO(null, minTeamSize, maxTeamSize);
     }
 }

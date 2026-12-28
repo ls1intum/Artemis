@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AbstractQuizStatisticComponent } from 'app/quiz/manage/statistics/quiz-statistics';
@@ -8,17 +8,18 @@ import { PointCounter } from 'app/quiz/shared/entities/point-counter.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { QuizPointStatistic } from 'app/quiz/shared/entities/quiz-point-statistic.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
-import { blueColor } from 'app/quiz/manage/statistics/question-statistic.component';
-import { round } from 'app/foundation/util/utils';
+import { TranslateService } from '@ngx-translate/core';
 import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
-import { calculateMaxScore } from 'app/quiz/manage/statistics/quiz-statistic/quiz-statistics.utils';
+import { calculateMaxScore, percentageOfParticipants } from 'app/quiz/manage/statistics/quiz-statistic/quiz-statistics.utils';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { QuizStatisticsFooterComponent } from '../quiz-statistics-footer/quiz-statistics-footer.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { EMPTY, filter, merge, startWith, switchMap } from 'rxjs';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiBarChartComponent, TumAetUiChartDatumContext } from '@tumaet/ui-angular/chart';
+import { TumAetUiBarChartComponent, TumAetUiBarChartConfig, TumAetUiChartDatumContext } from '@tumaet/ui-angular/chart';
+import { ChartSeriesEntry } from 'app/shared-ui/chart/chart-data.model';
+import { singleSeriesChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters';
 import { QuizPointStatisticsResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
 
 @Component({
@@ -34,16 +35,28 @@ export class QuizPointStatisticComponent extends AbstractQuizStatisticComponent 
     private quizExerciseService = inject(QuizExerciseService);
     private websocketService = inject(WebsocketService);
     private destroyRef = inject(DestroyRef);
-
-    readonly round = round;
+    private translateService = inject(TranslateService);
 
     readonly quizExercise = signal<QuizPointStatisticsResponse | undefined>(undefined);
     quizPointStatistic!: QuizPointStatistic; // set in loadQuizSuccess() before the chart is rendered
 
-    labels: string[] = [];
-
+    /** The points of each bar. */
     label: string[] = [];
-    backgroundColor: string[] = [];
+    /** The range of scores each bar stands for, as the scores are rounded to whole points. */
+    ranges: string[] = [];
+
+    private readonly chartEntries = signal<ChartSeriesEntry[]>([]);
+    private readonly maxScale = computed(() => Math.max(4, Math.ceil(Math.max(...this.chartEntries().map((entry) => entry.value)) * 1.15))); // leaves room for the numbers
+    private readonly xAxisLabel = signal('');
+    private readonly yAxisLabel = signal('');
+
+    readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), ['var(--primary)']));
+    readonly chartConfig = computed<TumAetUiBarChartConfig>(() => ({
+        xAxis: { label: this.xAxisLabel() },
+        yAxis: { label: this.yAxisLabel(), max: this.maxScale() },
+        tooltip: { label: (item) => this.formatTooltipLabel(item) },
+        dataLabels: { formatter: (value) => (value ? String(value) : '') },
+    }));
 
     readonly maxScore = signal<number>(undefined!);
     websocketChannelForData!: string; // set in ngOnInit() from the route params before use
@@ -56,7 +69,7 @@ export class QuizPointStatisticComponent extends AbstractQuizStatisticComponent 
     faSync = faSync;
     ngOnInit() {
         this.translateService.onLangChange.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-            this.setAxisLabels('showStatistic.quizPointStatistic.xAxes', 'showStatistic.quizPointStatistic.yAxes');
+            this.setAxisLabels();
         });
         this.route.params
             .pipe(
@@ -112,13 +125,13 @@ export class QuizPointStatisticComponent extends AbstractQuizStatisticComponent 
     loadData() {
         // reset old data
         this.label = [];
-        this.backgroundColor = [];
+        this.ranges = [];
         this.ratedData = [];
         this.unratedData = [];
         // set data based on the pointCounters
         this.order(this.quizPointStatistic.pointCounters!).forEach((pointCounter, index) => {
             /*
-            The label represents the value range covered by the corresponding bar.
+            The range represents the values covered by the corresponding bar.
             As we round the individual student scores to integers for the statistic,
             each bar covers the range from integer - 0.5 to integer + 0.5, the lower border is always included.
             Ex.: integer 2: chart bar summarizes all values between [1.5 - 2.5)
@@ -126,16 +139,13 @@ export class QuizPointStatisticComponent extends AbstractQuizStatisticComponent 
             (no negative points are achievable and the maximum points are defined by the quiz itself)
             Lastly, the last bar in the chart also covers the maximum points, that is why we change the upper border notation in this case from ')' to ']'
              */
-            let label = '[' + Math.max(pointCounter.points! - 0.5, 0) + ' - ' + Math.min(pointCounter.points! + 0.5, this.maxScore());
-            label += index !== this.quizPointStatistic.pointCounters!.length - 1 ? ')' : ']';
-            this.label.push(label);
+            let range = '[' + Math.max(pointCounter.points! - 0.5, 0) + ' - ' + Math.min(pointCounter.points! + 0.5, this.maxScore());
+            range += index !== this.quizPointStatistic.pointCounters!.length - 1 ? ')' : ']';
+            this.ranges.push(range);
+            this.label.push(String(pointCounter.points));
             this.ratedData.push(pointCounter.ratedCounter!);
             this.unratedData.push(pointCounter.unRatedCounter!);
-            this.backgroundColor.push(blueColor);
         });
-
-        this.chartLabels = this.label;
-        this.chartColors.set([...this.backgroundColor]);
 
         // load data into the chart
         this.loadDataInDiagram();
@@ -147,14 +157,22 @@ export class QuizPointStatisticComponent extends AbstractQuizStatisticComponent 
      */
     loadDataInDiagram(): void {
         this.setData(this.quizPointStatistic);
-        this.updateChartData();
-
-        // add Axes-labels based on selected language
-        this.setAxisLabels('artemisApp.showStatistic.quizPointStatistic.xAxes', 'artemisApp.showStatistic.quizPointStatistic.yAxes');
+        this.chartEntries.set(this.data.map((value, index) => ({ name: this.label[index], value })));
+        this.setAxisLabels();
     }
 
-    protected override formatTooltipLabel(item: TumAetUiChartDatumContext): string {
-        return this.tooltipLine('artemisApp.showStatistic.tooltip.pointRange', item.value);
+    private setAxisLabels(): void {
+        this.xAxisLabel.set(this.translateService.instant('artemisApp.showStatistic.quizPointStatistic.xAxes'));
+        this.yAxisLabel.set(this.translateService.instant('artemisApp.showStatistic.quizPointStatistic.yAxes'));
+    }
+
+    private formatTooltipLabel(item: TumAetUiChartDatumContext): string {
+        return this.translateService.instant('artemisApp.showStatistic.tooltip.pointRange', {
+            count: item.value,
+            participants: this.participants,
+            range: this.ranges[item.index],
+            percent: percentageOfParticipants(item.value, this.participants),
+        });
     }
 
     /**

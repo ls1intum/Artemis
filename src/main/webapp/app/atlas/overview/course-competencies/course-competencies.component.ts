@@ -92,13 +92,12 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     loadData() {
         this.isLoading = true;
 
-        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId(), false).subscribe({
+        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId()).subscribe({
             next: (courseCompetencies) => {
-                const courseCompetenciesResponse = courseCompetencies.body ?? [];
                 this.competencies.set(
-                    courseCompetenciesResponse.filter((competency): competency is Competency => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate),
+                    courseCompetencies.filter((competency): competency is Competency => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate),
                 );
-                this.prerequisites.set(courseCompetenciesResponse.filter((competency): competency is Prerequisite => competency.type === CourseCompetencyType.PREREQUISITE));
+                this.prerequisites.set(courseCompetencies.filter((competency): competency is Prerequisite => competency.type === CourseCompetencyType.PREREQUISITE));
 
                 // Also update the course, so we do not need to fetch again next time
                 if (this.course) {

@@ -33,9 +33,10 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.domain.ArtifactType;
@@ -55,7 +56,6 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
@@ -899,16 +899,12 @@ class HyperionCodeGenerationExecutionServiceTest {
     void extractBuildLogs_withProgrammingSubmission_returnsConcatenatedLogs() {
         Result mockResult = mock(Result.class);
         ProgrammingSubmission mockSubmission = mock(ProgrammingSubmission.class);
-        BuildLogEntry logEntry1 = mock(BuildLogEntry.class);
-        BuildLogEntry logEntry2 = mock(BuildLogEntry.class);
-        List<BuildLogEntry> logEntries = List.of(logEntry1, logEntry2);
+        List<BuildLogLine> logLines = List.of(new BuildLogLine(null, "Error in line 1"), new BuildLogLine(null, "Error in line 2"));
 
         when(mockResult.getSubmission()).thenReturn(mockSubmission);
         when(mockSubmission.getId()).thenReturn(42L);
         // extractBuildLogs reads the logs of the failed build through the service, which serves them from disk and falls back to the table.
-        when(buildLogEntryService.getLatestBuildLogs(mockSubmission)).thenReturn(logEntries);
-        when(logEntry1.getLog()).thenReturn("Error in line 1");
-        when(logEntry2.getLog()).thenReturn("Error in line 2");
+        when(buildLogEntryService.getLatestBuildLogs(mockSubmission)).thenReturn(logLines);
 
         String result = ReflectionTestUtils.invokeMethod(service, "extractBuildLogs", mockResult);
 
@@ -930,25 +926,25 @@ class HyperionCodeGenerationExecutionServiceTest {
     void extractBuildFeedback_withTestFeedback_appendsCompactSummary() {
         Result result = new Result();
         ProgrammingSubmission submission = mock(ProgrammingSubmission.class);
-        BuildLogEntry logEntry = mock(BuildLogEntry.class);
-        ProgrammingExerciseTestCase passedTest = new ProgrammingExerciseTestCase().testName("testCompiles");
-        ProgrammingExerciseTestCase failedTest = new ProgrammingExerciseTestCase().testName("testSorts");
-        Feedback passedFeedback = new Feedback().testCase(passedTest).positive(true).type(FeedbackType.AUTOMATIC).detailText("Compilation works");
-        Feedback failedFeedback = new Feedback().testCase(failedTest).positive(false).type(FeedbackType.AUTOMATIC).detailText("Expected sorted result");
+        FeedbackItemDTO passedTest = testFeedback(-2L, "testCompiles", true, "Compilation works");
+        FeedbackItemDTO failedTest = testFeedback(-4L, "testSorts", false, "Expected sorted result");
 
         result.setSubmission(submission);
-        result.setFeedbacks(List.of(passedFeedback, failedFeedback));
         // Production reads build logs through the service, not the lazy getter; stub that path so the real logs (not the fallback) are asserted.
         when(submission.getId()).thenReturn(7L);
-        when(buildLogEntryService.getLatestBuildLogs(submission)).thenReturn(List.of(logEntry));
-        when(logEntry.getLog()).thenReturn("javac: cannot find symbol Sort");
+        when(buildLogEntryService.getLatestBuildLogs(submission)).thenReturn(List.of(new BuildLogLine(null, "javac: cannot find symbol Sort")));
 
-        String summary = ReflectionTestUtils.invokeMethod(service, "extractBuildFeedback", result);
+        String summary = ReflectionTestUtils.invokeMethod(service, "extractBuildFeedback", result, List.of(passedTest, failedTest));
 
         // Build logs precede the test-feedback section so the retry prompt sees compile errors before per-test diffs;
         // failures appear before passes so the actionable signal leads.
         assertThat(summary).containsSubsequence("javac: cannot find symbol Sort", "Test feedback summary:", "testSorts", "FAILED", "Expected sorted result", "testCompiles",
                 "PASSED", "Compilation works");
+    }
+
+    private static FeedbackItemDTO testFeedback(long id, String testName, boolean passed, String detailText) {
+        var testCase = new FeedbackDTO.TestCaseDTO(null, testName, null, null, null, null, null, null);
+        return new FeedbackItemDTO(id, null, detailText, false, null, null, null, passed, FeedbackType.AUTOMATIC, null, null, null, testCase);
     }
 
     @Test
