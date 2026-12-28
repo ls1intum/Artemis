@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -61,6 +62,8 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /** Database-backed request lifecycle checks; Athena is the only external boundary held open. */
 class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final CourseAthenaConfigDTO ATHENA_CONFIG = new CourseAthenaConfigDTO(false, true, 0, 0);
 
     @Autowired
     private ResultTestRepository results;
@@ -165,13 +168,13 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         terminalWrites = new CountDownLatch(2);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(athena.getTextFeedbackSuggestions(any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
+        when(athena.getTextFeedbackSuggestions(any(), any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
             started.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             throw new IllegalStateException("Athena unavailable");
         });
         try {
-            service.handleNonGradedFeedbackRequest(participation, exercise);
+            service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG);
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             var stored = storedResults();
             assertThat(stored).hasSize(1);
@@ -183,14 +186,14 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
             assertThat(pendingWire.path("assessmentType").asString()).isEqualTo("AUTOMATIC_ATHENA");
             assertThat(pendingWire.path("completionDate").isString()).isTrue();
             assertThat(pendingWire.path("successful").isMissingNode() || pendingWire.path("successful").isNull()).isTrue();
-            assertThatThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise)).isInstanceOf(BadRequestAlertException.class);
+            assertThatThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG)).isInstanceOf(BadRequestAlertException.class);
         }
         finally {
             release.countDown();
         }
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(storedResults().getFirst().isSuccessful()).isFalse());
-        doReturn(List.of()).when(athena).getTextFeedbackSuggestions(any(), any(), anyBoolean(), any());
-        service.handleNonGradedFeedbackRequest(participation, exercise);
+        doReturn(List.of()).when(athena).getTextFeedbackSuggestions(any(), any(), any(), anyBoolean(), any());
+        service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG);
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(storedResults()).anyMatch(result -> Boolean.TRUE.equals(result.isSuccessful())));
         assertThat(storedResults()).hasSize(2);
     }
@@ -200,7 +203,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         terminalWrites = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var invocations = new AtomicInteger();
-        when(athena.getTextFeedbackSuggestions(any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
+        when(athena.getTextFeedbackSuggestions(any(), any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
             invocations.incrementAndGet();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return List.of();
@@ -227,7 +230,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var calls = new AtomicInteger();
-        when(athena.getTextFeedbackSuggestions(any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
+        when(athena.getTextFeedbackSuggestions(any(), any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
             if (calls.incrementAndGet() == 1) {
                 started.countDown();
                 assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
@@ -235,7 +238,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
             return List.of();
         });
         try {
-            service.handleNonGradedFeedbackRequest(participation, exercise);
+            service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG);
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             var pending = storedResults().getFirst();
             pending.setCompletionDate(ZonedDateTime.now().minusMinutes(1));
@@ -243,7 +246,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
             var newerAnswer = submissions.findByIdElseThrow(submission.getId());
             newerAnswer.setText("Newer student work must survive.");
             submissions.save(newerAnswer);
-            service.handleNonGradedFeedbackRequest(participation, exercise);
+            service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG);
             assertThat(storedResults()).hasSize(2);
             assertThat(results.findByIdElseThrow(pending.getId()).isSuccessful()).isFalse();
             // The low-load test JVM can have a single common-pool worker. Reserve the retry now, then release the old
@@ -337,7 +340,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
     private boolean requestAfter(CountDownLatch start) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            service.handleNonGradedFeedbackRequest(participation, exercise);
+            service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG);
             return true;
         }
         catch (BadRequestAlertException duplicate) {

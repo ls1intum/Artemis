@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.factories.ExerciseDates;
 import de.tum.cit.aet.artemis.exercise.factories.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -122,7 +123,8 @@ public class ProgrammingDemoService {
         ProgrammingExerciseBuildConfig buildConfig = new ProgrammingExerciseBuildConfig();
         try {
             programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, null, course);
-            ProgrammingExercise createdExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, null, false);
+            ProgrammingExercise createdExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(programmingExercise, buildConfig, null,
+                    ExerciseSettingsDTO.NONE, false);
             // Like ProgrammingExerciseCreationResource#createProgrammingExercise, which records the initial version after the setup, not the creation service.
             exerciseVersionService.createExerciseVersion(createdExercise);
             log.info("Created demo programming exercise '{}' with id {}", DEMO_EXERCISE_TITLE, createdExercise.getId());

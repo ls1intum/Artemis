@@ -15,12 +15,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**
  * Covers the {@code @Size(max = 10000)} limit enforced on
- * {@link de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO#courseInformationSharingMessagingCodeOfConduct()}.
+ * {@link CourseUpdateDTO#courseInformationSharingMessagingCodeOfConduct()}.
  * Length is counted in UTF-16 code units on both sides, matching the Angular client cap.
  */
 class CourseUpdateCodeOfConductLengthIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -40,9 +42,9 @@ class CourseUpdateCodeOfConductLengthIntegrationTest extends AbstractSpringInteg
     }
 
     private MvcResult performUpdate(String codeOfConductValue) throws Exception {
-        JsonMapper mapper = request.getObjectMapper();
+        JsonMapper mapper = CourseRequestUtilService.withEmptyValues(request.getObjectMapper());
         course.setCourseInformationSharingMessagingCodeOfConduct(codeOfConductValue);
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(course).getBytes());
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsBytes(CourseRequestUtilService.toCourseUpdateDTO(course)));
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + course.getId()).file(coursePart).contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
         return request.performMvcRequest(builder).andReturn();
     }

@@ -3,11 +3,13 @@ package de.tum.cit.aet.artemis.exercise.dto;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
 
 import org.hibernate.Hibernate;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 
 /**
@@ -31,31 +33,42 @@ public record TeamResponseDTO(Long id, String name, String shortName, String ima
         TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
 
     /**
-     * Converts a {@link Team} into a {@link TeamResponseDTO}. The members are only mapped when the {@code students}
-     * collection is already initialized; this never triggers a lazy load.
+     * Converts a {@link Team} into a {@link TeamResponseDTO} without the registration numbers of the members. The members
+     * are only mapped when the {@code students} collection is already initialized; this never triggers a lazy load.
      *
-     * @param team the team to convert (may be {@code null})
-     * @return the converted DTO, or {@code null} if the input was {@code null}
+     * @param team the team to convert
+     * @return the converted DTO
      */
     public static TeamResponseDTO of(Team team) {
-        if (team == null) {
-            return null;
-        }
+        return of(team, TeamMemberDTO::of);
+    }
+
+    /**
+     * Converts a {@link Team} like {@link #of(Team)}, but with the registration numbers of the members, which only course staff may see.
+     *
+     * @param team the team to convert
+     * @return the converted DTO
+     */
+    public static TeamResponseDTO ofWithRegistrationNumbers(Team team) {
+        return of(team, TeamMemberDTO::ofWithRegistrationNumber);
+    }
+
+    private static TeamResponseDTO of(Team team, Function<User, TeamMemberDTO> toMember) {
         List<TeamMemberDTO> students = null;
         if (Hibernate.isInitialized(team.getStudents()) && team.getStudents() != null) {
-            students = team.getStudents().stream().map(TeamMemberDTO::of).toList();
+            students = team.getStudents().stream().map(toMember).toList();
         }
         return new TeamResponseDTO(team.getId(), team.getName(), team.getShortName(), team.getImage(), team.getCreatedBy(), team.getCreatedDate(), team.getLastModifiedBy(),
                 team.getLastModifiedDate(), TeamMemberDTO.of(team.getOwner()), students);
     }
 
     /**
-     * Converts a list of {@link Team}s into their DTOs.
+     * Converts a list of {@link Team}s like {@link #ofWithRegistrationNumbers(Team)}.
      *
      * @param teams the teams to convert
      * @return the converted DTOs
      */
-    public static List<TeamResponseDTO> of(List<Team> teams) {
-        return teams.stream().map(TeamResponseDTO::of).toList();
+    public static List<TeamResponseDTO> ofWithRegistrationNumbers(List<Team> teams) {
+        return teams.stream().map(TeamResponseDTO::ofWithRegistrationNumbers).toList();
     }
 }

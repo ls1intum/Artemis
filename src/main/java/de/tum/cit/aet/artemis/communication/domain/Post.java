@@ -14,7 +14,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -61,9 +60,6 @@ public class Post extends Posting {
 
     @Column(name = "resolved")
     private boolean resolved;
-
-    @Transient
-    private boolean isSaved = false;
 
     @Column(name = "has_forwarded_messages")
     private boolean hasForwardedMessages;
@@ -156,14 +152,6 @@ public class Post extends Posting {
     public void setResolved(Boolean resolved) {
         // the case "null" should NOT happen and is only a safety measurement
         this.resolved = resolved != null ? resolved : false;
-    }
-
-    public boolean getIsSaved() {
-        return isSaved;
-    }
-
-    public void setIsSaved(boolean isSaved) {
-        this.isSaved = isSaved;
     }
 
     /**

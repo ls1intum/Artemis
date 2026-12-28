@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -90,12 +91,11 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
         course.setEnrollmentEnabled(false);
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         CourseConfiguration configuration = new CourseConfiguration();
         configuration.setGradeRelevant(false);
         configuration.setPresentationAssessmentsEnabled(true);
-        course.setCourseConfiguration(configuration);
-        courseId = courseUtilService.saveWithConfigurations(course).getId();
+        courseId = courseUtilService.saveWithConfiguration(course, configuration).getId();
         tutorialGroupsConfigurationRepository.updateSettings(courseId, "2026-10-01", "2027-02-01", false, false);
 
         Exam exam = examUtilService.addExamWithExerciseGroup(courseRepository.findByIdElseThrow(courseId), true);
@@ -230,8 +230,8 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
         assertThat(dto.tutorialGroupsConfiguration()).isNull();
         assertThat(dto.hasTeachingMaterial()).isNull();
         assertThat(dto.numberOfStudents()).isNull();
-        assertThat(dto.presentationAssessmentsEnabled()).isFalse();
-        assertThat(dto.athenaGradingFeedbackEnabled()).isFalse();
+        assertThat(dto.presentationAssessmentsEnabled()).isNull();
+        assertThat(dto.athenaGradingFeedbackEnabled()).isNull();
     }
 
     @Test
@@ -250,7 +250,7 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
         assertThat(dto.numberOfStudents()).isEqualTo(1);
         assertThat(dto.tutorialGroupsConfiguration()).isNotNull();
         assertThat(dto.presentationAssessmentsEnabled()).isTrue();
-        assertThat(dto.athenaGradingFeedbackEnabled()).isFalse();
+        assertThat(dto.athenaGradingFeedbackEnabled()).isNull();
     }
 
     @Test
@@ -287,18 +287,14 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
 
     @Test
     void deletingTheCourseDeletesBothConfigurations() {
-        Course bare = courseUtilService.createCourse();
-        CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
-        bare.setAthenaConfig(athenaConfig);
-        bare.setCourseConfiguration(new CourseConfiguration());
-        long bareId = courseUtilService.saveWithConfigurations(bare).getId();
-        assertThat(courseAthenaConfigRepository.findByCourseId(bareId)).isPresent();
+        long bareId = courseUtilService.createCourse().getId();
+        assertThat(courseAthenaConfigRepository.findAthenaConfigIdByCourseId(bareId)).isPresent();
         assertThat(courseConfigurationRepository.findByCourseId(bareId)).isPresent();
 
         // the configurations hold the key to their course, so the database removes them with it
         courseRepository.deleteById(bareId);
 
-        assertThat(courseAthenaConfigRepository.findByCourseId(bareId)).isEmpty();
+        assertThat(courseAthenaConfigRepository.findAthenaConfigIdByCourseId(bareId)).isEmpty();
         assertThat(courseConfigurationRepository.findByCourseId(bareId)).isEmpty();
     }
 
@@ -309,18 +305,13 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
     }
 
     @Test
-    void bulkAttachingConfigurationsCostsOneQuery() throws Exception {
-        Course second = courseUtilService.createCourse();
-        second.setCourseConfiguration(new CourseConfiguration());
-        second = courseUtilService.saveWithConfigurations(second);
-        List<Course> courses = List.of(courseRepository.findByIdElseThrow(courseId), courseRepository.findByIdElseThrow(second.getId()));
+    void readingTheConfigurationsOfSeveralCoursesCostsOneQuery() throws Exception {
+        long secondId = courseUtilService.createCourse().getId();
 
-        assertThatDb(() -> {
-            courseConfigurationRepository.attachTo(courses);
-            return courses;
-        }).hasBeenCalledTimes(1);
+        Map<Long, CourseConfiguration> configurations = assertThatDb(() -> courseConfigurationRepository.findConfigurationsByCourseIds(List.of(courseId, secondId)))
+                .hasBeenCalledTimes(1);
 
-        assertThat(courses).allSatisfy(course -> assertThat(course.getCourseConfiguration()).isNotNull());
+        assertThat(configurations).containsOnlyKeys(courseId, secondId).doesNotContainValue(null);
     }
 
     /**

@@ -6,10 +6,10 @@ import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -59,9 +59,6 @@ public class ContinuousPlagiarismControlService {
     private static final Logger log = LoggerFactory.getLogger(ContinuousPlagiarismControlService.class);
 
     private static final String PLAGIARISM_MODULE = "plagiarism";
-
-    private static final Predicate<Exercise> isBeforeDueDateOrAfterWithPostDueDateChecksEnabled = exercise -> exercise.getDueDate() == null
-            || exercise.getDueDate().isAfter(ZonedDateTime.now()) || exercise.getPlagiarismDetectionConfig().isContinuousPlagiarismControlPostDueDateChecksEnabled();
 
     private final ExerciseRepository exerciseRepository;
 
@@ -118,12 +115,12 @@ public class ContinuousPlagiarismControlService {
     public void executeChecks(Set<Exercise> exercises) {
         // The query only filters on the plagiarism detection configuration, and an exercise does not carry it by itself, so
         // the configurations of all of them are read here in one query, before the checks below look at them.
-        plagiarismDetectionConfigRepository.attachTo(exercises);
+        Map<Long, PlagiarismDetectionConfigDTO> configs = plagiarismDetectionConfigRepository.loadAllFor(exercises.stream().map(Exercise::getId).toList());
         log.info("Starting scheduled continuous plagiarism control for {} exercises: {}", exercises.size(), exercises.stream().map(Exercise::getId).toList());
-        exercises.stream().filter(isBeforeDueDateOrAfterWithPostDueDateChecksEnabled).forEach(exercise -> {
+        exercises.stream().filter(exercise -> isBeforeDueDateOrAfterWithPostDueDateChecksEnabled(exercise, configs.get(exercise.getId()))).forEach(exercise -> {
             // One exercise that cannot be handled must not cost the other exercises of the run their check
             try {
-                executeChecksAndUpdatePlagiarismCases(exercise);
+                executeChecksAndUpdatePlagiarismCases(exercise, configs.get(exercise.getId()));
             }
             catch (Exception e) {
                 log.error("Continuous plagiarism control failed for exercise, continuing with the next one: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(),
@@ -134,7 +131,11 @@ public class ContinuousPlagiarismControlService {
         log.debug("Continuous plagiarism control done.");
     }
 
-    private void executeChecksAndUpdatePlagiarismCases(Exercise exercise) {
+    private static boolean isBeforeDueDateOrAfterWithPostDueDateChecksEnabled(Exercise exercise, PlagiarismDetectionConfigDTO config) {
+        return exercise.getDueDate() == null || exercise.getDueDate().isAfter(ZonedDateTime.now()) || config.continuousPlagiarismControlPostDueDateChecksEnabled();
+    }
+
+    private void executeChecksAndUpdatePlagiarismCases(Exercise exercise, PlagiarismDetectionConfigDTO config) {
         // Plagiarism cases belong to a single student, and a team submission names its team instead, so neither a case nor
         // a notification could be created for its findings. Manual checks refuse confirming team comparisons for the same reason.
         if (exercise.isTeamMode()) {
@@ -155,7 +156,7 @@ public class ContinuousPlagiarismControlService {
         log.info("Started continuous plagiarism control for exercise: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType());
         final long startTime = System.nanoTime();
 
-        var outcome = executeChecksForExerciseSilencingExceptions(exercise);
+        var outcome = executeChecksForExerciseSilencingExceptions(exercise, config);
         var failed = outcome.failed();
         // A failed check says nothing about the current similarity, so the cases stay as the last successful check left them
         if (!failed) {
@@ -192,13 +193,14 @@ public class ContinuousPlagiarismControlService {
      * would take the comparisons of all existing cases with it, and the clean-up would then delete the cases themselves.
      *
      * @param exercise the exercise to perform plagiarism checks on
+     * @param config   its plagiarism detection configuration
      * @return the result of the checks and whether they failed. The absence of a result is deliberately not the same thing
      *         as a failure: modeling, file upload and quiz exercises have no plagiarism check at all and legitimately
      *         produce none, so deriving the failure from a null result would report every one of them as broken.
      */
-    private CheckOutcome executeChecksForExerciseSilencingExceptions(Exercise exercise) {
+    private CheckOutcome executeChecksForExerciseSilencingExceptions(Exercise exercise, PlagiarismDetectionConfigDTO config) {
         try {
-            return new CheckOutcome(executeChecksForExercise(exercise), false);
+            return new CheckOutcome(executeChecksForExercise(exercise, config), false);
         }
         catch (Exception e) {
             // Catch all exceptions to keep continuous plagiarism control going for other exercises
@@ -216,10 +218,11 @@ public class ContinuousPlagiarismControlService {
     private record CheckOutcome(@Nullable PlagiarismResult result, boolean failed) {
     }
 
-    private PlagiarismResult executeChecksForExercise(Exercise exercise) throws Exception {
+    private PlagiarismResult executeChecksForExercise(Exercise exercise, PlagiarismDetectionConfigDTO config) throws Exception {
         return switch (exercise.getExerciseType()) {
-            case TEXT -> plagiarismDetectionService.checkTextExercise((TextExercise) exercise);
-            case PROGRAMMING -> plagiarismDetectionService.checkProgrammingExercise((ProgrammingExercise) exercise);
+            case TEXT -> plagiarismDetectionService.checkTextExercise((TextExercise) exercise, config.similarityThreshold(), config.minimumScore(), config.minimumSize());
+            case PROGRAMMING ->
+                plagiarismDetectionService.checkProgrammingExercise((ProgrammingExercise) exercise, config.similarityThreshold(), config.minimumScore(), config.minimumSize());
             case MODELING, FILE_UPLOAD, QUIZ -> null;
         };
     }
@@ -325,8 +328,6 @@ public class ContinuousPlagiarismControlService {
         post.setDisplayPriority(DisplayPriority.NONE);
         post.setPlagiarismCase(plagiarismCase);
         post.setAuthor(author);
-        // The author was picked from the instructors of the course, so the role follows from how it was chosen
-        post.setAuthorRole(UserRole.INSTRUCTOR);
         post.setContent(ContinuousPlagiarismControlPostContentProvider.getPostContent(plagiarismCase, serverUrl));
         post.setCreationDate(ZonedDateTime.now());
         return post;

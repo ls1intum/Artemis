@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.repository.ModelingExerciseRepository;
@@ -43,7 +44,7 @@ public class ModelingExerciseImportApi extends AbstractModelingApi {
      */
     public Optional<ModelingExercise> importModelingExercise(long sourceExerciseId, @NonNull ModelingExercise newExercise) {
         Optional<ModelingExercise> optionalSource = modelingExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(sourceExerciseId);
-        return optionalSource.map(sourceExercise -> modelingExerciseImportService.importModelingExercise(newExercise, sourceExercise));
+        return optionalSource.map(sourceExercise -> modelingExerciseImportService.importModelingExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE));
     }
 
     /**
@@ -54,7 +55,7 @@ public class ModelingExerciseImportApi extends AbstractModelingApi {
      * @return the imported exercise
      */
     public ModelingExercise importModelingExercise(@NonNull ModelingExercise newExercise, ModelingExercise sourceExercise) {
-        return modelingExerciseImportService.importModelingExercise(newExercise, sourceExercise);
+        return modelingExerciseImportService.importModelingExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE);
     }
 
     /**

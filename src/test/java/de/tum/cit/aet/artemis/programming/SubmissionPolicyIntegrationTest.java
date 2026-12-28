@@ -81,8 +81,9 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     void test_getSubmissionPolicyToProgrammingExercise_ok() throws Exception {
         int submissionLimitIdentifier = 531267835;
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().limit(submissionLimitIdentifier).active(true).policy());
-        SubmissionPolicy policy = request.get(requestUrl(), HttpStatus.OK, LockRepositoryPolicy.class);
-        assertThat(policy.getSubmissionLimit()).isEqualTo(submissionLimitIdentifier);
+        SubmissionPolicyDTO policy = request.get(requestUrl(), HttpStatus.OK, SubmissionPolicyDTO.class);
+        assertThat(policy.type()).isEqualTo(SubmissionPolicyDTO.TYPE_LOCK_REPOSITORY);
+        assertThat(policy.submissionLimit()).isEqualTo(submissionLimitIdentifier);
     }
 
     @Test
@@ -155,7 +156,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_addSubmissionPolicyToProgrammingExercise_forbidden_exerciseNotPresent() throws Exception {
-        request.post(requestUrlWrongId(), SubmissionPolicyBuilder.any(), HttpStatus.FORBIDDEN);
+        request.post(requestUrlWrongId(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -206,7 +207,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_addSubmissionPolicyToProgrammingExercise_ok_lockRepositoryPolicy() throws Exception {
-        request.post(requestUrl(), SubmissionPolicyBuilder.lockRepo().active(false).limit(10).policy(), HttpStatus.CREATED);
+        request.post(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.lockRepo().active(false).limit(10).policy()), HttpStatus.CREATED);
         assertThat(currentPolicy().getClass()).isEqualTo(LockRepositoryPolicy.class);
         assertThat(currentPolicy().getSubmissionLimit()).isEqualTo(10);
         assertThat(currentPolicy().isActive()).isFalse();
@@ -215,7 +216,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_addSubmissionPolicyToProgrammingExercise_ok_submissionPenaltyPolicy() throws Exception {
-        request.post(requestUrl(), SubmissionPolicyBuilder.submissionPenalty().active(false).limit(15).penalty(14.0).policy(), HttpStatus.CREATED);
+        request.post(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.submissionPenalty().active(false).limit(15).penalty(14.0).policy()), HttpStatus.CREATED);
         assertThat(currentPolicy().getClass()).isEqualTo(SubmissionPenaltyPolicy.class);
         assertThat(currentPolicy().getSubmissionLimit()).isEqualTo(15);
         assertThat(currentPolicy().isActive()).isFalse();
@@ -279,20 +280,20 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_updateSubmissionPolicy_forbidden_exerciseNotPresent() throws Exception {
-        request.patch(requestUrlWrongId(), SubmissionPolicyBuilder.any(), HttpStatus.FORBIDDEN);
+        request.patch(requestUrlWrongId(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_updateSubmissionPolicy_badRequest_policyNotPresent() throws Exception {
-        request.patch(requestUrl(), SubmissionPolicyBuilder.any(), HttpStatus.BAD_REQUEST);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_updateSubmissionPolicy_ok_lockRepositoryPolicy() throws Exception {
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy());
-        request.patch(requestUrl(), SubmissionPolicyBuilder.lockRepo().active(true).limit(15).policy(), HttpStatus.OK);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.lockRepo().active(true).limit(15).policy()), HttpStatus.OK);
         assertThat(currentPolicy().getSubmissionLimit()).isEqualTo(15);
     }
 
@@ -307,7 +308,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(20.0), participation1, "commit1");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(25.0), participation2, "commit2");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(30.0), participation2, "commit3");
-        request.patch(requestUrl(), SubmissionPolicyBuilder.lockRepo().active(true).limit(3).policy(), HttpStatus.OK);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.lockRepo().active(true).limit(3).policy()), HttpStatus.OK);
     }
 
     @Test
@@ -321,14 +322,14 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(20.0), participation1, TEST_PREFIX + "commit1");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(25.0), participation2, TEST_PREFIX + "commit2");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(30.0), participation2, TEST_PREFIX + "commit3");
-        request.patch(requestUrl(), SubmissionPolicyBuilder.lockRepo().active(true).limit(2).policy(), HttpStatus.OK);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.lockRepo().active(true).limit(2).policy()), HttpStatus.OK);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_updateSubmissionPolicy_ok_submissionPenaltyPolicy() throws Exception {
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.submissionPenalty().active(true).limit(10).penalty(10.0).policy());
-        request.patch(requestUrl(), SubmissionPolicyBuilder.submissionPenalty().active(true).limit(15).penalty(10.0).policy(), HttpStatus.OK);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.submissionPenalty().active(true).limit(15).penalty(10.0).policy()), HttpStatus.OK);
         assertThat(currentPolicy().getSubmissionLimit()).isEqualTo(15);
         assertThat(((SubmissionPenaltyPolicy) currentPolicy()).getExceedingPenalty()).isEqualTo(10.0);
     }
@@ -494,13 +495,13 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_toggleSubmissionPolicy_forbidden_exerciseNotPresent() throws Exception {
-        request.put(requestUrlWrongId() + activate(true), SubmissionPolicyBuilder.any(), HttpStatus.FORBIDDEN);
+        request.put(requestUrlWrongId() + activate(true), null, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_toggleSubmissionPolicy_badRequest_policyNotPresent() throws Exception {
-        request.put(requestUrl() + activate(true), SubmissionPolicyBuilder.any(), HttpStatus.BAD_REQUEST);
+        request.put(requestUrl() + activate(true), null, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -508,7 +509,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_toggleSubmissionPolicy_badRequest_policyActiveStatusMatchesRequest(boolean activate) throws Exception {
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(activate).limit(10).policy());
-        request.put(requestUrl() + activate(activate), SubmissionPolicyBuilder.any(), HttpStatus.BAD_REQUEST);
+        request.put(requestUrl() + activate(activate), null, HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -516,7 +517,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_toggleSubmissionPolicy_ok_lockRepositoryPolicy(boolean activate) throws Exception {
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(activate).limit(10).policy());
-        request.put(requestUrl() + activate(!activate), SubmissionPolicyBuilder.any(), HttpStatus.OK);
+        request.put(requestUrl() + activate(!activate), null, HttpStatus.OK);
         assertThat(currentPolicy().isActive()).isEqualTo(!activate);
     }
 
@@ -525,7 +526,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_toggleSubmissionPolicy_ok_submissionPenaltyPolicy(boolean activate) throws Exception {
         addSubmissionPolicyToExercise(SubmissionPolicyBuilder.submissionPenalty().active(activate).penalty(10.0).limit(10).policy());
-        request.put(requestUrl() + activate(!activate), SubmissionPolicyBuilder.any(), HttpStatus.OK);
+        request.put(requestUrl() + activate(!activate), null, HttpStatus.OK);
         assertThat(currentPolicy().isActive()).isEqualTo(!activate);
     }
 
@@ -683,15 +684,15 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     }
 
     private void test_getSubmissionPolicyOfProgrammingExercise_forbidden() throws Exception {
-        request.get(requestUrl(), HttpStatus.FORBIDDEN, SubmissionPolicy.class);
+        request.get(requestUrl(), HttpStatus.FORBIDDEN, SubmissionPolicyDTO.class);
     }
 
     private void test_addSubmissionPolicyToProgrammingExercise_forbidden() throws Exception {
-        request.post(requestUrl(), SubmissionPolicyBuilder.any(), HttpStatus.FORBIDDEN);
+        request.post(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.FORBIDDEN);
     }
 
     private void test_updateSubmissionPolicy_forbidden() throws Exception {
-        request.patch(requestUrl(), SubmissionPolicyBuilder.any(), HttpStatus.FORBIDDEN);
+        request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.FORBIDDEN);
     }
 
     private void test_toggleSubmissionPolicy_forbidden() throws Exception {

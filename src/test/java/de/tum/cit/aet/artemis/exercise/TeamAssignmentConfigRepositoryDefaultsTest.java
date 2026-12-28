@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -42,17 +44,15 @@ class TeamAssignmentConfigRepositoryDefaultsTest {
 
     private TeamAssignmentConfigRepository repository;
 
-    private TextExercise exercise;
-
     @BeforeEach
     void setup() {
         repository = mock(TeamAssignmentConfigRepository.class, CALLS_REAL_METHODS);
-        exercise = exerciseWithId(EXERCISE_ID);
     }
 
-    private static TextExercise exerciseWithId(long id) {
+    private static TextExercise teamExerciseWithId(long id) {
         TextExercise result = new TextExercise();
         result.setId(id);
+        result.setMode(ExerciseMode.TEAM);
         return result;
     }
 
@@ -105,88 +105,64 @@ class TeamAssignmentConfigRepositoryDefaultsTest {
     }
 
     @Test
-    void applyingRequestedSizesPassesBothValuesToTheUpdateAndReturnsTheStoredRow() {
+    void applyingRequestedSizesPassesBothValuesToTheUpdate() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
         doReturn(1).when(repository).updateSizes(anyLong(), anyInt(), anyInt());
-        TeamAssignmentConfig stored = configOf(EXERCISE_ID, 2, 5);
-        doReturn(Optional.of(stored)).when(repository).findByExerciseId(EXERCISE_ID);
 
-        TeamAssignmentConfig result = repository.applyTo(exercise, configOf(EXERCISE_ID, 2, 5));
+        repository.applyTo(EXERCISE_ID, new TeamAssignmentConfigDTO(null, 2, 5));
 
         verify(repository).updateSizes(EXERCISE_ID, 2, 5);
-        assertThat(result).isSameAs(stored);
-        assertThat(exercise.getStoredTeamAssignmentConfig()).isSameAs(stored);
     }
 
     @Test
-    void initializingWithoutSettingsKeepsTheStoredOnesWithoutUpdatingThem() {
+    void applyingNoSizesKeepsTheStoredOnesWithoutUpdatingThem() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
-        TeamAssignmentConfig stored = configOf(EXERCISE_ID, 3, 4);
-        doReturn(Optional.of(stored)).when(repository).findByExerciseId(EXERCISE_ID);
 
-        TeamAssignmentConfig result = repository.initializeFor(exercise, null);
+        repository.applyTo(EXERCISE_ID, null);
 
-        assertThat(result).isSameAs(stored);
+        verify(repository, never()).insertDefaultsFor(anyLong());
         verify(repository, never()).updateSizes(anyLong(), anyInt(), anyInt());
     }
 
     @Test
-    void applyingSizesToARowThatVanishedIsRejectedBeforeAnythingIsAttached() {
+    void applyingSizesToARowThatVanishedIsRejected() {
         doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
         // the row was deleted between the check and the update, so no row is updated
         doReturn(0).when(repository).updateSizes(anyLong(), anyInt(), anyInt());
 
-        assertThatThrownBy(() -> repository.applyTo(exercise, configOf(EXERCISE_ID, 2, 3))).isInstanceOf(EntityNotFoundException.class)
+        assertThatThrownBy(() -> repository.applyTo(EXERCISE_ID, new TeamAssignmentConfigDTO(null, 2, 3))).isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining(String.valueOf(EXERCISE_ID));
-
-        verify(repository, never()).findByExerciseId(anyLong());
     }
 
     @Test
-    void anExerciseWhoseRowCannotBeReadAfterwardsIsRejected() {
-        doReturn(true).when(repository).existsByExerciseId(EXERCISE_ID);
-        doReturn(Optional.empty()).when(repository).findByExerciseId(EXERCISE_ID);
-        exercise.setTeamAssignmentConfig(configOf(EXERCISE_ID, 2, 3));
-
-        assertThatThrownBy(() -> repository.applyTo(exercise, null)).isInstanceOf(EntityNotFoundException.class).hasMessageContaining(String.valueOf(EXERCISE_ID));
-
-        assertThat(exercise.getStoredTeamAssignmentConfig()).as("the slot is emptied rather than left stale").isNull();
-    }
-
-    @Test
-    void attachingSeveralExercisesReadsOneBatchPerThousandAndMatchesByKey() {
-        int count = 2 * TeamAssignmentConfigRepository.ATTACH_BATCH_SIZE + 500;
+    void loadingSeveralExercisesReadsOneBatchPerThousandAndMatchesByKey() {
+        int count = 2 * TeamAssignmentConfigRepository.LOAD_BATCH_SIZE + 500;
         List<Exercise> exercises = new ArrayList<>();
         for (long id = 1; id <= count; id++) {
-            exercises.add(exerciseWithId(id));
+            exercises.add(teamExerciseWithId(id));
         }
-        // a stale slot is emptied when no row is read for it
-        exercises.getFirst().setTeamAssignmentConfig(configOf(1L, 6, 7));
-        // an exercise that is not persisted yet does not take part in the read and keeps its slot
-        TextExercise unsaved = new TextExercise();
-        TeamAssignmentConfig unsavedSlot = new TeamAssignmentConfig();
-        unsaved.setTeamAssignmentConfig(unsavedSlot);
-        exercises.add(unsaved);
-        // the stub returns the same two rows for every batch; only the exercise a row belongs to takes it
+        // an individual exercise does not take part in the read
+        TextExercise individualExercise = new TextExercise();
+        individualExercise.setId(count + 1L);
+        exercises.add(individualExercise);
+        // the stub returns the same two rows for every batch; only the exercise a row belongs to gets it
         doReturn(List.of(configOf(3L, 2, 3), configOf(2001L, 4, 5))).when(repository).findAllByExerciseIdIn(anyCollection());
 
-        repository.attachTo(exercises);
+        Map<Long, TeamAssignmentConfigDTO> configurations = repository.loadAllFor(exercises);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<Long>> batches = ArgumentCaptor.forClass(Collection.class);
         verify(repository, times(3)).findAllByExerciseIdIn(batches.capture());
         assertThat(batches.getAllValues()).extracting(Collection::size).containsExactlyInAnyOrder(1000, 1000, 500);
-        assertThat(batches.getAllValues().stream().flatMap(Collection::stream)).hasSize(count).doesNotHaveDuplicates();
-        assertThat(exercises.get(2).getStoredTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-        assertThat(exercises.get(2000).getStoredTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(5);
-        assertThat(exercises.getFirst().getStoredTeamAssignmentConfig()).isNull();
-        assertThat(exercises.get(1).getStoredTeamAssignmentConfig()).isNull();
-        assertThat(unsaved.getStoredTeamAssignmentConfig()).isSameAs(unsavedSlot);
+        assertThat(batches.getAllValues().stream().flatMap(Collection::stream)).hasSize(count).doesNotHaveDuplicates().doesNotContain(individualExercise.getId());
+        assertThat(configurations).as("an exercise without a row has no entry").containsOnlyKeys(3L, 2001L);
+        assertThat(configurations.get(3L).minTeamSize()).isEqualTo(2);
+        assertThat(configurations.get(2001L).maxTeamSize()).isEqualTo(5);
     }
 
     @Test
-    void attachingNoExercisesReadsNothing() {
-        repository.attachTo(List.of());
+    void loadingNoExercisesReadsNothing() {
+        assertThat(repository.loadAllFor(List.of())).isEmpty();
 
         verify(repository, never()).findAllByExerciseIdIn(anyCollection());
     }

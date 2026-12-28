@@ -7,6 +7,8 @@ import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.launcher.TestExecutionListener;
 import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.TestPlan;
+import org.slf4j.bridge.SLF4JBridgeHandler;
+import org.springframework.boot.logging.LoggingSystem;
 
 import de.tum.cit.aet.artemis.core.util.RepeatedQueryReport;
 import de.tum.cit.aet.artemis.core.util.junit_parallel_logging.ParallelConsoleAppender;
@@ -27,12 +29,18 @@ import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
  *
  * <p>
  * If you want to keep the directory for debugging purposes, comment out {@link #testPlanExecutionFinished(TestPlan)}. Do not remove the listener from
- * {@code src/test/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener}, because the JGit setup would be lost as well.
+ * {@code src/test/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener}, because the logging and JGit setup would be lost as well.
  */
 public class GlobalCleanupListener implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionStarted(TestPlan testPlan) {
+        // Spring Boot configures the logging of the whole JVM when an application starts, and again after one was closed. That drops log events and removes the appenders of
+        // tests that run at the same time and check log messages. The tests therefore only use logback.xml, which Logback reads itself.
+        System.setProperty(LoggingSystem.SYSTEM_PROPERTY, LoggingSystem.NONE);
+        // Spring Boot would also do this: libraries that use java.util.logging, such as Liquibase and Tomcat, log to Logback as well instead of directly to the console.
+        SLF4JBridgeHandler.removeHandlersForRootLogger();
+        SLF4JBridgeHandler.install();
         // Must happen here and not in a @BeforeAll: installing a JGit SystemReader resets JGit's static platform detection caches,
         // which makes git operations of already running test classes fail. See JGitSystemReaderInitializer.
         JGitSystemReaderInitializer.configureOnce();

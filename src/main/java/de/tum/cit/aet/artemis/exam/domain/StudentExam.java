@@ -195,10 +195,6 @@ public class StudentExam extends AbstractAuditingEntity {
         return examSessions;
     }
 
-    public void setExamSessions(Set<ExamSession> examSessions) {
-        this.examSessions = examSessions;
-    }
-
     public Set<StudentParticipation> getStudentParticipations() {
         return studentParticipations;
     }

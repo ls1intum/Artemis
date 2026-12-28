@@ -65,9 +65,11 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentResultDTO.ProgrammingAssessmentFeedbackDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentUpdateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO.ProgrammingManualFeedbackDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForAssessmentDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForTutorAssessmentDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
@@ -229,20 +231,21 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         final var assessmentUpdate = assessmentUpdateDTO(feedbacks, complaintResponse);
 
         queryInterceptor.startQueryCount();
-        Result updatedResult = request.putWithResponseBody("/api/programming/programming-submissions/" + submissionWithComplaint.getId() + "/assessment-after-complaint",
-                assessmentUpdate, Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO updatedResult = request.putWithResponseBody(
+                "/api/programming/programming-submissions/" + submissionWithComplaint.getId() + "/assessment-after-complaint", assessmentUpdate,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from test_case_feedback ")).hasSizeLessThanOrEqualTo(2);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from sca_feedback ")).hasSizeLessThanOrEqualTo(2);
         // the typed rows are copied onto the new result ...
-        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(updatedResult.getId()))).hasSize(1);
+        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(updatedResult.id()))).hasSize(1);
         // ... and the complaint response must expose them as synthesized views next to the manual feedback -
         // the typed collections are not serialized, so the client would otherwise lose all automatic feedback
-        assertThat(updatedResult.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getId()).isNegative();
-            assertThat(feedback.getDetailText()).isEqualTo("typed complaint failure message");
+        assertThat(updatedResult.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.id()).isNegative();
+            assertThat(feedback.detailText()).isEqualTo("typed complaint failure message");
         });
-        assertThat(updatedResult.getFeedbacks()).anySatisfy(feedback -> assertThat(feedback.getDetailText()).isEqualTo("nice submission 1"));
+        assertThat(updatedResult.feedbacks()).anySatisfy(feedback -> assertThat(feedback.detailText()).isEqualTo("nice submission 1"));
     }
 
     /**
@@ -271,11 +274,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         complaintResponse.setResponseText("accepted");
         List<Feedback> feedbacks = new ArrayList<>();
         feedbacks.add(new Feedback().credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("the tests were wrong"));
-        Result answer = request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint",
-                assessmentUpdateDTO(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO answer = request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(feedbacks, complaintResponse), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         assertThat(resultRepository.findById(automaticResult.getId()).orElseThrow().getCorrectionRound()).as("the original is the result of the first round").isZero();
-        assertThat(resultRepository.findById(answer.getId()).orElseThrow().getCorrectionRound()).as("the answer follows the original").isEqualTo(1);
+        assertThat(resultRepository.findById(answer.id()).orElseThrow().getCorrectionRound()).as("the answer follows the original").isEqualTo(1);
 
         // the list of complaints opens an accepted complaint through the round after the one of the result it is about
         var paramMap = new LinkedMultiValueMap<String, String>();
@@ -285,7 +288,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         assertThat(response.results()).as("exactly the answer is returned").hasSize(1);
         var returnedResult = response.results().getFirst();
-        assertThat(returnedResult.id()).isEqualTo(answer.getId());
+        assertThat(returnedResult.id()).isEqualTo(answer.id());
         assertThat(returnedResult.correctionRound()).isEqualTo(1);
         assertThat(returnedResult.feedbacks()).anySatisfy(feedback -> assertThat(feedback.detailText()).isEqualTo("the tests were wrong"));
     }
@@ -326,10 +329,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         List<Feedback> feedbacks = new ArrayList<>();
         feedbacks.add(new Feedback().credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("the tests were wrong"));
 
-        Result answer = request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint",
-                assessmentUpdateDTO(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO answer = request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(feedbacks, complaintResponse), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThat(answer.getFeedbacks()).anySatisfy(feedback -> assertThat(feedback.getDetailText()).isEqualTo("the tests were wrong"));
+        assertThat(answer.feedbacks()).anySatisfy(feedback -> assertThat(feedback.detailText()).isEqualTo("the tests were wrong"));
         assertThat(resultRepository.findById(runningRebuild.getId())).as("the running rebuild is left as it is").isPresent()
                 .hasValueSatisfying(result -> assertThat(result.getCompletionDate()).isNull());
     }
@@ -358,13 +361,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // nor does a test case reference on a stored manual feedback
         Feedback stored = programmingAssessment.getFeedbacks().stream().filter(feedback -> feedback.getId() != null).findFirst().orElseThrow();
-        Feedback withTestCase = new Feedback().credits(1000.0).type(FeedbackType.MANUAL).detailText("stored manual feedback").testCase(testCase);
+        Feedback withTestCase = new Feedback().credits(1000.0).type(FeedbackType.MANUAL).detailText("stored manual feedback");
         withTestCase.setId(stored.getId());
-        assertCreditsOutOfBounds(url, assessmentUpdateDTO(List.of(withTestCase), complaintResponse));
+        assertCreditsOutOfBounds(url, assessmentUpdateOf(List.of(ProgrammingRequests.manualFeedback(withTestCase, testCase.getId())), complaintResponse));
 
         // an id of zero is kept and copied as new manual feedback, so it is not exempted either
         withTestCase.setId(0L);
-        assertCreditsOutOfBounds(url, assessmentUpdateDTO(List.of(withTestCase), complaintResponse));
+        assertCreditsOutOfBounds(url, assessmentUpdateOf(List.of(ProgrammingRequests.manualFeedback(withTestCase, testCase.getId())), complaintResponse));
     }
 
     private void assertCreditsOutOfBounds(String url, Object body) throws Exception {
@@ -390,23 +393,21 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         List<Feedback> feedbacks = new ArrayList<>();
         feedbacks.add(new Feedback().credits(80.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         final var assessmentUpdate = assessmentUpdateDTO(feedbacks, complaintResponse);
-        Result updatedResult = request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
-                assessmentUpdate, Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO updatedResult = request.putWithResponseBody(
+                "/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ProgrammingAssessmentResultDTO.class,
+                HttpStatus.OK);
 
         assertThat(updatedResult).as("updated result found").isNotNull();
-        assertThat(updatedResult.getScore()).isEqualTo(80);
-        // The response is the assessment only: it carries neither the submission nor the participation, so there is
-        // no student information on it that could leak to the reviewing tutor.
-        assertThat(updatedResult.getSubmission()).as("no participant information on the assessment response").isNull();
+        assertThat(updatedResult.score()).isEqualTo(80);
         // The assessor is mandatory on the response: the editor decides from it whether the current user may still
         // override the assessment.
-        assertThat(updatedResult.getAssessor()).isNotNull();
-        assertThat(updatedResult.getAssessor().getId()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "tutor2").getId());
+        assertThat(updatedResult.assessor()).isNotNull();
+        assertThat(updatedResult.assessor().id()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "tutor2").getId());
 
         // Check that result and submission are properly connected
         var submissionFromDb = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(programmingSubmission.getId());
         var resultFromDb = resultRepository.findWithSubmissionAndFeedbackAndTeamStudentsById(programmingAssessment.getId()).orElseThrow();
-        assertThat(submissionFromDb.getLatestResult()).isEqualTo(updatedResult);
+        assertThat(submissionFromDb.getLatestResult().getId()).isEqualTo(updatedResult.id());
         assertThat(resultFromDb.getSubmission().getId()).isEqualTo(programmingSubmission.getId());
     }
 
@@ -425,8 +426,9 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         complaintResponse.setResponseText("accepted");
         List<Feedback> feedbacks = new ArrayList<>();
         feedbacks.add(new Feedback().credits(80.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission"));
-        Result complaintResult = request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
-                assessmentUpdateDTO(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO complaintResult = request.putWithResponseBody(
+                "/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdateDTO(feedbacks, complaintResponse),
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
         long participationId = programmingSubmission.getParticipation().getId();
         var staleFeedback = Map.of("detailText", "old assessment", "credits", 1, "type", "MANUAL_UNREFERENCED");
         var staleBody = Map.of("id", originalResult.getId(), "rated", true, "score", 20, "feedbacks", List.of(staleFeedback));
@@ -437,7 +439,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(originalAfterRequest.getScore()).as("the replaced result keeps its score").isEqualTo(originalResult.getScore());
         assertThat(originalAfterRequest.getCompletionDate().toInstant()).isEqualTo(originalResult.getCompletionDate().toInstant());
         Result counted = resultRepository.findAllBySubmissionParticipationIdOrderByCompletionDateDesc(participationId).getFirst();
-        assertThat(counted.getId()).as("the result of the accepted complaint still counts").isEqualTo(complaintResult.getId());
+        assertThat(counted.getId()).as("the result of the accepted complaint still counts").isEqualTo(complaintResult.id());
         assertThat(counted.getScore()).isEqualTo(80.0);
     }
 
@@ -452,7 +454,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         response.setResponseText("accepted");
 
         request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
-                assessmentUpdateDTO(List.of(), response), Result.class, HttpStatus.BAD_REQUEST);
+                assessmentUpdateDTO(List.of(), response), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -461,7 +463,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         ProgrammingSubmission submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true),
                 TEST_PREFIX + "student3");
         var update = new ProgrammingAssessmentUpdateDTO(List.of(), null, null);
-        request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint", update, Result.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint", update, ProgrammingAssessmentResultDTO.class,
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -477,8 +480,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         ComplaintResponse complaintResponse = new ComplaintResponse().complaint(complaint.accepted(false)).responseText("rejected");
         final var assessmentUpdate = assessmentUpdateDTO(new ArrayList<>(), complaintResponse);
 
-        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
-                HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -494,8 +497,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         ComplaintResponse complaintResponse = new ComplaintResponse().complaint(complaint.accepted(false)).responseText("rejected");
         final var assessmentUpdate = assessmentUpdateDTO(new ArrayList<>(), complaintResponse);
 
-        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
-                HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -512,8 +515,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         final var assessmentUpdate = assessmentUpdateDTO(List.of(new Feedback()), complaintResponse);
 
-        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
-                HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -590,12 +593,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void createManualProgrammingExerciseResult_save() throws Exception {
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results", ProgrammingRequests.manualResult(manualResult),
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         // the automatic feedback the lock copied into the manual result is written by the server and kept
-        assertThat(response.getFeedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
-        assertThatStoredResultBelongsToParticipation(response.getId(), programmingExerciseStudentParticipation.getId());
+        assertThat(response.feedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
+        assertThatStoredResultBelongsToParticipation(response.id(), programmingExerciseStudentParticipation.getId());
     }
 
     @Test
@@ -623,15 +627,16 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void createManualProgrammingExerciseResult_submit() throws Exception {
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThatStoredResultBelongsToParticipation(response.getId(), programmingExerciseStudentParticipation.getId());
+        assertThatStoredResultBelongsToParticipation(response.id(), programmingExerciseStudentParticipation.getId());
         // the automatic feedback the lock copied into the manual result is written by the server and kept
-        assertThat(response.getFeedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
-        assertThat(response.isRated()).isTrue();
+        assertThat(response.feedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
+        assertThat(response.rated()).isTrue();
         var now = ZonedDateTime.now();
-        assertThat(response.getCompletionDate()).isBetween(now.minusSeconds(1), now.plusSeconds(1));
+        assertThat(response.completionDate()).isBetween(now.minusSeconds(1), now.plusSeconds(1));
 
         CourseAssessmentDashboardDTO dashboard = request.get(
                 "/api/course/courses/" + programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId() + "/for-assessment-dashboard", HttpStatus.OK,
@@ -725,14 +730,15 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.score(score);
         manualResult.rated(true);
         queryInterceptor.startQueryCount();
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from long_feedback_text ")).hasSizeLessThanOrEqualTo(1);
         // One draft write and one completion update after the delivery read. No feedback graph is merged twice.
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update result ")).hasSizeLessThanOrEqualTo(2);
-        assertThat(response.getCompletionDate()).isNotNull();
-        assertThat(resultRepository.findByIdElseThrow(response.getId()).getCompletionDate()).isNotNull();
-        assertThat(response.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
+        assertThat(response.completionDate()).isNotNull();
+        assertThat(resultRepository.findByIdElseThrow(response.id()).getCompletionDate()).isNotNull();
+        assertThat(response.score()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
     }
 
     @Test
@@ -748,10 +754,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.score(points);
         manualResult.rated(true);
 
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThat(response.getScore()).isEqualTo(105);
+        assertThat(response.score()).isEqualTo(105);
 
         // Check that result is capped to maximum of maxScore + bonus points -> 110
         manualResult.addFeedback(new Feedback().credits(25.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 3"));
@@ -759,9 +766,9 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.score(points);
 
         response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThat(response.getScore()).isEqualTo(110, Offset.offset(offsetByTenThousandth));
+        assertThat(response.score()).isEqualTo(110, Offset.offset(offsetByTenThousandth));
     }
 
     // The exercise has 100 max points and 10 bonus points, so the highest score a client can legitimately send is 110%.
@@ -806,10 +813,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.score(score);
         manualResult.rated(true);
 
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThat(response.getScore()).isEqualTo(score, Offset.offset(offsetByTenThousandth));
+        assertThat(response.score()).isEqualTo(score, Offset.offset(offsetByTenThousandth));
     }
 
     @Test
@@ -817,7 +825,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     void createManualProgrammingExerciseResult_resultHasAutomaticFeedback() throws Exception {
         var testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "testCase");
         List<Feedback> feedbacks = new ArrayList<>();
-        feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC).testCase(testCase));
+        feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC));
         feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         feedbacks.add(new Feedback().credits(1.00).detailText("nice submission 2"));
         feedbacks.add(new Feedback().credits(1.00).type(FeedbackType.MANUAL).detailText("nice submission 1").text("manual feedback"));
@@ -827,15 +835,16 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         // As maxScore is 100 points, 1 point is 1%
         manualResult.score(points);
 
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult, testCase.getId()), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        assertThat(response.getScore()).isEqualTo(4);
+        assertThat(response.score()).isEqualTo(4);
         // The echoed automatic test-case feedback is not persisted as a manual feedback row anymore:
         // automatic test feedback lives in the typed test_case_feedback table, and incoming echoes
         // (without a stored id) are stripped before saving. The automatic feedback the lock copied into the manual result is kept.
-        assertThat(response.getFeedbacks()).hasSize(4);
-        assertThat(response.getFeedbacks()).noneMatch(feedback -> feedback.getTestCase() != null && testCase.getId().equals(feedback.getTestCase().getId()));
+        assertThat(response.feedbacks()).hasSize(4);
+        assertThat(response.feedbacks()).noneMatch(feedback -> feedback.testCase() != null && testCase.getId().equals(feedback.testCase().id()));
     }
 
     @Test
@@ -844,7 +853,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var participation = setParticipationForProgrammingExercise(AssessmentType.AUTOMATIC);
 
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.FORBIDDEN);
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -855,29 +864,29 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // Result rated is missing
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.BAD_REQUEST);
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
         result.rated(true);
 
         // Check that not automatically created feedbacks must have a detail text
         // Manual feedback
         result.addFeedback(feedback.type(FeedbackType.MANUAL));
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.BAD_REQUEST);
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
         // Unreferenced feedback
         result.removeFeedback(feedback);
         result.addFeedback(feedback.type(FeedbackType.MANUAL_UNREFERENCED));
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.BAD_REQUEST);
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
         // General feedback
         result.removeFeedback(feedback);
         result.addFeedback(feedback.type(null));
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.BAD_REQUEST);
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
 
         // A feedback has no points
         result.addFeedback(feedback.credits(null));
         request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.BAD_REQUEST);
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -905,15 +914,15 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.setScore(points);
         manualResult = resultRepository.save(manualResult);
 
-        Result response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
-        assertThat(response.getScore()).isEqualTo(2);
-        assertThatStoredResultBelongsToParticipation(response.getId(), participation.getId());
-        assertThat(response.getFeedbacks()).hasSameSizeAs(manualResult.getFeedbacks());
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        assertThat(response.score()).isEqualTo(2);
+        assertThatStoredResultBelongsToParticipation(response.id(), participation.getId());
+        assertThat(response.feedbacks()).hasSameSizeAs(manualResult.getFeedbacks());
 
         // Submission in response is lazy loaded therefore, we fetch submission and check if relation is correct
         ProgrammingSubmission submissionFetch = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(programmingSubmission.getId());
-        assertThat(response.getId()).isEqualTo(submissionFetch.getLatestResult().getId());
+        assertThat(response.id()).isEqualTo(submissionFetch.getLatestResult().getId());
         assertThat(submissionFetch.getId()).isEqualTo(programmingSubmission.getId());
     }
 
@@ -933,11 +942,12 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.setScore(77D);
         manualResult.rated(true);
 
-        Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
-        assertThatStoredResultBelongsToParticipation(response.getId(), programmingExerciseStudentParticipation.getId());
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results", ProgrammingRequests.manualResult(manualResult),
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        assertThatStoredResultBelongsToParticipation(response.id(), programmingExerciseStudentParticipation.getId());
         // the automatic feedback the lock copied into the manual result is written by the server and kept
-        assertThat(response.getFeedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
+        assertThat(response.feedbacks()).hasSize(manualResult.getFeedbacks().size() + 1);
     }
 
     @Test
@@ -954,19 +964,20 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.addFeedback(new Feedback().credits(1.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         double points = manualResult.calculateTotalPointsForProgrammingExercises(Map.of());
         manualResult.setScore(points);
-        Result response = request.putWithResponseBody("/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results", ProgrammingRequests.manualResult(manualResult),
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        Feedback savedAutomaticLongFeedback = response.getFeedbacks().stream().filter(Feedback::getHasLongFeedbackText).findFirst().orElse(null);
+        var savedAutomaticLongFeedback = response.feedbacks().stream().filter(ProgrammingAssessmentFeedbackDTO::hasLongFeedbackText).findFirst().orElse(null);
 
         assertThat(savedAutomaticLongFeedback).isNotNull();
 
-        assertThat(response.getScore()).isEqualTo(2);
-        assertThat(response.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getHasLongFeedbackText()).isTrue();
-            assertThat(feedback.getType()).isEqualTo(FeedbackType.MANUAL_UNREFERENCED);
+        assertThat(response.score()).isEqualTo(2);
+        assertThat(response.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.hasLongFeedbackText()).isTrue();
+            assertThat(feedback.type()).isEqualTo(FeedbackType.MANUAL_UNREFERENCED);
         });
-        assertThat(savedAutomaticLongFeedback.getDetailText()).isEqualTo(manualLongFeedback.getDetailText());
+        assertThat(savedAutomaticLongFeedback.detailText()).isEqualTo(manualLongFeedback.getDetailText());
     }
 
     @Test
@@ -985,21 +996,21 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // the draft-save response must expose the automatic feedback as synthesized views - the typed
         // collections are not serialized, so the client would otherwise lose all automatic feedback
-        Result saveResponse = request.putWithResponseBody("/api/programming/participations/" + participationId + "/manual-results", ProgrammingRequests.manualResult(manualResult),
-                Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO saveResponse = request.putWithResponseBody("/api/programming/participations/" + participationId + "/manual-results",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
         // the save must also preserve the stored typed rows themselves
-        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(saveResponse.getId()))).hasSize(1);
-        assertThat(saveResponse.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getId()).isNegative();
-            assertThat(feedback.getDetailText()).isEqualTo("typed failure message");
+        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(saveResponse.id()))).hasSize(1);
+        assertThat(saveResponse.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.id()).isNegative();
+            assertThat(feedback.detailText()).isEqualTo("typed failure message");
         });
 
         // same guarantee for the submit response
-        Result submitResponse = request.putWithResponseBody("/api/programming/participations/" + participationId + "/manual-results?submit=true",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
-        assertThat(submitResponse.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getId()).isNegative();
-            assertThat(feedback.getDetailText()).isEqualTo("typed failure message");
+        ProgrammingAssessmentResultDTO submitResponse = request.putWithResponseBody("/api/programming/participations/" + participationId + "/manual-results?submit=true",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        assertThat(submitResponse.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.id()).isNegative();
+            assertThat(feedback.detailText()).isEqualTo("typed failure message");
         });
     }
 
@@ -1021,10 +1032,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("submit", String.valueOf(submit));
-        result = request.putWithResponseBodyAndParams("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.OK, params);
+        var savedResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.OK, params);
 
-        var longFeedbackText = longFeedbackTextRepository.findByFeedbackId(result.getFeedbacks().iterator().next().getId());
+        var longFeedbackText = longFeedbackTextRepository.findByFeedbackId(savedResult.feedbacks().getFirst().id());
         assertThat(longFeedbackText).isPresent();
         assertThat(longFeedbackText.get().getText()).isEqualTo(longText);
     }
@@ -1054,10 +1065,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("submit", String.valueOf(submit));
-        result = request.putWithResponseBodyAndParams("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(result), Result.class, HttpStatus.OK, params);
+        var savedResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results",
+                ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.OK, params);
 
-        var longFeedbackText = longFeedbackTextRepository.findByFeedbackId(result.getFeedbacks().iterator().next().getId());
+        var longFeedbackText = longFeedbackTextRepository.findByFeedbackId(savedResult.feedbacks().getFirst().id());
         assertThat(longFeedbackText).isPresent();
         assertThat(longFeedbackText.get().getText()).isEqualTo(newLongText);
     }
@@ -1069,7 +1080,6 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         List<Feedback> feedbacks = new ArrayList<>();
         var automaticLongFeedback = new Feedback().credits(1.00).type(FeedbackType.AUTOMATIC);
-        automaticLongFeedback.testCase(testCase);
         automaticLongFeedback.setDetailText("abc".repeat(5000));
         automaticLongFeedback.setText("abc");
         feedbacks.add(automaticLongFeedback);
@@ -1080,19 +1090,20 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         manualResult.addFeedback(new Feedback().credits(1.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         double points = manualResult.calculateTotalPointsForProgrammingExercises(Map.of());
         manualResult.setScore(points);
-        Result response = request.putWithResponseBody("/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
+        ProgrammingAssessmentResultDTO response = request.putWithResponseBody(
+                "/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
+                ProgrammingRequests.manualResult(manualResult, testCase.getId()), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
-        Feedback savedAutomaticLongFeedback = response.getFeedbacks().stream().filter(Feedback::getHasLongFeedbackText).findFirst().orElse(null);
+        var savedAutomaticLongFeedback = response.feedbacks().stream().filter(ProgrammingAssessmentFeedbackDTO::hasLongFeedbackText).findFirst().orElse(null);
 
         assertThat(savedAutomaticLongFeedback).isNotNull();
 
-        assertThat(response.getScore()).isEqualTo(2);
-        assertThat(response.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getType()).isEqualTo(FeedbackType.AUTOMATIC);
-            assertThat(feedback.getHasLongFeedbackText()).isTrue();
+        assertThat(response.score()).isEqualTo(2);
+        assertThat(response.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.type()).isEqualTo(FeedbackType.AUTOMATIC);
+            assertThat(feedback.hasLongFeedbackText()).isTrue();
         });
-        assertThat(savedAutomaticLongFeedback.getDetailText()).isEqualTo(automaticLongFeedback.getDetailText());
+        assertThat(savedAutomaticLongFeedback.detailText()).isEqualTo(automaticLongFeedback.getDetailText());
     }
 
     private Result setUpManualResultForUpdate(List<Feedback> feedbacks) {
@@ -1167,9 +1178,9 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         User user = userTestRepository.getUser();
         manualResult.setAssessor(user);
 
-        manualResult = request.putWithResponseBody("/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResult), Result.class, HttpStatus.OK);
-        manualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(manualResult.getId());
+        var savedResult = request.putWithResponseBody("/api/programming/participations/" + manualResult.getSubmission().getParticipation().getId() + "/manual-results",
+                ProgrammingRequests.manualResult(manualResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        manualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(savedResult.id());
         assessmentNote = manualResult.getAssessmentNote();
         assertThat(assessmentNote.getCreatedDate()).isNotNull();
         assertThat(assessmentNote.getLastModifiedDate()).isNotNull();
@@ -1203,30 +1214,23 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "failed");
 
         // 1. the editor loads the assessment
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmission.class);
-        Result lockedResult = lockedSubmission.getLatestResult();
-        assertThat(lockedResult).isNotNull();
-        assertThat(lockedResult.getFeedbacks()).hasSize(1);
-        Feedback loadedAutomaticFeedback = lockedResult.getFeedbacks().iterator().next();
-        assertThat(loadedAutomaticFeedback.getTestCase()).as("the loaded automatic feedback carries its test case").isNotNull();
-        assertThat(loadedAutomaticFeedback.getTestCase().getId()).isEqualTo(testCase.getId());
+        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
+                ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var lockedResult = latestResultOf(lockedSubmission);
+        assertThat(lockedResult.feedbacks()).hasSize(1);
+        var loadedAutomaticFeedback = lockedResult.feedbacks().getFirst();
+        assertThat(loadedAutomaticFeedback.testCase()).as("the loaded automatic feedback carries its test case").isNotNull();
+        assertThat(loadedAutomaticFeedback.testCase().id()).isEqualTo(testCase.getId());
 
-        // 2. the editor echoes it back, client-shaped: no submission wrapper, feedback back-references broken,
-        // one new unreferenced tutor feedback added
-        lockedResult.setSubmission(null);
-        lockedResult.getFeedbacks().forEach(feedback -> feedback.setResult(null));
-        lockedResult.addFeedback(new Feedback().credits(2.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("well done"));
-        lockedResult.setRated(true);
-        lockedResult.setScore(3D);
-
-        request.put("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true", ProgrammingRequests.manualResult(lockedResult), HttpStatus.OK);
+        // 2. the editor echoes it back with one new unreferenced tutor feedback added
+        request.put("/api/programming/participations/" + participation.getId() + "/manual-results?submit=true", echoWithNewFeedback(lockedResult, 3D), HttpStatus.OK);
 
         // 3. fresh-session assert: the echoed synthesized views were not persisted as feedback rows, and the typed
         // automatic feedback row survived the save with its test-case foreign key
-        var storedResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(lockedResult.getId());
+        var storedResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(lockedResult.id());
         assertThat(storedResult.getFeedbacks()).hasSize(1);
         assertThat(storedResult.getFeedbacks().iterator().next().getType()).isEqualTo(FeedbackType.MANUAL_UNREFERENCED);
-        var storedTypedFeedback = testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.getId()));
+        var storedTypedFeedback = testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.id()));
         assertThat(storedTypedFeedback).hasSize(1);
         assertThat(storedTypedFeedback.getFirst().getTestCase()).as("the automatic feedback kept its test case after the echo").isNotNull();
         assertThat(storedTypedFeedback.getFirst().getTestCase().getId()).isEqualTo(testCase.getId());
@@ -1265,22 +1269,22 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     void submitLoadedAssessmentWhenTheSubmissionHasSeveralManualResults() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
 
-        Result loadedResult = lockAndGetManualResult(submission.getId());
+        var loadedResult = lockAndGetManualResult(submission.getId());
         Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
-        assertThat(concurrentResult.getId()).isGreaterThan(loadedResult.getId());
+        assertThat(concurrentResult.getId()).isGreaterThan(loadedResult.id());
 
         // opening the assessment again loads the same result
-        Result reloadedResult = lockAndGetManualResult(submission.getId());
-        assertThat(reloadedResult.getId()).isEqualTo(loadedResult.getId());
-        Feedback loadedPolicyFeedback = reloadedResult.getFeedbacks().stream().filter(feedback -> feedback.getType() == FeedbackType.AUTOMATIC).findFirst().orElseThrow();
+        var reloadedResult = lockAndGetManualResult(submission.getId());
+        assertThat(reloadedResult.id()).isEqualTo(loadedResult.id());
+        var loadedPolicyFeedback = reloadedResult.feedbacks().stream().filter(feedback -> feedback.type() == FeedbackType.AUTOMATIC).findFirst().orElseThrow();
 
         submitEchoedAssessment(submission.getParticipation().getId(), reloadedResult, HttpStatus.OK);
 
-        var storedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.getId());
+        var storedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.id());
         assertThat(storedResult.getCompletionDate()).isNotNull();
         assertThat(storedResult.getFeedbacks()).extracting(Feedback::getType).containsExactlyInAnyOrder(FeedbackType.AUTOMATIC, FeedbackType.MANUAL_UNREFERENCED);
         assertThat(storedResult.getFeedbacks()).filteredOn(feedback -> feedback.getType() == FeedbackType.AUTOMATIC).extracting(Feedback::getId)
-                .containsExactly(loadedPolicyFeedback.getId());
+                .containsExactly(loadedPolicyFeedback.id());
         var untouchedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(concurrentResult.getId());
         assertThat(untouchedResult.getCompletionDate()).isNull();
         assertThat(untouchedResult.getFeedbacks()).extracting(Feedback::getType).containsExactly(FeedbackType.AUTOMATIC);
@@ -1294,17 +1298,17 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentAfterANewBuildReplacedTheAutomaticFeedback() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        Result loadedResult = lockAndGetManualResult(submission.getId());
+        var loadedResult = lockAndGetManualResult(submission.getId());
 
         // what a new build does to the automatic feedback rows of the manual result
-        var storedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.getId());
+        var storedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.id());
         storedResult.getFeedbacks().removeIf(feedback -> feedback.getType() == FeedbackType.AUTOMATIC);
         storedResult = resultRepository.save(storedResult);
         var newPolicyFeedback = participationUtilService.addFeedbackToResult(policyFeedback(-2.0), storedResult).getFeedbacks().iterator().next();
 
         submitEchoedAssessment(submission.getParticipation().getId(), loadedResult, HttpStatus.OK);
 
-        var submittedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.getId());
+        var submittedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.id());
         assertThat(submittedResult.getCompletionDate()).isNotNull();
         assertThat(submittedResult.getFeedbacks()).extracting(Feedback::getType).containsExactlyInAnyOrder(FeedbackType.AUTOMATIC, FeedbackType.MANUAL_UNREFERENCED);
         assertThat(submittedResult.getFeedbacks()).filteredOn(feedback -> feedback.getType() == FeedbackType.AUTOMATIC).extracting(Feedback::getId)
@@ -1319,7 +1323,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentRejectsFeedbackAndResultsItDoesNotOwn() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        Result loadedResult = lockAndGetManualResult(submission.getId());
+        var loadedResult = lockAndGetManualResult(submission.getId());
         Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
         Long foreignFeedbackId = concurrentResult.getFeedbacks().iterator().next().getId();
         long participationId = submission.getParticipation().getId();
@@ -1327,7 +1331,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         var feedbackOfOtherResult = new ProgrammingManualFeedbackDTO(foreignFeedbackId, "text", "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null,
                 null, null);
-        request.put(url, new ProgrammingManualResultRequestDTO(loadedResult.getId(), 1.0, null, true, List.of(feedbackOfOtherResult), null), HttpStatus.BAD_REQUEST);
+        request.put(url, new ProgrammingManualResultRequestDTO(loadedResult.id(), 1.0, null, true, List.of(feedbackOfOtherResult), null), HttpStatus.BAD_REQUEST);
 
         var newFeedback = new ProgrammingManualFeedbackDTO(null, null, "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
         long resultOfOtherParticipation = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise,
@@ -1337,7 +1341,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(concurrentResult.getId()).getFeedbacks()).extracting(Feedback::getId, Feedback::getType)
                 .containsExactly(tuple(foreignFeedbackId, FeedbackType.AUTOMATIC));
-        assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.getId()).getCompletionDate()).isNull();
+        assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(loadedResult.id()).getCompletionDate()).isNull();
         assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(resultOfOtherParticipation).getFeedbacks())
                 .noneMatch(feedback -> "detail".equals(feedback.getDetailText()));
     }
@@ -1361,13 +1365,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(runningRebuild, firstContainerTestCase, true, null);
         assertThat(runningRebuild.getId()).as("the running rebuild is the latest result").isGreaterThan(finishedBuild.getId());
 
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmission.class);
+        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
+                ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-        Result lockedResult = lockedSubmission.getLatestResult();
-        assertThat(lockedResult).isNotNull();
-        assertThat(lockedResult.getFeedbacks()).extracting(feedback -> feedback.getTestCase().getId()).containsExactlyInAnyOrder(firstContainerTestCase.getId(),
+        var lockedResult = latestResultOf(lockedSubmission);
+        assertThat(lockedResult.feedbacks()).extracting(feedback -> feedback.testCase().id()).containsExactlyInAnyOrder(firstContainerTestCase.getId(),
                 secondContainerTestCase.getId());
-        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.getId()))).hasSize(2);
+        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.id()))).hasSize(2);
         assertThat(resultRepository.findById(runningRebuild.getId())).as("the running rebuild is left as it is").isPresent()
                 .hasValueSatisfying(result -> assertThat(result.getCompletionDate()).isNull());
     }
@@ -1395,24 +1399,29 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 .detailText("You have submitted more often than the submission limit.");
     }
 
-    private Result lockAndGetManualResult(long submissionId) throws Exception {
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submissionId + "/lock", HttpStatus.OK, ProgrammingSubmission.class);
-        Result lockedResult = lockedSubmission.getLatestResult();
-        assertThat(lockedResult).isNotNull();
-        assertThat(lockedResult.getFeedbacks()).extracting(Feedback::getType).containsExactly(FeedbackType.AUTOMATIC);
+    private ProgrammingAssessmentResultDTO lockAndGetManualResult(long submissionId) throws Exception {
+        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submissionId + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var lockedResult = latestResultOf(lockedSubmission);
+        assertThat(lockedResult.feedbacks()).extracting(ProgrammingAssessmentFeedbackDTO::type).containsExactly(FeedbackType.AUTOMATIC);
         return lockedResult;
     }
 
+    private void submitEchoedAssessment(long participationId, ProgrammingAssessmentResultDTO loadedResult, HttpStatus expectedStatus) throws Exception {
+        request.put("/api/programming/participations/" + participationId + "/manual-results?submit=true", echoWithNewFeedback(loadedResult, 1D), expectedStatus);
+    }
+
     /**
-     * Posts the loaded result back the way the editor does: without the submission, with the loaded feedback unchanged and one new tutor feedback.
+     * Builds the request the way the editor does: with the loaded feedback unchanged and one new tutor feedback.
      */
-    private void submitEchoedAssessment(long participationId, Result loadedResult, HttpStatus expectedStatus) throws Exception {
-        loadedResult.setSubmission(null);
-        loadedResult.getFeedbacks().forEach(feedback -> feedback.setResult(null));
-        loadedResult.addFeedback(new Feedback().credits(2.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("well done"));
-        loadedResult.setRated(true);
-        loadedResult.setScore(1D);
-        request.put("/api/programming/participations/" + participationId + "/manual-results?submit=true", ProgrammingRequests.manualResult(loadedResult), expectedStatus);
+    private static ProgrammingManualResultRequestDTO echoWithNewFeedback(ProgrammingAssessmentResultDTO loadedResult, double score) {
+        var echo = ProgrammingRequests.manualResult(loadedResult);
+        List<ProgrammingManualFeedbackDTO> feedbacks = new ArrayList<>(echo.feedbacks());
+        feedbacks.addAll(ProgrammingRequests.manualFeedbacks(List.of(new Feedback().credits(2.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("well done"))));
+        return new ProgrammingManualResultRequestDTO(echo.id(), score, null, true, feedbacks, echo.assessmentNote());
+    }
+
+    private static ProgrammingAssessmentResultDTO latestResultOf(ProgrammingSubmissionForTutorAssessmentDTO submission) {
+        return submission.results().stream().max(Comparator.comparing(ProgrammingAssessmentResultDTO::id)).orElseThrow();
     }
 
     /**
@@ -1438,14 +1447,15 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(longFeedbackTextRepository.findByFeedbackId(originalFeedbackId)).isPresent();
 
         String url = "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results";
-        var savedResult = request.putWithResponseBody(url, ProgrammingRequests.manualResult(result), Result.class, HttpStatus.OK);
+        var savedResult = request.putWithResponseBody(url, ProgrammingRequests.manualResult(result), ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
 
         LinkedMultiValueMap<String, String> submitParams = new LinkedMultiValueMap<>();
         submitParams.add("submit", "true");
-        var submittedResult = request.putWithResponseBodyAndParams(url, ProgrammingRequests.manualResult(savedResult), Result.class, HttpStatus.OK, submitParams);
+        var submittedResult = request.putWithResponseBodyAndParams(url, ProgrammingRequests.manualResult(savedResult), ProgrammingAssessmentResultDTO.class, HttpStatus.OK,
+                submitParams);
 
-        Long feedbackId = submittedResult.getFeedbacks().iterator().next().getId();
-        assertThat(submittedResult.getFeedbacks()).allSatisfy(feedback -> assertThat(feedback.getHasLongFeedbackText()).isTrue());
+        Long feedbackId = submittedResult.feedbacks().getFirst().id();
+        assertThat(submittedResult.feedbacks()).allSatisfy(feedback -> assertThat(feedback.hasLongFeedbackText()).isTrue());
         var longFeedbackTexts = longFeedbackTextRepository.findByFeedbackIds(List.of(feedbackId));
         assertThat(longFeedbackTexts).hasSize(1);
         assertThat(longFeedbackTexts.getFirst().getText()).isEqualTo(longText);
@@ -1507,8 +1517,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         // the editor posts the manual result it loaded for the participation in the URL, which is the one the lock created in initTestCase
         result.setId(studentParticipationRepository.findByIdWithResultsElseThrow(participation.getId()).getSubmissions().stream()
                 .flatMap(submission -> submission.getResults().stream()).filter(Result::isManual).map(Result::getId).max(Comparator.naturalOrder()).orElseThrow());
-        request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results", ProgrammingRequests.manualResult(result), Result.class,
-                httpStatus);
+        request.putWithResponseBody("/api/programming/participations/" + participation.getId() + "/manual-results", ProgrammingRequests.manualResult(result),
+                ProgrammingAssessmentResultDTO.class, httpStatus);
     }
 
     private ProgrammingExerciseStudentParticipation setParticipationForProgrammingExercise(AssessmentType assessmentType) {
@@ -1573,65 +1583,60 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         params.add("lock", "true");
         params.add("correction-round", "0");
         queryInterceptor.startQueryCount();
-        ProgrammingSubmission submissionWithoutFirstAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment",
-                HttpStatus.OK, ProgrammingSubmission.class, params);
+        var submissionWithoutFirstAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
+                ProgrammingSubmissionForTutorAssessmentDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
                 .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that a new submission was created
         // We want to get the third Submission, as it is the latest one, and contains an automatic result;
-        assertThat(submissionWithoutFirstAssessment).isNotEqualTo(firstSubmission).isNotEqualTo(secondSubmission).isEqualTo(thirdSubmission);
+        assertThat(submissionWithoutFirstAssessment.id()).isNotEqualTo(firstSubmission.getId()).isNotEqualTo(secondSubmission.getId()).isEqualTo(thirdSubmission.getId());
         // verify that the lock has been set
-        assertThat(submissionWithoutFirstAssessment.getLatestResult()).isNotNull();
-        assertThat(submissionWithoutFirstAssessment.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
-        assertThat(submissionWithoutFirstAssessment.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        var manualResultLockedFirstRound = latestResultOf(submissionWithoutFirstAssessment);
+        assertThat(manualResultLockedFirstRound.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(manualResultLockedFirstRound.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
 
         // make sure that new result correctly appears inside the continue box
         LinkedMultiValueMap<String, String> paramsGetAssessedCR1Tutor1 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR1Tutor1.add("assessedByTutor", "true");
         paramsGetAssessedCR1Tutor1.add("correction-round", "0");
-        var assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK, ProgrammingSubmission.class,
-                paramsGetAssessedCR1Tutor1);
+        var assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK,
+                ProgrammingSubmissionForAssessmentDTO.class, paramsGetAssessedCR1Tutor1);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutFirstAssessment.getId());
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(0)).isEqualTo(submissionWithoutFirstAssessment.getLatestResult());
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutFirstAssessment.id());
+        assertThatRoundHasResult(assessedSubmissionList.getFirst(), 0, manualResultLockedFirstRound.id());
 
         // assess submission and submit
-        var manualResultLockedFirstRound = submissionWithoutFirstAssessment.getLatestResult();
         List<Feedback> feedbacks = ParticipationFactory.generateFeedback().stream().peek(feedback -> feedback.setDetailText("Good work here"))
                 .collect(Collectors.toCollection(ArrayList::new));
-        manualResultLockedFirstRound.setFeedbacks(feedbacks);
-        manualResultLockedFirstRound.setRated(true);
-        manualResultLockedFirstRound.setScore(80D);
+        var firstAssessment = new ProgrammingManualResultRequestDTO(manualResultLockedFirstRound.id(), 80D, null, true, ProgrammingRequests.manualFeedbacks(feedbacks), null);
 
         params = new LinkedMultiValueMap<>();
         params.add("submit", "true");
         params.add("correction-round", "0");
 
-        Result firstSubmittedManualResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + studentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResultLockedFirstRound), Result.class, HttpStatus.OK, params);
+        ProgrammingAssessmentResultDTO firstSubmittedManualResult = request.putWithResponseBodyAndParams(
+                "/api/programming/participations/" + studentParticipation.getId() + "/manual-results", firstAssessment, ProgrammingAssessmentResultDTO.class, HttpStatus.OK,
+                params);
 
         // make sure that new result correctly appears after the assessment for first correction round
-        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK, ProgrammingSubmission.class,
-                paramsGetAssessedCR1Tutor1);
+        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK,
+                ProgrammingSubmissionForAssessmentDTO.class, paramsGetAssessedCR1Tutor1);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutFirstAssessment.getId());
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(0)).isEqualTo(firstSubmittedManualResult);
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutFirstAssessment.id());
+        assertThatRoundHasResult(assessedSubmissionList.getFirst(), 0, firstSubmittedManualResult.id());
 
         // change the user here, so that for the next query the result will show up again.
         // set to true, if a tutor is only able to assess a submission if they have not assessed it any prior correction rounds
-        // The response is the assessment only, so the reassignment must be done on the stored result: saving the
-        // response-shaped object would blank its submission reference and try to persist the synthesized read-only
-        // feedback views as rows (see ProgrammingFeedbackSynthesizerService).
-        var storedFirstManualResult = resultRepository.findByIdElseThrow(firstSubmittedManualResult.getId());
+        var storedFirstManualResult = resultRepository.findByIdElseThrow(firstSubmittedManualResult.id());
         storedFirstManualResult.setAssessor(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
         resultRepository.save(storedFirstManualResult);
         assertThat(storedFirstManualResult.getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "instructor1");
 
         // verify that the result is stored against the expected submission and participation
         assertThat(firstSubmittedManualResult).isNotNull();
-        assertThat(storedFirstManualResult.getSubmission().getId()).isEqualTo(submissionWithoutFirstAssessment.getId());
+        assertThat(storedFirstManualResult.getSubmission().getId()).isEqualTo(submissionWithoutFirstAssessment.id());
         assertThat(storedFirstManualResult.getSubmission().getParticipation().getId()).isEqualTo(studentParticipation.getId());
 
         // verify that the relationship between student participation,
@@ -1640,8 +1645,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var fetchedParticipation = databaseRelationshipStateOfResultsOverParticipation.get();
 
         assertThat(fetchedParticipation.getSubmissions()).hasSize(3);
-        assertThat(fetchedParticipation.findLatestSubmission()).contains(submissionWithoutFirstAssessment);
-        assertThat(fetchedParticipation.findLatestResult()).isEqualTo(firstSubmittedManualResult);
+        assertThat(fetchedParticipation.findLatestSubmission().map(Submission::getId)).contains(submissionWithoutFirstAssessment.id());
+        assertThat(fetchedParticipation.findLatestResult().getId()).isEqualTo(firstSubmittedManualResult.id());
 
         var databaseRelationshipStateOfResultsOverSubmission = studentParticipationRepository
                 .findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exercise.getId());
@@ -1651,27 +1656,26 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(fetchedParticipation.findLatestSubmission()).isPresent();
         // it should contain the latest automatic result, and the lock for the manual result
         assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getResults()).hasSize(2);
-        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult()).isEqualTo(firstSubmittedManualResult);
+        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult().getId()).isEqualTo(firstSubmittedManualResult.id());
 
         // The assessment dashboard asks for the same submission WITHOUT locking it, to find out whether it offers a
         // second correction round at all. That variant loads the first round's result without its feedback, so
-        // nothing may try to attach the synthesized views of the typed automatic feedback to it - doing so answered
-        // 500 and the dashboard never offered the round.
+        // nothing may try to read or add feedback of it - doing so answered 500 and the dashboard never offered the round.
         LinkedMultiValueMap<String, String> paramsSecondCorrectionWithoutLock = new LinkedMultiValueMap<>();
         paramsSecondCorrectionWithoutLock.add("correction-round", "1");
         final var unlockedSubmissionForSecondRound = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
-                ProgrammingSubmission.class, paramsSecondCorrectionWithoutLock);
-        assertThat(unlockedSubmissionForSecondRound).isEqualTo(submissionWithoutFirstAssessment);
+                ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrectionWithoutLock);
+        assertThat(unlockedSubmissionForSecondRound.id()).isEqualTo(submissionWithoutFirstAssessment.id());
 
         // An older submission link for round two must reopen the current commit with the feedback of round one.
         queryInterceptor.startQueryCount();
         var roundTwoFromOlderLink = request.get("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
-                ProgrammingSubmission.class);
+                ProgrammingSubmissionForTutorAssessmentDTO.class);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
-        assertThat(roundTwoFromOlderLink.getId()).isEqualTo(thirdSubmission.getId());
-        var secondRoundDraft = roundTwoFromOlderLink.getLatestResult();
-        assertThat(secondRoundDraft.getFeedbacks()).extracting(Feedback::getDetailText).contains("Good work here", "correction round failure message");
-        request.put("/api/programming/programming-submissions/" + thirdSubmission.getId() + "/cancel-assessment?resultId=" + secondRoundDraft.getId(), null, HttpStatus.OK);
+        assertThat(roundTwoFromOlderLink.id()).isEqualTo(thirdSubmission.getId());
+        var secondRoundDraft = latestResultOf(roundTwoFromOlderLink);
+        assertThat(secondRoundDraft.feedbacks()).extracting(ProgrammingAssessmentFeedbackDTO::detailText).contains("Good work here", "correction round failure message");
+        request.put("/api/programming/programming-submissions/" + thirdSubmission.getId() + "/cancel-assessment?resultId=" + secondRoundDraft.id(), null, HttpStatus.OK);
 
         // SECOND ROUND OF CORRECTION
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
@@ -1679,16 +1683,16 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         paramsSecondCorrection.add("correction-round", "1");
 
         final var submissionWithoutSecondAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
-                ProgrammingSubmission.class, paramsSecondCorrection);
+                ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrection);
 
         // verify that the submission is not new
         // it should contain the latest automatic result, and the first manual result, and the lock for the second manual result
-        assertThat(submissionWithoutSecondAssessment).isNotEqualTo(firstSubmission).isNotEqualTo(secondSubmission).isEqualTo(thirdSubmission)
-                .isEqualTo(submissionWithoutFirstAssessment);
+        assertThat(submissionWithoutSecondAssessment.id()).isNotEqualTo(firstSubmission.getId()).isNotEqualTo(secondSubmission.getId()).isEqualTo(thirdSubmission.getId())
+                .isEqualTo(submissionWithoutFirstAssessment.id());
         // verify that the lock has been set
-        assertThat(submissionWithoutSecondAssessment.getLatestResult()).isNotNull();
-        assertThat(submissionWithoutSecondAssessment.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
-        assertThat(submissionWithoutSecondAssessment.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        final var manualResultLockedSecondRound = latestResultOf(submissionWithoutSecondAssessment);
+        assertThat(manualResultLockedSecondRound.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(manualResultLockedSecondRound.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
 
         // verify that the relationship between student participation,
         databaseRelationshipStateOfResultsOverParticipation = studentParticipationRepository.findWithEagerSubmissionsAndResultsAssessorsById(studentParticipation.getId());
@@ -1696,9 +1700,9 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         fetchedParticipation = databaseRelationshipStateOfResultsOverParticipation.get();
 
         assertThat(fetchedParticipation.getSubmissions()).hasSize(3);
-        assertThat(fetchedParticipation.findLatestSubmission()).contains(submissionWithoutSecondAssessment);
-        assertThat(participationUtilService.getResultsForParticipation(fetchedParticipation).stream().filter(result -> result.getCompletionDate() == null).findFirst())
-                .contains(submissionWithoutSecondAssessment.getLatestResult());
+        assertThat(fetchedParticipation.findLatestSubmission().map(Submission::getId)).contains(submissionWithoutSecondAssessment.id());
+        assertThat(participationUtilService.getResultsForParticipation(fetchedParticipation).stream().filter(result -> result.getCompletionDate() == null).findFirst()
+                .map(Result::getId)).contains(manualResultLockedSecondRound.id());
 
         databaseRelationshipStateOfResultsOverSubmission = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exercise.getId());
         assertThat(databaseRelationshipStateOfResultsOverSubmission).hasSize(1);
@@ -1706,45 +1710,47 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(fetchedParticipation.getSubmissions()).hasSize(3);
         assertThat(fetchedParticipation.findLatestSubmission()).isPresent();
         assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getResults()).hasSize(3);
-        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult()).isEqualTo(submissionWithoutSecondAssessment.getLatestResult());
+        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult().getId()).isEqualTo(manualResultLockedSecondRound.id());
 
         // assess submission and submit
-        final var manualResultLockedSecondRound = submissionWithoutSecondAssessment.getLatestResult();
-        assertThat(manualResultLockedFirstRound).isNotEqualTo(manualResultLockedSecondRound);
-        manualResultLockedSecondRound.setFeedbacks(feedbacks);
-        manualResultLockedSecondRound.setRated(true);
-        manualResultLockedSecondRound.setScore(90D);
+        assertThat(manualResultLockedFirstRound.id()).isNotEqualTo(manualResultLockedSecondRound.id());
+        var secondAssessment = new ProgrammingManualResultRequestDTO(manualResultLockedSecondRound.id(), 90D, null, true, ProgrammingRequests.manualFeedbacks(feedbacks), null);
 
         paramsSecondCorrection.add("lock", "true");
 
         var secondSubmittedManualResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + studentParticipation.getId() + "/manual-results",
-                ProgrammingRequests.manualResult(manualResultLockedSecondRound), Result.class, HttpStatus.OK, paramsSecondCorrection);
+                secondAssessment, ProgrammingAssessmentResultDTO.class, HttpStatus.OK, paramsSecondCorrection);
         assertThat(secondSubmittedManualResult).isNotNull();
 
         // make sure that new result correctly appears after the assessment for second correction round
         LinkedMultiValueMap<String, String> paramsGetAssessedCR2 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR2.add("assessedByTutor", "true");
         paramsGetAssessedCR2.add("correction-round", "1");
-        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK, ProgrammingSubmission.class,
-                paramsGetAssessedCR2);
+        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK,
+                ProgrammingSubmissionForAssessmentDTO.class, paramsGetAssessedCR2);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutSecondAssessment.getId());
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutSecondAssessment.id());
         // The dashboard finds the result of a correction round via the round stored on the result itself, so it has
         // to survive the wire.
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(1)).isEqualTo(manualResultLockedSecondRound);
+        assertThatRoundHasResult(assessedSubmissionList.getFirst(), 1, manualResultLockedSecondRound.id());
 
         // make sure that they do not appear for the first correction round as the tutor only assessed the second correction round
         LinkedMultiValueMap<String, String> paramsGetAssessedCR1 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR1.add("assessedByTutor", "true");
         paramsGetAssessedCR1.add("correction-round", "0");
-        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK, ProgrammingSubmission.class,
-                paramsGetAssessedCR1);
+        assessedSubmissionList = request.getList("/api/programming/exercises/" + exercise.getId() + "/programming-submissions", HttpStatus.OK,
+                ProgrammingSubmissionForAssessmentDTO.class, paramsGetAssessedCR1);
 
         assertThat(assessedSubmissionList).isEmpty();
 
         // Student should not have received a result over WebSocket as manual correction is ongoing
         verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(ResultResponseDTO.class));
+    }
+
+    private static void assertThatRoundHasResult(ProgrammingSubmissionForAssessmentDTO submission, int correctionRound, Long resultId) {
+        assertThat(submission.results()).filteredOn(ProgrammingAssessmentResultDTO::correctionRound, correctionRound).extracting(ProgrammingAssessmentResultDTO::id)
+                .containsExactly(resultId);
     }
 
     @Test
@@ -1792,28 +1798,28 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         final var assessmentUpdate = assessmentUpdateDTO(complaintFeedback, complaintResponse);
 
         // update assessment after Complaint, now 100%
-        Result resultAfterComplaint = request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
-                assessmentUpdate, Result.class, HttpStatus.OK);
-        Double resultAfterComplaintScore = resultAfterComplaint.getScore();
+        ProgrammingAssessmentResultDTO resultAfterComplaint = request.putWithResponseBody(
+                "/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ProgrammingAssessmentResultDTO.class,
+                HttpStatus.OK);
+        Double resultAfterComplaintScore = resultAfterComplaint.score();
 
         // Now, override the complaint response with another assessment -> now 10%
         List<Feedback> overrideFeedback = new ArrayList<>();
         addAssessmentFeedbackAndCheckScore(overrideFeedback, 10.0, 10D);
         assertThat(resultAfterComplaint).isNotNull();
-        resultAfterComplaint.setFeedbacks(overrideFeedback);
-        resultAfterComplaint.setRated(true);
-        resultAfterComplaint.setScore(10D);
+        var override = new ProgrammingManualResultRequestDTO(resultAfterComplaint.id(), 10D, null, true, ProgrammingRequests.manualFeedbacks(overrideFeedback), null);
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("submit", "true");
-        Result overwrittenResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + programmingSubmission.getParticipation().getId() + "/manual-results",
-                ProgrammingRequests.manualResult(resultAfterComplaint), Result.class, HttpStatus.OK, params);
+        ProgrammingAssessmentResultDTO overwrittenResult = request.putWithResponseBodyAndParams(
+                "/api/programming/participations/" + programmingSubmission.getParticipation().getId() + "/manual-results", override, ProgrammingAssessmentResultDTO.class,
+                HttpStatus.OK, params);
         initialResult = resultRepository.findById(initialResult.getId()).orElseThrow();
 
-        assertThat(overwrittenResult).isEqualTo(resultAfterComplaint); // check if the Id is identical
+        assertThat(overwrittenResult.id()).isEqualTo(resultAfterComplaint.id());
         assertThat(initialResult.getScore()).isEqualTo(50D); // first result has a score of 50%
         assertThat(resultAfterComplaintScore).isEqualTo(100D); // score after complaint evaluation got changed to 100% (which is in a new result now)
-        assertThat(overwrittenResult.getScore()).isEqualTo(10D); // the instructor overwrote the score to 10%
+        assertThat(overwrittenResult.score()).isEqualTo(10D); // the instructor overwrote the score to 10%
         assertThat(overwrittenResult.hasComplaint()).isFalse(); // The result has no complaint, as it is the answer for one
         assertThat(initialResult.hasComplaint()).isTrue(); // Very important: It must not be overwritten whether the result actually had a complaint
 
@@ -1989,9 +1995,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
      * response carrying the accept/reject decision.
      */
     private static ProgrammingAssessmentUpdateDTO assessmentUpdateDTO(List<Feedback> feedbacks, ComplaintResponse complaintResponse) {
+        return assessmentUpdateOf(ProgrammingRequests.manualFeedbacks(feedbacks), complaintResponse);
+    }
+
+    private static ProgrammingAssessmentUpdateDTO assessmentUpdateOf(List<ProgrammingManualFeedbackDTO> feedbacks, ComplaintResponse complaintResponse) {
         var complaint = complaintResponse.getComplaint();
         var complaintResponseDTO = new ProgrammingAssessmentUpdateDTO.ComplaintResponseDTO(complaintResponse.getId(), complaintResponse.getResponseText(),
                 new ProgrammingAssessmentUpdateDTO.ComplaintDTO(complaint.getId(), complaint.isAccepted()));
-        return new ProgrammingAssessmentUpdateDTO(ProgrammingRequests.manualFeedbacks(feedbacks), complaintResponseDTO, null);
+        return new ProgrammingAssessmentUpdateDTO(feedbacks, complaintResponseDTO, null);
     }
 }

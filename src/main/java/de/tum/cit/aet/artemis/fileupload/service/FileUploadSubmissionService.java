@@ -1,11 +1,15 @@
 package de.tum.cit.aet.artemis.fileupload.service;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
@@ -53,6 +57,8 @@ import de.tum.cit.aet.artemis.fileupload.repository.FileUploadSubmissionReposito
 @Lazy
 @Service
 public class FileUploadSubmissionService extends SubmissionService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileUploadSubmissionService.class);
 
     private final FileUploadSubmissionRepository fileUploadSubmissionRepository;
 
@@ -217,8 +223,31 @@ public class FileUploadSubmissionService extends SubmissionService {
         // The previous submission came from the participation, so its stored value still names the file being replaced.
         var newLocation = new FileSystemLocation.FileUploadSubmission(exercise.getId(), fileUploadSubmission.getId(), newFilePath);
         previousSubmission.filter(previous -> previous.getFilePath() != null && !newFilePath.equals(previous.getFilePath()))
-                .ifPresent(previous -> previous.deleteReplacedFile(newLocation.path()));
+                .ifPresent(previous -> deleteReplacedFile(previous, newLocation.path()));
         return fileUploadSubmission;
+    }
+
+    /**
+     * Removes a superseded file before the upload returns. A subsequent upload can immediately reuse the old filename. The new file is stored at this point, so a file that
+     * cannot be removed does not fail the upload.
+     *
+     * @param previous    the submission as it was before the upload
+     * @param replacement the file just published, which may also be named by a legacy stored path
+     */
+    private static void deleteReplacedFile(FileUploadSubmission previous, Path replacement) {
+        try {
+            Optional<Path> replaced = previous.fileLocation().map(FileSystemLocation::path);
+            if (replaced.isEmpty()) {
+                log.warn("Could not delete the replaced file of file-upload submission {}: the stored path '{}' names no location and its exercise is not known", previous.getId(),
+                        previous.getFilePath());
+            }
+            else if (Files.exists(replaced.get()) && !Files.isSameFile(replaced.get(), replacement)) {
+                Files.deleteIfExists(replaced.get());
+            }
+        }
+        catch (IOException | RuntimeException e) {
+            log.warn("Could not delete the replaced file of file-upload submission {} (stored path '{}')", previous.getId(), previous.getFilePath(), e);
+        }
     }
 
     private String storeFileForNewSubmission(MultipartFile file, long exerciseId, long submissionId) throws IOException {

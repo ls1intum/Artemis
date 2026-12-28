@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadImportApi;
@@ -261,14 +262,13 @@ public class LearningObjectImportService {
             // The team assignment and plagiarism detection settings and the submission policy are not part of the exercise, so they
             // are read here for the import to copy; without them the copy would silently get the defaults and no policy.
             SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
-            exerciseConfigurationService.attachTeamAssignmentConfig(newExercise);
-            exerciseConfigurationService.attachPlagiarismDetectionConfig(newExercise);
+            ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(newExercise);
             newExercise.setCourse(course);
             newExercise.forceNewProjectKey();
 
             clearProgrammingExerciseAttributes(newExercise);
 
-            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, submissionPolicy, false, false);
+            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, submissionPolicy, settings, false, false);
         }
     }
 

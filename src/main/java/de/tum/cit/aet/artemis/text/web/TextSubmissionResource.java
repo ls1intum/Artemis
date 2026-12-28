@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.En
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
@@ -339,8 +340,8 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // assessment editor gates the feedback suggestions on the same setting.
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        Optional<TextSubmission> optionalTextSubmission = textSubmissionService.getRandomTextSubmissionEligibleForNewAssessment((TextExercise) exercise,
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        Optional<TextSubmission> optionalTextSubmission = textSubmissionService.getRandomTextSubmissionEligibleForNewAssessment((TextExercise) exercise, athenaConfig,
                 skipAssessmentOrderOptimization, exercise.isExamExercise(), correctionRound);
 
         // No more unassessed submissions
@@ -370,7 +371,8 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
         // previous hideDetails behavior which only stripped the participant for non-instructors.
         boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(exercise, user);
         studentParticipation.setSubmissions(Set.of(textSubmission));
-        TextParticipationDTO participationDTO = TextParticipationDTO.of(studentParticipation, includeStudent).withExercise(TextExerciseResponseDTO.of((TextExercise) exercise));
+        TextParticipationDTO participationDTO = TextParticipationDTO.of(studentParticipation, includeStudent)
+                .withExercise(TextExerciseResponseDTO.ofForAssessment((TextExercise) exercise, athenaConfig));
         return ResponseEntity.ok().body(TextSubmissionWithoutAssessmentDTO.of(textSubmission, participationDTO));
     }
 

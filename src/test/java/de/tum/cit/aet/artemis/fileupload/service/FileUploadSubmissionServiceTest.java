@@ -3,22 +3,24 @@ package de.tum.cit.aet.artemis.fileupload.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,6 +75,8 @@ class FileUploadSubmissionServiceTest {
     @Mock
     private ExamSubmissionApi examSubmissionApi;
 
+    private static final String REPLACEMENT = "file-upload-exercises/3/submissions/4/b.pdf";
+
     private FileUploadSubmissionService service;
 
     private final DistributedLock lock = mock(DistributedLock.class);
@@ -107,32 +111,64 @@ class FileUploadSubmissionServiceTest {
         when(lock.tryLock(any(Duration.class))).thenReturn(available);
     }
 
-    @Test
-    void holdsTheTeamLockFromTheSubmissionReadThroughReplacementCleanup(@TempDir Path directory) throws Exception {
-        var old = spy(new FileUploadSubmission());
+    /** Uploads b.pdf in place of the file with the given stored path. All files of the submission are in the given directory. */
+    private FileUploadSubmission replaceFile(String storedPath, Path directory) throws Exception {
+        var old = new FileUploadSubmission();
         old.setId(update.getId());
-        old.setFilePath("file-upload-exercises/3/submissions/4/a.pdf");
+        old.setFilePath(storedPath);
         participation.addSubmission(old);
         var file = new MockMultipartFile("file", "b.pdf", "application/pdf", new byte[] { 1 });
-        String newPath = "file-upload-exercises/3/submissions/4/b.pdf";
         givenTeamLock(true);
         when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
-        when(fileUploadService.saveSubmissionFile(file, 3L, 4L, true)).thenReturn(newPath);
+        when(fileUploadService.saveSubmissionFile(file, 3L, 4L, true)).thenReturn(REPLACEMENT);
         when(repository.save(update)).thenReturn(update);
-        doNothing().when(old).deleteReplacedFile(directory.resolve("b.pdf"));
-
+        writeFile(directory.resolve("b.pdf"), "new answer");
         try (var paths = mockStatic(FilePathConverter.class)) {
             paths.when(() -> FilePathConverter.buildFileUploadSubmissionPath(3L, 4L)).thenReturn(directory);
-            assertThat(service.handleFileUploadSubmission(update, file, exercise, user).getFilePath()).isEqualTo(newPath);
+            return service.handleFileUploadSubmission(update, file, exercise, user);
         }
+    }
 
-        var order = inOrder(lock, participationService, fileUploadService, repository, old);
+    private static Path writeFile(Path path, String content) throws IOException {
+        FileUtils.writeStringToFile(path.toFile(), content, StandardCharsets.UTF_8);
+        return path;
+    }
+
+    @Test
+    void holdsTheTeamLockFromTheSubmissionReadThroughReplacementCleanup(@TempDir Path directory) throws Exception {
+        Path replaced = writeFile(directory.resolve("a.pdf"), "old answer");
+        doAnswer(invocation -> {
+            assertThat(replaced).as("the replaced file is deleted before the lock is released").doesNotExist();
+            return null;
+        }).when(lock).unlock();
+
+        assertThat(replaceFile("file-upload-exercises/3/submissions/4/a.pdf", directory).getFilePath()).isEqualTo(REPLACEMENT);
+
+        assertThat(directory.resolve("b.pdf")).hasContent("new answer");
+        var order = inOrder(lock, participationService, fileUploadService, repository);
         order.verify(lock).tryLock(any(Duration.class));
         order.verify(participationService).findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user);
-        order.verify(fileUploadService).saveSubmissionFile(file, 3L, 4L, true);
+        order.verify(fileUploadService).saveSubmissionFile(any(), eq(3L), eq(4L), eq(true));
         order.verify(repository).save(update);
-        order.verify(old).deleteReplacedFile(directory.resolve("b.pdf"));
         order.verify(lock).unlock();
+    }
+
+    @Test
+    void keepsTheReplacementWhenALegacyFilenameRefersToTheSameFile(@TempDir Path directory) throws Exception {
+        replaceFile("b.pdf", directory);
+
+        assertThat(directory.resolve("b.pdf")).hasContent("new answer");
+    }
+
+    @Test
+    void acceptsTheUploadWhenTheReplacedFileCannotBeDeleted(@TempDir Path directory) throws Exception {
+        // a directory that is not empty cannot be deleted
+        Path otherFile = writeFile(directory.resolve("a.pdf").resolve("other.pdf"), "other answer");
+
+        assertThat(replaceFile("file-upload-exercises/3/submissions/4/a.pdf", directory).getFilePath()).isEqualTo(REPLACEMENT);
+
+        assertThat(directory.resolve("b.pdf")).hasContent("new answer");
+        assertThat(otherFile).hasContent("other answer");
     }
 
     @ParameterizedTest

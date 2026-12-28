@@ -237,13 +237,14 @@ Pass them to the DTO mapper only for responses that need them. When querying fro
 to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
 course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-Do not add a `@Transient` field for the settings to the parent. Read them from their repository and pass them
-to the methods that need them, as the grading, creation and import of a programming exercise do with its
-`SubmissionPolicy`. Some existing parents still have such fields. Hibernate leaves them empty. Use `attachTo`
-on the relevant repository and prefer the collection overload for a list, as in
-`CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
-A second save can return a merged instance without those fields. Reattach the settings or use
-`ExerciseConfigurationService.carryOver` when passing them to that instance.
+Do not add a `@Transient` field for the settings to the parent; `TransientFieldArchitectureTest` checks
+this. Read them from their repository and pass them to the methods that need them, as the grading, creation
+and import of a programming exercise do with its `SubmissionPolicy`. The team, plagiarism and channel
+settings of an exercise travel next to it in one `ExerciseSettingsDTO`: a request returns it, the create and
+import services take it, and `ExerciseConfigurationService.loadConfigurations` reads the stored values for a
+response. For a list of parents, use one query that returns the settings by parent ID, such as
+`CourseConfigurationRepository.findConfigurationsByCourseIds` or
+`TeamAssignmentConfigRepository.loadAllFor`.
 
 #### Permanent configuration rows
 
@@ -257,7 +258,7 @@ Online course settings apply while `Course.onlineCourse` is true. Tutorial group
 
 **Exercises.** After the first save, call `ExerciseConfigurationService.initialize` on creation, copy and import.
 Every exercise owns team and plagiarism settings. The repositories insert missing defaults and apply the requested
-values in place. `getTeamAssignmentConfig` exposes team settings only in team mode. When an update applies
+values in place. `TeamAssignmentConfigRepository.loadFor` returns team settings only for a team exercise. When an update applies
 settings, `ensureExistsFor` repairs a missing row. Saving the exercise alone does not save those settings.
 
 **Programming exercises.** Save build settings with `ProgrammingExerciseBuildConfigRepository.saveForExercise`.

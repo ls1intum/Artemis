@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
 import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -82,13 +83,15 @@ public class ProgrammingExerciseCodeReviewFeedbackService {
      *
      * @param participation       the student participation associated with the exercise.
      * @param programmingExercise the programming exercise object.
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @return the unchanged participation; the feedback is generated asynchronously.
      */
-    public ProgrammingExerciseStudentParticipation handleNonGradedFeedbackRequest(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise programmingExercise) {
+    public ProgrammingExerciseStudentParticipation handleNonGradedFeedbackRequest(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise programmingExercise,
+            CourseAthenaConfigDTO athenaConfig) {
         AthenaFeedbackApi api = athenaFeedbackApi.orElseThrow(() -> new ApiProfileNotPresentException(AthenaFeedbackApi.class, MODULE_FEATURE_ATHENA));
         api.checkRateLimitOrThrow(participation);
         User requestingUser = userRepository.getUser();
-        CompletableFuture.runAsync(() -> this.generateAutomaticNonGradedFeedback(participation, programmingExercise, requestingUser));
+        CompletableFuture.runAsync(() -> this.generateAutomaticNonGradedFeedback(participation, programmingExercise, athenaConfig, requestingUser));
         return participation;
     }
 
@@ -98,9 +101,11 @@ public class ProgrammingExerciseCodeReviewFeedbackService {
      *
      * @param participation       the student participation associated with the exercise.
      * @param programmingExercise the programming exercise object.
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param requestingUser      the user that requested the feedback generation
      */
-    public void generateAutomaticNonGradedFeedback(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise programmingExercise, User requestingUser) {
+    public void generateAutomaticNonGradedFeedback(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise programmingExercise,
+            CourseAthenaConfigDTO athenaConfig, User requestingUser) {
         log.debug("Using athena to generate (programming exercise) feedback request: {}", programmingExercise.getId());
 
         // athena takes over the control here
@@ -126,7 +131,7 @@ public class ProgrammingExerciseCodeReviewFeedbackService {
             log.debug("Submission id: {}", submission.getId());
 
             AthenaFeedbackApi api = athenaFeedbackApi.orElseThrow(() -> new ApiProfileNotPresentException(AthenaFeedbackApi.class, MODULE_FEATURE_ATHENA));
-            var athenaResponse = api.getProgrammingFeedbackSuggestions(programmingExercise, (ProgrammingSubmission) submission, false, requestingUser);
+            var athenaResponse = api.getProgrammingFeedbackSuggestions(programmingExercise, athenaConfig, (ProgrammingSubmission) submission, false, requestingUser);
 
             // Athena already scales credits to the exercise points. Include even suggestions hidden by the code-hint filters.
             Double maxPoints = programmingExercise.getMaxPoints();

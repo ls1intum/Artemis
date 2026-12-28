@@ -17,7 +17,6 @@ export interface FileUploadParticipation {
     initializationDate?: string;
     individualDueDate?: string;
     presentationScore?: number;
-    submissionCount?: number;
     type: string;
     testRun: boolean;
     participantName?: string;

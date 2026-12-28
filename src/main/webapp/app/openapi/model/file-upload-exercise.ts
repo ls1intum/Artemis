@@ -37,7 +37,6 @@ export interface FileUploadExercise {
     teamMode: boolean;
     teamAssignmentConfig?: FileUploadTeamAssignmentConfig;
     allowComplaintsForAutomaticAssessments?: boolean;
-    allowFeedbackRequests?: boolean;
     presentationScoreEnabled?: boolean;
     secondCorrectionEnabled?: boolean;
     gradingInstructions?: string;

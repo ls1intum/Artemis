@@ -13,6 +13,7 @@ import de.tum.cit.aet.artemis.core.service.ArchivalReportEntry;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -56,7 +57,7 @@ public class ModelingExerciseWithSubmissionsExportService extends ExerciseWithSu
      * The cast is safe: this service only exports modeling exercises.
      */
     @Override
-    protected Record exerciseDetailsForExport(Exercise exercise) {
-        return ModelingExerciseResponseDTO.forExport((ModelingExercise) exercise);
+    protected Record exerciseDetailsForExport(Exercise exercise, ExerciseSettingsDTO settings) {
+        return ModelingExerciseResponseDTO.forExport((ModelingExercise) exercise, settings);
     }
 }

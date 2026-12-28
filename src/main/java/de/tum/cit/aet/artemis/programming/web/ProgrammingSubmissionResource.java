@@ -3,10 +3,13 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +28,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -44,9 +48,9 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -388,7 +392,7 @@ public class ProgrammingSubmissionResource {
         Exercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
 
         final boolean examMode = exercise.isExamExercise();
-        List<ProgrammingSubmission> programmingSubmissions;
+        List<ProgrammingSubmissionForAssessmentDTO> programmingSubmissions;
         if (assessedByTutor) {
             User user = userRepository.getUserWithAuthorities();
             programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId, user, examMode,
@@ -398,17 +402,10 @@ public class ProgrammingSubmissionResource {
             programmingSubmissions = programmingSubmissionService.getProgrammingSubmissions(exerciseId, submittedOnly);
         }
 
-        if (!examMode) {
-            programmingSubmissions.forEach(Submission::removeNullResults);
+        if (!participationAuthCheckService.canSeeParticipantInformation(exercise)) {
+            programmingSubmissions = programmingSubmissions.stream().map(ProgrammingSubmissionForAssessmentDTO::withoutParticipantInformation).toList();
         }
-        // The nested exercise is not part of this list payload (the dashboard already holds the exercise), matching
-        // the service, which detaches it from the participations before returning them.
-        boolean hideParticipant = !participationAuthCheckService.canSeeParticipantInformation(exercise);
-        var submissionDTOs = programmingSubmissions.stream().map(submission -> {
-            var response = ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults(submission);
-            return hideParticipant ? response.withoutParticipantInformation() : response;
-        }).toList();
-        return ResponseEntity.ok().body(submissionDTOs);
+        return ResponseEntity.ok().body(programmingSubmissions);
     }
 
     /**
@@ -436,8 +433,6 @@ public class ProgrammingSubmissionResource {
         }
         final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(context.exerciseId());
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, programmingExercise, user);
-        // the code editor gates feedback suggestions on the course's Athena setting, which the reload above does not carry
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
         final var numberOfEnabledCorrectionRounds = programmingExercise.getNumberOfCorrectionRounds();
         var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
@@ -485,18 +480,20 @@ public class ProgrammingSubmissionResource {
         // round stored on the result itself. The automatic results are filtered in the mapper instead of by mutating
         // the managed submission, whose result collection is mapped with orphanRemoval.
         var resultForCorrectionRound = programmingSubmission.getResultForCorrectionRound(correctionRound);
-        List<Result> resultsForResponse;
-        if (resultForCorrectionRound == null) {
-            resultsForResponse = List.of();
-        }
-        else {
-            // the copied automatic test-case and SCA feedback lives in the JSON-ignored typed collections -
-            // attach the synthesized legacy views so the tutor sees the automatic feedback in the editor
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(resultForCorrectionRound, programmingExercise, false);
-            resultsForResponse = List.of(resultForCorrectionRound);
-        }
+        List<Result> resultsForResponse = resultForCorrectionRound == null ? List.of() : List.of(resultForCorrectionRound);
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse));
+        // the code editor gates feedback suggestions on the course's Athena setting
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse,
+                loadFeedbackForAssessment(resultsForResponse, programmingExercise), athenaConfig));
+    }
+
+    /**
+     * The manual results together with the automatic feedback that was copied to them, which the tutor sees in the editor. The exercise is passed explicitly because the results
+     * do not reach it without lazy loading.
+     */
+    private Map<Long, List<FeedbackItemDTO>> loadFeedbackForAssessment(Collection<Result> manualResults, ProgrammingExercise exercise) {
+        return manualResults.stream().collect(Collectors.toMap(Result::getId, result -> programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false)));
     }
 
     /**
@@ -527,10 +524,10 @@ public class ProgrammingSubmissionResource {
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // code editor gates the feedback suggestions on the same setting.
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
-        Long submissionId = programmingSubmissionService.selectSubmissionForAssessment(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound)
-                .orElse(null);
+        Long submissionId = programmingSubmissionService
+                .selectSubmissionForAssessment(programmingExercise, athenaConfig, !lockSubmission, programmingExercise.isExamExercise(), correctionRound).orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
@@ -546,10 +543,8 @@ public class ProgrammingSubmissionResource {
         // Only the manual results belong in the response. Filtering happens in the mapper, never by mutating the
         // managed submission, whose result collection is mapped with orphanRemoval.
         Set<Result> manualResults = submission.getManualResults();
-        // the copied automatic test-case and SCA feedback lives in the JSON-ignored typed collections -
-        // attach the synthesized legacy views so the tutor sees the automatic feedback in the editor
-        manualResults.forEach(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExercise, false));
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults));
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults,
+                loadFeedbackForAssessment(manualResults, programmingExercise), athenaConfig));
     }
 }
