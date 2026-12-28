@@ -270,9 +270,15 @@
                         </ul>
                     </details>
                     @if (!current.change) {
-                        <tumaet-ui-message severity="success" [icon]="faCircleCheck" data-testid="sandbox-suggestion-no-change">
-                            <span class="text-sm" [jhiTranslate]="prefix + 'noChange'"></span>
-                        </tumaet-ui-message>
+                        @if (current.findings?.length) {
+                            <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-no-change">
+                                <span class="text-sm" [jhiTranslate]="prefix + 'noChangeBlocked'"></span>
+                            </tumaet-ui-message>
+                        } @else {
+                            <tumaet-ui-message severity="success" [icon]="faCircleCheck" data-testid="sandbox-suggestion-no-change">
+                                <span class="text-sm" [jhiTranslate]="prefix + 'noChange'"></span>
+                            </tumaet-ui-message>
+                        }
                     }
                     <div class="flex items-start gap-2 text-sm text-muted-color">
                         <fa-icon [icon]="faCircleInfo" />

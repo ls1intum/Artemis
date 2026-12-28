@@ -716,6 +716,7 @@
                     "solutionNoTests": "Der letzte Build der Lösung hat keine Testergebnisse, daher zeigt er keinen Zugriff, den Ares2 blockiert hat. Für einen besseren Vorschlag prüfe, ob die Tests im Build der Lösung laufen, und lass erneut vorschlagen."
                 },
                 "noChange": "Der Vorschlag ändert die Sicherheitsrichtlinien nicht, daher gibt es nichts zu speichern.",
+                "noChangeBlocked": "Der Vorschlag ändert die Sicherheitsrichtlinien nicht, daher gibt es nichts zu speichern. Die als nicht erlaubt aufgeführten Zugriffe bleiben blockiert: Ändere den Code oder die Tests, die sie ausführen.",
                 "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",
                 "again": "Erneut vorschlagen",
                 "sendsAgain": "Ein neuer Vorschlag liest die Aufgabe erneut und sendet sie einschließlich der Lösung an das Sprachmodell, das deine Administration für diese Funktion eingerichtet hat.",

@@ -383,6 +383,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         );
 
         expect(element('sandbox-suggestion-no-change')).not.toBeNull();
+        expect(element('sandbox-suggestion-no-change')?.textContent).toContain(`${PREFIX}.noChange`);
+        expect(element('sandbox-suggestion-no-change')?.textContent).not.toContain(`${PREFIX}.noChangeBlocked`);
         expect(element('sandbox-suggestion-no-accesses')).not.toBeNull();
         expect(element('sandbox-suggestion-findings')).toBeNull();
         expect(element('sandbox-suggestion-no-solution-build')?.textContent).toContain(`${PREFIX}.builds.solutionMissing`);
@@ -391,6 +393,14 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(builds[1].textContent).toContain(`${PREFIX}.builds.none`);
         expect(element('sandbox-suggestion-review')).toBeNull();
         expect(comp.canReview()).toBe(false);
+    });
+
+    it('warns that nothing is to be saved while accesses that cannot be allowed stay blocked', () => {
+        openWith(succeeded({ change: undefined, assignmentChanges: [], tests: [] }));
+
+        const noChange = element('sandbox-suggestion-no-change');
+        expect(noChange?.textContent).toContain(`${PREFIX}.noChangeBlocked`);
+        expect(element('sandbox-suggestion-findings')).not.toBeNull();
     });
 
     it('names a build that failed before the tests ran, because it shows no blocked access', () => {
