@@ -11,7 +11,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseBuildConfigDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
@@ -42,20 +42,18 @@ public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exer
      *
      * @param exercise              the exercise to map
      * @param buildTimeWindow       the build time window of a programming exercise, null if there is none or the exercise is of another type
+     * @param submissionPolicy      the submission policy of a programming exercise, null if there is none or the exercise is of another type
      * @param studentParticipations the current student’s attempts and visible results
      * @return the exercise as the details page reads it
      */
-    public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow, List<DetailedParticipationDTO> studentParticipations) {
-        SubmissionPolicyDTO submissionPolicy = null;
-        if (exercise instanceof ProgrammingExercise programmingExercise) {
-            submissionPolicy = SubmissionPolicyDTO.of(programmingExercise.getSubmissionPolicy());
-        }
+    public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow, @Nullable SubmissionPolicy submissionPolicy,
+            List<DetailedParticipationDTO> studentParticipations) {
         List<QuizBatchWithPasswordDTO> quizBatches = null;
         if (exercise instanceof QuizExercise quizExercise) {
             Set<QuizBatch> batches = quizExercise.getQuizBatches();
             quizBatches = batches != null && Hibernate.isInitialized(batches) ? batches.stream().map(QuizBatchWithPasswordDTO::of).toList() : null;
         }
-        return new ExerciseDetailsExerciseDTO(ExerciseResponseDTO.of(exercise), exercise.getStudentAssignedTeamId(), submissionPolicy,
+        return new ExerciseDetailsExerciseDTO(ExerciseResponseDTO.of(exercise), exercise.getStudentAssignedTeamId(), SubmissionPolicyDTO.of(submissionPolicy),
                 UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), quizBatches, studentParticipations);
     }
 }

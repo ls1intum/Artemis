@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.tutorialgroup.domain;
 
-import static jakarta.persistence.Persistence.getPersistenceUtil;
-
 import java.time.ZonedDateTime;
 
 import jakarta.persistence.Column;
@@ -15,15 +13,11 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "tutorial_group_session")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorialGroupSession extends DomainObject {
 
     /**
@@ -77,7 +71,6 @@ public class TutorialGroupSession extends DomainObject {
      */
     @ManyToOne
     @JoinColumn(name = "tutorial_group_schedule_id")
-    @JsonIgnoreProperties(value = "tutorialGroupSessions, tutorialGroup", allowSetters = true)
     private TutorialGroupSchedule tutorialGroupSchedule;
 
     /**
@@ -85,7 +78,6 @@ public class TutorialGroupSession extends DomainObject {
      */
     @ManyToOne
     @JoinColumn(name = "tutorial_group_free_period_id")
-    @JsonIgnoreProperties(value = "tutorialGroupsConfiguration", allowSetters = true)
     private TutorialGroupFreePeriod tutorialGroupFreePeriod;
 
     /**
@@ -93,7 +85,6 @@ public class TutorialGroupSession extends DomainObject {
      */
     @ManyToOne
     @JoinColumn(name = "tutorial_group_id", nullable = false)
-    @JsonIgnoreProperties(value = "tutorialGroupSessions", allowSetters = true)
     @Parent
     private TutorialGroup tutorialGroup;
 
@@ -168,25 +159,6 @@ public class TutorialGroupSession extends DomainObject {
         if (this.tutorialGroup != null) {
             this.tutorialGroup.hidePrivacySensitiveInformation();
         }
-    }
-
-    /**
-     * Removes circular references for JSON serialization.
-     *
-     * @param tutorialGroupSession the tutorial group session to remove circular references for
-     * @return the tutorial group session without circular references
-     */
-    public static TutorialGroupSession preventCircularJsonConversion(TutorialGroupSession tutorialGroupSession) {
-        // prevent circular to json conversion
-        if (getPersistenceUtil().isLoaded(tutorialGroupSession, TutorialGroupSession_.TUTORIAL_GROUP_SCHEDULE) && tutorialGroupSession.getTutorialGroupSchedule() != null) {
-            tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroupSessions(null);
-            tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroup(null);
-        }
-        if (getPersistenceUtil().isLoaded(tutorialGroupSession, TutorialGroupSession_.TUTORIAL_GROUP) && tutorialGroupSession.getTutorialGroup() != null) {
-            tutorialGroupSession.getTutorialGroup().setTutorialGroupSessions(null);
-            tutorialGroupSession.getTutorialGroup().setTutorialGroupSchedule(null);
-        }
-        return tutorialGroupSession;
     }
 
     public Integer getAttendanceCount() {

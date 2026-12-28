@@ -7,9 +7,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import inet.ipaddr.IPAddress;
@@ -17,7 +14,6 @@ import inet.ipaddr.IPAddressString;
 
 @Entity
 @Table(name = "exam_session")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExamSession extends AbstractAuditingEntity {
 
     @ManyToOne
@@ -91,7 +87,6 @@ public class ExamSession extends AbstractAuditingEntity {
         this.ipAddress = ipAddress;
     }
 
-    @JsonIgnore
     public IPAddress getIpAddressAsIpAddress() {
         return ipAddress != null ? new IPAddressString(ipAddress).getAddress() : null;
     }

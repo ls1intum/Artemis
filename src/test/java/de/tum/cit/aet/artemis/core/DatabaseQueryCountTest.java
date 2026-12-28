@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exam.util.SubmitStudentExamRequests;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
@@ -167,7 +168,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
     private Void submitExam(StudentExam studentExam) throws Exception {
         request.postWithoutLocation("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/submit",
-                studentExam, HttpStatus.OK, null);
+                SubmitStudentExamRequests.of(studentExam), HttpStatus.OK, null);
         return null;
     }
 }

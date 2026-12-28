@@ -13,9 +13,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -26,7 +23,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "user_course_notification_status")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @IdClass(UserCourseNotificationStatus.UserCourseNotificationStatusId.class)
 public class UserCourseNotificationStatus extends AssignedIdNotificationEntity<UserCourseNotificationStatus.UserCourseNotificationStatusId> {
 
@@ -121,7 +117,6 @@ public class UserCourseNotificationStatus extends AssignedIdNotificationEntity<U
     }
 
     @Override
-    @JsonIgnore
     public UserCourseNotificationStatusId getId() {
         return new UserCourseNotificationStatusId(courseNotification.getId(), user.getId());
     }

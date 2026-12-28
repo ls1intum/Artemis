@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyRequestDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -196,10 +197,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     }
 
     private Competency createCompetencyRESTCall() throws Exception {
-        final var competencyToCreate = new Competency();
-        competencyToCreate.setTitle("CompetencyToCreateTitle");
-        competencyToCreate.setCourse(course);
-        competencyToCreate.setMasteryThreshold(42);
+        var competencyToCreate = new CourseCompetencyRequestDTO(null, "CompetencyToCreateTitle", null, null, 42, null, false);
         return request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/competencies", competencyToCreate, Competency.class, HttpStatus.CREATED);
     }
 

@@ -10,8 +10,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -22,7 +20,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  **/
 @Entity
 @Table(name = "data_export")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DataExport extends AbstractAuditingEntity {
 
     @Enumerated(EnumType.ORDINAL)

@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
@@ -263,7 +264,7 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             final var user = userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 1));
             userUtilService.changeUser(user.getLogin());
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
-            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
+            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", QuizSubmissionRequests.of(quizSubmission), HttpStatus.OK);
 
             // add another submission manually to trigger multiple submission branch of evaluateQuizSubmission
             final var studentParticipation = studentParticipationRepository.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(quizExercise.getId(), user.getId(), false)
@@ -377,8 +378,8 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
         for (int i = 0; i < NUMBER_OF_STUDENTS; i++) {
             userUtilService.changeUser(TEST_PREFIX + "student" + (i + 1));
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
-            var saved = assertThatDb(() -> request.putWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission,
-                    QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(15);
+            var saved = assertThatDb(() -> request.putWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam",
+                    QuizSubmissionRequests.of(quizSubmission), QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(15);
             assertThat(saved.submittedAnswers()).hasSize(3);
             assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") && sql.endsWith(".id=?"));
         }

@@ -54,6 +54,7 @@ import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import type { ExampleSubmissionImportRequest } from 'app/openapi/model/example-submission-import-request';
 
 @Component({
     selector: 'jhi-text-submission-assessment',
@@ -729,10 +730,10 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
     /**
      * Invokes the example submission import when useAsExampleSubmission is emitted in assessment-layout
      */
-    useStudentSubmissionAsExampleSubmission(): void {
+    useStudentSubmissionAsExampleSubmission(request: ExampleSubmissionImportRequest): void {
         if (this.submission && this.exercise) {
-            this.exampleSubmissionApi.importExampleSubmission(this.exercise.id!, this.submission.id!).subscribe({
-                next: () => this.alertService.success('artemisApp.exampleSubmission.submitSuccessful'),
+            this.exampleSubmissionApi.importExampleSubmission(this.exercise.id!, this.submission.id!, request).subscribe({
+                next: () => this.alertService.success('artemisApp.exampleSubmission.trainingDialog.success'),
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
         }

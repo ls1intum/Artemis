@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -342,7 +342,7 @@ class SubmissionUpdateParticipationScopeTest extends AbstractSpringIntegrationIn
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void restSaveIgnoresExampleSubmissionId() throws Exception {
-        ExampleSubmission example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(EXISTING_TEXT, textExercise, true));
+        ExampleParticipation example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(EXISTING_TEXT, textExercise, true));
         TextSubmission exampleSubmission = (TextSubmission) example.getSubmission();
 
         var payload = new TextSubmissionRequestDTO(exampleSubmission.getId(), UPDATE_TEXT, Language.ENGLISH, true);

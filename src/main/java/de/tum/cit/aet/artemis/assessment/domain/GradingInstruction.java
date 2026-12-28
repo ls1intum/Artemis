@@ -12,10 +12,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PreRemove;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -24,7 +20,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "grading_instruction")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class GradingInstruction extends DomainObject {
 
     // the score students get if this grading instruction is applicable
@@ -56,10 +51,8 @@ public class GradingInstruction extends DomainObject {
     private GradingCriterion gradingCriterion;
 
     @OneToMany(mappedBy = "gradingInstruction", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "gradingInstruction", allowSetters = true)
     private Set<Feedback> feedbacks = new HashSet<>();
 
-    @JsonIgnore
     public long getSortOrder() {
         return sortOrder;
     }

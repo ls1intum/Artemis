@@ -133,20 +133,18 @@ class SubmissionPolicyServiceTest {
     @Test
     void validateSubmissionPolicyCreation_activatesThePolicyWithoutStoringIt() {
         // The client sends policies inactive to keep them from taking effect while an exercise is still being created; creation is where they are turned on.
-        ProgrammingExercise exercise = new ProgrammingExercise();
         SubmissionPenaltyPolicy policy = penaltyPolicy(5, 2.0, false);
-        exercise.setSubmissionPolicy(policy);
 
-        submissionPolicyService.validateSubmissionPolicyCreation(exercise);
+        submissionPolicyService.validateSubmissionPolicyCreation(policy);
 
-        assertThat(exercise.getSubmissionPolicy().isActive()).as("a policy given at creation is active from the start").isTrue();
+        assertThat(policy.isActive()).as("a policy given at creation is active from the start").isTrue();
         // the policy holds the key to the exercise, which does not exist yet
         verifyNoInteractions(submissionPolicyRepository);
     }
 
     @Test
     void validateSubmissionPolicyCreation_forAnExerciseWithoutAPolicy_doesNothing() {
-        submissionPolicyService.validateSubmissionPolicyCreation(new ProgrammingExercise());
+        submissionPolicyService.validateSubmissionPolicyCreation(null);
 
         verifyNoInteractions(submissionPolicyRepository);
     }
@@ -187,40 +185,35 @@ class SubmissionPolicyServiceTest {
     void removeSubmissionPolicyFromProgrammingExercise_deletesThePolicy() {
         ProgrammingExercise exercise = new ProgrammingExercise();
         exercise.setId(3L);
-        exercise.setSubmissionPolicy(lockRepositoryPolicy(5, true));
 
         submissionPolicyService.removeSubmissionPolicyFromProgrammingExercise(exercise);
 
         verify(submissionPolicyRepository).deleteByProgrammingExerciseId(3L);
-        assertThat(exercise.getSubmissionPolicy()).as("the exercise no longer has a policy").isNull();
     }
 
     @Test
     void updateSubmissionPolicy_forATypeChange_replacesThePolicyByAnActiveOne() {
         ProgrammingExercise exercise = new ProgrammingExercise();
-        exercise.setSubmissionPolicy(lockRepositoryPolicy(10, true));
         SubmissionPenaltyPolicy newPolicy = penaltyPolicy(4, 2.0, false);
         when(submissionPolicyRepository.replaceFor(exercise, newPolicy)).thenReturn(newPolicy);
 
-        SubmissionPolicy replacementPolicy = submissionPolicyService.updateSubmissionPolicy(exercise, newPolicy);
+        SubmissionPolicy replacementPolicy = submissionPolicyService.updateSubmissionPolicy(exercise, lockRepositoryPolicy(10, true), newPolicy);
 
         assertThat(replacementPolicy).isSameAs(newPolicy);
         assertThat(replacementPolicy.isActive()).isTrue();
-        assertThat(exercise.getSubmissionPolicy()).as("the exercise carries the replacement").isSameAs(newPolicy);
         verify(submissionPolicyRepository, never()).save(any(SubmissionPolicy.class));
     }
 
     @Test
-    void updateSubmissionPolicy_forATypeChange_whenTheReplacementFails_leavesTheExercisePolicyUntouched() {
+    void updateSubmissionPolicy_forATypeChange_whenTheReplacementFails_leavesTheOriginalPolicyUntouched() {
         ProgrammingExercise exercise = new ProgrammingExercise();
         LockRepositoryPolicy originalPolicy = lockRepositoryPolicy(10, true);
-        exercise.setSubmissionPolicy(originalPolicy);
         SubmissionPenaltyPolicy newPolicy = penaltyPolicy(4, 2.0, true);
         when(submissionPolicyRepository.replaceFor(exercise, newPolicy)).thenThrow(new IllegalStateException("insert failed"));
 
-        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> submissionPolicyService.updateSubmissionPolicy(exercise, newPolicy));
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> submissionPolicyService.updateSubmissionPolicy(exercise, originalPolicy, newPolicy));
 
-        assertThat(exercise.getSubmissionPolicy()).as("the exercise keeps its policy when the replacement cannot be stored").isSameAs(originalPolicy);
+        assertThat(originalPolicy.getSubmissionLimit()).isEqualTo(10);
         assertThat(originalPolicy.isActive()).isTrue();
     }
 

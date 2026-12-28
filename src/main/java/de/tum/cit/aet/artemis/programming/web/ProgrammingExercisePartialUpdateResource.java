@@ -205,10 +205,10 @@ public class ProgrammingExercisePartialUpdateResource {
             // we saved a problem statement with test ids instead of test names. For easier editing we send a problem statement with test names to the client:
             programmingExerciseTaskService.replaceTestIdsWithNames(updatedProgrammingExercise);
             teamAssignmentConfigRepository.attachTo(updatedProgrammingExercise);
-            submissionPolicyRepository.attachTo(updatedProgrammingExercise);
             return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, updatedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(updatedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId()),
+                            submissionPolicyRepository.findByProgrammingExerciseId(updatedProgrammingExercise.getId())));
         }
     }
 

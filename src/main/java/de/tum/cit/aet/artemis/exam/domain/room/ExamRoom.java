@@ -16,9 +16,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.springframework.context.annotation.Conditional;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
-
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 @Conditional(ExamEnabled.class)
 @Entity
 @Table(name = "exam_room")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Shared infrastructure, reused across exams.")
 public class ExamRoom extends AbstractAuditingEntity {
 
@@ -79,14 +75,12 @@ public class ExamRoom extends AbstractAuditingEntity {
      * A layout strategy describes how students can be distributed throughout this exam room.
      */
     @OneToMany(mappedBy = "examRoom", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonManagedReference
     private List<LayoutStrategy> layoutStrategies = new ArrayList<>();
 
     /**
      * All exams this exam room is used in.
      */
     @OneToMany(mappedBy = "examRoom", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonManagedReference("examRoomExamAssignments_room")
     private Set<ExamRoomExamAssignment> examRoomExamAssignments = new HashSet<>();
 
     public String getName() {

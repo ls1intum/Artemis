@@ -8,14 +8,11 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "plagiarism_submission_element")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismSubmissionElement extends DomainObject {
 
     @ManyToOne(optional = false)

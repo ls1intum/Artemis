@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
@@ -212,7 +213,7 @@ class ExerciseWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILo
             exerciseForUpdate.setDueDate(newDueDate);
 
             final var endpoint = "/api/programming/programming-exercises/timeline";
-            request.putWithResponseBody(endpoint, exerciseForUpdate, ProgrammingExercise.class, HttpStatus.OK);
+            request.putWithResponseBody(endpoint, ProgrammingRequests.timeline(exerciseForUpdate), ProgrammingExercise.class, HttpStatus.OK);
 
             // Wait for async update from the endpoint to complete and verify Weaviate has the updated due date
             awaitIndexing(() -> {
