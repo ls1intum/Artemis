@@ -50,13 +50,14 @@ import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -709,7 +710,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     /**
-     * The LAZY {@code exerciseVariantGroup} serializes an unfetched proxy as {@code null} (Hibernate7Module), so a read path
+     * The LAZY {@code exerciseVariantGroup} stays absent from the response when it was not fetched, so a read path
      * that forgets to fetch it fails silently. These tests assert on the serialized HTTP response — a repository call would
      * hand back a proxy and pass even when the JSON is null.
      */
@@ -744,22 +745,25 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         QuizExercise quiz = addQuizToCourse(QuizMode.INDIVIDUAL);
         assignToGroup(quiz.getId(), created.id());
 
-        QuizExerciseWithQuestionsDTO loaded = request.get("/api/quiz/quiz-exercises/" + quiz.getId(), HttpStatus.OK, QuizExerciseWithQuestionsDTO.class);
+        QuizExerciseDetailsDTO loaded = request.get("/api/quiz/quiz-exercises/" + quiz.getId(), HttpStatus.OK, QuizExerciseDetailsDTO.class);
 
-        assertThat(loaded.quizExerciseWithoutQuestionsDTO().exerciseVariantGroup()).isNotNull();
-        assertThat(loaded.quizExerciseWithoutQuestionsDTO().exerciseVariantGroup().maxPoints()).isEqualTo(100.0);
+        assertThat(loaded.quizExercise().exerciseVariantGroup()).isNotNull();
+        assertThat(loaded.quizExercise().exerciseVariantGroup().maxPoints()).isEqualTo(100.0);
     }
 
-    /** The programming edit page serializes the entity, so it carries the association only if fetched. */
+    /** The programming exercise edit page is a DTO, so like the text one it must map the group explicitly. */
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testProgrammingExerciseEndpointSerializesVariantGroup() throws Exception {
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
         createGroupAsEditorFor(programmingExercise.getId());
 
-        ProgrammingExercise loaded = request.get("/api/programming/programming-exercises/" + programmingExercise.getId(), HttpStatus.OK, ProgrammingExercise.class);
+        ProgrammingExerciseResponseDTO loaded = request.get("/api/programming/programming-exercises/" + programmingExercise.getId(), HttpStatus.OK,
+                ProgrammingExerciseResponseDTO.class);
 
-        assertVariantGroupPresent(loaded);
+        assertThat(loaded.exerciseVariantGroup()).isNotNull();
+        assertThat(loaded.exerciseVariantGroup().maxPoints()).isEqualTo(100.0);
+        assertThat(loaded.exerciseVariantGroup().title()).isEqualTo("Loop variants");
     }
 
     /** The modeling exercise edit page is a DTO, so like the text one it must map the group explicitly. */
@@ -842,12 +846,6 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     /** The association is LAZY, so an unfetched read path serializes it as null rather than throwing — assert it is really there. */
-    private static void assertVariantGroupPresent(Exercise loaded) {
-        assertThat(loaded.getExerciseVariantGroup()).isNotNull();
-        assertThat(loaded.getExerciseVariantGroup().getMaxPoints()).isEqualTo(100.0);
-        assertThat(loaded.getExerciseVariantGroup().getTitle()).isEqualTo("Loop variants");
-    }
-
     private static void assertVariantGroupPresent(CourseManagementExerciseDTO loaded) {
         assertThat(loaded.exerciseVariantGroup()).isNotNull();
         assertThat(loaded.exerciseVariantGroup().maxPoints()).isEqualTo(100.0);
@@ -927,7 +925,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         FileUploadExercise toUpdate = (FileUploadExercise) exerciseRepository.findByIdElseThrow(fileUploadExercise.getId());
         applyDifferentTimelineAndTitle(toUpdate);
 
-        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), UpdateFileUploadExerciseDTO.of(toUpdate), FileUploadExercise.class,
+        request.putWithResponseBody("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId(), UpdateFileUploadExerciseDTO.of(toUpdate), FileUploadExerciseDTO.class,
                 HttpStatus.OK);
 
         assertTimelinePinnedToGroupAndTitleUpdated(fileUploadExercise.getId(), timeline);

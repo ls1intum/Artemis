@@ -32,7 +32,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param bonusPoints                            the bonus points achievable
  * @param assessmentType                         the assessment type (e.g. MANUAL, SEMI_AUTOMATIC)
  * @param allowComplaintsForAutomaticAssessments whether complaints are allowed for automatic assessments
- * @param allowFeedbackRequests                  whether feedback requests are allowed
+ *
  * @param type                                   the type of the exercise (should be FILE_UPLOAD)
  * @param filePattern                            the file pattern allowed for upload
  * @param teamMode                               whether the exercise is a team exercise
@@ -47,8 +47,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record FileUploadExerciseContextDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, @Nullable String problemStatement,
         @Nullable String gradingInstructions, @Nullable String exampleSolution, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate,
         @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, @Nullable AssessmentType assessmentType,
-        @Nullable Boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean allowFeedbackRequests, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExerciseType type,
-        @Nullable String filePattern, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Nullable Boolean isAtLeastTutor, @Nullable Boolean isAtLeastEditor,
+        @Nullable Boolean allowComplaintsForAutomaticAssessments, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExerciseType type, @Nullable String filePattern,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Nullable Boolean isAtLeastTutor, @Nullable Boolean isAtLeastEditor,
         @Nullable Boolean isAtLeastInstructor, @Nullable FileUploadCourseContextDTO course, @Nullable FileUploadExerciseGroupContextDTO exerciseGroup,
         @Nullable List<GradingCriterionDTO> gradingCriteria) {
 
@@ -98,8 +98,7 @@ public record FileUploadExerciseContextDTO(@Schema(requiredMode = Schema.Require
 
         return new FileUploadExerciseContextDTO(exercise.getId(), exercise.getTitle(), exercise.getProblemStatement(), exercise.getGradingInstructions(),
                 exercise.getExampleSolution(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getMaxPoints(),
-                exercise.getBonusPoints(), exercise.getAssessmentType(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getAllowFeedbackRequests(),
-                exercise.getExerciseType(), exercise.getFilePattern(), exercise.isTeamMode(), isAtLeastTutor, isAtLeastEditor, isAtLeastInstructor, courseDTO, exerciseGroupDTO,
-                gradingCriteriaDTOs);
+                exercise.getBonusPoints(), exercise.getAssessmentType(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getExerciseType(),
+                exercise.getFilePattern(), exercise.isTeamMode(), isAtLeastTutor, isAtLeastEditor, isAtLeastInstructor, courseDTO, exerciseGroupDTO, gradingCriteriaDTOs);
     }
 }

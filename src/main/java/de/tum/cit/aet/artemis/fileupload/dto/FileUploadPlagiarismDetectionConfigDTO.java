@@ -1,10 +1,13 @@
 package de.tum.cit.aet.artemis.fileupload.dto;
 
+import static java.util.Objects.requireNonNullElse;
+
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 
 /**
  * DTO for plagiarism-detection settings of a file upload exercise.
@@ -27,36 +30,22 @@ public record FileUploadPlagiarismDetectionConfigDTO(@Nullable Boolean continuou
      * @param config the configuration to map
      * @return the mapped configuration
      */
-    public static FileUploadPlagiarismDetectionConfigDTO of(PlagiarismDetectionConfig config) {
-        return new FileUploadPlagiarismDetectionConfigDTO(config.isContinuousPlagiarismControlEnabled(), config.isContinuousPlagiarismControlPostDueDateChecksEnabled(),
-                config.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(), config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
+    public static FileUploadPlagiarismDetectionConfigDTO of(PlagiarismDetectionConfigDTO config) {
+        return new FileUploadPlagiarismDetectionConfigDTO(config.continuousPlagiarismControlEnabled(), config.continuousPlagiarismControlPostDueDateChecksEnabled(),
+                config.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(), config.similarityThreshold(), config.minimumScore(), config.minimumSize());
     }
 
     /**
-     * Creates a new configuration and overlays all values supplied by the request onto the current defaults.
+     * Returns the settings of a create or import request; a value that the request leaves out gets the current default.
      *
-     * @return a new plagiarism-detection configuration
+     * @return the requested plagiarism-detection settings
      */
-    public PlagiarismDetectionConfig toEntity() {
-        PlagiarismDetectionConfig config = PlagiarismDetectionConfig.createDefault();
-        if (continuousPlagiarismControlEnabled != null) {
-            config.setContinuousPlagiarismControlEnabled(continuousPlagiarismControlEnabled);
-        }
-        if (continuousPlagiarismControlPostDueDateChecksEnabled != null) {
-            config.setContinuousPlagiarismControlPostDueDateChecksEnabled(continuousPlagiarismControlPostDueDateChecksEnabled);
-        }
-        if (continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod != null) {
-            config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod);
-        }
-        if (similarityThreshold != null) {
-            config.setSimilarityThreshold(similarityThreshold);
-        }
-        if (minimumScore != null) {
-            config.setMinimumScore(minimumScore);
-        }
-        if (minimumSize != null) {
-            config.setMinimumSize(minimumSize);
-        }
-        return config;
+    public PlagiarismDetectionConfigDTO toPlagiarismDetectionConfigDTO() {
+        PlagiarismDetectionConfig defaults = PlagiarismDetectionConfig.createDefault();
+        return new PlagiarismDetectionConfigDTO(null, requireNonNullElse(continuousPlagiarismControlEnabled, defaults.isContinuousPlagiarismControlEnabled()),
+                requireNonNullElse(continuousPlagiarismControlPostDueDateChecksEnabled, defaults.isContinuousPlagiarismControlPostDueDateChecksEnabled()),
+                requireNonNullElse(continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod, defaults.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()),
+                requireNonNullElse(similarityThreshold, defaults.getSimilarityThreshold()), requireNonNullElse(minimumScore, defaults.getMinimumScore()),
+                requireNonNullElse(minimumSize, defaults.getMinimumSize()));
     }
 }

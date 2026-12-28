@@ -4,9 +4,11 @@ import java.io.Serializable;
 import java.time.ZonedDateTime;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
@@ -58,9 +60,10 @@ public record ModelingExerciseExamGroupDTO(@Schema(requiredMode = Schema.Require
      * only ever sees a genuinely uninitialized course on paths that do not need it.
      *
      * @param exerciseGroup the exercise group (may be {@code null})
+     * @param athenaConfig  the Athena settings of the exam's course, or {@code null} if the response does not report them
      * @return the reference, or {@code null} if the input was {@code null}
      */
-    public static ModelingExerciseExamGroupDTO of(ExerciseGroup exerciseGroup) {
+    public static ModelingExerciseExamGroupDTO of(ExerciseGroup exerciseGroup, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (exerciseGroup == null) {
             return null;
         }
@@ -68,7 +71,8 @@ public record ModelingExerciseExamGroupDTO(@Schema(requiredMode = Schema.Require
         if (exam == null) {
             return new ModelingExerciseExamGroupDTO(exerciseGroup.getId(), exerciseGroup.getTitle(), exerciseGroup.getIsMandatory(), null);
         }
-        CourseForQuizExerciseDTO course = Hibernate.isInitialized(exam.getCourse()) && exam.getCourse() != null ? CourseForQuizExerciseDTO.of(exam.getCourse()) : null;
+        CourseForQuizExerciseDTO course = Hibernate.isInitialized(exam.getCourse()) && exam.getCourse() != null ? CourseForQuizExerciseDTO.of(exam.getCourse(), athenaConfig)
+                : null;
         ExamReferenceDTO examRef = new ExamReferenceDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(),
                 exam.getNumberOfCorrectionRoundsInExam(), course);
         return new ModelingExerciseExamGroupDTO(exerciseGroup.getId(), exerciseGroup.getTitle(), exerciseGroup.getIsMandatory(), examRef);

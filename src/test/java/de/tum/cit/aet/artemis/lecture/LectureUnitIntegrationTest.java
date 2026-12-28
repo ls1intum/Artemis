@@ -191,8 +191,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         var unit = (LectureDetailsDTO.TextUnitDTO) request.get("/api/lecture/lecture-units/" + textUnit.getId(), HttpStatus.OK, LectureDetailsDTO.LectureUnitDetailsDTO.class);
 

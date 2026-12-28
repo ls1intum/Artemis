@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -984,9 +985,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise.setCategories(new HashSet<>(Set.of("{\"category\":\"homework\"}")));
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
-        // the export endpoint hands the service an exercise loaded with its configurations, so the test does the same
-        var exerciseToExport = exerciseUtilService
-                .attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId()));
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1006,14 +1005,14 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         assertThat(importRequest.packageName()).isEqualTo(programmingExercise.getPackageName());
         assertThat(importRequest.allowOfflineIde()).isEqualTo(programmingExercise.isAllowOfflineIde());
         assertThat(importRequest.buildConfig()).as("the build configuration is part of the create form").isNotNull();
-        assertThat(importRequest.buildConfig().buildScript()).isEqualTo(programmingExerciseUtilService.buildConfigOf(exerciseToExport).getBuildScript());
+        assertThat(importRequest.buildConfig().buildScript()).as("a stored build configuration has no build script").isNull();
 
         // The import creates a new exercise, so it must build fresh configurations instead of adopting the ids of the
         // exported exercise's configuration rows.
-        var importedExercise = importRequest.toEntity();
-        assertThat(importedExercise.getPlagiarismDetectionConfig()).isNotNull();
-        assertThat(importedExercise.getPlagiarismDetectionConfig().getId()).as("the imported plagiarism configuration does not adopt an id").isNull();
-        assertThat(importedExercise.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(exerciseToExport.getPlagiarismDetectionConfig().getSimilarityThreshold());
+        var importedConfig = ProgrammingExerciseRequestDTO.settingsOf(importRequest).plagiarismDetectionConfig();
+        assertThat(importedConfig).isNotNull();
+        assertThat(importedConfig.id()).as("the imported plagiarism configuration does not adopt an id").isNull();
+        assertThat(importedConfig.similarityThreshold()).isEqualTo(exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getSimilarityThreshold());
     }
 
     /**
@@ -1029,10 +1028,10 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = exerciseUtilService.attachTeamAssignmentConfig(
-                exerciseUtilService.attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId())));
-        assertThat(exerciseToExport.getPlagiarismDetectionConfig().getId()).isNotNull();
-        assertThat(exerciseToExport.getTeamAssignmentConfig().getId()).isNotNull();
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var storedPlagiarismConfig = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
+        assertThat(storedPlagiarismConfig.getId()).isNotNull();
+        assertThat(exerciseUtilService.teamAssignmentConfigOf(programmingExercise.getId()).getId()).isNotNull();
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1041,7 +1040,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         assertThat(written.get("plagiarismDetectionConfig").get("id")).as("the exported plagiarism configuration carries no id").isNull();
         assertThat(written.get("teamAssignmentConfig").get("id")).as("the exported team assignment configuration carries no id").isNull();
         // the settings themselves survive, only the identity is gone
-        assertThat(written.get("plagiarismDetectionConfig").get("similarityThreshold").asInt()).isEqualTo(exerciseToExport.getPlagiarismDetectionConfig().getSimilarityThreshold());
+        assertThat(written.get("plagiarismDetectionConfig").get("similarityThreshold").asInt()).isEqualTo(storedPlagiarismConfig.getSimilarityThreshold());
         assertThat(written.get("teamAssignmentConfig").get("maxTeamSize").asInt()).isEqualTo(10);
     }
 
@@ -1059,9 +1058,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = exerciseUtilService.attachTeamAssignmentConfig(
-                exerciseUtilService.attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId())));
-        Long sourceConfigId = exerciseToExport.getPlagiarismDetectionConfig().getId();
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        Long sourceConfigId = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getId();
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1069,24 +1067,29 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         var importRequest = JsonObjectMapper.get().readValue(details, ImportProgrammingExerciseRequestDTO.class);
 
         // what the older mapper does with the request: copy the id, then copy the settings
+        var requested = importRequest.plagiarismDetectionConfig();
         PlagiarismDetectionConfig adopted = new PlagiarismDetectionConfig();
-        adopted.setId(importRequest.plagiarismDetectionConfig().id());
-        importRequest.plagiarismDetectionConfig().applyTo(adopted);
+        adopted.setId(requested.id());
+        adopted.setContinuousPlagiarismControlEnabled(requested.continuousPlagiarismControlEnabled());
+        adopted.setContinuousPlagiarismControlPostDueDateChecksEnabled(requested.continuousPlagiarismControlPostDueDateChecksEnabled());
+        adopted.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(requested.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod());
+        adopted.setSimilarityThreshold(requested.similarityThreshold());
+        adopted.setMinimumScore(requested.minimumScore());
+        adopted.setMinimumSize(requested.minimumSize());
         assertThat(adopted.getId()).as("the copied configuration stays transient, so the importing instance inserts its own row").isNull();
 
         ProgrammingExercise imported = importRequest.toEntity();
-        imported.setPlagiarismDetectionConfig(adopted);
         imported.setId(null);
         imported.setShortName(programmingExercise.getShortName() + "imp");
         imported.setTitle(programmingExercise.getTitle() + " imported");
         imported.setCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMember());
         var saved = programmingExerciseRepository.save(imported);
-        exerciseUtilService.savePlagiarismDetectionConfig(saved, imported.getPlagiarismDetectionConfig());
+        exerciseUtilService.savePlagiarismDetectionConfig(saved, adopted);
 
-        assertThat(saved.getPlagiarismDetectionConfig().getId()).as("the import created its own configuration row").isNotNull().isNotEqualTo(sourceConfigId);
-        var source = exerciseUtilService
-                .attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId()));
-        assertThat(source.getPlagiarismDetectionConfig().getId()).as("the exported exercise keeps its own configuration row").isEqualTo(sourceConfigId);
+        assertThat(exerciseUtilService.plagiarismDetectionConfigOf(saved.getId()).getId()).as("the import created its own configuration row").isNotNull()
+                .isNotEqualTo(sourceConfigId);
+        assertThat(exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getId()).as("the exported exercise keeps its own configuration row")
+                .isEqualTo(sourceConfigId);
     }
 
     /**
@@ -1101,8 +1104,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         createAndSeedBaseRepositories();
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         seedAuxiliaryRepository("solutionhints", Map.of("hints/Hint.java", "public class Hint {}"));
-        var exerciseToExport = exerciseUtilService
-                .attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId()));
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1140,8 +1142,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = exerciseUtilService.attachTeamAssignmentConfig(
-                exerciseUtilService.attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId())));
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
         // No export query loads participations today. They are put on the exercise here so that the file is what the
         // projection decides rather than what a query happened to fetch: a wider graph must not leak student work.
         var studentParticipations = seedStudentParticipations(TEST_PREFIX + "student1");
@@ -1222,8 +1223,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise.setGradingCriteria(criteria);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = exerciseUtilService.attachTeamAssignmentConfig(
-                exerciseUtilService.attachPlagiarismDetectionConfig(programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId())));
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
         assertThat(exerciseToExport.getGradingCriteria()).hasSize(2);
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());

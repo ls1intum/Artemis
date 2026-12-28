@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestRequesterDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseRepository.NewCourse;
 import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
@@ -507,7 +508,7 @@ public class CourseRequestService {
         return sb.toString();
     }
 
-    private Course buildCourseFromRequest(CourseRequest request) {
+    private NewCourse buildCourseFromRequest(CourseRequest request) {
         return buildCourse(request, request.getTitle(), request.getShortName(), request.isTestCourse(), null);
     }
 
@@ -515,13 +516,13 @@ public class CourseRequestService {
      * Builds the test course that comes with the requested course: the same course with the title and short name of a test course, in red. The requester is guided through
      * the setup of the requested course, so the test course is marked as onboarded and its link in the email opens the management page instead of a second setup wizard.
      */
-    private Course buildAdditionalTestCourse(CourseRequest request) {
-        Course testCourse = buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
-        testCourse.setOnboardingDone(true);
+    private NewCourse buildAdditionalTestCourse(CourseRequest request) {
+        NewCourse testCourse = buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+        testCourse.course().setOnboardingDone(true);
         return testCourse;
     }
 
-    private Course buildCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
+    private NewCourse buildCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
         Course course = new Course();
 
         course.setTitle(title);
@@ -535,8 +536,6 @@ public class CourseRequestService {
         // retention period). Persisting the request's "not grade relevant" would shorten the retention if the course is later turned into a regular one.
         CourseConfiguration configuration = new CourseConfiguration();
         configuration.setGradeRelevant(testCourse || request.isGradeRelevant());
-        configuration.setCourse(course);
-        course.setCourseConfiguration(configuration);
         course.setOnlineCourse(Boolean.FALSE);
         course.setEnrollmentEnabled(Boolean.FALSE);
         course.setLearningPathsEnabled(false);
@@ -567,16 +566,16 @@ public class CourseRequestService {
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(course);
         CourseValidator.validateAccuracyOfScores(course);
 
-        return course;
+        return new NewCourse(course, configuration);
     }
 
     /**
      * Stores the courses of a request, creates their default channels and makes the requester an instructor of each of them. Several courses are stored together or not at
      * all, a single course is stored as before.
      */
-    private List<Course> createCourses(CourseRequest request, Course... courses) {
-        List<Course> createdCourses = courses.length > 1 ? courseRepository.saveAllWithDefaultConfigurations(List.of(courses))
-                : List.of(courseRepository.saveWithDefaultConfigurations(courses[0]));
+    private List<Course> createCourses(CourseRequest request, NewCourse... newCourses) {
+        List<Course> createdCourses = newCourses.length > 1 ? courseRepository.createAllWithConfigurations(List.of(newCourses))
+                : List.of(courseRepository.createWithConfiguration(newCourses[0].course(), newCourses[0].requestedConfiguration()));
 
         User requester = request.getRequester() != null ? userRepository.findByIdWithAuthoritiesElseThrow(request.getRequester().getId()) : null;
         for (Course createdCourse : createdCourses) {

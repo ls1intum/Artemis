@@ -428,12 +428,13 @@ public class StudentExamResource {
 
         log.info("getStudentExamForSummary done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(), user.getLogin());
         // Only a practice exam or test run summary offers the AI feedback request - the client hides the button for anything else and
-        // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the (lazy) Athena configuration.
+        // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the Athena configuration.
         // A test run is an attempt on a real exam, so it has to be named here separately rather than covered by the exam mode.
+        Boolean athenaFormativeFeedbackEnabled = null;
         if (!studentExam.getExam().getExamMode().isReal() || studentExam.isTestRun()) {
-            courseAthenaConfigRepository.attachTo(studentExam.getExam().getCourse());
+            athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId()).formativeFeedbackEnabled();
         }
-        return ResponseEntity.ok(StudentExamForSummaryDTO.of(studentExam));
+        return ResponseEntity.ok(StudentExamForSummaryDTO.of(studentExam, athenaFormativeFeedbackEnabled));
     }
 
     /**

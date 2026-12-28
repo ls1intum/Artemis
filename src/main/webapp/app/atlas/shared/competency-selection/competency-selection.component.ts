@@ -233,8 +233,8 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
 
     private loadCourseCompetencies(courseId: number): void {
         this.courseCompetencyService.getAllForCourse(courseId).subscribe({
-            next: (response) => {
-                this.setCompetencyLinks(response.body!);
+            next: (competencies) => {
+                this.setCompetencyLinks(competencies);
                 // Apply links received while the request was pending.
                 if (this.pendingRefreshLinks) {
                     this.refreshWithLinks(this.pendingRefreshLinks);

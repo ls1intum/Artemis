@@ -291,11 +291,11 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     void testUpdateExamUser_DidCheckFields() throws Exception {
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, false, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
     }
 
     @ParameterizedTest
@@ -428,12 +428,12 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     void testUpdateExamUserDidCheckFieldsAndSigningImage() throws Exception {
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, true, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
-        assertThat(examUser.getSigningImagePath()).isNotNull();
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
+        assertThat(examUser.signingImagePath()).isNotNull();
     }
 
     @Test
@@ -447,13 +447,13 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, true, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
-        assertThat(examUser.getSigningImagePath()).isNotEmpty();
-        assertThat(request.getFile(ARTEMIS_FILE_PATH_PREFIX + examUser.getSigningImagePath(), HttpStatus.OK)).isNotEmpty();
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
+        assertThat(examUser.signingImagePath()).isNotEmpty();
+        assertThat(request.getFile(ARTEMIS_FILE_PATH_PREFIX + examUser.signingImagePath(), HttpStatus.OK)).isNotEmpty();
 
         // Switch back to student2
         userUtilService.changeUser(TEST_PREFIX + "student2");

@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.hyperion.api.dtos.ParticipationReservation;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
@@ -181,13 +182,14 @@ public class ProgrammingExerciseImportService {
      * @param sourceExercise                      the exercise to copy
      * @param newExercise                         the exercise the copy is written into
      * @param submissionPolicy                    the submission policy of the copy, or {@code null} for none
+     * @param settings                            the team assignment, plagiarism detection and channel settings of the copy
      * @param recreateBuildPlans                  if the build plans should be recreated
      * @param setTestCaseVisibilityToAfterDueDate if the test case visibility should be set to {@link Visibility#AFTER_DUE_DATE}
      * @return the imported programming exercise
      */
     public ProgrammingExercise importProgrammingExercise(ProgrammingExercise sourceExercise, @NonNull ProgrammingExercise newExercise, @Nullable SubmissionPolicy submissionPolicy,
-            boolean recreateBuildPlans, boolean setTestCaseVisibilityToAfterDueDate) {
-        return importGuarded(sourceExercise, null, newExercise, null, submissionPolicy, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+            ExerciseSettingsDTO settings, boolean recreateBuildPlans, boolean setTestCaseVisibilityToAfterDueDate) {
+        return importGuarded(sourceExercise, null, newExercise, null, submissionPolicy, settings, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
     }
 
     /**
@@ -199,18 +201,19 @@ public class ProgrammingExerciseImportService {
      * @param sourceBuildConfig                   the stored build configuration of the source exercise
      * @param newBuildConfig                      the build configuration the request carries, or {@code null} to copy the source's
      * @param submissionPolicy                    the submission policy the request carries, or {@code null} for none
+     * @param settings                            the team assignment, plagiarism detection and channel settings the request carries
      * @param recreateBuildPlans                  if the build plans should be recreated
      * @param setTestCaseVisibilityToAfterDueDate if the test case visibility should be set to {@link Visibility#AFTER_DUE_DATE}
      * @return the imported programming exercise
      */
     public ProgrammingExercise importProgrammingExercise(ProgrammingExercise sourceExercise, ProgrammingExerciseBuildConfig sourceBuildConfig,
             @NonNull ProgrammingExercise newExercise, @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy,
-            boolean recreateBuildPlans, boolean setTestCaseVisibilityToAfterDueDate) {
-        return importGuarded(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+            ExerciseSettingsDTO settings, boolean recreateBuildPlans, boolean setTestCaseVisibilityToAfterDueDate) {
+        return importGuarded(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy, settings, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
     }
 
     private ProgrammingExercise importGuarded(ProgrammingExercise sourceExercise, @Nullable ProgrammingExerciseBuildConfig sourceBuildConfig, ProgrammingExercise newExercise,
-            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, boolean recreateBuildPlans,
+            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean recreateBuildPlans,
             boolean setTestCaseVisibilityToAfterDueDate) {
         long sourceId = sourceExercise.getId();
         var coordination = sourceExercise.isExamExercise() ? Optional.<HyperionExerciseMutationApi>empty() : mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled);
@@ -229,14 +232,15 @@ public class ProgrammingExerciseImportService {
             else if (sourceBuildConfig == null) {
                 sourceBuildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(sourceExercise.getId());
             }
-            return importCoordinated(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+            return importCoordinated(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy, settings, recreateBuildPlans,
+                    setTestCaseVisibilityToAfterDueDate);
         }
     }
 
     private ProgrammingExercise importCoordinated(ProgrammingExercise sourceExercise, ProgrammingExerciseBuildConfig sourceBuildConfig, ProgrammingExercise newExercise,
-            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, boolean recreateBuildPlans,
+            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean recreateBuildPlans,
             boolean setTestCaseVisibilityToAfterDueDate) {
-        ProgrammingExercise prepared = prepareImport(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy);
+        ProgrammingExercise prepared = prepareImport(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy, settings);
         return completeImport(sourceExercise, prepared, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
     }
 
@@ -249,17 +253,19 @@ public class ProgrammingExerciseImportService {
      * @param newExercise       destination metadata
      * @param newBuildConfig    optional destination configuration
      * @param submissionPolicy  optional submission policy of the destination
+     * @param settings          team assignment, plagiarism detection and channel settings of the destination
      * @return persisted destination with its import associations
      */
     public ProgrammingExercise prepareImport(ProgrammingExercise sourceExercise, ProgrammingExerciseBuildConfig sourceBuildConfig, ProgrammingExercise newExercise,
-            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy) {
+            @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings) {
         newExercise.validatePointPrecision(newExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), null, null);
         // remove all non-alphanumeric characters from the short name. This gets already done in the client, but we do it again here to be sure
         newExercise.setShortName(NON_ALPHANUMERIC.matcher(newExercise.getShortName()).replaceAll(""));
         newExercise.generateAndSetProjectKey();
         programmingExerciseValidationService.checkIfProjectExists(newExercise);
 
-        newExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy);
+        newExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig, submissionPolicy,
+                settings);
         if (automaticAfterDueDateService.isPresent()) {
             var storedBuildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(newExercise.getId());
             final ZonedDateTime computedBuildAndTestDate = automaticAfterDueDateService.orElseThrow().computeBuildAndTestDate(newExercise, storedBuildConfig);

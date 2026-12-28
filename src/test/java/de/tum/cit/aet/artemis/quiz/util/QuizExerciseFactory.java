@@ -84,7 +84,6 @@ public class QuizExerciseFactory {
         quizExercise.setProblemStatement(null);
         quizExercise.setGradingInstructions(null);
         quizExercise.setPresentationScoreEnabled(false);
-        quizExercise.setAllowedNumberOfAttempts(1);
         quizExercise.setDuration(duration);
         quizExercise.setRandomizeQuestionOrder(true);
         quizExercise.setQuizMode(QuizMode.SYNCHRONIZED);
@@ -284,7 +283,6 @@ public class QuizExerciseFactory {
         quizExercise.setProblemStatement(null);
         quizExercise.setGradingInstructions(null);
         quizExercise.setPresentationScoreEnabled(false);
-        quizExercise.setAllowedNumberOfAttempts(1);
         quizExercise.setDuration(120);
         quizExercise.setRandomizeQuestionOrder(true);
         quizExercise.setQuizMode(quizMode);
@@ -379,7 +377,6 @@ public class QuizExerciseFactory {
         quizExercise.setProblemStatement(null);
         quizExercise.setGradingInstructions(null);
         quizExercise.setPresentationScoreEnabled(false);
-        quizExercise.setAllowedNumberOfAttempts(1);
         quizExercise.setDuration(10);
         quizExercise.setRandomizeQuestionOrder(true);
 

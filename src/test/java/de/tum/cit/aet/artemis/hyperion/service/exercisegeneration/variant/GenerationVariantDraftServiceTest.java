@@ -27,10 +27,12 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
-import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationCapabilityService;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -53,10 +55,7 @@ class GenerationVariantDraftServiceTest {
     private GenerationCapabilityService capabilities;
 
     @Mock
-    private TeamAssignmentConfigRepository teamConfigs;
-
-    @Mock
-    private PlagiarismDetectionConfigRepository plagiarismConfigs;
+    private ExerciseConfigurationService configurations;
 
     @Mock
     private de.tum.cit.aet.artemis.localvc.service.GitService git;
@@ -65,12 +64,15 @@ class GenerationVariantDraftServiceTest {
 
     private ProgrammingExercise source;
 
+    private final ExerciseSettingsDTO settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(5L, 2, 4), new PlagiarismDetectionConfigDTO(6L, true, false, 14, 77, 33, 55),
+            null);
+
     private final VariantGenerationRequestDTO request = new VariantGenerationRequestDTO(DifficultyLevel.HARD, "Library", null, null, null);
 
     @BeforeEach
     void setUp() {
-        service = new GenerationVariantDraftService(exercises, buildConfigs, imports, capabilities, teamConfigs, plagiarismConfigs, git,
-                tools.jackson.databind.json.JsonMapper.builder().build(), "main");
+        service = new GenerationVariantDraftService(exercises, buildConfigs, imports, capabilities, configurations, git, tools.jackson.databind.json.JsonMapper.builder().build(),
+                "main");
         source = new ProgrammingExercise();
         source.setId(1L);
         source.setTitle("Source");
@@ -103,7 +105,8 @@ class GenerationVariantDraftServiceTest {
                 inTransaction.set(false);
             }
         });
-        when(imports.prepareImport(eq(source), eq(config), any(), isNull(), isNull())).thenAnswer(invocation -> {
+        when(configurations.loadConfigurations(source)).thenReturn(settings);
+        when(imports.prepareImport(eq(source), eq(config), any(), isNull(), isNull(), eq(settings))).thenAnswer(invocation -> {
             assertThat(inTransaction).isTrue();
             ProgrammingExercise draft = invocation.getArgument(2);
             draft.setId(2L);
@@ -169,6 +172,7 @@ class GenerationVariantDraftServiceTest {
     void sourceBaselineRejectsChangedGitHeadsWithoutBlockingOrdinaryEdits() {
         sourceGraph();
         when(buildConfigs.getProgrammingExerciseBuildConfigElseThrow(1L)).thenReturn(new ProgrammingExerciseBuildConfig());
+        when(configurations.loadConfigurations(source)).thenReturn(settings);
         when(git.getLastCommitHash(any(), eq("main"))).thenReturn("before");
         var baseline = service.captureSource(1L);
         service.verifySource(1L, baseline);
@@ -182,6 +186,7 @@ class GenerationVariantDraftServiceTest {
     void sourceBaselineFreezesMetadataAndRejectsAnInterveningEdit() {
         sourceGraph();
         when(buildConfigs.getProgrammingExerciseBuildConfigElseThrow(1L)).thenReturn(new ProgrammingExerciseBuildConfig());
+        when(configurations.loadConfigurations(source)).thenReturn(settings);
         when(git.getLastCommitHash(any(), eq("main"))).thenReturn("unchanged");
         var baseline = service.captureSource(1L);
         source.setTitle("Edited by an instructor");

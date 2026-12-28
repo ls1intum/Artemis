@@ -15,17 +15,7 @@
                         </h3>
                         <div class="markdown-preview" [innerHTML]="questionTextRendered"></div>
                         <div>
-                            <jhi-question-statistics-chart
-                                [rated]="rated"
-                                [participants]="participants"
-                                [showSolution]="showSolution"
-                                [chartData]="chartData()"
-                                [chartConfig]="chartConfig()"
-                                (toggleSolution)="switchSolution()"
-                                (toggleRated)="switchRated()"
-                            />
-                            <p>&nbsp;</p>
-                            <div class="drag-and-drop-quizStatistic-picture w-full md:mx-auto md:w-2/3">
+                            <div class="drag-and-drop-quizStatistic-picture mt-6 w-full">
                                 @let backgroundFilePath = question.backgroundFilePath;
                                 @if (backgroundFilePath) {
                                     <jhi-image [src]="addPublicFilePrefix(backgroundFilePath)!" />
@@ -92,7 +82,6 @@
                             </div>
                             @if (!showSolution) {
                                 <div class="drag-and-drop-quizStatistic-picture w-full">
-                                    <h4>Drag-Items:</h4>
                                     @if (question.dragItems && question.dragItems.length) {
                                         <div class="drag-items">
                                             @for (dragItem of question.dragItems; track dragItem) {
@@ -108,6 +97,16 @@
                                     }
                                 </div>
                             }
+                            <jhi-question-statistics-chart
+                                [rated]="rated"
+                                [participants]="participants"
+                                [showSolution]="showSolution"
+                                [rows]="rows()"
+                                [data]="data"
+                                [correctCount]="correctCount"
+                                (toggleSolution)="switchSolution()"
+                                (toggleRated)="switchRated()"
+                            />
                         </div>
                     </div>
                 }

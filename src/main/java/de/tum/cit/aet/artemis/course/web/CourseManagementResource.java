@@ -180,8 +180,8 @@ public class CourseManagementResource {
         Set<Exercise> interestingExercises = courseRepository.filterInterestingExercisesForAssessmentDashboards(course.getExercises());
         course.setExercises(interestingExercises);
 
-        var tutors = assessmentDashboardService.prepareDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
-        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, tutors));
+        var dashboard = assessmentDashboardService.loadDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
+        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, dashboard));
     }
 
     /**
@@ -197,8 +197,7 @@ public class CourseManagementResource {
         Course course = courseRepository.findWithEagerExercisesById(courseId);
         // The exercises report their team assignment configuration, which an exercise does not carry by itself: one query
         // for all of them.
-        teamAssignmentConfigRepository.attachTo(course.getExercises());
-        return ResponseEntity.ok(CourseWithExercisesDTO.of(course));
+        return ResponseEntity.ok(CourseWithExercisesDTO.of(course, teamAssignmentConfigRepository.loadAllFor(course.getExercises())));
     }
 
     /**

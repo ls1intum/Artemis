@@ -17,7 +17,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.athena.AbstractAthenaTest;
 import de.tum.cit.aet.artemis.athena.service.AthenaSubmissionSelectionService;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -30,6 +30,8 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
 
     private static final String TEST_PREFIX = "athenasubmissionselectionservicetest";
+
+    private static final CourseAthenaConfigDTO GRADING_FEEDBACK_ENABLED = new CourseAthenaConfigDTO(true, false, 0, 0);
 
     @Autowired
     private AthenaSubmissionSelectionService athenaSubmissionSelectionService;
@@ -63,11 +65,6 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.enableMockingOfRequests();
 
         var course = courseUtilService.createCourse();
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setCourse(course);
-        athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        course = courseUtilService.saveWithConfigurations(course);
 
         textExercise = textExerciseUtilService.createSampleTextExercise(course);
         textExercise.setGradingCriteria(Set.of(new GradingCriterion()));
@@ -90,7 +87,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTextSubmissionSelectionFromEmpty() {
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of());
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, GRADING_FEEDBACK_ENABLED, List.of());
         assertThat(submission).isEmpty();
         athenaRequestMockProvider.verify(); // Ensure that there was no request
     }
@@ -98,7 +95,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testProgrammingSubmissionSelectionFromEmpty() {
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of());
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, GRADING_FEEDBACK_ENABLED, List.of());
         assertThat(submission).isEmpty();
         athenaRequestMockProvider.verify(); // Ensure that there was no request
     }
@@ -107,7 +104,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSubmissionSelectionFromOneText() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("text", 1, jsonPath("$.exercise.id").value(textExercise.getId()), jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of(textSubmission1.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, GRADING_FEEDBACK_ENABLED, List.of(textSubmission1.getId()));
         assertThat(submission).contains(textSubmission1.getId());
         athenaRequestMockProvider.verify();
     }
@@ -117,7 +114,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     void testSubmissionSelectionFromOneProgramming() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("programming", 3, jsonPath("$.exercise.id").value(programmingExercise.getId()),
                 jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of(programmingSubmission1.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, GRADING_FEEDBACK_ENABLED, List.of(programmingSubmission1.getId()));
         assertThat(submission).contains(programmingSubmission1.getId());
         athenaRequestMockProvider.verify();
     }
@@ -126,7 +123,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTextNoSubmissionSelectionFromOne() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("text", -1, jsonPath("$.exercise.id").value(textExercise.getId()), jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of(textSubmission1.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, GRADING_FEEDBACK_ENABLED, List.of(textSubmission1.getId()));
         assertThat(submission).isEmpty();
         athenaRequestMockProvider.verify();
     }
@@ -136,7 +133,7 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     void testProgrammingNoSubmissionSelectionFromOne() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("programming", -1, jsonPath("$.exercise.id").value(programmingExercise.getId()),
                 jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of(programmingSubmission1.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, GRADING_FEEDBACK_ENABLED, List.of(programmingSubmission1.getId()));
         assertThat(submission).isEmpty();
         athenaRequestMockProvider.verify();
     }
@@ -145,7 +142,8 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSubmissionSelectionFromTwoText() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("text", 1, jsonPath("$.exercise.id").value(textExercise.getId()), jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of(textSubmission1.getId(), textSubmission2.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, GRADING_FEEDBACK_ENABLED,
+                List.of(textSubmission1.getId(), textSubmission2.getId()));
         assertThat(submission).contains(textSubmission1.getId());
         athenaRequestMockProvider.verify();
     }
@@ -155,7 +153,8 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     void testSubmissionSelectionFromTwoProgramming() {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("programming", 4, jsonPath("$.exercise.id").value(programmingExercise.getId()),
                 jsonPath("$.submissionIds").isArray());
-        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of(programmingSubmission1.getId(), programmingSubmission2.getId()));
+        var submission = athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, GRADING_FEEDBACK_ENABLED,
+                List.of(programmingSubmission1.getId(), programmingSubmission2.getId()));
         assertThat(submission).contains(programmingSubmission2.getId());
         athenaRequestMockProvider.verify();
     }
@@ -163,16 +162,15 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTextSubmissionSelectionWithFeedbackSuggestionsDisabled() {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-        assertThatThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of(textSubmission1.getId())))
+        assertThatThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, CourseAthenaConfigDTO.DISABLED, List.of(textSubmission1.getId())))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testProgrammingSubmissionSelectionWithFeedbackSuggestionsDisabled() {
-        programmingExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-        assertThatThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of(programmingSubmission1.getId())))
+        assertThatThrownBy(
+                () -> athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, CourseAthenaConfigDTO.DISABLED, List.of(programmingSubmission1.getId())))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -180,13 +178,15 @@ class AthenaSubmissionSelectionServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTextSubmissionSelectionWithException() {
         athenaRequestMockProvider.mockGetSelectedSubmissionAndExpectNetworkingException("text");
-        assertThatNoException().isThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, List.of(textSubmission1.getId())));
+        assertThatNoException()
+                .isThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(textExercise, GRADING_FEEDBACK_ENABLED, List.of(textSubmission1.getId())));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testProgrammingSubmissionSelectionWithException() {
         athenaRequestMockProvider.mockGetSelectedSubmissionAndExpectNetworkingException("programming");
-        assertThatNoException().isThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, List.of(programmingSubmission1.getId())));
+        assertThatNoException()
+                .isThrownBy(() -> athenaSubmissionSelectionService.getProposedSubmissionId(programmingExercise, GRADING_FEEDBACK_ENABLED, List.of(programmingSubmission1.getId())));
     }
 }

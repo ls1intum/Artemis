@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
@@ -642,11 +642,11 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         }
 
         ProgrammingSubmission selectedSubmission = programmingSubmission;
-        List<BuildLogEntry> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(selectedSubmission, id))
+        List<BuildLogLine> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(selectedSubmission, id))
                 .orElseGet(() -> buildLogService.getLatestBuildLogs(selectedSubmission));
         // Owners can read their logs, but only course staff may see the internal build plan. Single-container logs need no extra role check.
-        boolean includeContainerNames = buildLogs.stream().anyMatch(entry -> entry.getContainerName() != null)
+        boolean includeContainerNames = buildLogs.stream().anyMatch(line -> line.containerName() != null)
                 && authCheckService.isAtLeastTeachingAssistantInExercise(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation).getId());
-        return ResponseEntity.ok(buildLogs.stream().map(entry -> BuildLogEntryDTO.of(entry, includeContainerNames)).toList());
+        return ResponseEntity.ok(buildLogs.stream().map(line -> BuildLogEntryDTO.of(line, includeContainerNames)).toList());
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exam.util.SubmitStudentExamRequests;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -141,9 +143,9 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             });
             course.setLectures(Set.of());
             course.setExams(Set.of());
-            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0);
+            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0, Map.of());
             var actual = projected.stream().filter(candidate -> candidate.getId().equals(course.getId())).findFirst().orElseThrow();
-            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0);
+            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0, Map.of());
             assertThat(response.participationResults()).singleElement().satisfies(result -> assertThat(result.score()).isEqualTo(80.0));
             assertThat(response.totalScores().studentScores().absoluteScore()).isPositive();
             assertThat(response).isEqualTo(expected);
@@ -161,9 +163,9 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
     }
 
-    private StudentExam startWorkingOnExam(StudentExam studentExam) throws Exception {
+    private StudentExamForConductionDTO startWorkingOnExam(StudentExam studentExam) throws Exception {
         return request.get("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/" + studentExam.getId()
-                + "/conduction", HttpStatus.OK, StudentExam.class);
+                + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
     }
 
     private Void submitExam(StudentExam studentExam) throws Exception {

@@ -77,7 +77,7 @@ record ExamUserWithExamRoomAndSeatDTO (
     // Names are nullable because not everyone has a first and/or last name
     @Nullable @Size(max = 50) String firstName,
     @Nullable @Size(max = 50) String lastName,
-    @NotBlank @Size(max = 10) String registrationNumber,
+    @Nullable @Size(max = 10) String registrationNumber,
     @Nullable String imageUrl,
     boolean didCheckImage,
     boolean didCheckName,
@@ -115,7 +115,7 @@ public record AttendanceCheckerAppExamInformationDTO(
     @NotNull ExamMode examMode,
     long courseId,
     @NotBlank String courseTitle,
-    @NotNull Set<ExamRoomForAttendanceCheckerDTO> examRoomsUsedInExam,  // empty if legacy version
+    @Nullable Set<ExamRoomForAttendanceCheckerDTO> examRoomsUsedInExam,  // not sent for the legacy version, which has no rooms
     @NotEmpty Set<ExamUserWithExamRoomAndSeatDTO> examUsersWithExamRoomAndSeat
 ) {
     /**

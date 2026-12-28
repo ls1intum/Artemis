@@ -11,11 +11,12 @@ import org.junit.jupiter.api.Test;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSegmentDTO;
 import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryFeedbackBuilder.References;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
 
 /**
@@ -29,27 +30,20 @@ class ExamSummaryFeedbackBuilderTest {
         return new References(Map.of(), Map.of(), Map.of(), showTestDetails);
     }
 
-    private static Feedback feedback(long id, FeedbackType type, String text, String detailText) {
-        var feedback = new Feedback();
-        feedback.setId(id);
-        feedback.setType(type);
-        feedback.setText(text);
-        feedback.setDetailText(detailText);
-        feedback.setCredits(1.0);
-        return feedback;
+    private static FeedbackItemDTO feedback(long id, FeedbackType type, String text, String detailText) {
+        return feedback(id, type, text, detailText, null);
     }
 
-    private static Feedback testFeedback(long id, String name, boolean passed, String message) {
-        var testCase = new ProgrammingExerciseTestCase();
-        testCase.setId(id * 10);
-        testCase.setTestName(name);
-        var feedback = feedback(-2 * id, FeedbackType.AUTOMATIC, null, message);
-        feedback.setTestCase(testCase);
-        feedback.setPositive(passed);
-        return feedback;
+    private static FeedbackItemDTO feedback(long id, FeedbackType type, String text, String detailText, String reference) {
+        return new FeedbackItemDTO(id, text, detailText, false, null, reference, 1.0, null, type, null, null, null, null);
     }
 
-    private static FeedbackSummaryDTO only(Feedback feedback, References references) {
+    private static FeedbackItemDTO testFeedback(long id, String name, boolean passed, String message) {
+        var testCase = new FeedbackDTO.TestCaseDTO(id * 10, name, null, null, null, null, null, null);
+        return new FeedbackItemDTO(-2 * id, null, message, false, null, null, 1.0, passed, FeedbackType.AUTOMATIC, null, null, null, testCase);
+    }
+
+    private static FeedbackSummaryDTO only(FeedbackItemDTO feedback, References references) {
         return ExamSummaryFeedbackBuilder.build(List.of(feedback), references, null).items().getFirst();
     }
 
@@ -110,22 +104,20 @@ class ExamSummaryFeedbackBuilderTest {
 
     @Test
     void build_aGradingInstruction_isPartOfTheText() {
-        var feedback = feedback(1, FeedbackType.MANUAL, null, "and more");
+        var feedback = new Feedback().type(FeedbackType.MANUAL).detailText("and more");
+        feedback.setId(1L);
         var instruction = new GradingInstruction();
         instruction.setFeedback("The roles are named");
         feedback.setGradingInstruction(instruction);
 
-        assertThat(only(feedback, references(true)).detailText()).isEqualTo("The roles are named\nand more");
+        assertThat(only(FeedbackItemDTO.of(feedback), references(true)).detailText()).isEqualTo("The roles are named\nand more");
     }
 
     @Test
     void build_referencesOfCodeAndDiagrams_areReadable() {
-        var inline = feedback(1, FeedbackType.MANUAL, "File", "x");
-        inline.setReference("file:src/Sort.java_line:11");
-        var element = feedback(2, FeedbackType.MANUAL, null, "x");
-        element.setReference("Class:abc");
-        var unknown = feedback(3, FeedbackType.MANUAL, null, "x");
-        unknown.setReference("Class:gone");
+        var inline = feedback(1, FeedbackType.MANUAL, "File", "x", "file:src/Sort.java_line:11");
+        var element = feedback(2, FeedbackType.MANUAL, null, "x", "Class:abc");
+        var unknown = feedback(3, FeedbackType.MANUAL, null, "x", "Class:gone");
 
         var items = ExamSummaryFeedbackBuilder.build(List.of(inline, element, unknown), new References(Map.of(), Map.of(), Map.of("abc", "Book"), true), null).items();
 
@@ -135,12 +127,9 @@ class ExamSummaryFeedbackBuilderTest {
     @Test
     void build_textBlocks_areNumberedInTheOrderOfTheTextWithoutLosingACharacter() {
         String answer = "First sentence. Second sentence. Third.";
-        var second = feedback(1, FeedbackType.MANUAL, null, "about the second");
-        second.setReference("b2");
-        var first = feedback(2, FeedbackType.MANUAL, null, "about the first");
-        first.setReference("b1");
-        var overlapping = feedback(3, FeedbackType.MANUAL, null, "about an overlap");
-        overlapping.setReference("b3");
+        var second = feedback(1, FeedbackType.MANUAL, null, "about the second", "b2");
+        var first = feedback(2, FeedbackType.MANUAL, null, "about the first", "b1");
+        var overlapping = feedback(3, FeedbackType.MANUAL, null, "about an overlap", "b3");
         var blocks = Map.of("b1", block("b1", "First sentence.", answer), "b2", block("b2", "Second sentence.", answer), "b3", block("b3", "sentence. Second", answer));
 
         var printed = ExamSummaryFeedbackBuilder.build(List.of(second, first, overlapping), new References(Map.of(), blocks, Map.of(), true), answer);
@@ -165,7 +154,7 @@ class ExamSummaryFeedbackBuilderTest {
 
     @Test
     void build_moreItemsThanTheLimit_leavesOutCodeIssuesButNeverTests() {
-        var feedbacks = new ArrayList<Feedback>();
+        var feedbacks = new ArrayList<FeedbackItemDTO>();
         for (int i = 1; i <= ExamSummaryFeedbackBuilder.MAX_FEEDBACK_ITEMS + 10; i++) {
             feedbacks.add(feedback(-2L * i - 1, FeedbackType.AUTOMATIC, Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER + "Style", ISSUE));
             feedbacks.add(testFeedback(i, "test" + i, true, null));

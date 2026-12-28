@@ -1,8 +1,10 @@
 package de.tum.cit.aet.artemis.atlas.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Set;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -28,10 +30,11 @@ public record ExerciseForCompetencyDTO(long id, String title, String shortName, 
     /**
      * Maps an exercise to a competency exercise DTO.
      *
-     * @param exercise the exercise to map
+     * @param exercise        the exercise to map
+     * @param assignedTeamIds the teams of the requesting user by exercise
      * @return the DTO or null if the exercise is null
      */
-    public static @Nullable ExerciseForCompetencyDTO of(@Nullable Exercise exercise) {
+    public static @Nullable ExerciseForCompetencyDTO of(@Nullable Exercise exercise, Map<Long, Long> assignedTeamIds) {
         if (exercise == null) {
             return null;
         }
@@ -50,9 +53,10 @@ public record ExerciseForCompetencyDTO(long id, String title, String shortName, 
             quizEnded = quizExercise.isQuizEnded();
         }
 
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : Set.of();
         return new ExerciseForCompetencyDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getExerciseType(), exercise.getReleaseDate(),
                 exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getAssessmentType(),
-                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), exercise.getCategories(), exercise.isTeamMode(),
-                exercise.getStudentAssignedTeamId(), exercise.isStudentAssignedTeamIdComputed(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
+                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), categories, exercise.isTeamMode(), assignedTeamIds.get(exercise.getId()),
+                exercise.isTeamMode(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
     }
 }

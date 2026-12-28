@@ -125,7 +125,6 @@ export interface CourseManagementDTO {
     athenaFormativeFeedbackEnabled: boolean;
     learningPathsEnabled: boolean;
     presentationAssessmentsEnabled: boolean;
-    trainingEnabled: boolean;
     hasTeachingMaterial?: boolean;
     numberOfStudents?: number;
     numberOfTeachingAssistants?: number;

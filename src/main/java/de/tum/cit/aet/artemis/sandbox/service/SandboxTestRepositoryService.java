@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.StagedContentValidator;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -76,9 +77,10 @@ public class SandboxTestRepositoryService {
     private static final String COMMIT_TRAILER = "Changed-by: Artemis Sandbox";
 
     /**
-     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before.
+     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before. It is read
+     * from the trailers of a commit only, because the message above them may be written by an instructor and say anything.
      */
-    public static final String ACTION_TRAILER = "Sandbox-Action: ";
+    public static final String ACTION_TRAILER_KEY = "Sandbox-Action";
 
     /**
      * The sandbox commits whose push processing has not completed, by exercise id and commit hash. An entry is added before the commit is pushed and removed only
@@ -181,7 +183,8 @@ public class SandboxTestRepositoryService {
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
             if (changed) {
-                String trailers = "\n\n" + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
+                requireWithinRepositoryLimits(testRepositoryUri, branch, repository);
+                String trailers = "\n\n" + ACTION_TRAILER_KEY + ": " + action + "\n" + COMMIT_TRAILER;
                 String commitHash = gitService.commitStagedChanges(repository, commitMessage + trailers, user);
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
@@ -202,6 +205,18 @@ public class SandboxTestRepositoryService {
             if (temporaryCheckout != null && !FileUtils.deleteQuietly(temporaryCheckout.toFile())) {
                 log.warn("Could not delete the temporary sandbox checkout {}", temporaryCheckout);
             }
+        }
+    }
+
+    /**
+     * Refuses a change whose staged content breaks a limit that a push to the tests repository has to keep, e.g. a policy that grows the repository beyond
+     * its configured size, like the online editor refuses such a commit, see {@link StagedContentValidator}. The change is not pushed then.
+     *
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException if the staged content breaks a limit
+     */
+    private void requireWithinRepositoryLimits(LocalVCRepositoryUri testRepositoryUri, String branch, Repository repository) {
+        try (Repository destination = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
+            StagedContentValidator.validate(repository, destination, bareGitRepositoryService.getMaxRepositorySizeBytes(repository));
         }
     }
 
