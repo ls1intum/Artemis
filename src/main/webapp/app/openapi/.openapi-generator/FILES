@@ -27,6 +27,8 @@ api/bonus-api.ts
 api/bonus-resources.ts
 api/calendar-api.ts
 api/calendar-resources.ts
+api/competency-api.ts
+api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
 api/complaint-response-api.ts
@@ -129,6 +131,8 @@ api/plagiarism-api.ts
 api/plagiarism-case-api.ts
 api/plagiarism-case-resources.ts
 api/plagiarism-resources.ts
+api/prerequisite-api.ts
+api/prerequisite-resources.ts
 api/presentation-assessment-api.ts
 api/presentation-assessment-resources.ts
 api/public-system-notification-api.ts
@@ -218,6 +222,7 @@ model/atlas-competency-update-course-notification.ts
 model/atlas-competency-update-payload.ts
 model/attachment-changed-course-notification.ts
 model/attachment-changed-payload.ts
+model/attachment-for-competency.ts
 model/attachment-type.ts
 model/attachment-update-intent.ts
 model/attachment-video-unit-lecture-reference.ts
@@ -250,11 +255,17 @@ model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
 model/compatibility-verdict.ts
+model/competency-exercise-link-response.ts
 model/competency-exercise-link.ts
+model/competency-import-options.ts
+model/competency-import-response.ts
+model/competency-lecture-unit-link-response.ts
 model/competency-link.ts
 model/competency-progress-confidence-reason.ts
 model/competency-progress.ts
+model/competency-relation.ts
 model/competency-taxonomy.ts
+model/competency-with-tail-relation.ts
 model/competency.ts
 model/complaint-action.ts
 model/complaint-by-submission-query.ts
@@ -275,6 +286,8 @@ model/consistency-issue.ts
 model/conversation-user.ts
 model/costs.ts
 model/course-browser-data.ts
+model/course-competency-request.ts
+model/course-competency-response.ts
 model/course-competency.ts
 model/course-complaints-for-tutor-query.ts
 model/course-complaints-query.ts
@@ -292,6 +305,7 @@ model/course-grade-information.ts
 model/course-grade-overview-row.ts
 model/course-grade-overview.ts
 model/course-grade-score.ts
+model/course-info.ts
 model/course-information-sharing-configuration.ts
 model/course-notification-category.ts
 model/course-notification-info.ts
@@ -425,6 +439,7 @@ model/exercise-assessed-payload.ts
 model/exercise-complaints-for-tutor-query.ts
 model/exercise-complaints-query.ts
 model/exercise-for-assessment-dashboard.ts
+model/exercise-for-competency.ts
 model/exercise-for-exercise-group.ts
 model/exercise-for-plagiarism-cases-overview.ts
 model/exercise-generation-accounting-state.ts
@@ -605,6 +620,7 @@ model/lecture-details-text-unit.ts
 model/lecture-details.ts
 model/lecture-for-overview.ts
 model/lecture-learning-statistics.ts
+model/lecture-reference.ts
 model/lecture-search-course.ts
 model/lecture-search-lecture-unit.ts
 model/lecture-search-lecture.ts
@@ -615,12 +631,14 @@ model/lecture-transcription-segment.ts
 model/lecture-transcription.ts
 model/lecture-unit-combined-status.ts
 model/lecture-unit-details.ts
+model/lecture-unit-for-competency.ts
 model/lecture-unit-for-learning-path-node-details.ts
 model/lecture-unit-get-lecture-unit-by-id200response.ts
 model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
 model/lecture-unit.ts
+model/linked-course-competency.ts
 model/locked-exam-submission.ts
 model/locked-submission-exercise-group.ts
 model/locked-submission-exercise.ts
@@ -852,6 +870,7 @@ model/quiz-submission-from-student.ts
 model/rating-list-item.ts
 model/registered-to-tutorial-group-course-notification.ts
 model/registered-to-tutorial-group-payload.ts
+model/relation-type.ts
 model/removed-from-channel-course-notification.ts
 model/removed-from-channel-payload.ts
 model/reseat-information.ts
