@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
@@ -97,7 +97,6 @@ const refused = (status: number, body: object = {}) => throwError(() => new Http
 
 /** The change as the review sends it. */
 const SENT: SandboxPolicyChange = { ...CHANGE, commitMessage: 'Allow reading the input' };
-const STARTED_AT = '2026-12-08T10:00:00Z';
 const PROCESSING_FAILED = { message: 'error.sandboxProcessingFailed' };
 
 /** The protected members the template calls. */
