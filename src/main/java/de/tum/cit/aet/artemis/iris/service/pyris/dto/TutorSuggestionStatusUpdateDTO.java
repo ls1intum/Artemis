@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 
@@ -20,5 +20,5 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  * @param tokens   tokens used for the suggestion
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TutorSuggestionStatusUpdateDTO(String artifact, String result, PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, List<LLMRequest> tokens) {
+public record TutorSuggestionStatusUpdateDTO(String artifact, String result, PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, List<LLMRequestDTO> tokens) {
 }

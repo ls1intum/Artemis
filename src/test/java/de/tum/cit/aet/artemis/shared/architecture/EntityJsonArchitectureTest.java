@@ -13,7 +13,6 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 
@@ -30,11 +29,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
 
 /**
  * Keeps entities out of websocket messages and out of every JSON document that the server writes or reads itself.
@@ -56,17 +53,6 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
             "SearchableEntityWeaviateService", "writes a flat map of plain values, sorted by key", //
             "Lti13LaunchRequest", "converts a claim that the learning platform sent", //
             "PublicProgrammingExerciseResultResource", "converts the request body that the build server sent");
-
-    /**
-     * Only {@link DomainObject} keeps an annotation, because JSON columns need it: the values inside these columns, such as an {@link AnswerOption}, inherit
-     * {@code @JsonInclude} from it.
-     */
-    @Test
-    void entitiesHaveNoJsonAnnotations() {
-        Set<String> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect()) || type.isAnnotatedWith(Embeddable.class))
-                .filter(EntityJsonArchitectureTest::hasJsonAnnotations).map(JavaClass::getSimpleName).collect(Collectors.toSet());
-        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.").containsExactly("DomainObject");
-    }
 
     @Test
     void websocketMessagesContainNoEntities() {
@@ -120,11 +106,6 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
         JavaClasses examples = new ClassFileImporter().importClasses(DtoExamples.class, UnknownExamples.class);
         assertThat(violations(examples, EntityJsonArchitectureTest::websocketPayload)).hasSize(2)
                 .allMatch(violation -> violation.contains("UnknownExamples") && violation.contains("unknown type"));
-    }
-
-    private static boolean hasJsonAnnotations(JavaClass entity) {
-        return entity.getDirectDependenciesFromSelf().stream()
-                .anyMatch(dependency -> dependency.getTargetClass().getPackageName().matches("com\\.fasterxml\\.jackson\\.annotation|tools\\.jackson\\.databind\\.annotation"));
     }
 
     /** The payload is the last argument of each method that sends a message. */

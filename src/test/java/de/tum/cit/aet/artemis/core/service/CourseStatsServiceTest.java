@@ -17,8 +17,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
@@ -97,8 +97,8 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
     @CsvSource({ "0,false", "0.002000135,false", "0,true" })
     void consistencyCallsWithoutUsageRemainUnpricedInCourseTotals(double knownCallCost, boolean allUnknown) {
         var course = courseUtilService.createCourse();
-        var missingUsage = new LLMRequest("", 0, 0, "HYPERION_CONSISTENCY");
-        var priced = new LLMRequest("cost-test", 100, 20, "HYPERION_CONSISTENCY", 0, 0, knownCallCost);
+        var missingUsage = new LLMRequestDTO("", 0, 0, "HYPERION_CONSISTENCY");
+        var priced = new LLMRequestDTO("cost-test", 100, 20, "HYPERION_CONSISTENCY", 0, 0, knownCallCost);
         var requests = allUnknown ? List.of(missingUsage, missingUsage, missingUsage) : List.of(priced, priced, missingUsage);
 
         var trace = llmTokenUsageService.saveLLMTokenUsage(requests, LLMServiceType.HYPERION, builder -> builder.withCourse(course.getId()));

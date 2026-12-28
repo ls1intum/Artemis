@@ -20,7 +20,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Entity
 @Table(name = "course_notification_parameter")
 @IdClass(CourseNotificationParameter.CourseNotificationParameterId.class)
-public class CourseNotificationParameter extends AssignedIdNotificationEntity<CourseNotificationParameter.CourseNotificationParameterId> {
+public class CourseNotificationParameter implements Serializable {
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
@@ -106,11 +106,6 @@ public class CourseNotificationParameter extends AssignedIdNotificationEntity<Co
      */
     public void setValue(String value) {
         this.paramValue = value;
-    }
-
-    @Override
-    public CourseNotificationParameterId getId() {
-        return new CourseNotificationParameterId(courseNotification.getId(), paramKey);
     }
 
     /**
