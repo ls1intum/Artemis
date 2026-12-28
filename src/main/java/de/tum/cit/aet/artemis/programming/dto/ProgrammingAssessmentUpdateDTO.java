@@ -1,23 +1,20 @@
 package de.tum.cit.aet.artemis.programming.dto;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO.ProgrammingManualFeedbackDTO;
 
 /**
  * The body of a programming assessment update after a complaint.
  * <p>
- * The tutor editor posts the full feedback list it holds (the save replaces {@code Result.feedbacks}, so the automatic
- * feedback's {@code testCase} reference must survive, see {@link ProgrammingManualFeedbackDTO}) together with the
+ * The tutor editor posts the full feedback list it holds, including the automatic feedback, which is dropped here (see
+ * {@link ProgrammingManualFeedbackDTO#toStoredFeedback(List)}), together with the
  * complaint response it loaded, which nests the complaint carrying the accept/reject decision. Unknown properties are
  * ignored so the client can keep posting the complete complaint response object; the bare {@code @JsonInclude()} keeps an
  * explicit empty feedback list on the wire.
@@ -59,10 +56,6 @@ public record ProgrammingAssessmentUpdateDTO(List<ProgrammingManualFeedbackDTO> 
      * @return the entity-shaped assessment update
      */
     public AssessmentUpdate toAssessmentUpdate() {
-        List<Feedback> feedbackEntities = new ArrayList<>();
-        if (feedbacks != null) {
-            feedbacks.stream().filter(Objects::nonNull).map(ProgrammingManualFeedbackDTO::toEntity).forEach(feedbackEntities::add);
-        }
         ComplaintResponse complaintResponseEntity = null;
         if (complaintResponse != null) {
             complaintResponseEntity = new ComplaintResponse();
@@ -75,6 +68,6 @@ public record ProgrammingAssessmentUpdateDTO(List<ProgrammingManualFeedbackDTO> 
                 complaintResponseEntity.setComplaint(complaint);
             }
         }
-        return new AssessmentUpdate(feedbackEntities, complaintResponseEntity, assessmentNote);
+        return new AssessmentUpdate(ProgrammingManualFeedbackDTO.toStoredFeedback(feedbacks), complaintResponseEntity, assessmentNote);
     }
 }

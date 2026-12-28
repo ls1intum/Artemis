@@ -92,7 +92,7 @@ public class LongFeedbackTextResource {
 
     private ResponseEntity<String> getLongFeedbackForTestCaseFeedback(long syntheticFeedbackId) {
         if (ProgrammingFeedbackSynthesizerService.isSyntheticScaId(syntheticFeedbackId)) {
-            // SCA views carry their whole message inline, so there is no long feedback to serve for them
+            // code issues carry their whole message inline, so there is no long feedback to serve for them
             throw new EntityNotFoundException("TestCaseFeedback", syntheticFeedbackId);
         }
         long rowId = ProgrammingFeedbackSynthesizerService.rowIdFromSyntheticId(syntheticFeedbackId);
@@ -112,7 +112,7 @@ public class LongFeedbackTextResource {
      * The synthetic ids encode typed row ids and are enumerable, so unlike the surrogate ids of manual
      * feedback they cannot act as capability tokens: without this check a student could fetch the messages
      * of hidden (visibility NEVER) or not-yet-visible (AFTER_DUE_DATE before the due date) test cases of
-     * their own submission, which every other read path filters out (see Result#filterSensitiveFeedbacks).
+     * their own submission, which every other read path filters out (see FeedbackItemDTO#filterForStudents).
      * The 'not yet visible' half has to use the very predicate those read paths use
      * ({@code ResultService#shouldHideAfterDueDateFeedback}) rather than a due-date check of its own:
      * an exam hides such feedback until the results are published, and a course exercise hides automatic

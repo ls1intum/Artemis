@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exercise.dto;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.hibernate.Hibernate;
@@ -14,10 +15,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.annotation.JsonSerialize;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
@@ -64,13 +65,26 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
         @Nullable String commitHash, @Nullable String text, @Nullable Language language, @Nullable String model) {
 
     /**
-     * Maps a submission without the sibling submissions of its participation.
+     * Maps a submission without the sibling submissions of its participation. The results carry their stored feedback, if it is loaded, but not the automatic feedback of a
+     * programming exercise, see {@link #of(Submission, Map)}.
      *
      * @param submission the submission to map
      * @return the submission as the response reports it
      */
     public static SubmissionResponseDTO of(Submission submission) {
-        return of(submission, false);
+        return of(submission, false, resultsOf(submission));
+    }
+
+    /**
+     * Maps a submission without the sibling submissions of its participation, with an explicit feedback list for each result.
+     *
+     * @param submission         the submission to map, with its results loaded
+     * @param feedbackByResultId the feedback items by result id; a result without an entry gets no feedback list
+     * @return the submission as the response reports it
+     */
+    public static SubmissionResponseDTO of(Submission submission, Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+        return of(submission, false,
+                submission.getResults().stream().filter(Objects::nonNull).map(result -> SubmissionResultDTO.of(result, feedbackByResultId.get(result.getId()))).toList());
     }
 
     /**
@@ -83,10 +97,10 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @return the submission as the response reports it
      */
     public static SubmissionResponseDTO ofWithParticipationSubmissions(Submission submission) {
-        return of(submission, true);
+        return of(submission, true, resultsOf(submission));
     }
 
-    private static SubmissionResponseDTO of(@NonNull Submission submission, boolean includeParticipationSubmissions) {
+    private static SubmissionResponseDTO of(@NonNull Submission submission, boolean includeParticipationSubmissions, @Nullable List<SubmissionResultDTO> results) {
         SubmissionParticipationDTO participation = null;
         if (submission.getParticipation() != null && Hibernate.isInitialized(submission.getParticipation())) {
             participation = SubmissionParticipationDTO.of(submission.getParticipation(), includeParticipationSubmissions);
@@ -110,7 +124,7 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
         }
 
         return new SubmissionResponseDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.isExampleSubmission(), submission.getSubmissionDate(),
-                submission.getSubmissionExerciseType(), participation, resultsOf(submission), buildFailed, commitHash, text, language, model);
+                submission.getSubmissionExerciseType(), participation, results, buildFailed, commitHash, text, language, model);
     }
 
     @Nullable
@@ -202,10 +216,12 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
             @Nullable List<SubmissionFeedbackDTO> feedbacks) {
 
         static SubmissionResultDTO of(Result result) {
+            return of(result, Hibernate.isInitialized(result.getFeedbacks()) ? FeedbackItemDTO.ofStored(result) : null);
+        }
+
+        static SubmissionResultDTO of(Result result, @Nullable List<FeedbackItemDTO> feedback) {
             UserNameDTO assessor = result.getAssessor() != null && Hibernate.isInitialized(result.getAssessor()) ? UserNameDTO.of(result.getAssessor()) : null;
-            List<SubmissionFeedbackDTO> feedbacks = Hibernate.isInitialized(result.getFeedbacks())
-                    ? result.getFeedbacks().stream().filter(Objects::nonNull).map(SubmissionFeedbackDTO::of).toList()
-                    : null;
+            List<SubmissionFeedbackDTO> feedbacks = feedback == null ? null : feedback.stream().map(SubmissionFeedbackDTO::of).toList();
             return new SubmissionResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), result.getAssessmentType(),
                     result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), result.getTestCaseCount(), result.getPassedTestCaseCount(),
                     result.getCodeIssueCount(), assessor, feedbacks);
@@ -214,10 +230,10 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
         /**
          * The feedback of a listed result.
          * <p>
-         * {@code testCase} is what the client renders the test name from: the test-run list ships synthesized
-         * programming feedback, and its test case is the only carrier of that name (the synthesized view has no text).
+         * {@code testCase} is what the client renders the test name from: the test-run list ships the automatic feedback
+         * of programming results, and its test case is the only carrier of that name (this feedback has no text).
          *
-         * @param id                  the feedback id, negative on a synthesized view of typed automatic feedback
+         * @param id                  the feedback id, negative for the automatic feedback of a programming result
          * @param text                the feedback title
          * @param detailText          the feedback text, shortened to a preview where a long text exists
          * @param hasLongFeedbackText whether the full text has to be fetched separately
@@ -234,13 +250,9 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
                 boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type,
                 @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
 
-            static SubmissionFeedbackDTO of(Feedback feedback) {
-                GradingInstructionDTO gradingInstruction = feedback.getGradingInstruction() != null && Hibernate.isInitialized(feedback.getGradingInstruction())
-                        ? GradingInstructionDTO.of(feedback.getGradingInstruction())
-                        : null;
-                return new SubmissionFeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                        feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), gradingInstruction,
-                        ProgrammingResultMapper.testCase(feedback.getTestCase()));
+            static SubmissionFeedbackDTO of(FeedbackItemDTO item) {
+                return new SubmissionFeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(),
+                        item.type(), item.visibility(), item.gradingInstruction(), ProgrammingResultMapper.testCase(item.testCase()));
             }
         }
     }

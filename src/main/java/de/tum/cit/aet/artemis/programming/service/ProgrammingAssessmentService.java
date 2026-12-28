@@ -58,8 +58,6 @@ public class ProgrammingAssessmentService extends AssessmentService {
 
     private final ScaFeedbackRepository scaFeedbackRepository;
 
-    private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
-
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
     public ProgrammingAssessmentService(ComplaintResponseService complaintResponseService, ComplaintRepository complaintRepository, FeedbackRepository feedbackRepository,
@@ -67,7 +65,7 @@ public class ProgrammingAssessmentService extends AssessmentService {
             SubmissionRepository submissionRepository, Optional<ExamDateApi> examDateApi, UserRepository userRepository, Optional<LtiApi> ltiApi,
             SingleUserNotificationService singleUserNotificationService, ResultWebsocketService resultWebsocketService, Optional<AthenaFeedbackApi> athenaFeedbackApi,
             TestCasePointsService testCasePointsService, TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, CourseAthenaConfigRepository courseAthenaConfigRepository) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository) {
         super(complaintResponseService, complaintRepository, feedbackRepository, resultRepository, studentParticipationRepository, resultService, submissionService,
                 submissionRepository, examDateApi, userRepository, ltiApi, singleUserNotificationService, resultWebsocketService);
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
@@ -75,27 +73,11 @@ public class ProgrammingAssessmentService extends AssessmentService {
         this.testCasePointsService = testCasePointsService;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
-        this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
     }
 
     @Override
     protected Map<Long, Double> calculateTestCasePoints(ProgrammingExercise exercise, Result result) {
         return testCasePointsService.calculateTestCasePoints(exercise, result);
-    }
-
-    /**
-     * The client echoes the test-case and static code analysis feedback it received without ids. Such items are dropped before saving and their points are derived from the
-     * exercise configuration (see {@link #calculateTestCasePoints}). An item with an id is copied with the credits of the request, so it is checked like any other.
-     */
-    @Override
-    protected boolean isScoredByServer(Feedback feedback) {
-        return (feedback.getId() == null || feedback.getId() < 0) && (feedback.getTestCase() != null || feedback.isStaticCodeAnalysisFeedback());
-    }
-
-    @Override
-    protected void attachSynthesizedAutomaticFeedback(ProgrammingExercise exercise, Result result) {
-        // a complaint always concerns a student participation, never the solution participation
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, exercise, false);
     }
 
     /**
@@ -124,14 +106,11 @@ public class ProgrammingAssessmentService extends AssessmentService {
         newManualResult.setExerciseId(exercise.getId());
         newManualResult.setHasComplaint(existingManualResult.getHasComplaint().orElse(false));
 
-        // The client echoes the automatic test-case and SCA feedback items it received (synthesized from the
-        // typed collections, hence without ids). They must not be persisted as manual feedback rows - the
-        // typed rows on the result already hold them.
         // Stored automatic feedback rows (e.g. submission policy penalties, duplicate test warnings) are written by the server and
-        // not editable in the assessment editor, so the echoed copies are dropped as well and the stored rows are kept below.
-        // A new build may have replaced those rows since the assessment was loaded, so the echoed ids can be outdated.
-        newManualResult.getFeedbacks().removeIf(feedback -> (feedback.getType() == FeedbackType.AUTOMATIC && feedback.getId() != null && feedback.getId() > 0)
-                || ((feedback.getId() == null || feedback.getId() < 0) && (feedback.getTestCase() != null || feedback.isStaticCodeAnalysisFeedback())));
+        // not editable in the assessment editor, so the copies that the client sends back are dropped and the stored rows are kept below.
+        // A new build may have replaced those rows since the assessment was loaded, so the ids in the request can be outdated.
+        // The feedback of the tests and the static code analysis is stored elsewhere and is already dropped when the request is mapped.
+        newManualResult.getFeedbacks().removeIf(feedback -> feedback.getType() == FeedbackType.AUTOMATIC && feedback.getId() != null && feedback.getId() > 0);
         // what is left carries the ids of the manual feedback the tutor loaded for this result, so the stored result decides which ids may be written
         checkFeedbackBelongsToResultElseThrow(newManualResult.getFeedbacks(), existingManualResult);
         checkManualFeedbackCreditsWithinBoundsElseThrow(newManualResult.getFeedbacks());
@@ -155,17 +134,7 @@ public class ProgrammingAssessmentService extends AssessmentService {
         newManualResult = submit ? resultRepository.completeProgrammingAssessment(savedResult.getId())
                 : resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(savedResult.getId());
 
-        if (submit) {
-            Result submittedResult = submitManualAssessment(newManualResult, submission, participation, exercise);
-            // the automatic test-case and SCA feedback lives in JSON-ignored typed collections - attach the
-            // synthesized legacy views (after all persistence) so the client's result keeps the automatic
-            // feedback after submitting; idempotent when the websocket broadcast already attached them
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(submittedResult, exercise, false);
-            return submittedResult;
-        }
-        // same for the draft-save response
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(newManualResult, exercise, false);
-        return newManualResult;
+        return submit ? submitManualAssessment(newManualResult, submission, participation, exercise) : newManualResult;
     }
 
     /**
@@ -195,16 +164,10 @@ public class ProgrammingAssessmentService extends AssessmentService {
         feedback.setType(storedFeedback.getType());
         feedback.setVisibility(storedFeedback.getVisibility());
         feedback.setGradingInstruction(storedFeedback.getGradingInstruction());
-        feedback.setTestCase(storedFeedback.getTestCase());
         return feedback;
     }
 
     private Result submitManualAssessment(Result newManualResult, ProgrammingSubmission submission, StudentParticipation participation, ProgrammingExercise exercise) {
-        // The assessment as the tutor wrote it, taken before the broadcast below adds the synthesized views of the
-        // typed automatic feedback to the same collection. What Athena is sent must not depend on whether the
-        // assessment due date has passed.
-        final List<Feedback> assessmentFeedback = List.copyOf(newManualResult.getFeedbacks());
-
         if (participation.getStudent().isPresent()) {
             singleUserNotificationService.checkNotificationForAssessmentExerciseSubmission(exercise, participation.getStudent().get(), newManualResult);
         }
@@ -216,7 +179,7 @@ public class ProgrammingAssessmentService extends AssessmentService {
             resultWebsocketService.broadcastNewResult(participation, newManualResult);
         }
 
-        sendFeedbackToAthena(exercise, submission, assessmentFeedback);
+        sendFeedbackToAthena(exercise, submission, newManualResult.getFeedbacks());
 
         return newManualResult;
     }

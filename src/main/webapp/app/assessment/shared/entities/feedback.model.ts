@@ -437,7 +437,6 @@ export interface FeedbackDTO {
     positive?: boolean;
     type?: FeedbackType;
     visibility?: Visibility;
-    testCaseName?: string;
     gradingInstruction?: GradingInstructionDTO;
 }
 
@@ -452,12 +451,6 @@ export function convertFeedbackFromServer(dto: FeedbackDTO): Feedback {
     feedback.credits = dto.credits;
     feedback.positive = dto.positive;
     feedback.type = dto.type;
-    feedback.testCase = dto.testCaseName
-        ? {
-              testName: dto.testCaseName,
-              visibility: dto.visibility,
-          }
-        : undefined;
     if (dto.reference) {
         const split = dto.reference.split(':');
         if (split.length === 2) {

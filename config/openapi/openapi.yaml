@@ -17419,7 +17419,6 @@ components:
         positive: {type: boolean}
         type: {$ref: '#/components/schemas/FeedbackType'}
         visibility: {$ref: '#/components/schemas/Visibility'}
-        testCaseName: {type: string}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
     ComplaintResponse:
       type: object

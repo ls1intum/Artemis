@@ -117,7 +117,7 @@ public class ParticipationAuthorizationCheckService {
      */
     public boolean shouldHideExamExerciseResults(StudentParticipation participation) {
         // Test-run results are never hidden as a whole: the conductor is the instructor who created the test run. Its feedback is still filtered for the student view, see
-        // ResultService#filterSensitiveInformationIfNecessary.
+        // ResultService#filterSensitiveInformation.
         if (participation.isTestRun()) {
             return false;
         }

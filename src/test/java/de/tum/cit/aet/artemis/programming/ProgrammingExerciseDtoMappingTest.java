@@ -29,6 +29,9 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -639,7 +642,7 @@ class ProgrammingExerciseDtoMappingTest {
         result.setScore(100.0);
         result.setSubmission(null);
 
-        ResultResponseDTO dto = ResultResponseDTO.ofNested(result, List.of(feedback));
+        ResultResponseDTO dto = ResultResponseDTO.ofNested(result, List.of(FeedbackItemDTO.of(feedback)));
 
         assertThat(dto.id()).isEqualTo(1L);
         assertThat(dto.score()).isEqualTo(100.0);
@@ -663,7 +666,7 @@ class ProgrammingExerciseDtoMappingTest {
         feedback.setCredits(3.0);
         feedback.setGradingInstruction(instruction);
 
-        var result = ResultResponseDTO.ofNested(new Result(), List.of(feedback));
+        var result = ResultResponseDTO.ofNested(new Result(), List.of(FeedbackItemDTO.of(feedback)));
         var json = objectMapper.valueToTree(result).at("/feedbacks/0/gradingInstruction");
         assertThat(json.path("feedback").asString()).isEqualTo("The order is correct.");
         assertThat(json.path("id").asLong()).isEqualTo(7L);
@@ -703,13 +706,10 @@ class ProgrammingExerciseDtoMappingTest {
         testCase.setActive(true);
         testCase.setVisibility(Visibility.ALWAYS);
 
-        Feedback feedback = new Feedback();
-        feedback.setId(9L);
-        feedback.setType(FeedbackType.MANUAL);
-        feedback.setGradingInstruction(instruction);
-        feedback.setTestCase(testCase);
+        FeedbackItemDTO item = new FeedbackItemDTO(9L, null, null, false, null, null, null, null, FeedbackType.MANUAL, null, null, GradingInstructionDTO.of(instruction),
+                FeedbackDTO.TestCaseDTO.of(testCase));
 
-        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback);
+        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(item);
 
         assertThat(dto.gradingInstruction()).isNotNull();
         assertThat(dto.gradingInstruction().credits()).isEqualTo(1.5);
@@ -726,15 +726,13 @@ class ProgrammingExerciseDtoMappingTest {
     }
 
     @Test
-    void latestResultFeedbackGuardsUninitializedAssociations() {
+    void latestResultFeedbackGuardsAnUninitializedGradingInstruction() {
         Feedback feedback = new Feedback();
         feedback.setId(1L);
-        feedback.setTestCase(uninitializedProxy(ProgrammingExerciseTestCase.class));
         feedback.setGradingInstruction(uninitializedProxy(GradingInstruction.class));
 
-        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback);
+        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(FeedbackItemDTO.of(feedback));
 
-        assertThat(dto.testCase()).isNull();
         assertThat(dto.gradingInstruction()).isNull();
     }
 

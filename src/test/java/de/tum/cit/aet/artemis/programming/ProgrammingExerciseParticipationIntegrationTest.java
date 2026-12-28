@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -924,10 +925,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
                 ProgrammingParticipationLatestResultDTO.class, parameters);
 
         result.filterSensitiveInformation();
-        result.filterSensitiveFeedbacks(true);
+        List<FeedbackItemDTO> expectedFeedback = FeedbackItemDTO.filterForStudents(FeedbackItemDTO.ofStored(result), true, programmingExercise);
+        // students get the number of the tests that they may see
+        List<FeedbackItemDTO> expectedTests = expectedFeedback.stream().filter(FeedbackItemDTO::isTestFeedback).toList();
+        result.setTestCaseCount(expectedTests.size());
+        result.setPassedTestCaseCount((int) expectedTests.stream().filter(test -> Boolean.TRUE.equals(test.positive())).count());
         assertThat(resultResponse.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.NEVER);
         assertThat(resultResponse.feedbacks()).noneMatch(feedback -> feedback.visibility() == Visibility.AFTER_DUE_DATE);
-        assertThat(resultResponse.feedbacks()).extracting(FeedbackRefDTO::id).containsExactlyInAnyOrderElementsOf(result.getFeedbacks().stream().map(Feedback::getId).toList());
+        assertThat(resultResponse.feedbacks()).extracting(FeedbackRefDTO::id).containsExactlyInAnyOrderElementsOf(expectedFeedback.stream().map(FeedbackItemDTO::id).toList());
 
         assertThat(resultResponse).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "completionDate", "hasComplaint", "assessmentNote").isEqualTo(result);
         assertThat(resultResponse.hasComplaint()).isNull();

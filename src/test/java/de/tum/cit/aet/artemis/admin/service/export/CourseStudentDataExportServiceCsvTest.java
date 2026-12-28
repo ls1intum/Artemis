@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
@@ -600,6 +601,7 @@ class CourseStudentDataExportServiceCsvTest {
         earlierResult.setCompletionDate(ZonedDateTime.parse("2026-01-02T04:00:00Z"));
         earlierResult.setScore(10.0);
         var latestResult = new Result();
+        latestResult.setId(5L);
         latestResult.setCompletionDate(ZonedDateTime.parse("2026-01-02T05:00:00Z"));
         latestResult.setScore(80.0);
         latestResult.setRated(true);
@@ -618,6 +620,7 @@ class CourseStudentDataExportServiceCsvTest {
         submission.setResults(Set.of(earlierResult, latestResult));
         rated.setSubmissions(Set.of(submission, earlierSubmission));
         when(participationRepository.findAllWithLatestSubmissionAndResultByCourseId(COURSE_ID)).thenReturn(List.of(practice, rated));
+        when(feedbackSynthesizer.loadFeedbackItems(List.of(latestResult))).thenReturn(Map.of(latestResult.getId(), FeedbackItemDTO.ofStored(latestResult)));
 
         var files = exportCourseData();
 

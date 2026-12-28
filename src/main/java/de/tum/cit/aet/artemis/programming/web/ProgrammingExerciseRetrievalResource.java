@@ -272,8 +272,9 @@ public class ProgrammingExerciseRetrievalResource {
         programmingExercise.setStudentParticipations(participations);
 
         programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
-        return ResponseEntity
-                .ok(ProgrammingExerciseResponseDTO.of(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId)));
+        return ResponseEntity.ok(
+                ProgrammingExerciseResponseDTO.ofWithFeedback(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId),
+                        programmingExerciseService.loadFeedbackOfTemplateAndSolutionResults(programmingExercise)));
     }
 
     /**
