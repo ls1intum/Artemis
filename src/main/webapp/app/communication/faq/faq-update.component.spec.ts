@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
@@ -37,6 +38,8 @@ describe('FaqUpdateComponent', () => {
 
     let alertServiceStub: ReturnType<typeof vi.spyOn>;
     let alertService: AlertService;
+
+    const answerEditor = () => faqUpdateComponentFixture.debugElement.query(By.css('#field_description')).componentInstance as MarkdownEditorMonacoComponent;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -321,13 +324,41 @@ describe('FaqUpdateComponent', () => {
         { faq: { questionTitle: 'test1' }, fields: ['field_description'] },
         { faq: { questionTitle: ' ', questionAnswer: 'test1' }, fields: ['field_title'] },
         { faq: { questionTitle: 'test', questionAnswer: 'test1' }, fields: [] },
-    ])('should name the fields that are missing: $fields', ({ faq, fields }) => {
+        { faq: { questionTitle: 'q'.repeat(2001), questionAnswer: 'test1' }, fields: ['field_title'] },
+        { faq: { questionTitle: 'test', questionAnswer: 'a'.repeat(2001) }, fields: ['field_description'] },
+        { faq: { questionTitle: 'q'.repeat(2000), questionAnswer: 'a'.repeat(2000) }, fields: [] },
+    ])('should name the fields that are missing or too long: $fields', ({ faq, fields }) => {
         faqUpdateComponent.faq = faq as Faq;
         faqUpdateComponent.validate();
         faqUpdateComponentFixture.changeDetectorRef.detectChanges();
 
         expect(faqUpdateComponent.invalidReasons().map((reason) => reason.field?.elementId)).toEqual(fields);
         expect(faqUpdateComponentFixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled')).toBe(String(fields.length > 0));
+    });
+
+    it('should show the limit and the error while the user types', () => {
+        const element: HTMLElement = faqUpdateComponentFixture.nativeElement;
+        const input = element.querySelector<HTMLInputElement>('#field_title')!;
+        input.value = 'What?';
+        input.dispatchEvent(new Event('input'));
+        answerEditor().markdownChange.emit('a'.repeat(2001));
+        faqUpdateComponentFixture.changeDetectorRef.detectChanges();
+
+        expect(element.querySelector('[data-testid="faq-question-counter"]')!.textContent.trim()).toBe('5 / 2000');
+        expect(element.querySelector('[data-testid="faq-answer-counter"]')!.textContent.trim()).toBe('2001 / 2000');
+        expect(element.querySelector('#field_description_error')).not.toBeNull();
+    });
+
+    it('should not save when the last characters, which the editor still holds back, exceed the limit', () => {
+        faqUpdateComponent.faq = { questionTitle: 'title', questionAnswer: 'a'.repeat(2000) } as Faq;
+        const create = vi.spyOn(faqService, 'create');
+        const editor = answerEditor();
+        vi.spyOn(editor, 'flushPendingTextChange').mockImplementation(() => editor.markdownChange.emit('a'.repeat(2001)));
+
+        faqUpdateComponent.save();
+
+        expect(create).not.toHaveBeenCalled();
+        expect(faqUpdateComponent.isSaving()).toBe(false);
     });
 
     it('should fail while saving with ErrorResponse', () => {
