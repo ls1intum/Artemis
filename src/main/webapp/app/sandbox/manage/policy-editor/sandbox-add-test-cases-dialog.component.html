@@ -47,7 +47,7 @@
                         <span class="inline-block w-5"></span>
                     }
                     @if (searching()) {
-                        <span class="inline-block w-6"></span>
+                        <span class="inline-block w-10"></span>
                     } @else {
                         <button
                             type="button"
@@ -111,7 +111,7 @@
                                     <fa-icon [icon]="classOpen ? faChevronDown : faChevronRight" />
                                 </button>
                             } @else {
-                                <span class="inline-block w-6"></span>
+                                <span class="inline-block w-10"></span>
                             }
                             <span class="font-mono" [class.text-muted-color]="locked">{{ node.simpleName }}</span>
                             <span class="ms-auto">
@@ -164,7 +164,7 @@
                                             prefix + 'classBoundCase.' + testCase.classBound | artemisTranslate
                                         }}</span>
                                     }
-                                    <span class="inline-block w-6"></span>
+                                    <span class="inline-block w-10"></span>
                                     <span class="font-mono" [class.text-muted-color]="!!testCase.coveredBy || testCase.switchedOff">{{ testCase.name }}</span>
                                     <span class="ms-auto">
                                         @if (testCase.classBound === 'inherited') {
