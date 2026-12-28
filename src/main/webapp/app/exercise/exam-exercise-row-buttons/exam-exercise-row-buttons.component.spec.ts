@@ -115,7 +115,11 @@ describe('ExamExerciseRowButtonsComponent', () => {
 
     afterEach(() => vi.restoreAllMocks());
 
-    const editPage = () => component.mainActions().find((action) => action.id === 'edit')?.link?.at(-1);
+    const editPage = () =>
+        component
+            .mainActions()
+            .find((action) => action.id === 'edit')
+            ?.link?.at(-1);
 
     describe('isExamOver', () => {
         it('should return true if over', () => {
