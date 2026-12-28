@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { InteractiveSlides } from '../model/interactive-slides';
 import { appendQueryParam } from './query-params';
 import { appendFile } from './multipart';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class InteractiveSlidesApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -61,7 +61,8 @@ export class InteractiveSlidesApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'entryPath', entryPath);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/${attachmentVideoUnitId}/interactive-slides${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/${attachmentVideoUnitId}/interactive-slides${query}`;
         const formData = new FormData();
         appendFile(formData, 'file', file);
         return this.http.post<InteractiveSlides>(url, formData, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

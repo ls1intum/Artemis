@@ -6,10 +6,10 @@ import dayjs from 'dayjs/esm';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-    Competency,
     CompetencyLectureUnitLink,
     CompetencyProgress,
     ConfidenceReason,
+    CourseCompetency,
     MEDIUM_COMPETENCY_LINK_WEIGHT,
     getConfidence,
     getIcon,
@@ -81,7 +81,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     course?: Course;
     readonly courseId = signal<number | undefined>(undefined);
     readonly isLoading = signal(false);
-    readonly competency = signal<Competency | undefined>(undefined);
+    readonly competency = signal<CourseCompetency | undefined>(undefined);
     readonly competencyProgress = signal<CompetencyProgress | undefined>(undefined);
     readonly showFireworks = signal(false);
     paramsSubscription?: Subscription;

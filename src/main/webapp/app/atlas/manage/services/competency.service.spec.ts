@@ -1,46 +1,46 @@
 import { vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { take } from 'rxjs/operators';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import {
     Competency,
     CompetencyExerciseLink,
-    CompetencyImportResponseDTO,
     CompetencyLectureUnitLink,
-    CompetencyRelation,
     CompetencyRelationType,
+    CompetencyTaxonomy,
     CompetencyWithTailRelationDTO,
-    CourseCompetencyProgress,
     CourseCompetencyType,
 } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyImportResponse } from 'app/openapi/model/competency-import-response';
+import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
+import { CourseCompetencyRequest } from 'app/openapi/model/course-competency-request';
+import { CompetencyImportOptions } from 'app/openapi/model/competency-import-options';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { CompetencyPageableSearch, SearchResult, SortingOrder } from 'app/foundation/pagination/pageable-table';
-import * as dateUtils from 'app/foundation/util/date.utils';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import dayjs from 'dayjs/esm';
-import { Dayjs } from 'dayjs/esm/index';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { mapCompetencyLinks, toCompetencyExerciseLinkDTO } from 'app/atlas/shared/dto/competency-exercise-link-dto';
-import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { toCompetency } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CompetencyWithTailRelation } from 'app/openapi/model/competency-with-tail-relation';
+import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 
 describe('CompetencyService', () => {
     let competencyService: CompetencyService;
     let httpTestingController: HttpTestingController;
-    let defaultCompetencyDtos: CourseCompetencyResponseDTO[];
+    let defaultCompetencyDtos: CourseCompetencyResponse[];
     let defaultCompetencies: Competency[];
-    let defaultCompetencyCourseProgress: CourseCompetencyProgress;
-    let expectedResultCompetency: any;
-    let expectedResultCompetencyCourseProgress: any;
-    let resultImportAll: HttpResponse<CompetencyWithTailRelationDTO[]>;
-    let resultImportBulk: HttpResponse<CompetencyWithTailRelationDTO[]>;
-    let resultGetRelations: HttpResponse<CompetencyRelation[]>;
-    let resultGetForImport: SearchResult<Competency>;
-    let resultImportStandardized: HttpResponse<CompetencyImportResponseDTO[]>;
-    let resultImport: HttpResponse<Competency>;
+    let expectedResultCompetency: Competency;
+    let resultImportAll: CompetencyWithTailRelationDTO[];
+    let resultImportBulk: CompetencyWithTailRelationDTO[];
+    let resultImportStandardized: CompetencyImportResponse[];
+
+    const collectionUrl = '/api/atlas/courses/1/competencies';
+    const dateFromServer = '2026-03-29T01:30:00+01:00';
+    const dateToServer = '2026-03-29T00:30:00.000Z';
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -51,331 +51,249 @@ describe('CompetencyService', () => {
                 { provide: ExerciseService, useClass: MockExerciseService },
             ],
         });
-        expectedResultCompetency = {} as HttpResponse<Competency>;
-
         competencyService = TestBed.inject(CompetencyService);
         httpTestingController = TestBed.inject(HttpTestingController);
 
-        defaultCompetencyDtos = [{ id: 0, title: 'title', description: 'description', type: CourseCompetencyType.COMPETENCY } as CourseCompetencyResponseDTO];
+        defaultCompetencyDtos = [
+            {
+                id: 0,
+                title: 'title',
+                description: 'description',
+                type: CourseCompetencyType.COMPETENCY,
+                masteryThreshold: 80,
+                optional: false,
+                generatedByAi: false,
+                taxonomy: 'APPLY',
+                softDueDate: dateFromServer,
+            },
+        ];
         defaultCompetencies = defaultCompetencyDtos.map((dto) => toCompetency(dto));
-        defaultCompetencyCourseProgress = { competencyId: 0, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 } as CourseCompetencyProgress;
     });
 
     afterEach(() => {
         httpTestingController.verify();
     });
 
-    it('should find a competency', () => {
-        const returnedFromService = { ...defaultCompetencyDtos.first()! };
-        competencyService
-            .findById(1, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (expectedResultCompetency = resp));
-
-        const req = httpTestingController.expectOne({ method: 'GET' });
+    it('should find a competency and hydrate linked learning objects', () => {
+        const setTitle = vi.spyOn(TestBed.inject(EntityTitleService), 'setTitle');
+        const returnedFromService: CourseCompetencyResponse = {
+            ...defaultCompetencyDtos[0],
+            id: 12,
+            exerciseLinks: [{ weight: 0.5, generatedByAi: true, exercise: { id: 21, type: 'programming', teamMode: false, studentAssignedTeamIdComputed: false } }],
+            lectureUnitLinks: [{ weight: 1, generatedByAi: false, lectureUnit: { id: 31, type: 'text', content: 'Read this' } }],
+        };
+        competencyService.findById(12, 1).subscribe((response) => (expectedResultCompetency = response));
+        const req = httpTestingController.expectOne({ method: 'GET', url: `${collectionUrl}/12` });
         req.flush(returnedFromService);
 
-        expect(expectedResultCompetency.body).toEqual(defaultCompetencies.first());
+        expect(expectedResultCompetency).toBeInstanceOf(Competency);
+        expect(expectedResultCompetency).toMatchObject({
+            id: 12,
+            title: 'title',
+            description: 'description',
+            masteryThreshold: 80,
+            optional: false,
+            generatedByAi: false,
+        });
+        expect(dayjs.isDayjs(expectedResultCompetency.softDueDate)).toBe(true);
+        expect(expectedResultCompetency.softDueDate?.toISOString()).toBe(dateToServer);
+        expect(expectedResultCompetency.type).toBe(CourseCompetencyType.COMPETENCY);
+        expect(expectedResultCompetency.taxonomy).toBe(CompetencyTaxonomy.APPLY);
+        expect(expectedResultCompetency.exerciseLinks?.[0]).toBeInstanceOf(CompetencyExerciseLink);
+        expect(expectedResultCompetency.exerciseLinks?.[0].weight).toBe(0.5);
+        expect(expectedResultCompetency.exerciseLinks?.[0].exercise).toBeInstanceOf(ProgrammingExercise);
+        expect(expectedResultCompetency.exerciseLinks?.[0].generatedByAi).toBe(true);
+        expect(expectedResultCompetency.lectureUnitLinks?.[0]).toBeInstanceOf(CompetencyLectureUnitLink);
+        expect(expectedResultCompetency.lectureUnitLinks?.[0].lectureUnit).toBeInstanceOf(TextUnit);
+        expect(expectedResultCompetency.lectureUnitLinks?.[0].lectureUnit).toMatchObject({ content: 'Read this' });
+        expect(setTitle).toHaveBeenCalledWith(EntityType.COMPETENCY, [12], 'title');
     });
 
-    it('should find all competencies', () => {
-        const returnedFromService = [...defaultCompetencyDtos];
-        competencyService.getAllForCourse(1).subscribe((resp) => (expectedResultCompetency = resp));
+    it('should find all competencies and publish their titles', () => {
+        const setTitle = vi.spyOn(TestBed.inject(EntityTitleService), 'setTitle');
+        let result: Competency[] | undefined;
+        competencyService.getAllForCourse(1).subscribe((response) => (result = response));
 
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
+        const req = httpTestingController.expectOne({ method: 'GET', url: collectionUrl });
+        req.flush(defaultCompetencyDtos);
 
-        expect(expectedResultCompetency.body).toEqual(defaultCompetencies);
+        expect(result).toEqual(defaultCompetencies);
+        expect(result?.[0]).toBeInstanceOf(Competency);
+        expect(result?.[0].exerciseLinks).toBeUndefined();
+        expect(setTitle).toHaveBeenCalledWith(EntityType.COMPETENCY, [0], 'title');
     });
 
-    it('should get course progress for a competency', () => {
-        const returnedFromService = { ...defaultCompetencyCourseProgress };
-        competencyService
-            .getCourseProgress(1, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (expectedResultCompetencyCourseProgress = resp));
+    it('should preserve an empty competency list', () => {
+        let result: Competency[] | undefined;
+        competencyService.getAllForCourse(1).subscribe((response) => (result = response));
+        httpTestingController.expectOne({ method: 'GET', url: collectionUrl }).flush([]);
 
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-
-        expect(expectedResultCompetencyCourseProgress.body).toEqual(defaultCompetencyCourseProgress);
+        expect(result).toEqual([]);
     });
 
-    it('should create a Competency', () => {
-        const returnedFromService = { ...defaultCompetencyDtos.first()!, id: 0 };
-        const expected = toCompetency(returnedFromService);
-        competencyService
-            .create({}, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (expectedResultCompetency = resp));
+    it('should create a competency with a generated request body', () => {
+        const returnedFromService = { ...defaultCompetencyDtos[0], id: 12 };
+        const competency = toCompetency(returnedFromService);
+        competency.id = undefined;
+        const request: CourseCompetencyRequest = {
+            title: 'title',
+            description: 'description',
+            softDueDate: dateToServer,
+            masteryThreshold: 80,
+            taxonomy: 'APPLY',
+            optional: false,
+        };
 
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
+        competencyService.create(competency, 1).subscribe((response) => (expectedResultCompetency = response));
+        const req = httpTestingController.expectOne({ method: 'POST', url: collectionUrl });
+        expect(req.request.body).toEqual(request);
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        expect(expectedResultCompetency.body).toEqual(expected);
+        expect(expectedResultCompetency).toBeInstanceOf(Competency);
+        expect(expectedResultCompetency).toEqual(toCompetency(returnedFromService));
     });
 
     it('should create a competency from the Hyperion checklist', () => {
-        const returnedFromService = { ...defaultCompetencyDtos.first()!, id: 0, generatedByAi: true };
-        competencyService.createFromHyperionChecklist({}, 1).subscribe((resp) => (expectedResultCompetency = resp));
+        const returnedFromService = { ...defaultCompetencyDtos[0], id: 12, generatedByAi: true };
+        const competency = toCompetency(defaultCompetencyDtos[0]);
+        competency.id = undefined;
+        const request: CourseCompetencyRequest = {
+            title: 'title',
+            description: 'description',
+            softDueDate: dateToServer,
+            masteryThreshold: 80,
+            taxonomy: 'APPLY',
+            optional: false,
+        };
+        competencyService.createFromHyperionChecklist(competency, 1).subscribe((response) => (expectedResultCompetency = response));
 
-        const req = httpTestingController.expectOne({ method: 'POST', url: 'api/atlas/courses/1/competencies/generated-from-hyperion-checklist' });
-        req.flush(returnedFromService);
+        const req = httpTestingController.expectOne({ method: 'POST', url: `${collectionUrl}/generated-from-hyperion-checklist` });
+        expect(req.request.body).toEqual(request);
+        expect(req.request.body).not.toHaveProperty('generatedByAi');
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        expect(expectedResultCompetency.body?.generatedByAi).toBe(true);
+        expect(expectedResultCompetency).toBeInstanceOf(Competency);
+        expect(expectedResultCompetency.generatedByAi).toBe(true);
     });
 
-    it('should update a Competency', () => {
-        const returnedFromService = { ...defaultCompetencyDtos.first()!, title: 'Test' };
+    it('should update a competency', () => {
+        const returnedFromService = { ...defaultCompetencyDtos[0], id: 12, title: 'Test' };
         const expected = toCompetency(returnedFromService);
-        competencyService
-            .update(expected, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (expectedResultCompetency = resp));
+        const request: CourseCompetencyRequest = {
+            id: 12,
+            title: 'Test',
+            description: 'description',
+            softDueDate: dateToServer,
+            masteryThreshold: 80,
+            taxonomy: 'APPLY',
+            optional: false,
+        };
 
-        const req = httpTestingController.expectOne({ method: 'PUT' });
+        competencyService.update(expected, 1).subscribe((response) => (expectedResultCompetency = response));
+        const req = httpTestingController.expectOne({ method: 'PUT', url: collectionUrl });
+        expect(req.request.body).toEqual(request);
         req.flush(returnedFromService);
 
-        expect(expectedResultCompetency.body).toEqual(expected);
+        expect(expectedResultCompetency).toBeInstanceOf(Competency);
+        expect(expectedResultCompetency).toEqual(expected);
     });
 
-    it('should delete a Competency', () => {
-        let result: any;
-        competencyService.delete(1, 1).subscribe((resp) => (result = resp.ok));
-        const req = httpTestingController.expectOne({ method: 'DELETE' });
-        req.flush({ status: 200 });
+    it('should delete a competency', () => {
+        const next = vi.fn();
+        competencyService.delete(12, 1).subscribe(next);
 
-        expect(result).toBeTruthy();
-    });
+        httpTestingController.expectOne({ method: 'DELETE', url: `${collectionUrl}/12` }).flush(null);
 
-    it('should add a Competency relation', () => {
-        const returnedFromService: CompetencyRelation = { tailCompetency: { id: 1 }, headCompetency: { id: 2 }, type: CompetencyRelationType.ASSUMES };
-        const expected: CompetencyRelation = { ...returnedFromService };
-        let result: any;
-        competencyService
-            .createCompetencyRelation(expected, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (result = resp));
-
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(result.body).toEqual(expected);
-    });
-
-    it('should remove a Competency relation', () => {
-        let result: any;
-        competencyService.removeCompetencyRelation(1, 1).subscribe((resp) => (result = resp.ok));
-        const req = httpTestingController.expectOne({ method: 'DELETE' });
-        req.flush({ status: 200 });
-
-        expect(result).toBeTruthy();
-    });
-
-    it('should parse a list of competencies from a course description', () => {
-        const description = 'Lorem ipsum dolor sit amet';
-        const returnedFromService = defaultCompetencies;
-        const expected = defaultCompetencies;
-        let response: any;
-
-        competencyService.generateCompetenciesFromCourseDescription(1, description, []).subscribe((resp) => (response = resp));
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(response.body).toEqual(expected);
-    });
-
-    it('should bulk create competencies', () => {
-        const returnedFromService = defaultCompetencyDtos;
-        const expected = defaultCompetencies;
-        let response: any;
-
-        competencyService.createBulk(defaultCompetencies, 1).subscribe((resp) => (response = resp));
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(response.body).toEqual(expected);
+        expect(next).toHaveBeenCalledOnce();
     });
 
     it('should bulk create competencies generated from a course description', () => {
-        const returnedFromService = defaultCompetencyDtos;
-        const expected = defaultCompetencies;
-        let response: any;
+        const returnedFromService = [{ ...defaultCompetencyDtos[0], id: 12, generatedByAi: true }];
+        const competency = toCompetency(defaultCompetencyDtos[0]);
+        competency.id = undefined;
+        const request: CourseCompetencyRequest = {
+            title: 'title',
+            description: 'description',
+            softDueDate: dateToServer,
+            masteryThreshold: 80,
+            taxonomy: 'APPLY',
+            optional: false,
+        };
+        let result: Competency[] | undefined;
 
-        competencyService.createBulkFromCourseDescription(defaultCompetencies, 1).subscribe((resp) => (response = resp));
-        const req = httpTestingController.expectOne({ method: 'POST', url: 'api/atlas/courses/1/competencies/bulk/generated-from-description' });
-        req.flush(returnedFromService);
+        competencyService.createBulkFromCourseDescription([competency], 1).subscribe((response) => (result = response));
+        const req = httpTestingController.expectOne({ method: 'POST', url: `${collectionUrl}/bulk/generated-from-description` });
+        expect(req.request.body).toEqual([request]);
+        expect(req.request.body[0]).not.toHaveProperty('generatedByAi');
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        expect(response.body).toEqual(expected);
+        expect(result?.[0]).toBeInstanceOf(Competency);
+        expect(result).toEqual(returnedFromService.map(toCompetency));
     });
 
-    it('should import all competencies of a course', () => {
-        const competencyDTO = new CompetencyWithTailRelationDTO();
-        competencyDTO.competency = { ...defaultCompetencies.first(), id: 1 };
-        competencyDTO.tailRelations = [];
-        const returnedFromService: CompetencyWithTailRelationResponseDTO[] = [{ competency: { ...defaultCompetencyDtos.first()!, id: 1 }, tailRelations: [] }];
-        const expected = [competencyDTO];
-
-        competencyService
-            .importAll(1, 2, true)
-            .pipe(take(1))
-            .subscribe((resp) => (resultImportAll = resp));
-
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(resultImportAll.body).toEqual(expected);
-    });
-
-    it('should bulk import competencies', () => {
-        const competencyDTO = new CompetencyWithTailRelationDTO();
-        competencyDTO.competency = { ...defaultCompetencies.first(), id: 1 };
-        competencyDTO.tailRelations = [];
-        const returnedFromService: CompetencyWithTailRelationResponseDTO[] = [{ competency: { ...defaultCompetencyDtos.first()!, id: 1 }, tailRelations: [] }];
-        const expected = [competencyDTO];
-
-        competencyService
-            .importBulk([defaultCompetencies.first()!], 1, false)
-            .pipe(take(1))
-            .subscribe((resp) => (resultImportBulk = resp));
-
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(resultImportBulk.body).toEqual(expected);
-    });
-
-    it('should import standardized competencies', () => {
-        const returnedFromService: CompetencyImportResponseDTO[] = [
-            { id: 1, title: 'standardizedCompetency1' },
-            { id: 2, title: 'standardizedCompetency2' },
+    it('should import all competencies of a course with relations', () => {
+        const wireCompetency = { ...defaultCompetencyDtos[0], id: 12 };
+        const returnedFromService: CompetencyWithTailRelation[] = [
+            {
+                competency: wireCompetency,
+                tailRelations: [{ id: 23, tailCompetencyId: 12, headCompetencyId: 13, relationType: 'ASSUMES' }],
+            },
         ];
-        const expected = [...returnedFromService];
+        const request: CompetencyImportOptions = {
+            competencyIds: [],
+            sourceCourseId: 2,
+            importRelations: true,
+            importExercises: false,
+            importLectures: false,
+        };
+        competencyService.importAll(1, 2, true).subscribe((response) => (resultImportAll = response));
 
-        competencyService
-            .importStandardizedCompetencies([11, 12], 2)
-            .pipe(take(1))
-            .subscribe((resp) => (resultImportStandardized = resp));
+        const req = httpTestingController.expectOne({ method: 'POST', url: `${collectionUrl}/import-all` });
+        expect(req.request.body).toEqual(request);
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(resultImportStandardized.body).toEqual(expected);
+        const imported = resultImportAll[0];
+        expect(imported).toBeInstanceOf(CompetencyWithTailRelationDTO);
+        expect(imported.competency).toBeInstanceOf(Competency);
+        expect(imported.competency).toEqual(toCompetency(wireCompetency));
+        expect(imported.tailRelations).toEqual([{ id: 23, tailCompetencyId: 12, headCompetencyId: 13, relationType: CompetencyRelationType.ASSUMES }]);
     });
 
-    it('should import competency', () => {
-        const returnedFromService = defaultCompetencyDtos[0];
-        const expected = defaultCompetencies[0];
+    it('should bulk import competencies with no tail relations', () => {
+        const wireCompetency = { ...defaultCompetencyDtos[0], id: 12 };
+        const returnedFromService: CompetencyWithTailRelation[] = [{ competency: wireCompetency }];
+        const request: CompetencyImportOptions = {
+            competencyIds: [21],
+            importRelations: false,
+            importExercises: false,
+            importLectures: false,
+        };
+        competencyService.importBulk([{ id: 21 }, {}], 1, false).subscribe((response) => (resultImportBulk = response));
 
-        competencyService
-            .import(expected, 2)
-            .pipe(take(1))
-            .subscribe((resp) => (resultImport = resp));
+        const req = httpTestingController.expectOne({ method: 'POST', url: `${collectionUrl}/import/bulk` });
+        expect(req.request.body).toEqual(request);
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(resultImport.body).toEqual(expected);
+        const imported = resultImportBulk[0];
+        expect(imported).toBeInstanceOf(CompetencyWithTailRelationDTO);
+        expect(imported.competency).toBeInstanceOf(Competency);
+        expect(imported.competency).toEqual(toCompetency(wireCompetency));
+        expect(imported.tailRelations).toBeUndefined();
     });
 
-    it('should get competency relations', () => {
-        const relation: CompetencyRelation = {
-            id: 1,
-            type: CompetencyRelationType.ASSUMES,
-        };
-        const returnedFromService = [relation];
-        const expected = [...returnedFromService];
+    it('should import standardized competencies as competencies', () => {
+        const returnedFromService: CompetencyImportResponse[] = [
+            { id: 1, title: 'standardizedCompetency1', optional: false, generatedByAi: false, softDueDate: dateFromServer },
+            { id: 2, title: 'standardizedCompetency2', optional: true, generatedByAi: false },
+        ];
+        competencyService.importStandardizedCompetencies([11, 12], 1).subscribe((response) => (resultImportStandardized = response));
 
-        competencyService
-            .getCompetencyRelations(1)
-            .pipe(take(1))
-            .subscribe((resp) => (resultGetRelations = resp));
+        const req = httpTestingController.expectOne({ method: 'POST', url: `${collectionUrl}/import-standardized` });
+        expect(req.request.body).toEqual([11, 12]);
+        req.flush(returnedFromService, { status: 201, statusText: 'Created' });
 
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-
-        expect(resultGetRelations.body).toEqual(expected);
-    });
-
-    it('should get competencies for import', () => {
-        const returnedFromService: SearchResult<CourseCompetencyResponseDTO> = {
-            resultsOnPage: defaultCompetencyDtos,
-            numberOfPages: 1,
-        };
-        const expected = { resultsOnPage: defaultCompetencies, numberOfPages: 1 };
-        const search: CompetencyPageableSearch = {
-            courseTitle: '',
-            description: '',
-            title: '',
-            semester: '',
-            page: 1,
-            pageSize: 1,
-            sortingOrder: SortingOrder.DESCENDING,
-            sortedColumn: '',
-        };
-
-        competencyService
-            .getForImport(search)
-            .pipe(take(1))
-            .subscribe((resp) => (resultGetForImport = resp));
-
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-
-        expect(resultGetForImport).toEqual(expected);
-    });
-
-    it('should get courseCompetency titles', () => {
-        let result: HttpResponse<string[]> = new HttpResponse();
-        const returnedFromService = ['title1', 'title2'];
-        const expected = [...returnedFromService];
-
-        competencyService
-            .getCourseCompetencyTitles(1)
-            .pipe(take(1))
-            .subscribe((resp) => (result = resp));
-
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-
-        expect(result.body).toEqual(expected);
-    });
-
-    it('should convert response from server', () => {
-        const accountService = TestBed.inject(AccountService);
-
-        const convertDateSpy = vi.spyOn(dateUtils, 'convertDateFromServer');
-        const setAccessRightsCourseSpy = vi.spyOn(accountService, 'setAccessRightsForCourse');
-        const setAccessRightsExerciseSpy = vi.spyOn(accountService, 'setAccessRightsForExercise');
-        const convertExerciseSpy = vi.spyOn(ExerciseService, 'convertExerciseDatesFromServer');
-        const parseCategoriesSpy = vi.spyOn(ExerciseService, 'parseExerciseCategories');
-
-        const exercise: Exercise = {
-            numberOfAssessmentsOfCorrectionRounds: [],
-            studentAssignedTeamIdComputed: false,
-            secondCorrectionEnabled: false,
-        };
-        const competencyFromServer: Competency = {
-            softDueDate: dayjs('2022-02-20') as Dayjs,
-            course: { id: 1 },
-            lectureUnitLinks: [new CompetencyLectureUnitLink(this, { id: 1 }, 1), new CompetencyLectureUnitLink(this, { id: 2 }, 1)],
-            exerciseLinks: [new CompetencyExerciseLink(this, { id: 3, ...exercise }, 1), new CompetencyExerciseLink(this, { id: 4, ...exercise }, 1)],
-        };
-
-        competencyService['postProcessCompetency'](undefined);
-        expect(convertDateSpy).not.toHaveBeenCalled();
-        expect(setAccessRightsCourseSpy).not.toHaveBeenCalled();
-        expect(convertExerciseSpy).not.toHaveBeenCalled();
-        expect(parseCategoriesSpy).not.toHaveBeenCalled();
-        expect(setAccessRightsExerciseSpy).not.toHaveBeenCalled();
-
-        competencyService['postProcessCompetency'](competencyFromServer);
-
-        expect(convertDateSpy).toHaveBeenCalled();
-        expect(setAccessRightsCourseSpy).toHaveBeenCalledOnce();
-        expect(convertExerciseSpy).toHaveBeenCalledTimes(2);
-        expect(parseCategoriesSpy).toHaveBeenCalledTimes(2);
-        expect(setAccessRightsExerciseSpy).toHaveBeenCalledTimes(2);
+        expect(resultImportStandardized).toEqual(returnedFromService);
+        expect(resultImportStandardized[0].softDueDate).toBe(dateFromServer);
     });
 
     it('should throw if competency is missing', () => {

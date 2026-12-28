@@ -8,13 +8,9 @@ import {
     CourseCompetencyType,
     UpdateCourseCompetencyRelationDTO,
 } from 'app/atlas/shared/entities/competency.model';
-import {
-    CompetencyWithTailRelationResponseDTO,
-    CourseCompetencyProgressDTO,
-    CourseCompetencyResponseDTO,
-    toCompetency,
-    toPrerequisite,
-} from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyProgressDTO, toCompetency, toCompetencyRelationDTO, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CompetencyWithTailRelation } from 'app/openapi/model/competency-with-tail-relation';
+import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 
 @Service()
 export class CourseCompetencyApiService extends BaseApiHttpService {
@@ -25,14 +21,10 @@ export class CourseCompetencyApiService extends BaseApiHttpService {
     }
 
     async importAllByCourseId(courseId: number, courseCompetencyImportOptions: CourseCompetencyImportOptionsDTO): Promise<CompetencyWithTailRelationDTO[]> {
-        const response = await this.post<CompetencyWithTailRelationResponseDTO[]>(`${this.getPath(courseId)}/import-all`, courseCompetencyImportOptions);
+        const response = await this.post<CompetencyWithTailRelation[]>(`${this.getPath(courseId)}/import-all`, courseCompetencyImportOptions);
         return response.map((entry) => ({
-            competency: entry.competency
-                ? entry.competency.type === CourseCompetencyType.PREREQUISITE
-                    ? toPrerequisite(entry.competency)
-                    : toCompetency(entry.competency)
-                : undefined,
-            tailRelations: entry.tailRelations,
+            competency: entry.competency.type === CourseCompetencyType.PREREQUISITE ? toPrerequisite(entry.competency) : toCompetency(entry.competency),
+            tailRelations: entry.tailRelations?.map(toCompetencyRelationDTO),
         }));
     }
 
@@ -57,7 +49,7 @@ export class CourseCompetencyApiService extends BaseApiHttpService {
     }
 
     async getCourseCompetenciesByCourseId(courseId: number): Promise<CourseCompetency[]> {
-        const response = await this.get<CourseCompetencyResponseDTO[]>(`${this.getPath(courseId)}`);
+        const response = await this.get<CourseCompetencyResponse[]>(`${this.getPath(courseId)}`);
         return response.map((dto) => (dto.type === CourseCompetencyType.PREREQUISITE ? toPrerequisite(dto) : toCompetency(dto)));
     }
 

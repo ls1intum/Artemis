@@ -1656,6 +1656,83 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/mcq-response:
+    put:
+      tags: [iris-message]
+      operationId: IrisMessage_saveMcqResponse
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisMcqResponse'}
+        required: true
+      responses:
+        '200': {description: Multiple-choice response saved}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/helpful:
+    put:
+      tags: [iris-message]
+      operationId: IrisMessage_rateMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: boolean}
+      responses:
+        '200':
+          description: Message rating updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/courses/{courseId}/iris-settings:
+    get:
+      tags: [iris-settings]
+      operationId: IrisSettings_getCourseSettings
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisCourseSettingsWithRateLimit'}
+    put:
+      tags: [iris-settings]
+      operationId: IrisSettings_updateCourseSettings
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisCourseSettings'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisCourseSettingsWithRateLimit'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/student-practice:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -2156,6 +2233,166 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/courses/{courseId}/prerequisites:
+    get:
+      tags: [prerequisite]
+      operationId: Prerequisite_getPrerequisitesWithProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    put:
+      tags: [prerequisite]
+      operationId: Prerequisite_updatePrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_createPrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisite was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/learning-paths/generate-missing:
+    put:
+      tags: [learning-path]
+      summary: Generate missing learning paths
+      description: Generates a learning path for every student of the course who has
+        none yet.
+      operationId: LearningPath_generateMissingLearningPathsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The missing learning paths were generated. The response
+            has no body.}
+        '400': {description: Learning paths are not enabled for the course.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/learning-paths/enable:
+    put:
+      tags: [learning-path]
+      summary: Enable learning paths for a course
+      description: Enables learning paths and generates one for every student of the
+        course.
+      operationId: LearningPath_enableLearningPathsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: Learning paths were enabled. The response has no body.}
+        '400': {description: Learning paths are already enabled for the course.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/competencies:
+    get:
+      tags: [competency]
+      summary: List the competencies of a course
+      description: Returns the competencies of the course. Each one carries the caller's
+        own learning progress. Links to exercises and lecture units are not included;
+        get a single competency for those.
+      operationId: Competency_getCompetenciesWithProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    put:
+      tags: [competency]
+      summary: Update a competency
+      description: Replaces the editable fields of an existing competency. The id
+        in the body identifies it, so send the full competency, not only the changed
+        fields. Nothing is deleted.
+      operationId: Competency_updateCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    post:
+      tags: [competency]
+      summary: Create a competency
+      description: Creates a competency in the course. The title (at most 255 characters)
+        and the mastery threshold are required. To link the competency to lecture
+        units or exercises, set competencyLinks on those objects; this endpoint does
+        not link anything.
+      operationId: Competency_createCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
   /api/assessment/results/{resultId}/rating/{ratingValue}:
     put:
       tags: [rating]
@@ -3743,6 +3980,253 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/iris/tutor-suggestion/posts/{postId}/sessions:
+    post:
+      tags: [iris-tutor-suggestion-session]
+      operationId: IrisTutorSuggestionSession_createSessionForPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201':
+          description: Tutor suggestion session created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/tutor-suggestion/posts/{postId}/sessions/current:
+    post:
+      tags: [iris-tutor-suggestion-session]
+      operationId: IrisTutorSuggestionSession_getCurrentSessionOrCreateIfNotExists
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Existing tutor suggestion session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+        '201':
+          description: Tutor suggestion session created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/sessions/{sessionId}/tutor-suggestion:
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_sendTutorSuggestionMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201': {description: Tutor suggestion requested}
+  /api/iris/sessions/{sessionId}/messages:
+    get:
+      tags: [iris-message]
+      operationId: IrisMessage_getMessages
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisMessageResponse'}
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_createMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisMessageRequest'}
+        required: true
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/sessions/{sessionId}/messages/{messageId}/resend:
+    post:
+      tags: [iris-message]
+      operationId: IrisMessage_resendMessage
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: clientId
+        in: query
+        required: false
+        schema: {type: string, maxLength: 64, minLength: 0}
+      responses:
+        '200':
+          description: Message resent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/iris/search-answer:
+    post:
+      tags: [iris-global-search]
+      operationId: IrisGlobalSearch_ask
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalSearchAskRequest'}
+        required: true
+      responses:
+        '202': {description: Search answer requested}
+  /api/iris/lecture-search:
+    post:
+      tags: [iris-global-search]
+      operationId: IrisGlobalSearch_search
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalSearchLectureRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PyrisLectureSearchResult'}
+  /api/iris/chat/sessions:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_createCourseSession
+      parameters:
+      - name: courseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201':
+          description: New or reused empty course chat session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+    delete:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_deleteAllSessionsForCurrentUser
+      responses:
+        '204': {description: Chat sessions deleted}
+  /api/iris/chat/sessions/global-search-handoff:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_createSessionFromGlobalSearch
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisGlobalSearchHandoff'}
+        required: true
+      responses:
+        '201':
+          description: Chat session for the global search handoff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/sessions/current:
+    post:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getCurrentSessionOrCreateIfNotExists
+      parameters:
+      - name: mode
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisChatMode'}
+      - name: entityId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Current chat session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/exercises/{exerciseId}/struggle-intervention:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_triggerStruggleIntervention
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IrisStruggleInterventionRequest'}
+        required: true
+      responses:
+        '202':
+          description: Struggle intervention request accepted for processing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StruggleInterventionAccepted'}
+  /api/iris/chat/exercises/{exerciseId}/struggle-intervention/cancel:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_cancelStruggleJob
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancelStruggleJobRequest'}
+        required: true
+      responses:
+        '204': {description: Struggle intervention cancellation processed}
+  /api/iris/chat/exercises/{exerciseId}/episodes/{episodeId}/reveal:
+    post:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_revealAmbient
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: episodeId
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RevealAmbientRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
   /api/hyperion/programming-exercises/{exerciseId}/generation/variants:
     post:
       tags: [hyperion-programming-variant]
@@ -4870,6 +5354,330 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/atlas/courses/{courseId}/prerequisites/import:
+    post:
+      tags: [prerequisite]
+      summary: Import one prerequisite
+      description: Copies a prerequisite from another course into this one. competencyIds
+        must hold exactly one id. The caller must be at least an editor in the course
+        it comes from. sourceCourseId is not used.
+      operationId: Prerequisite_importPrerequisite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisite was imported.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/prerequisites/import/bulk:
+    post:
+      tags: [prerequisite]
+      summary: Import several prerequisites
+      description: Copies the given prerequisites from other courses into this one.
+        competencyIds must hold at least one id. Ids that no longer exist are skipped.
+        The caller must be at least an editor in every course they come from. sourceCourseId
+        is not used.
+      operationId: Prerequisite_importPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/prerequisites/import-standardized:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_importStandardizedPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: integer, format: int64}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyImportResponse'}
+  /api/atlas/courses/{courseId}/prerequisites/import-all:
+    post:
+      tags: [prerequisite]
+      summary: Import all prerequisites of a course
+      description: Copies all prerequisites of another course into this one. sourceCourseId
+        is required and must not be this course. The caller must be at least an editor
+        in the source course. competencyIds is not used.
+      operationId: Prerequisite_importAllPrerequisitesFromCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/prerequisites/bulk:
+    post:
+      tags: [prerequisite]
+      operationId: Prerequisite_createPrerequisites
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The prerequisites were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/learning-path:
+    post:
+      tags: [learning-path]
+      summary: Generate your learning path in a course
+      operationId: LearningPath_generateLearningPathForCurrentUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '201':
+          description: The learning path was generated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPath'}
+        '400': {description: Learning paths are not enabled for the course.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '409': {description: The current user already has a learning path in the course.}
+  /api/atlas/courses/{courseId}/competencies/import:
+    post:
+      tags: [competency]
+      summary: Import one competency
+      description: Copies a competency from another course into this one. competencyIds
+        must hold exactly one id. The caller must be at least an editor in the course
+        it comes from. sourceCourseId is not used.
+      operationId: Competency_importCompetency
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competency was imported.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/import/bulk:
+    post:
+      tags: [competency]
+      summary: Import several competencies
+      description: Copies the given competencies from other courses into this one.
+        competencyIds must hold at least one id. Ids that no longer exist are skipped.
+        The caller must be at least an editor in every course they come from. sourceCourseId
+        is not used.
+      operationId: Competency_importCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/competencies/import-standardized:
+    post:
+      tags: [competency]
+      summary: Import standardized competencies
+      description: Adds competencies from the catalogue of standardized competencies
+        to the course. The body is a list of catalogue ids.
+      operationId: Competency_importStandardizedCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: integer, format: int64}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyImportResponse'}
+  /api/atlas/courses/{courseId}/competencies/import-all:
+    post:
+      tags: [competency]
+      summary: Import all competencies of a course
+      description: Copies all competencies of another course into this one. sourceCourseId
+        is required and must not be this course. The caller must be at least an editor
+        in the source course. competencyIds is not used.
+      operationId: Competency_importAllCompetenciesFromCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompetencyImportOptions'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were imported.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyWithTailRelation'}
+                uniqueItems: true
+  /api/atlas/courses/{courseId}/competencies/generated-from-hyperion-checklist:
+    post:
+      tags: [competency]
+      operationId: Competency_createCompetencyGeneratedFromHyperionChecklist
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/bulk:
+    post:
+      tags: [competency]
+      summary: Create several competencies
+      description: Creates all given competencies in one request. The request is rejected
+        as a whole if one of them is invalid.
+      operationId: Competency_createCompetencies
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/courses/{courseId}/competencies/bulk/generated-from-description:
+    post:
+      tags: [competency]
+      operationId: Competency_createCompetenciesGeneratedFromDescription
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/CourseCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The competencies were created.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
   /api/assessment/exercises/{exerciseId}/tutor-participations:
     post:
       tags: [tutor-participation]
@@ -5287,6 +6095,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/atlas/learning-paths/{learningPathId}/start:
+    patch:
+      tags: [learning-path]
+      summary: Start your learning path
+      operationId: LearningPath_startLearningPathForCurrentUser
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: The learning path was started. The response has no body.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+        '409': {description: The learning path was already started.}
   /api/videosource/courses/{courseId}/binding:
     get:
       tags: [gocast-integration]
@@ -7373,6 +8197,90 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/LectureLearningStatistics'}
+  /api/iris/courses/{courseId}/status:
+    get:
+      tags: [iris]
+      operationId: Iris_getCourseStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisStatus'}
+  /api/iris/courses/{courseId}/faqs/{faqId}/ingestion-state:
+    get:
+      tags: [iris]
+      operationId: Iris_getStatusOfFaqIngestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Ingestion state keyed by the requested FAQ ID
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/IngestionState'}
+        '503': {description: Ingestion state unavailable from Pyris}
+  /api/iris/chat/sessions/count:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getSessionAndMessageCount
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionCount'}
+  /api/iris/chat/courses/{courseId}/sessions/{sessionId}:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getSessionById
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisChatSessionResponse'}
+  /api/iris/chat/courses/{courseId}/sessions/overview:
+    get:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_getAllSessionsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Chat session overview, or an empty list if the user has not
+            opted into AI usage
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisChatSession'}
   /api/iris/admin/dashboard/time-series:
     get:
       tags: [iris-admin-dashboard]
@@ -9428,6 +10336,391 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+  /api/atlas/learning-paths/{learningPathId}:
+    get:
+      tags: [learning-path]
+      summary: Get a learning path
+      operationId: LearningPath_getLearningPath
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The learning path
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathInformation'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/relative-navigation:
+    get:
+      tags: [learning-path]
+      summary: Get the navigation of a learning path relative to a learning object
+      operationId: LearningPath_getRelativeLearningPathNavigation
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: learningObjectId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      - name: learningObjectType
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/LearningObjectType'}
+      - name: competencyId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      - name: repeatedTest
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The navigation. A missing predecessor, current or successor
+            learning object is omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathNavigation'}
+        '400': {description: A query parameter is missing or invalid.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/navigation:
+    get:
+      tags: [learning-path]
+      summary: Get the navigation of a learning path
+      description: The current learning object is the next uncompleted one. If all
+        are completed, there is none and the last completed one is the predecessor.
+      operationId: LearningPath_getLearningPathNavigation
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The navigation. A missing predecessor, current or successor
+            learning object is omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathNavigation'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/navigation-overview:
+    get:
+      tags: [learning-path]
+      summary: Get the navigation overview of a learning path
+      operationId: LearningPath_getLearningPathNavigationOverview
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The learning objects in recommended order. An empty list is
+            omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathNavigationOverview'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/competency-progress:
+    get:
+      tags: [learning-path]
+      summary: Get the competency progress of a learning path
+      description: Returns the stored progress of the owner in every competency of
+        the course. Without stored progress, a competency has the progress 100 if
+        it has no learning objects, else 0.
+      operationId: LearningPath_getCompetencyProgressForLearningPath
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The progress in each competency, in no particular order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyProgressForLearningPath'}
+                uniqueItems: true
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/competency-graph:
+    get:
+      tags: [learning-path]
+      summary: Get the competency graph of a learning path
+      description: Each node carries the mastery progress of the owner as a percentage.
+      operationId: LearningPath_getLearningPathCompetencyGraph
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The competency graph. Empty node or edge lists are omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathCompetencyGraph'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/competencies:
+    get:
+      tags: [learning-path]
+      summary: Get the competencies of a learning path in recommended order
+      operationId: LearningPath_getCompetencyOrderForLearningPath
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The competencies in recommended order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CompetencyName'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/learning-paths/{learningPathId}/competencies/{competencyId}/learning-objects:
+    get:
+      tags: [learning-path]
+      summary: Get the learning objects of a competency in recommended order
+      description: Completed learning objects come first, followed by the pending
+        ones needed to master the competency.
+      operationId: LearningPath_getLearningObjectsForCompetency
+      parameters:
+      - name: learningPathId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The learning objects in recommended order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LearningPathNavigationObject'}
+        '400': {description: The competency is not part of the learning path.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The learning path does not exist.}
+  /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}:
+    get:
+      tags: [prerequisite]
+      operationId: Prerequisite_getPrerequisite
+      parameters:
+      - name: prerequisiteId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    delete:
+      tags: [prerequisite]
+      operationId: Prerequisite_deletePrerequisite
+      parameters:
+      - name: prerequisiteId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/atlas/courses/{courseId}/learning-paths:
+    get:
+      tags: [learning-path]
+      summary: Search the learning paths of a course
+      description: Returns one page of the learning paths of the course whose student
+        login or name matches the search term.
+      operationId: LearningPath_getLearningPathsOnPage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: page
+        in: query
+        description: The page number, starting at 1
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: pageSize
+        in: query
+        description: The number of learning paths per page
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: sortedColumn
+        in: query
+        description: ID, USER_LOGIN, USER_NAME or PROGRESS
+        required: true
+        schema: {type: string}
+      - name: sortingOrder
+        in: query
+        description: Sorts descending if missing
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: searchTerm
+        in: query
+        description: Part of the login or name. Matches every learning path if missing
+        schema: {type: string}
+      responses:
+        '200':
+          description: The requested page. resultsOnPage is omitted when the page
+            is empty.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResultPageDTOLearningPathInformation'}
+        '400': {description: 'Learning paths are not enabled for the course, or the
+            page, the page size or the sorted column is invalid.'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+  /api/atlas/courses/{courseId}/learning-path/me:
+    get:
+      tags: [learning-path]
+      summary: Get your learning path in a course
+      operationId: LearningPath_getLearningPathForCurrentUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The learning path of the current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPath'}
+        '400': {description: Learning paths are not enabled for the course.}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The current user has no learning path in the course yet.}
+  /api/atlas/courses/{courseId}/learning-path/competency-instructor-graph:
+    get:
+      tags: [learning-path]
+      summary: Get the competency graph of a course
+      description: Each node carries the average mastery progress, from 0 to 1, of
+        the students whose progress in the competency is above 0.
+      operationId: LearningPath_getLearningPathCompetencyInstructorGraph
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The competency graph. Empty node or edge lists are omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathCompetencyGraph'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+  /api/atlas/courses/{courseId}/learning-path/average-progress:
+    get:
+      tags: [learning-path]
+      summary: Get the average learning path progress of a course
+      operationId: LearningPath_getAverageProgressForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The average progress of the students of the course
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathAverageProgress'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+  /api/atlas/courses/{courseId}/learning-path-health:
+    get:
+      tags: [learning-path]
+      summary: Get the health of the learning paths of a course
+      operationId: LearningPath_getHealthStatusForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The health status. A healthy course has an empty status, which
+            is omitted from the response.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearningPathHealth'}
+        '403': {description: 'The caller lacks the required role or access to the
+            learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/competencies/{competencyId}:
+    get:
+      tags: [competency]
+      summary: Get one competency
+      description: Returns a competency with the exercises and lecture units linked
+        to it, as far as the caller may see them.
+      operationId: Competency_getCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+    delete:
+      tags: [competency]
+      operationId: Competency_deleteCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
@@ -10421,6 +11714,32 @@ paths:
         schema: {type: boolean, default: false}
       responses:
         '200': {description: OK}
+  /api/iris/chat/sessions/{sessionId}:
+    delete:
+      tags: [iris-chat-session]
+      operationId: IrisChatSession_deleteSession
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Chat session deleted}
+  /api/iris/chat/exercises/{exerciseId}/messages/{messageId}/proactive:
+    delete:
+      tags: [iris-struggle-intervention]
+      operationId: IrisStruggleIntervention_deleteProactiveMessage
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Proactive message deletion completed}
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/jobs/{jobId}:
     delete:
       tags: [hyperion-exercise-generation]
@@ -12681,6 +14000,98 @@ components:
       properties:
         slideId: {type: string}
         order: {type: integer, format: int32}
+    IrisMcqResponse:
+      type: object
+      properties:
+        selectedIndex: {type: integer, format: int32}
+        submitted: {type: boolean}
+        questionIndex: {type: integer, format: int32}
+      required: [selectedIndex, submitted]
+    IrisMessageContentResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        textContent: {type: string}
+        attributes: {type: object, additionalProperties: true, description: Raw JSON
+            attributes of this message content.}
+      required: [type]
+    IrisMessageOrigin:
+      type: string
+      enum: [PROACTIVE_STRUGGLE]
+    IrisMessageResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        sentAt: {type: string, format: date-time}
+        helpful: {type: boolean}
+        sender: {$ref: '#/components/schemas/IrisMessageSender'}
+        origin: {$ref: '#/components/schemas/IrisMessageOrigin'}
+        proactiveOutcome: {$ref: '#/components/schemas/IrisProactiveOutcome'}
+        proactiveEpisodeId: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContentResponse'}
+        activities:
+          type: array
+          items: {$ref: '#/components/schemas/PyrisActivity'}
+        messageDifferentiator: {type: integer, format: int32}
+        final: {type: boolean}
+      required: [sender]
+    IrisMessageSender:
+      type: string
+      enum: [USER, LLM, ARTIFACT, CTXSWAP, COMMAND, SUMMARY]
+    IrisProactiveOutcome:
+      type: string
+      enum: [DISMISSED, RECOVERED, ABANDONED, INTERRUPTED]
+    PyrisActivity:
+      type: object
+      properties:
+        id: {type: string}
+        kind: {$ref: '#/components/schemas/PyrisActivityKind'}
+        name: {type: string}
+        state: {$ref: '#/components/schemas/PyrisActivityState'}
+        detail: {type: string}
+        result: {type: string}
+        durationMillis: {type: integer, format: int64}
+      required: [id, kind, name, state]
+    PyrisActivityKind:
+      type: string
+      enum: [TOOL, COMMAND]
+    PyrisActivityState:
+      type: string
+      enum: [RUNNING, FINISHED, FAILED]
+    IrisCourseSettings:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        customInstructions: {type: string, maxLength: 2048, minLength: 0}
+        variant: {$ref: '#/components/schemas/IrisPipelineVariant'}
+        supportLevel: {$ref: '#/components/schemas/IrisSupportLevel'}
+        rateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+        proactiveStruggleEnabled: {type: boolean}
+        legacyBuildTriggersEnabled:
+          type: [boolean, 'null']
+      required: [enabled, variant]
+    IrisPipelineVariant:
+      type: string
+      enum: [default, advanced]
+    IrisRateLimitConfiguration:
+      type: object
+      properties:
+        requests: {type: integer, format: int32, minimum: 0}
+        timeframeHours: {type: integer, format: int32, minimum: 1}
+    IrisSupportLevel:
+      type: string
+      enum: [low, moderate, high]
+    IrisCourseSettingsWithRateLimit:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        settings: {$ref: '#/components/schemas/IrisCourseSettings'}
+        effectiveRateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+        applicationRateLimitDefaults: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
+      required: [applicationRateLimitDefaults, courseId, effectiveRateLimit, settings]
     QuizQuestionPoolToggle:
       type: object
       properties:
@@ -13296,6 +14707,147 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    CourseCompetencyRequest:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: 'The id of the competency.
+            Required to update one, omitted to create one.'}
+        title: {type: string, description: 'The title of the competency, at most 255
+            characters.', maxLength: 255, minLength: 0}
+        description: {type: string, description: 'A description of what the student
+            should be able to do, at most 10000 characters.', maxLength: 10000, minLength: 0}
+        softDueDate: {type: string, format: date-time, description: A soft due date
+            for reaching the competency. Optional.}
+        masteryThreshold: {type: integer, format: int32, description: The minimum
+            mastery percentage required to master the competency., maximum: 100, minimum: 1}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy', description: The
+            taxonomy level of the competency. Optional.}
+        optional: {type: boolean, description: Whether the competency is optional.
+            Defaults to false.}
+      required: [masteryThreshold, title]
+    AttachmentForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        link: {type: string}
+        releaseDate: {type: string, format: date-time}
+        uploadDate: {type: string, format: date-time}
+        version: {type: integer, format: int32}
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
+        studentVersion: {type: string}
+    CompetencyExerciseLinkResponse:
+      type: object
+      properties:
+        weight: {type: number, format: double}
+        generatedByAi: {type: boolean}
+        exercise: {$ref: '#/components/schemas/ExerciseForCompetency'}
+      required: [generatedByAi, weight]
+    CompetencyLectureUnitLinkResponse:
+      type: object
+      properties:
+        weight: {type: number, format: double}
+        generatedByAi: {type: boolean}
+        lectureUnit: {$ref: '#/components/schemas/LectureUnitForCompetency'}
+      required: [generatedByAi, weight]
+    CompetencyProgressConfidenceReason:
+      type: string
+      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
+        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
+    CompetencyProgress:
+      type: object
+      properties:
+        progress: {type: number, format: double}
+        confidence: {type: number, format: double}
+        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
+    CourseCompetencyResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        softDueDate: {type: string, format: date-time}
+        masteryThreshold: {type: integer, format: int32}
+        optional: {type: boolean}
+        generatedByAi: {type: boolean}
+        type:
+          type: string
+          enum: [competency, prerequisite]
+        linkedCourseCompetency: {$ref: '#/components/schemas/LinkedCourseCompetency'}
+        linkedStandardizedCompetencyId: {type: integer, format: int64}
+        userProgress:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyProgress'}
+        course: {$ref: '#/components/schemas/CourseInfo'}
+        exerciseLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyExerciseLinkResponse'}
+        lectureUnitLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLectureUnitLinkResponse'}
+      required: [generatedByAi, id, masteryThreshold, optional, type]
+    CourseInfo:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        semester: {type: string}
+    ExerciseForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type: {$ref: '#/components/schemas/ExerciseType'}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        teamMode: {type: boolean}
+        studentAssignedTeamId: {type: integer, format: int64}
+        studentAssignedTeamIdComputed: {type: boolean}
+        allowOnlineEditor: {type: boolean}
+        allowOfflineIde: {type: boolean}
+        quizStarted: {type: boolean}
+        quizEnded: {type: boolean}
+      required: [studentAssignedTeamIdComputed, teamMode]
+    LectureReference:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+    LectureUnitForCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        lecture: {$ref: '#/components/schemas/LectureReference'}
+        name: {type: string}
+        releaseDate: {type: string, format: date-time}
+        completed: {type: boolean}
+        visibleToStudents: {type: boolean}
+        type: {type: string}
+        description: {type: string}
+        source: {type: string}
+        content: {type: string}
+        attachment: {$ref: '#/components/schemas/AttachmentForCompetency'}
+        videoSource: {type: string}
+    LinkedCourseCompetency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        semester: {type: string}
     ExampleSubmissionRequest:
       type: object
       properties:
@@ -14170,16 +15722,6 @@ components:
         fileCount: {type: integer, format: int32}
         uploadedDate: {type: string, format: date-time}
         url: {type: string}
-    CompetencyProgressConfidenceReason:
-      type: string
-      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
-        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
-    CompetencyProgress:
-      type: object
-      properties:
-        progress: {type: number, format: double}
-        confidence: {type: number, format: double}
-        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
     LectureUnitSplit:
       type: object
       properties:
@@ -14207,6 +15749,247 @@ components:
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
       required: [title]
+    IrisChatMode:
+      type: string
+      enum: [PROGRAMMING_EXERCISE_CHAT, TEXT_EXERCISE_CHAT, COURSE_CHAT, LECTURE_CHAT]
+    IrisChatSessionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+        entityId: {type: integer, format: int64}
+        userId: {type: integer, format: int64}
+        title: {type: string}
+        creationDate: {type: string, format: date-time}
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageResponse'}
+        latestSuggestions: {type: string}
+        citationInfo:
+          type: array
+          items: {$ref: '#/components/schemas/IrisCitationMeta'}
+      required: [creationDate, id, userId]
+    IrisCitationMeta:
+      type: object
+      properties:
+        entityId: {type: integer, format: int64}
+        lectureTitle: {type: string}
+        lectureUnitTitle: {type: string}
+        lectureId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+      required: [courseId, entityId, lectureId, lectureTitle, lectureUnitTitle]
+    IrisCombinedViewContext:
+      required: [type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [combinedView]
+        slides: {$ref: '#/components/schemas/IrisSlidesContext'}
+        video: {$ref: '#/components/schemas/IrisVideoContext'}
+    IrisMessageContent:
+      type: object
+      properties:
+        type: {type: string}
+        textContent: {type: string}
+        jsonContent: {type: string}
+    IrisMessageContext:
+      discriminator:
+        propertyName: type
+        mapping: {video: '#/components/schemas/IrisVideoContext', slides: '#/components/schemas/IrisSlidesContext',
+          combinedView: '#/components/schemas/IrisCombinedViewContext'}
+      oneOf:
+      - {$ref: '#/components/schemas/IrisVideoContext'}
+      - {$ref: '#/components/schemas/IrisSlidesContext'}
+      - {$ref: '#/components/schemas/IrisCombinedViewContext'}
+      properties:
+        type: {type: string}
+      required: [type]
+    IrisMessageRequest:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContent'}
+        messageDifferentiator: {type: integer, format: int32}
+        uncommittedFiles:
+          type: object
+          additionalProperties: {type: string}
+        pendingContext: {$ref: '#/components/schemas/IrisPendingContext'}
+        context:
+          type: array
+          items: {$ref: '#/components/schemas/IrisMessageContext'}
+        clientId: {type: string, maxLength: 64, minLength: 0}
+      required: [content]
+    IrisPendingContext:
+      type: object
+      properties:
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+        entityId: {type: integer, format: int64}
+      required: [entityId, mode]
+    IrisSlidesContext:
+      required: [lectureUnitId, page, type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [slides]
+        lectureUnitId: {type: integer, format: int64, exclusiveMinimum: 0}
+        page: {type: integer, format: int32, minimum: 1}
+    IrisVideoContext:
+      required: [lectureUnitId, timestamp, type]
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [video]
+        lectureUnitId: {type: integer, format: int64, exclusiveMinimum: 0}
+        timestamp: {type: number, format: double, minimum: 0}
+    GlobalSearchAskRequest:
+      type: object
+      properties:
+        query: {type: string, minLength: 1}
+        limit: {type: integer, format: int32, maximum: 5, minimum: 1}
+        runId: {type: string, format: uuid}
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+        excludeCourseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+      required: [limit, query, runId]
+    GlobalSearchLectureRequest:
+      type: object
+      properties:
+        query: {type: string, minLength: 1}
+        limit: {type: integer, format: int32, maximum: 20, minimum: 1}
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+        excludeCourseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+      required: [limit, query]
+    LectureSearchCourse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLecture:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLectureUnit:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        link: {type: string}
+        pageNumber: {type: integer, format: int32}
+        sourceType: {type: string}
+        queryParams:
+          type: object
+          additionalProperties: {}
+        displayMeta: {type: string}
+      required: [id, link, name, pageNumber, sourceType]
+    PyrisLectureSearchResult:
+      type: object
+      properties:
+        course: {$ref: '#/components/schemas/LectureSearchCourse'}
+        lecture: {$ref: '#/components/schemas/LectureSearchLecture'}
+        lectureUnit: {$ref: '#/components/schemas/LectureSearchLectureUnit'}
+        snippet: {type: string}
+      required: [course, lecture, lectureUnit]
+    IrisGlobalSearchHandoff:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        context: {$ref: '#/components/schemas/IrisPendingContext'}
+        question: {type: string, maxLength: 2000, minLength: 0}
+        answer: {type: string, maxLength: 20000, minLength: 0}
+        runId: {type: string, maxLength: 64, minLength: 0}
+      required: [answer, courseId, question]
+    IrisStruggleInterventionRequest:
+      type: object
+      properties:
+        struggleSignal: {$ref: '#/components/schemas/PyrisStruggleSignal'}
+        uncommittedFiles:
+          type: object
+          additionalProperties: {type: string}
+        intent: {type: string}
+        episode: {$ref: '#/components/schemas/StruggleEpisode'}
+        confirmReason: {type: string}
+        requestToken: {type: string}
+        proactivityMode: {type: string}
+      required: [struggleSignal]
+    PyrisStruggleSignal:
+      type: object
+      properties:
+        alert: {$ref: '#/components/schemas/StruggleAlert'}
+        trajectory:
+          type: array
+          items: {$ref: '#/components/schemas/StruggleTick'}
+        sessionSeconds: {type: number, format: double}
+    StruggleAlert:
+      type: object
+      properties:
+        tSessionS: {type: number, format: double}
+        primaryBoundary: {type: string}
+        boundaryTypes:
+          type: array
+          items: {type: string}
+        severity: {type: number, format: double}
+        path: {type: string}
+        inWarmup: {type: boolean}
+        inGrace: {type: boolean}
+    StruggleEpisode:
+      type: object
+      properties:
+        episodeId: {type: string, maxLength: 64, minLength: 0, pattern: .*\S.*}
+        isNew: {type: boolean}
+        hints:
+          type: array
+          items: {$ref: '#/components/schemas/StruggleEpisodeHint'}
+    StruggleEpisodeHint:
+      type: object
+      properties:
+        level: {type: string}
+        text: {type: string}
+        atSessionS: {type: number, format: double}
+    StruggleTick:
+      type: object
+      properties:
+        t: {type: number, format: double}
+        s: {type: number, format: double}
+    StruggleInterventionAccepted:
+      type: object
+      properties:
+        accepted: {type: boolean}
+        courseDisabled: {type: boolean}
+        exerciseId: {type: integer, format: int64}
+        jobId: {type: string}
+      required: [accepted, courseDisabled, exerciseId]
+    CancelStruggleJobRequest:
+      type: object
+      properties:
+        requestToken: {type: string}
+    RevealAmbientRequest:
+      type: object
+      properties:
+        hintText: {type: string}
+        level: {type: string}
+        clientMessageId: {type: string}
     CreateExerciseVariantGroup:
       type: object
       properties:
@@ -15263,6 +17046,65 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    CompetencyImportOptions:
+      type: object
+      properties:
+        competencyIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        sourceCourseId: {type: integer, format: int64}
+        importRelations: {type: boolean}
+        importExercises: {type: boolean}
+        importLectures: {type: boolean}
+        referenceDate: {type: string, format: date-time}
+        isReleaseDate: {type: boolean}
+    CompetencyRelation:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: The id of the relation. Omit
+            it when creating a relation.}
+        tailCompetencyId: {type: integer, format: int64, description: 'The id of the
+            tail competency, the one that ASSUMES, EXTENDS or MATCHES the head. Required.'}
+        headCompetencyId: {type: integer, format: int64, description: The id of the
+            head competency. Required. Both competencies must belong to the same course.}
+        relationType: {$ref: '#/components/schemas/RelationType', description: 'ASSUMES:
+            the tail assumes the student already achieved the head. EXTENDS: the tail
+            covers the head''s topic in more detail. MATCHES: the tail matches the
+            head, for example a duplicate.'}
+      required: [headCompetencyId, relationType, tailCompetencyId]
+    CompetencyWithTailRelation:
+      type: object
+      properties:
+        competency: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+        tailRelations:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelation'}
+      required: [competency]
+    RelationType:
+      type: string
+      enum: [ASSUMES, EXTENDS, MATCHES]
+    CompetencyImportResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        softDueDate: {type: string, format: date-time}
+        masteryThreshold: {type: integer, format: int32}
+        optional: {type: boolean}
+        generatedByAi: {type: boolean}
+        courseId: {type: integer, format: int64}
+        linkedStandardizedCompetencyId: {type: integer, format: int64}
+      required: [generatedByAi, id, optional]
+    LearningPath:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        startedByStudent: {type: boolean}
+        progress: {type: integer, format: int32}
+      required: [id, progress, startedByStudent]
     ExampleSubmission:
       type: object
       properties:
@@ -17062,6 +18904,40 @@ components:
         type: {type: string}
         total: {type: integer, format: int64}
         completed: {type: integer, format: int64}
+    IrisRateLimitInformation:
+      type: object
+      properties:
+        currentMessageCount: {type: integer, format: int32}
+        rateLimit: {type: integer, format: int32}
+        rateLimitTimeframeHours: {type: integer, format: int32}
+        rateLimitExceeded: {type: boolean}
+      required: [currentMessageCount, rateLimit, rateLimitExceeded, rateLimitTimeframeHours]
+    IrisStatus:
+      type: object
+      properties:
+        active: {type: boolean}
+        rateLimitInfo: {$ref: '#/components/schemas/IrisRateLimitInformation'}
+      required: [active, rateLimitInfo]
+    IngestionState:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, PARTIALLY_INGESTED, DONE, ERROR]
+    IrisChatSessionCount:
+      type: object
+      properties:
+        sessions: {type: integer, format: int64}
+        messages: {type: integer, format: int64}
+      required: [messages, sessions]
+    IrisChatSession:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        entityId: {type: integer, format: int64}
+        entityName: {type: string}
+        title: {type: string}
+        creationDate: {type: string, format: date-time}
+        lastActivityDate: {type: string, format: date-time}
+        mode: {$ref: '#/components/schemas/IrisChatMode'}
+      required: [creationDate, entityId, id, mode]
     IrisDashboardMetric:
       type: string
       enum: [SESSIONS, MESSAGES, NO_RESPONSE_RATE, RESPONSE_TIME, RATINGS, TOKEN_COST,
@@ -18779,6 +20655,113 @@ components:
           type: array
           items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
       required: [id]
+    LearningPathInformation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        user: {$ref: '#/components/schemas/UserNameAndLogin'}
+        progress: {type: integer, format: int32}
+      required: [id, progress, user]
+    LearningObjectType:
+      type: string
+      enum: [LECTURE, EXERCISE]
+    LearningPathNavigation:
+      type: object
+      properties:
+        predecessorLearningObject: {$ref: '#/components/schemas/LearningPathNavigationObject'}
+        currentLearningObject: {$ref: '#/components/schemas/LearningPathNavigationObject'}
+        successorLearningObject: {$ref: '#/components/schemas/LearningPathNavigationObject'}
+        progress: {type: integer, format: int32}
+      required: [progress]
+    LearningPathNavigationObject:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completed: {type: boolean}
+        name: {type: string}
+        competencyId: {type: integer, format: int64}
+        type: {$ref: '#/components/schemas/LearningObjectType'}
+        repeatedTest: {type: boolean}
+        unreleased: {type: boolean}
+      required: [competencyId, completed, id, repeatedTest, type, unreleased]
+    LearningPathNavigationOverview:
+      type: object
+      properties:
+        learningObjects:
+          type: array
+          items: {$ref: '#/components/schemas/LearningPathNavigationObject'}
+    CompetencyProgressForLearningPath:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+        masteryThreshold: {type: number, format: double}
+        progress: {type: number, format: double}
+        confidence: {type: number, format: double}
+      required: [competencyId, confidence, masteryThreshold, progress]
+    CompetencyGraphEdge:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        source: {type: string}
+        target: {type: string}
+        relationType: {$ref: '#/components/schemas/RelationType'}
+      required: [id, relationType, source, target]
+    CompetencyGraphNode:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        label: {type: string}
+        softDueDate: {type: string, format: date-time}
+        value: {type: number, format: double}
+        valueType: {$ref: '#/components/schemas/CompetencyNodeValueType'}
+      required: [id]
+    CompetencyNodeValueType:
+      type: string
+      enum: [MASTERY_PROGRESS, AVERAGE_MASTERY_PROGRESS]
+    LearningPathCompetencyGraph:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphNode'}
+          uniqueItems: true
+        edges:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphEdge'}
+          uniqueItems: true
+    CompetencyName:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        masteryProgress: {type: number, format: double}
+      required: [id, masteryProgress]
+    SearchResultPageDTOLearningPathInformation:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/LearningPathInformation'}
+        numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
+    LearningPathAverageProgress:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        averageProgress: {type: number, format: double}
+        totalStudents: {type: integer, format: int64}
+      required: [averageProgress, courseId, totalStudents]
+    HealthStatus:
+      type: string
+      enum: [MISSING, NO_COMPETENCIES, NO_RELATIONS]
+    LearningPathHealth:
+      type: object
+      properties:
+        status:
+          type: array
+          items: {$ref: '#/components/schemas/HealthStatus'}
+          uniqueItems: true
+        missingLearningPaths: {type: integer, format: int64}
     TextFeedback:
       type: object
       properties:
