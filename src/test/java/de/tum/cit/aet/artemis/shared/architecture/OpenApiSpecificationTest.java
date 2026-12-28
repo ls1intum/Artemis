@@ -41,7 +41,8 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, and the course competencies use the generated client, so
+     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, the course competencies, the practice quizzes, the learner
+     * profiles, and the science events without the export audits use the generated client, so
      * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
      */
     @Test
@@ -74,7 +75,15 @@ class OpenApiSpecificationTest {
                 "post /api/atlas/courses/{courseId}/course-competencies/relations", "delete /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "patch /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "post /api/atlas/courses/{courseId}/course-competencies/generate-from-description", "get /api/atlas/exercises/{exerciseId}/contributions",
-                "get /api/atlas/lecture-units/{lectureUnitId}/contributions");
+                "get /api/atlas/lecture-units/{lectureUnitId}/contributions", "get /api/atlas/courses/{courseId}/smart-quizzes/ready",
+                "post /api/atlas/courses/{courseId}/smart-quizzes/start", "post /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/submit",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions", "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/resume", "get /api/atlas/courses/{courseId}/smart-quizzes/current",
+                "get /api/atlas/learner-profile", "put /api/atlas/learner-profile", "get /api/atlas/course-learner-profiles",
+                "put /api/atlas/course-learner-profiles/{courseLearnerProfileId}", "put /api/atlas/science", "get /api/atlas/science/consents",
+                "get /api/atlas/science/courses/{courseId}/consent", "put /api/atlas/science/courses/{courseId}/consent", "delete /api/atlas/science/courses/{courseId}/data",
+                "get /api/atlas/admin/science/courses", "put /api/atlas/admin/science/courses/{courseId}", "delete /api/atlas/admin/science/courses/{courseId}",
+                "get /api/atlas/admin/science/selectable-courses", "post /api/atlas/admin/science/exports");
     }
 
     /**

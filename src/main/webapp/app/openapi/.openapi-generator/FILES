@@ -10,6 +10,8 @@ api/admin-hyperion-generation-monitoring-resources.ts
 api/admin-hyperion-generation-resources.ts
 api/admin-lti-configuration-api.ts
 api/admin-lti-configuration-resources.ts
+api/admin-science-api.ts
+api/admin-science-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
 api/apollon-conversion-api.ts
@@ -34,6 +36,8 @@ api/complaint-resources.ts
 api/complaint-response-api.ts
 api/course-competency-api.ts
 api/course-competency-resources.ts
+api/course-learner-profile-api.ts
+api/course-learner-profile-resources.ts
 api/course-notification-api.ts
 api/course-notification-resources.ts
 api/exam-api.ts
@@ -100,6 +104,8 @@ api/iris-settings-api.ts
 api/iris-settings-resources.ts
 api/iris-struggle-intervention-api.ts
 api/iris-tutor-suggestion-session-api.ts
+api/learner-profile-api.ts
+api/learner-profile-resources.ts
 api/learning-path-api.ts
 api/learning-path-resources.ts
 api/lecture-api.ts
@@ -135,6 +141,8 @@ api/plagiarism-api.ts
 api/plagiarism-case-api.ts
 api/plagiarism-case-resources.ts
 api/plagiarism-resources.ts
+api/practice-quiz-api.ts
+api/practice-quiz-resources.ts
 api/prerequisite-api.ts
 api/prerequisite-resources.ts
 api/presentation-assessment-api.ts
@@ -168,6 +176,8 @@ api/sandbox-api.ts
 api/sandbox-policy-api.ts
 api/sandbox-policy-resources.ts
 api/sandbox-resources.ts
+api/science-api.ts
+api/science-resources.ts
 api/standardized-competency-api.ts
 api/standardized-competency-resources.ts
 api/student-exam-api.ts
@@ -312,6 +322,7 @@ model/course-for-bonus.ts
 model/course-for-exam.ts
 model/course-for-exercise-group.ts
 model/course-for-quiz-exercise.ts
+model/course-for-role-assignment.ts
 model/course-for-search-filter.ts
 model/course-for-student-exam.ts
 model/course-for-upcoming-exam.ts
@@ -322,6 +333,7 @@ model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-info.ts
 model/course-information-sharing-configuration.ts
+model/course-learner-profile.ts
 model/course-notification-category.ts
 model/course-notification-info.ts
 model/course-notification-page.ts
@@ -625,6 +637,7 @@ model/layout-strategy-type.ts
 model/leaderboard-entry.ts
 model/leaderboard-setting.ts
 model/leaderboard-with-current-user-entry.ts
+model/learner-profile.ts
 model/learning-object-type.ts
 model/learning-path-average-progress.ts
 model/learning-path-competency-graph.ts
@@ -776,6 +789,13 @@ model/plagiarism-verdict.ts
 model/point-counter.ts
 model/policy-file-problem.ts
 model/policy-read-only-reason.ts
+model/practice-answer-option.ts
+model/practice-question-review.ts
+model/practice-question.ts
+model/practice-session-review.ts
+model/practice-session-summary.ts
+model/practice-session.ts
+model/practice-submission.ts
 model/presentation-assessment-instance-request.ts
 model/presentation-assessment-instance.ts
 model/presentation-assessment-instances-batch-create.ts
@@ -937,6 +957,13 @@ model/sandbox-test-structure.ts
 model/sandbox-thread-permission.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
+model/science-consent-update.ts
+model/science-course-consent-settings.ts
+model/science-course-consent.ts
+model/science-enabled-course.ts
+model/science-event-type.ts
+model/science-event.ts
+model/science-research-export-request.ts
 model/score-page-dto-course-score-row-dto-course-score-summary.ts
 model/score-page-dto-student-result-dto-exam-score-summary.ts
 model/score-page-request.ts
