@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import de.tum.cit.aet.artemis.core.util.CourseTestService;
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseConfigurationResponseDTO;
@@ -43,7 +43,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
     private CourseConfigurationRepository courseConfigurationRepository;
 
     @Autowired
-    private CourseTestService courseTestService;
+    private CourseRequestUtilService courseRequestUtilService;
 
     private Course course;
 
@@ -203,7 +203,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         newCourse.setShortName("autoorchcreate");
         setAutoOrchestration(newCourse, true, 600, 5);
 
-        MvcResult result = request.performMvcRequest(courseTestService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
+        MvcResult result = request.performMvcRequest(courseRequestUtilService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
         CourseUpdateDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseUpdateDTO.class);
 
         var persisted = courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(created.id()).orElseThrow();
@@ -219,7 +219,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         newCourse.setId(null);
         newCourse.setShortName("autoorchdefault");
 
-        MvcResult result = request.performMvcRequest(courseTestService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
+        MvcResult result = request.performMvcRequest(courseRequestUtilService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
         CourseUpdateDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseUpdateDTO.class);
 
         // Every created course gets a configuration row (it also carries the data-retention flags); the pipeline must

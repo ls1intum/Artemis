@@ -2,19 +2,25 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription, debounceTime } from 'rxjs';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
 import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiIconFieldComponent } from '@tumaet/ui-angular/icon-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { FaqImportCandidate } from 'app/communication/shared/entities/faq.model';
+import { FaqImportCandidate, FaqState } from 'app/communication/shared/entities/faq.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 
 /** Searches visible FAQs and keeps the user's selection when changing the query or page. */
@@ -24,7 +30,6 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         FormsModule,
-        FaIconComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
         MarkdownDirective,
@@ -32,8 +37,13 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
         TumAetUiCheckboxComponent,
         TumAetUiDialogComponent,
         TumAetUiEmptyStateComponent,
+        TumAetUiIconFieldComponent,
         TumAetUiInputDirective,
         TumAetUiPaginatorComponent,
+        TumAetUiTableDirective,
+        TumAetUiTableLayoutComponent,
+        TumAetUiTagComponent,
+        ImportRowDetailsComponent,
     ],
 })
 export class FaqImportDialogComponent implements OnInit {
@@ -44,11 +54,16 @@ export class FaqImportDialogComponent implements OnInit {
     readonly visible = model(true);
     readonly imported = output<number>();
 
+    protected readonly FaqState = FaqState;
+    protected readonly faChevronDown = faChevronDown;
+    protected readonly faChevronUp = faChevronUp;
     protected readonly faFileImport = faFileImport;
     protected readonly faSearch = faSearch;
     protected readonly searchTerm = signal('');
     protected readonly faqs = signal<FaqImportCandidate[]>([]);
     protected readonly selectedIds = signal(new Set<number>());
+    /** The FAQs whose answer is shown. */
+    protected readonly expandedIds = signal(new Set<number>());
     protected readonly selectedCount = computed(() => this.selectedIds().size);
     protected readonly page = signal(0);
     protected readonly totalElements = signal(0);
@@ -127,6 +142,20 @@ export class FaqImportDialogComponent implements OnInit {
             return next;
         });
         this.importFailed.set(false);
+    }
+
+    /**
+     * Shows or hides the answer of an FAQ.
+     * @param id source FAQ ID
+     */
+    protected togglePreview(id: number): void {
+        this.expandedIds.update((previous) => {
+            const next = new Set(previous);
+            if (!next.delete(id)) {
+                next.add(id);
+            }
+            return next;
+        });
     }
 
     /**

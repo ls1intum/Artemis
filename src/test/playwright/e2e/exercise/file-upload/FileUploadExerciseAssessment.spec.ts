@@ -16,7 +16,7 @@ const tutorFeedback = 'Try to use some newlines next time!';
 const tutorFeedbackPoints = 4;
 const complaint = "That feedback wasn't very useful!";
 
-const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
+const course = SEED_COURSES.exerciseAssessment;
 
 test.describe('File upload exercise assessment', { tag: '@slow' }, () => {
     let exercise: FileUploadExercise;
@@ -61,7 +61,7 @@ test.describe('File upload exercise assessment', { tag: '@slow' }, () => {
             ).toBeVisible();
             await fileUploadExerciseAssessment.downloadSubmissionFile();
             await fileUploadExerciseAssessment.addNewFeedback(tutorFeedbackPoints, tutorFeedback);
-            await fileUploadExerciseAssessment.submitFeedback();
+            expect((await fileUploadExerciseAssessment.submitFeedback()).status()).toBe(200);
         });
 
         test('Student sees feedback after assessment due date and complains', async ({

@@ -24,20 +24,18 @@ describe('ComplaintsFormComponent', () => {
     let httpMock: HttpTestingController;
     let alertService: AlertService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting(), { provide: TranslateService, useClass: MockTranslateService }, MockProvider(AlertService)],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ComplaintsFormComponent);
-                httpMock = TestBed.inject(HttpTestingController);
-                alertService = TestBed.inject(AlertService);
-                component = fixture.componentInstance;
-                fixture.componentRef.setInput('exercise', exercise);
-                fixture.componentRef.setInput('resultId', undefined);
-                fixture.componentRef.setInput('complaintType', undefined);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(ComplaintsFormComponent);
+        httpMock = TestBed.inject(HttpTestingController);
+        alertService = TestBed.inject(AlertService);
+        component = fixture.componentInstance;
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('resultId', undefined);
+        fixture.componentRef.setInput('complaintType', undefined);
     });
 
     afterEach(() => {

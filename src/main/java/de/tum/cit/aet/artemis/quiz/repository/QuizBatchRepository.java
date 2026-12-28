@@ -61,6 +61,21 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
 
     Set<QuizBatch> findAllByQuizExerciseAndCreator(QuizExercise quizExercise, Long creator);
 
+    // Prefer a previous assignment, otherwise return the shared batch even on the first visit.
+    @Query("""
+            SELECT batch
+            FROM QuizBatch batch
+            WHERE batch.quizExercise = :quizExercise
+            ORDER BY CASE WHEN EXISTS (
+                SELECT 1
+                FROM QuizSubmission submission
+                    JOIN TREAT(submission.participation AS StudentParticipation) participation
+                WHERE submission.quizBatch = batch.id AND participation.exercise = :quizExercise AND participation.student.login = :login
+            ) THEN 0 ELSE 1 END, batch.id
+            LIMIT 1
+            """)
+    Optional<QuizBatch> findSynchronizedBatch(QuizExercise quizExercise, String login);
+
     Optional<QuizBatch> findByQuizExerciseAndPassword(QuizExercise quizExercise, String password);
 
     Optional<QuizBatch> findFirstByQuizExercise(QuizExercise quizExercise);

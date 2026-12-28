@@ -22,7 +22,8 @@ import { switchMap, timeout } from 'rxjs/operators';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
-import { SandboxPolicySuggestionLoop, SandboxPolicySuggestionLoopStateEnum } from 'app/openapi/model/sandbox-policy-suggestion-loop';
+import { PolicySuggestionLoopState } from 'app/openapi/model/policy-suggestion-loop-state';
+import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 import { countKey } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { answered, errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
 
@@ -104,14 +105,14 @@ export class SandboxPolicySuggestionLoopComponent {
     /** Whether the instructor confirmed that every round sends the solution and saves its change without a review. */
     readonly confirmed = signal(false);
 
-    readonly isRunning = computed(() => this.loop()?.state === SandboxPolicySuggestionLoopStateEnum.Running);
+    readonly isRunning = computed(() => this.loop()?.state === PolicySuggestionLoopState.Running);
     readonly canStart = computed(() => this.startAllowed() && this.confirmed() && !this.busy() && !this.isRunning() && !this.loadFailed());
     /** The severity of the message about an application that ended. */
     readonly endSeverity = computed<'success' | 'warn' | 'error'>(() => {
         switch (this.loop()?.state) {
-            case SandboxPolicySuggestionLoopStateEnum.Finished:
+            case PolicySuggestionLoopState.Finished:
                 return 'success';
-            case SandboxPolicySuggestionLoopStateEnum.Stopped:
+            case PolicySuggestionLoopState.Stopped:
                 return 'warn';
             default:
                 return 'error';
@@ -343,7 +344,7 @@ export class SandboxPolicySuggestionLoopComponent {
         this.reported = mark;
         const saved = (loop.rounds ?? []).some((round) => round.savedCommitHash);
         // The dialog read the suggestion together with the first state, which only changed it if the application saved or ended.
-        if (started || !first || saved || loop.state !== SandboxPolicySuggestionLoopStateEnum.Running) {
+        if (started || !first || saved || loop.state !== PolicySuggestionLoopState.Running) {
             this.progressed.emit();
         }
     }

@@ -76,7 +76,7 @@ describe('UserRouteAccessService', () => {
         vi.restoreAllMocks();
     });
 
-    it('should create alert and prefill username for existing LTI users', () => {
+    it('should create alert and prefill username for existing LTI users', async () => {
         alertServiceStub = vi.spyOn(alertService, 'success');
         accountServiceStub = vi.spyOn(accountService, 'setPrefilledUsername');
 
@@ -86,13 +86,13 @@ describe('UserRouteAccessService', () => {
         snapshot.queryParams = { ['ltiSuccessLoginRequired']: 'username' };
         snapshot.data = { authorities: [Authority.STUDENT] };
 
-        service.canActivate(snapshot, routeStateMock);
+        await service.canActivate(snapshot, routeStateMock);
         expect(alertServiceStub).toHaveBeenCalledOnce();
         expect(accountServiceStub).toHaveBeenCalledOnce();
         expect(accountServiceStub).toHaveBeenCalledWith('username');
     });
 
-    it('should not create alert and not prefill username for new LTI users', () => {
+    it('should not create alert and not prefill username for new LTI users', async () => {
         alertServiceStub = vi.spyOn(alertService, 'success');
         accountServiceStub = vi.spyOn(accountService, 'setPrefilledUsername');
 
@@ -102,7 +102,7 @@ describe('UserRouteAccessService', () => {
         snapshot.queryParams = {};
         snapshot.data = { authorities: [Authority.STUDENT] };
 
-        service.canActivate(snapshot, routeStateMock);
+        await service.canActivate(snapshot, routeStateMock);
         expect(alertServiceStub).not.toHaveBeenCalled();
         expect(accountServiceStub).not.toHaveBeenCalled();
     });

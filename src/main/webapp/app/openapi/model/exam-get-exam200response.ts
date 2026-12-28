@@ -7,4 +7,8 @@
  *
  * NOTE: This file is auto-generated. Do not edit manually.
  */
-export type ExamGetExam200Response = Record<string, unknown>;
+
+import type { Exam } from './exam';
+import type { ExamWithExerciseGroups } from './exam-with-exercise-groups';
+
+export type ExamGetExam200Response = Exam | ExamWithExerciseGroups;

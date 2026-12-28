@@ -47,8 +47,6 @@ export class PasskeyAuthenticationPageComponent implements OnInit, OnDestroy {
 
     ngOnDestroy() {
         this.routeSubscription?.unsubscribe();
-        // A sign-in with a passkey that still waits, e.g. for a sign-out, is not sent once the page is left.
-        this.webauthnService.abortPendingCredentialRequest();
     }
 
     /**

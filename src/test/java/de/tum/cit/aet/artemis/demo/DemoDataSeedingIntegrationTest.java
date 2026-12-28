@@ -17,8 +17,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import tools.jackson.databind.JsonNode;
@@ -57,7 +55,7 @@ import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.api.TextDemoApi;
 
 /**
@@ -68,10 +66,9 @@ import de.tum.cit.aet.artemis.text.api.TextDemoApi;
  * <p>
  * Seeding deliberately uses fixed identifiers, so these tests write a course named {@code demo} and the demo users into the shared test database instead of prefixed test data.
  * That is safe precisely because seeding is idempotent, which is also why every test can seed first and still be correct regardless of which demo test ran before it. The methods
- * must not run in parallel though, hence {@link ExecutionMode#SAME_THREAD}.
+ * must not run in parallel though, which the resource lock of the base class prevents.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoDataSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoDataSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     @Autowired
     private DemoDataSeedingService demoDataSeedingService;

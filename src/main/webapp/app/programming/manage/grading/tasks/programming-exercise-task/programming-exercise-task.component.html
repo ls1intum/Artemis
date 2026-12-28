@@ -5,7 +5,7 @@
                 <fa-icon class="me-2" [icon]="open() ? faAngleDown : faAngleRight" />
             </button>
             <div class="task__row">
-                <div class="task__row__cell gap-4">
+                <div class="task__row__cell task__row__cell--name gap-4">
                     <b>{{ index() + 1 }}</b>
                     <span class="task__field" [tumAetUiTooltip]="task().taskName" tumAetUiTooltipDescribesHost="false">
                         <b>{{ task().taskName }}</b></span
@@ -48,7 +48,7 @@
                         name="{{ task().taskName }}-bonusPoints"
                     />
                 </div>
-                <div class="task__row__cell">
+                <div class="task__row__cell task__row__cell--visibility">
                     <select
                         [attr.aria-label]="'artemisApp.programmingExercise.configureGrading.gradingTableHeader.visibility' | artemisTranslate"
                         [disabled]="task().taskName === NOT_ASSIGNED_TO_TASK_NAME"
@@ -87,7 +87,7 @@
         <div class="task__body">
             @for (test of task().testCases; track test; let j = $index) {
                 <div class="task__row" [class.task__row--inactive]="!test.active">
-                    <div class="task__row__cell gap-4">
+                    <div class="task__row__cell task__row__cell--name gap-4">
                         <span class="ps-4">{{ formatTestIndex(index(), j) }}</span>
                         <span class="task__field" [tumAetUiTooltip]="test.testName" tumAetUiTooltipDescribesHost="false">{{ test.testName }}</span>
                     </div>
@@ -125,7 +125,7 @@
                             name="{{ test.testName }}-bonusPoints"
                         />
                     </div>
-                    <div class="task__row__cell">
+                    <div class="task__row__cell task__row__cell--visibility">
                         <select
                             [attr.aria-label]="'artemisApp.programmingExercise.configureGrading.gradingTableHeader.visibility' | artemisTranslate"
                             [(ngModel)]="test.visibility"

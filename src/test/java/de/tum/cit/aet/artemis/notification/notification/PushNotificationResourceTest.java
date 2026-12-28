@@ -43,9 +43,9 @@ import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterBodyDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationUnregisterRequestDTO;
 import de.tum.cit.aet.artemis.notification.repository.PushNotificationDeviceConfigurationRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class PushNotificationResourceTest extends AbstractSpringIntegrationIndependentTest {
+class PushNotificationResourceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     @Autowired
     private JsonMapper objectMapper;

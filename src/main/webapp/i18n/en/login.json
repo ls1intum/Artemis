@@ -11,8 +11,7 @@
         },
         "messages": {
             "error": {
-                "authentication": "<strong>Failed to sign in!</strong> Please check your credentials and try again.",
-                "signOutPending": "The server has not finished the previous sign-out yet, so you were not signed in. Try again in a moment."
+                "authentication": "<strong>Failed to sign in!</strong> Please check your credentials and try again."
             }
         },
         "password": {

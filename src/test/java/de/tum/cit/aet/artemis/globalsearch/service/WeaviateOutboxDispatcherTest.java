@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,8 +44,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.core.util.MutableClock;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEmbeddingProperties;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateMigrationProperties;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateOutboxProperties;
@@ -88,8 +91,8 @@ class WeaviateOutboxDispatcherTest {
 
     private final SearchableEntityIndexRebuildService rebuildService = mock(SearchableEntityIndexRebuildService.class);
 
-    /** Checks the index at the first drain; retries a failed check after one second. */
-    private static final WeaviateMigrationProperties CHECK_AT_ONCE = new WeaviateMigrationProperties(0, 5, 1);
+    /** Checks the index at the first drain; retries a failed check after one minute. */
+    private static final WeaviateMigrationProperties CHECK_AT_ONCE = new WeaviateMigrationProperties(0, 5, 60);
 
     private WeaviateOutboxDispatcher dispatcher;
 
@@ -456,7 +459,10 @@ class WeaviateOutboxDispatcherTest {
         table.add(entry(1L, COURSE, 1L, WeaviateOutboxOrigin.LIVE));
         when(rebuildService.ensureIndexMatchesConfiguration()).thenThrow(new IOException("connection refused")).thenReturn(false);
 
+        long retryDelayMillis = CHECK_AT_ONCE.retryDelaySeconds() * 1000;
+        long earliestRetry = System.currentTimeMillis() + retryDelayMillis;
         dispatcher.drain();
+        assertThat((Long) ReflectionTestUtils.getField(dispatcher, "nextIndexCheckAt")).isBetween(earliestRetry, System.currentTimeMillis() + retryDelayMillis);
         // Within the retry delay, a drain does not ask Weaviate again.
         dispatcher.drain();
 
@@ -464,7 +470,8 @@ class WeaviateOutboxDispatcherTest {
         verify(outboxRepository, never()).findDueLiveForDispatch(any(), anyInt());
         assertThat(table).hasSize(1);
 
-        Thread.sleep(1_100);
+        // The retry delay has passed.
+        ReflectionTestUtils.setField(dispatcher, "nextIndexCheckAt", 0L);
         dispatcher.drain();
 
         verify(rebuildService, times(2)).ensureIndexMatchesConfiguration();
@@ -656,6 +663,8 @@ class WeaviateOutboxDispatcherTest {
         when(embeddingClient.maxInputsPerRequest()).thenReturn(1);
         dispatcher = dispatcher(searchableEntityWeaviateService, new WeaviateOutboxProperties(5, 100, 10, 300),
                 new WeaviateEmbeddingProperties(600, 600, 1, Duration.ofSeconds(3), Duration.ofSeconds(60)));
+        MutableClock clock = new MutableClock(Instant.parse("2026-10-12T10:00:00Z"));
+        ReflectionTestUtils.setField(dispatcher, "backgroundBudget", new BackgroundWriteBudget(600, 600, clock));
         List<WeaviateOutboxEntry> table = new CopyOnWriteArrayList<>();
         wireInMemoryOutbox(table, new HashMap<>());
         WeaviateOutboxEntry entry = entry(1L, COURSE, 1L, WeaviateOutboxOrigin.RECONCILE_MISSING);
@@ -665,13 +674,12 @@ class WeaviateOutboxDispatcherTest {
 
         dispatcher.drain();
 
-        // The budget refills while the first step runs, so the exact number depends on the speed of the machine.
-        assertThat(requests).hasSizeGreaterThanOrEqualTo(600);
-        if (requests.size() < 605) {
-            assertThat(table).as("not complete yet, and not a failure").containsExactly(entry);
-            Thread.sleep(1_100);
-            dispatcher.drain();
-        }
+        assertThat(requests).hasSize(600);
+        assertThat(table).as("not complete yet, and not a failure").containsExactly(entry);
+
+        clock.advance(Duration.ofSeconds(1));
+        dispatcher.drain();
+
         assertThat(entry.getAttempts()).isZero();
 
         assertThat(requests).hasSize(605);

@@ -512,7 +512,6 @@
         "sandboxSuggestionLoopChanged": "Die automatische Anwendung hat sich geändert, während sie angehalten werden sollte. Versuche es erneut.",
         "sandboxPolicyChanged": "Die Sicherheitsrichtlinien im Test-Repository passen nicht mehr zu dieser Änderung. Sieh dir die Richtlinien im aktuellen Stand an, bevor du es erneut versuchst.",
         "sandboxRepositoryChanged": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass die Richtlinien erneut vorschlagen.",
-        "sandboxReviewedByAnotherUser": "Die Änderung wurde von einem anderen Konto geprüft. Melde dich wieder mit dem Konto an, das sie geprüft hat, und versuche es erneut: Eine Speicherung nennt das Konto, das sie geprüft hat.",
         "exerciseSaveRunning": "Eine andere Änderung dieser Aufgabe wird gerade gespeichert. Versuche es gleich noch einmal.",
         "sandboxProcessingFailed": "Die Änderung wurde im Test-Repository gespeichert, aber ihre Builds konnten nicht gestartet werden. Erneut versuchen startet sie, ohne das Repository noch einmal zu ändern.",
         "emptyBuildPlan": "Der Build-Plan muss mindestens eine Build-Phase enthalten.",

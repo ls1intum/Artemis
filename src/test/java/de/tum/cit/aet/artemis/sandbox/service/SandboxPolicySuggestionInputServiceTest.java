@@ -100,8 +100,8 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     private static SandboxPolicyService.Snapshot snapshot(BuildFiles buildFiles) {
-        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(), Set.of(),
-                _ -> false);
+        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(),
+                Set.of());
     }
 
     /** @return a bare repository without a commit, as a repository is right after its creation */
@@ -253,7 +253,7 @@ class SandboxPolicySuggestionInputServiceTest {
         when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean()))
                 .thenReturn(new Repository(new FileRepositoryBuilder().setGitDir(gitDirectory.toFile()).setup(), gitDirectory, solutionUri));
         SandboxPolicyService.Snapshot snapshot = new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of(), new BuildFiles(null, null),
-                Set.of("build.gradle"), Set.of(), _ -> false);
+                Set.of("build.gradle"), Set.of());
 
         PolicySuggestionInput input = service.collect(exercise, snapshot, false);
 

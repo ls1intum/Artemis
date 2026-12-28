@@ -60,12 +60,12 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Tests the grading methods of presentation assessments: pass/fail, score and rubric, from creating a presentation to grading its instances.
  */
-class PresentationGradingMethodIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class PresentationGradingMethodIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "presentationgrading";
 

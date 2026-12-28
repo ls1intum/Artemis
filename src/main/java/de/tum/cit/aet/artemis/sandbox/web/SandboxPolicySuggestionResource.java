@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -94,11 +93,10 @@ public class SandboxPolicySuggestionResource {
     public ResponseEntity<SandboxPolicySuggestionDTO> startPolicySuggestion(@PathVariable long exerciseId) {
         log.debug("REST request to suggest the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
+        refuseWhileALoopRuns(exercise);
         // The token usage of the model is recorded for the course and the instructor, like that of every other feature that calls a language model.
         long courseId = programmingExerciseRepository.findCourseIdById(exerciseId).orElseThrow();
-        // Checked while the suggestion slot of the exercise is locked: an application that took the exercise after an earlier check could otherwise have its
-        // finished suggestion replaced by this one before it reads it.
-        return ResponseEntity.ok(suggestionService.start(exercise, courseId, userRepository.getUser().getId(), () -> refuseWhileALoopRuns(exercise)));
+        return ResponseEntity.ok(suggestionService.start(exercise, courseId, userRepository.getUser().getId()));
     }
 
     /**
@@ -140,25 +138,17 @@ public class SandboxPolicySuggestionResource {
      * pushes it, like a save of the policy editor, but only while the repository still has the commit the suggestion was made for.
      *
      * @param exerciseId of the programming exercise
-     * @param reviewedBy the login of the user who reviewed the change; the save is refused if another user sends it, because the commit would name that
-     *                       one although they did not see the change. A browser holds the session of one user for all its tabs, and a tab that kept a save
-     *                       of a user who is no longer signed in cannot know that.
      * @param change     the change of the suggestion, with the commit it was made for
-     * @return 200 (OK) with the commit that holds the change, 403 (Forbidden) if another user reviewed the change, or 409 (Conflict) if the exercise-tests
-     *         repository changed since the suggestion was made or an automatic application is running
+     * @return 200 (OK) with the commit that holds the change, or 409 (Conflict) if the exercise-tests repository changed since the suggestion was made or an
+     *         automatic application is running
      */
     @PutMapping("programming-exercises/{exerciseId}/policy-suggestion/policies")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<SandboxSuggestionSaveResultDTO> saveSuggestedPolicies(@PathVariable long exerciseId, @RequestParam String reviewedBy,
-            @RequestBody SandboxPolicyChangeDTO change) {
+    public ResponseEntity<SandboxSuggestionSaveResultDTO> saveSuggestedPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
         log.debug("REST request to save the suggested sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         refuseWhileALoopRuns(exercise);
         User user = userRepository.getUserWithAuthorities();
-        if (!user.getLogin().equals(reviewedBy)) {
-            throw new AccessForbiddenAlertException("The change was reviewed by another user, so it is not saved under this one.", SandboxConfigurationService.ENTITY_NAME,
-                    "sandboxReviewedByAnotherUser");
-        }
         // Coordinates with live saves and generation runs that change the same repositories.
         try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
             return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));

@@ -2,7 +2,6 @@ import { test } from '../../support/fixtures';
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import dayjs, { Dayjs } from 'dayjs';
-import { fillDateTimePicker } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { admin } from '../../support/users';
 
@@ -45,11 +44,17 @@ async function closeDialog(page: Page): Promise<void> {
     }
 }
 
-/** Types unparseable text into the picker the way a user would (replacing any existing value). */
-async function typeRawText(input: Locator, text: string): Promise<void> {
-    await input.click();
-    await input.press('ControlOrMeta+a');
-    await input.pressSequentially(text);
+/**
+ * Types text key by key into the picker the way a user would, replacing any existing value, and leaves the field. The text is typed again if it
+ * got lost, because a page that is still loading its form replaces the values.
+ */
+async function typeText(input: Locator, text: string): Promise<void> {
+    await expect(async () => {
+        await input.click();
+        await input.press('ControlOrMeta+a');
+        await input.pressSequentially(text);
+        await expect(input).toHaveValue(text, { timeout: 1000 });
+    }).toPass({ timeout: 15000 });
     await input.press('Tab');
 }
 
@@ -80,7 +85,7 @@ test.describe('Date-time picker', { tag: '@fast' }, () => {
 
         // 1) Typing a valid date+time is accepted and not flagged invalid
         const typedDate = dayjs().add(1, 'year').month(11).date(20).hour(8).minute(30); // 20.12.<next year> 08:30
-        await fillDateTimePicker(input, typedDate, 'DD.MM.YYYY HH:mm');
+        await typeText(input, typedDate.format('DD.MM.YYYY HH:mm'));
         await expect(input).toHaveValue(typedDate.format('DD.MM.YYYY HH:mm'));
         await expect(input).toHaveAttribute('aria-invalid', 'false');
 
@@ -98,14 +103,14 @@ test.describe('Date-time picker', { tag: '@fast' }, () => {
         await closeDialog(page);
 
         // 4) Unparseable text is flagged invalid and kept verbatim (not silently coerced into a date)
-        await typeRawText(input, 'notadate');
+        await typeText(input, 'notadate');
         await expect(input).toHaveValue('notadate');
         await expect(input).toHaveAttribute('aria-invalid', 'true');
         await expect(page.locator('#field_startDate_input-error')).toBeVisible();
 
         // 5) Recovery: typing a valid date again clears the invalid state
         const recoveredDate = dayjs().add(1, 'year').month(5).date(1).hour(9).minute(45); // 01.06.<next year> 09:45
-        await fillDateTimePicker(input, recoveredDate, 'DD.MM.YYYY HH:mm');
+        await typeText(input, recoveredDate.format('DD.MM.YYYY HH:mm'));
         await expect(input).toHaveValue(recoveredDate.format('DD.MM.YYYY HH:mm'));
         await expect(input).toHaveAttribute('aria-invalid', 'false');
         await expect(page.locator('#field_startDate_input-error')).toHaveCount(0);
@@ -126,7 +131,7 @@ test.describe('Date-time picker', { tag: '@fast' }, () => {
 
         // 1) Typing a date-only value is accepted
         const typedDate = dayjs().add(1, 'year').month(8).date(20); // 20.09.<next year>
-        await fillDateTimePicker(input, typedDate, 'DD.MM.YYYY');
+        await typeText(input, typedDate.format('DD.MM.YYYY'));
         await expect(input).toHaveValue(typedDate.format('DD.MM.YYYY'));
 
         // 2) The dialog is calendar-only (no time steppers) and reflects the typed value
@@ -141,13 +146,13 @@ test.describe('Date-time picker', { tag: '@fast' }, () => {
         await closeDialog(page);
 
         // 4) Unparseable text is flagged invalid and kept verbatim
-        await typeRawText(input, 'xx.yy.zzzz');
+        await typeText(input, 'xx.yy.zzzz');
         await expect(input).toHaveValue('xx.yy.zzzz');
         await expect(input).toHaveAttribute('aria-invalid', 'true');
         await expect(page.locator('#softDueDate-input-error')).toBeVisible();
 
         // 5) Restoring a valid value and clearing it empties the field
-        await fillDateTimePicker(input, typedDate, 'DD.MM.YYYY');
+        await typeText(input, typedDate.format('DD.MM.YYYY'));
         await expect(input).toHaveValue(typedDate.format('DD.MM.YYYY'));
         await picker(page, pickerId).getByRole('button', { name: 'Clear', exact: true }).click();
         await expect(input).toHaveValue('');

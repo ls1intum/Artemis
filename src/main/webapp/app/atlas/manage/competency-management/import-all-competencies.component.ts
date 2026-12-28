@@ -8,14 +8,15 @@ export interface ImportAllCompetenciesDialogData {
     courseId?: number;
 }
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { ButtonComponent, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FormsModule } from '@angular/forms';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 
 const tableColumns: Column<Course>[] = [
@@ -52,17 +53,16 @@ export type ImportAllFromCourseResult = {
         TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
-        TumAetUiInputDirective,
-        ButtonComponent,
+        TumAetUiSearchFieldComponent,
+        TumAetUiButtonDirective,
+        TumAetUiCheckboxComponent,
+        ImportRowDetailsComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
-        FormsModule,
         SearchHighlightComponent,
     ],
 })
 export class ImportAllCompetenciesComponent extends ImportComponent<CourseForImportDTO> implements OnInit {
-    protected readonly ButtonType = ButtonType;
-
     //import relations by default
     protected importRelations = true;
 

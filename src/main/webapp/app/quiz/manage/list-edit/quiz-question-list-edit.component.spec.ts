@@ -27,8 +27,8 @@ describe('QuizQuestionListEditComponent', () => {
     const fileName3 = 'test3.png';
     const file3 = new File([], fileName3);
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 CommonModule,
                 QuizQuestionListEditComponent,
@@ -38,15 +38,13 @@ describe('QuizQuestionListEditComponent', () => {
                 MockDirective(TranslateDirective),
             ],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, MockProvider(TumAetUiDialogService), provideHttpClient(), provideHttpClientTesting()],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(QuizQuestionListEditComponent);
-                component = fixture.componentInstance;
-                // Set required input before detectChanges
-                fixture.componentRef.setInput('courseId', 1);
-                fixture.detectChanges();
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(QuizQuestionListEditComponent);
+        component = fixture.componentInstance;
+        // Set required input before detectChanges
+        fixture.componentRef.setInput('courseId', 1);
+        fixture.detectChanges();
     });
 
     it('should add multiple choice question to quizQuestions and emit onQuestionAdded Output', () => {

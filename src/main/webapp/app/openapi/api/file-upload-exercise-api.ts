@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FileUploadExerciseInput } from '../model/file-upload-exercise-input';
 import { FileUploadExercise } from '../model/file-upload-exercise';
@@ -23,7 +23,7 @@ import { SearchResultPageDTOFileUploadExercise } from '../model/search-result-pa
 import { UpdateFileUploadExercise } from '../model/update-file-upload-exercise';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class FileUploadExerciseApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -95,7 +95,8 @@ export class FileUploadExerciseApi {
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-exercises${query}`;
         return this.http.get<SearchResultPageDTOFileUploadExercise>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -143,7 +144,8 @@ export class FileUploadExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceId', sourceId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-exercises/import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-exercises/import${query}`;
         return this.http.post<FileUploadExercise>(url, fileUploadExerciseInput, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -159,7 +161,8 @@ export class FileUploadExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteFeedback', deleteFeedback);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-exercises/${exerciseId}/re-evaluate${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-exercises/${exerciseId}/re-evaluate${query}`;
         return this.http.put<FileUploadExercise>(url, updateFileUploadExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -175,7 +178,8 @@ export class FileUploadExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-exercises/${exerciseId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-exercises/${exerciseId}${query}`;
         return this.http.put<FileUploadExercise>(url, updateFileUploadExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

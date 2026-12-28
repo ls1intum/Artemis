@@ -26,8 +26,8 @@ describe('PasskeyAuthenticationPageComponent', () => {
     let alertService: AlertService;
     let router: Router;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [PasskeyAuthenticationPageComponent],
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
@@ -128,14 +128,6 @@ describe('PasskeyAuthenticationPageComponent', () => {
     });
 
     describe('setupPasskey', () => {
-        it('should cancel a passkey sign-in that still waits once the page is left', () => {
-            const abortSpy = vi.spyOn(webauthnService, 'abortPendingCredentialRequest');
-
-            component.ngOnDestroy();
-
-            expect(abortSpy).toHaveBeenCalledOnce();
-        });
-
         it('should call webauthnService.addNewPasskey with user identity', async () => {
             const mockUser = { id: 1, login: 'testuser' };
             vi.spyOn(accountService, 'userIdentity').mockReturnValue(mockUser as User);

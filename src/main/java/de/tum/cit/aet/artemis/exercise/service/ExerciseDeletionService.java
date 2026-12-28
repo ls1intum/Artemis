@@ -388,7 +388,7 @@ public class ExerciseDeletionService {
     }
 
     /**
-     * Resets an Exercise by deleting all its participations and plagiarism results.
+     * Resets an Exercise by deleting all its student participations, tutor participations and plagiarism results.
      * This overload fetches the exercise by ID, avoiding the need to load the full entity beforehand.
      * Prefer this method when only the exercise ID is available to avoid unnecessary database queries.
      *
@@ -407,6 +407,9 @@ public class ExerciseDeletionService {
         // For exam exercises, we don't need to recalculate competency progress since exam reset handles cleanup
         boolean isExamExercise = exercise.isExamExercise();
         participationDeletionService.deleteAllByExercise(exercise, !isExamExercise);
+
+        // Tutors have to read the instructions and train with the example submissions again
+        tutorParticipationRepository.deleteAllByAssessedExerciseId(exerciseId);
 
         // Quiz-specific reset is only needed for course exercises
         if (exercise instanceof QuizExercise && exercise.isCourseExercise()) {

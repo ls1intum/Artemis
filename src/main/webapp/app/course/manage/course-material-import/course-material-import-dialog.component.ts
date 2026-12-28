@@ -6,13 +6,14 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { TranslateService } from '@ngx-translate/core';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
@@ -43,11 +44,12 @@ type DialogStep = 'selectCourse' | 'selectOptions';
         TumAetUiCheckboxComponent,
         TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
-        TumAetUiInputDirective,
+        TumAetUiSearchFieldComponent,
         TumAetUiPaginatorComponent,
         TumAetUiProgressSpinnerComponent,
         TumAetUiTagComponent,
         TranslateDirective,
+        ImportRowDetailsComponent,
         ArtemisTranslatePipe,
     ],
     templateUrl: './course-material-import-dialog.component.html',

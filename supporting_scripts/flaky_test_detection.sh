@@ -9,9 +9,6 @@ fi
 # Get the number of test runs from the command line argument.
 NUM_RUNS="$1"
 
-# Define spring profiles.
-SPRING_PROFILES=("none" "mysql" "postgres")
-
 DIRECTORY='./build/flaky-test-detection-results'
 
 # Create the directory, if it doesn't exist.
@@ -22,29 +19,20 @@ mkdir -p ${DIRECTORY}
 # ==================== #
 
 for ((run = 1; run <= NUM_RUNS; run++)); do
-    # Generate a random number between 1 and 13.
-    spring_profile_chance=$((RANDOM % 13 + 1))
-
-    # Determine the active spring profile based on the random number:
-    # 10/13 chance of no profile, 2/13 chance of MYSQL, 1/13 chance of POSTGRES.
-    # (Should result in similar execution times for each profile).
-    profile_index=0
-    if [[ $spring_profile_chance -gt 10 ]]; then
-        profile_index=1
+    # Every fifth run uses MySQL, all others use PostgreSQL.
+    # REMOVE_IN_ARTEMIS_11 (MySQL)
+    database_type=POSTGRES
+    if (( run % 5 == 0 )); then
+        database_type=MYSQL
     fi
-
-    if [[ $spring_profile_chance -gt 12 ]]; then
-        profile_index=2
-    fi
-    active_profile="${SPRING_PROFILES[$profile_index]}"
 
     # Generate output file name
     TIME=$(date +"%Y-%m-%d_%H:%M:%S")
-    output_file="${active_profile}_${TIME}_run${run}.log"
+    output_file="${database_type}_${TIME}_run${run}.log"
 
     # Run tests with gradlew
-    echo "Running tests with Spring Profile: $active_profile (Run $run)"
-    set -o pipefail && SPRING_PROFILES_INCLUDE="$active_profile" ./gradlew --console=plain \
+    echo "Running tests with $database_type (Run $run)"
+    set -o pipefail && ./gradlew --console=plain "-Dartemis.test.database.type=$database_type" \
         test --rerun jacocoTestReport -x webapp jacocoTestCoverageVerification > "${DIRECTORY}/$output_file"
 
     # Check if tests were successful. If not, rename the output file to indicate failure. Delete the output file if tests were successful.

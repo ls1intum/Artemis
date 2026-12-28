@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { setMonacoEditorContentByLocator } from '../../../utils';
+import { setMonacoEditorContent } from '../../../utils';
 import { QUIZ_EXERCISE_BASE_CREATION } from '../../../constants';
 import { Fixtures } from '../../../../fixtures/fixtures';
 import { AbstractExerciseCreationPage } from '../AbstractExerciseCreationPage';
@@ -8,14 +8,12 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
     private readonly DEFAULT_MULTIPLE_CHOICE_ANSWER_COUNT = 4;
 
     async addMultipleChoiceQuestion(title: string, points = 1) {
-        await this.page.locator('[data-testid="quiz-add-mc-question"]').click();
-        await this.page.locator('[data-testid="mc-question-title"]').fill(title);
+        await this.page.getByTestId('quiz-add-mc-question').click();
+        await this.page.getByTestId('mc-question-title').fill(title);
         await this.page.locator('#score').fill(points.toString());
 
         const fileContent = await Fixtures.get('exercise/quiz/multiple_choice/question.txt');
-        // Use specific selector for the multiple choice question editor
-        const textInputField = this.page.locator('.edit-mc-question');
-        await setMonacoEditorContentByLocator(this.page, textInputField, fileContent!);
+        await setMonacoEditorContent(this.page.locator('.edit-mc-question'), fileContent!);
     }
 
     /**
@@ -30,7 +28,7 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
         for (const [index, answerOption] of answerOptions.entries()) {
             let answerOptionLocator = this.page.locator(`#answer-option-${index}`);
             if ((await answerOptionLocator.count()) === 0) {
-                await this.page.locator('[data-testid="add-mc-answer-option"]').click();
+                await this.page.getByTestId('add-mc-answer-option').click();
                 answerOptionLocator = this.page.locator(`#answer-option-${index}`);
             }
             await answerOptionLocator.locator(`#answer-option-${index}-text`).fill(answerOption);
@@ -43,23 +41,21 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async addShortAnswerQuestion(title: string) {
-        await this.page.locator('[data-testid="quiz-add-short-answer-question"]').click();
+        await this.page.getByTestId('quiz-add-short-answer-question').click();
         await this.page.locator('#short-answer-question-title').fill(title);
 
         const fileContent = await Fixtures.get('exercise/quiz/short_answer/question.txt');
-        // Use specific selector for the short answer question editor
-        const textInputField = this.page.locator('.edit-sa-question');
-        await setMonacoEditorContentByLocator(this.page, textInputField, fileContent!);
+        await setMonacoEditorContent(this.page.locator('.edit-sa-question'), fileContent!);
         // Wait for the visual toggle to be ready before clicking
-        const visualToggle = this.page.locator('[data-testid="short-answer-show-visual"]');
+        const visualToggle = this.page.getByTestId('short-answer-show-visual');
         await visualToggle.waitFor({ state: 'visible' });
         await expect(visualToggle).toBeEnabled();
         await visualToggle.click();
     }
 
     async addDragAndDropQuestion(title: string) {
-        await this.page.locator('[data-testid="quiz-add-dnd-question"]').click();
-        await this.page.locator('[data-testid="drag-and-drop-question-title"]').fill(title);
+        await this.page.getByTestId('quiz-add-dnd-question').click();
+        await this.page.getByTestId('drag-and-drop-question-title').fill(title);
 
         await this.uploadDragAndDropBackground();
 
@@ -111,27 +107,24 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
         await this.page.mouse.up();
 
         const fileContent = await Fixtures.get('exercise/quiz/drag_and_drop/question.txt');
-        // Use specific selector for the drag-and-drop question editor
-        const textInputField = this.page.locator('.edit-dnd-question');
-        await setMonacoEditorContentByLocator(this.page, textInputField, fileContent!);
+        await setMonacoEditorContent(this.page.locator('.edit-dnd-question'), fileContent!);
     }
 
     async createDragAndDropItem(text: string) {
-        await this.page.locator('[data-testid="add-text-drag-item"]').click();
+        await this.page.getByTestId('add-text-drag-item').click();
         const dragItem = this.page.locator('#drag-item-0-text');
-        await dragItem.clear();
         await dragItem.fill(text);
     }
 
     async uploadDragAndDropBackground() {
         const fileChooserPromise = this.page.waitForEvent('filechooser');
-        await this.page.locator('[data-testid="background-file-input-button"]').click();
+        await this.page.getByTestId('background-file-input-button').click();
         const fileChooser = await fileChooserPromise;
         await fileChooser.setFiles('./fixtures/exercise/quiz/drag_and_drop/background.jpg');
     }
 
     async saveQuiz() {
-        const saveButton = this.page.locator('[data-testid="quiz-save"]');
+        const saveButton = this.page.getByTestId('quiz-save');
         await saveButton.scrollIntoViewIfNeeded();
         // Wait for the save button to be visible AND enabled.
         // After complex question creation (DnD drag operations, image uploads, Monaco editor),
@@ -145,7 +138,7 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
 
     async import() {
         const responsePromise = this.page.waitForResponse(QUIZ_EXERCISE_BASE_CREATION);
-        await this.page.locator('[data-testid="quiz-save"]').click();
+        await this.page.getByTestId('quiz-save').click();
         return await responsePromise;
     }
 }

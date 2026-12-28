@@ -17,8 +17,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.github.dockerjava.api.DockerClient;
@@ -46,7 +44,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalV
  * takes part in it like the other exercises. Docker is mocked, so the test checks that the initial builds are triggered rather than what they produce, which the LocalCI tests
  * cover.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoProgrammingExerciseSeedingIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     /**

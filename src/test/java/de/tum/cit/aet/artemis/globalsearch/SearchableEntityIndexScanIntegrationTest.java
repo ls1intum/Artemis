@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityIndexScanService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for the resumable scan of the {@code SearchableEntities} collection: that a slice is bounded,
@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class SearchableEntityIndexScanIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class SearchableEntityIndexScanIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String COURSE_TYPE = SearchableEntitySchema.TypeValues.COURSE;
 

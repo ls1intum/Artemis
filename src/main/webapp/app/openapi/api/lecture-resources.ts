@@ -52,8 +52,9 @@ export function getAllLecturesOnPageResource(params: Signal<GetAllLecturesOnPage
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/lecture/lectures${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/lecture/lectures${query}`;
     });
 }
 

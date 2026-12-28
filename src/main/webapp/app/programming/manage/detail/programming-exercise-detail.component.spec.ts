@@ -191,9 +191,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
     };
     const metisService = { config: vi.fn() };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         metisService.config.mockReset().mockReturnValue(of(metisConfig));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
@@ -464,19 +464,20 @@ describe('ProgrammingExerciseDetailComponent', () => {
             expect(comp.repositoryDiffInformation!.diffInformations).toHaveLength(1);
         });
 
-        it.each([true, false])(
-            'should only call service method to get build log statistics onInit if the user is at least an editor for this exercise',
-            async (isEditor: boolean) => {
-                const programmingExercise = new ProgrammingExercise(new Course(), undefined);
-                programmingExercise.id = 123;
-                programmingExercise.isAtLeastEditor = isEditor;
-                vi.spyOn(exerciseService, 'findWithTemplateAndSolutionParticipationAndLatestResults').mockReturnValue(
-                    of({ body: programmingExercise } as unknown as HttpResponse<ProgrammingExercise>),
-                );
-                comp.ngOnInit();
-                await new Promise((r) => setTimeout(r, 100));
-            },
-        );
+        it.each([
+            [true, 1],
+            [false, 0],
+        ])('should check the consistency onInit only for users who are at least editors (isEditor=%s)', (isEditor: boolean, expectedChecks: number) => {
+            const programmingExercise = new ProgrammingExercise(new Course(), undefined);
+            programmingExercise.id = 123;
+            programmingExercise.isAtLeastEditor = isEditor;
+            TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise };
+            const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+
+            comp.ngOnInit();
+
+            expect(check).toHaveBeenCalledTimes(expectedChecks);
+        });
 
         it('should handle repositoryFilesError gracefully', async () => {
             // Create a fresh programming exercise for this test
@@ -498,10 +499,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
                 .mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
 
             comp.ngOnInit();
-            // Wait for all async operations to complete
-            await new Promise((r) => setTimeout(r, 1000));
 
-            // The error should be reported
+            // The error should be reported, and the page stops waiting for the diff
+            await vi.waitFor(() => expect(comp.lineChangesLoading).toBe(false));
             expect(errorSpy).toHaveBeenCalledWith('artemisApp.programmingExercise.repositoryFilesError');
 
             // Repository diff information should not be set due to the error

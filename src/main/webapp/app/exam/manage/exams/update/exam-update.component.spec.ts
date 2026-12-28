@@ -70,7 +70,7 @@ describe('ExamUpdateComponent', () => {
     });
 
     describe('create and edit exams', () => {
-        beforeEach(() => {
+        beforeEach(async () => {
             examWithoutExercises = new Exam();
             examWithoutExercises.id = 1;
             examWithoutExercises.examMode = ExamMode.REAL;
@@ -78,7 +78,7 @@ describe('ExamUpdateComponent', () => {
             course = new Course();
             course.id = 1;
             course.courseInformationSharingConfiguration = CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING;
-            TestBed.configureTestingModule({
+            await TestBed.configureTestingModule({
                 imports: [],
                 providers: [
                     provideHttpClient(),
@@ -1255,8 +1255,8 @@ describe('ExamUpdateComponent', () => {
         ];
         examForImport.studentExams = [new StudentExam()];
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [],
                 providers: [
                     provideHttpClient(),
