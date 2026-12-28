@@ -98,6 +98,8 @@ api/iris-settings-api.ts
 api/iris-settings-resources.ts
 api/iris-struggle-intervention-api.ts
 api/iris-tutor-suggestion-session-api.ts
+api/learning-path-api.ts
+api/learning-path-resources.ts
 api/lecture-api.ts
 api/lecture-resources.ts
 api/lecture-transcription-api.ts
@@ -257,11 +259,16 @@ model/code-generation-request.ts
 model/compatibility-verdict.ts
 model/competency-exercise-link-response.ts
 model/competency-exercise-link.ts
+model/competency-graph-edge.ts
+model/competency-graph-node.ts
 model/competency-import-options.ts
 model/competency-import-response.ts
 model/competency-lecture-unit-link-response.ts
 model/competency-link.ts
+model/competency-name.ts
+model/competency-node-value-type.ts
 model/competency-progress-confidence-reason.ts
+model/competency-progress-for-learning-path.ts
 model/competency-progress.ts
 model/competency-relation.ts
 model/competency-taxonomy.ts
@@ -547,6 +554,7 @@ model/grading-scale-id.ts
 model/grading-scale-update-grade-step.ts
 model/grading-scale-update.ts
 model/grading-scale.ts
+model/health-status.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts
 model/included-in-overall-score.ts
@@ -608,6 +616,15 @@ model/layout-strategy-type.ts
 model/leaderboard-entry.ts
 model/leaderboard-setting.ts
 model/leaderboard-with-current-user-entry.ts
+model/learning-object-type.ts
+model/learning-path-average-progress.ts
+model/learning-path-competency-graph.ts
+model/learning-path-health.ts
+model/learning-path-information.ts
+model/learning-path-navigation-object.ts
+model/learning-path-navigation-overview.ts
+model/learning-path-navigation.ts
+model/learning-path.ts
 model/lecture-details-attachment-unit.ts
 model/lecture-details-attachment.ts
 model/lecture-details-competency-link.ts
@@ -903,6 +920,7 @@ model/search-result-page-dto-exam-for-import-list.ts
 model/search-result-page-dto-feedback-detail.ts
 model/search-result-page-dto-file-upload-exercise.ts
 model/search-result-page-dto-grading-scale.ts
+model/search-result-page-dto-learning-path-information.ts
 model/search-result-page-dto-modeling-exercise-list-item.ts
 model/search-result-page-dto-quiz-exercise-for-search.ts
 model/search-result-page-dto-simple-lecture.ts
