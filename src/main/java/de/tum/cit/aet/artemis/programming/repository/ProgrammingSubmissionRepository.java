@@ -221,8 +221,8 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @Query("""
             SELECT COUNT(s) > 0
             FROM ProgrammingSubmission s
-                JOIN ProgrammingExercise e ON e.solutionParticipation.id = s.participation.id
-            WHERE e.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
+                JOIN SolutionProgrammingExerciseParticipation p ON p.id = s.participation.id
+            WHERE p.exercise.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
                 AND s.commitHash = :testsCommitHash
                 AND s.commitHash <> (
                     SELECT latest.commitHash

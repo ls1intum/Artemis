@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 
 /**
  * Request body of the three import surfaces (plain import, import from file, sharing setup-import) and the response of
@@ -112,6 +113,20 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
      * @return the request body
      */
     public static ImportProgrammingExerciseRequestDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
+        return of(exercise, buildConfig, null);
+    }
+
+    /**
+     * Like {@link #of(ProgrammingExercise, ProgrammingExerciseBuildConfig)}, with a submission policy for the new
+     * exercise, which is a row of its own as well.
+     *
+     * @param exercise         the exercise to create
+     * @param buildConfig      the build configuration the request carries
+     * @param submissionPolicy the submission policy the request carries, or {@code null} for none
+     * @return the request body
+     */
+    public static ImportProgrammingExerciseRequestDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy) {
         // Every collection below is lazy: a detached exercise carries an uninitialized handle the request must not read.
         List<GradingCriterionDTO> gradingCriteria = Hibernate.isInitialized(exercise.getGradingCriteria()) ? GradingCriterionDTO.ofAll(exercise.getGradingCriteria()) : null;
         Set<CompetencyLinkDTO> competencyLinks = Hibernate.isInitialized(exercise.getCompetencyLinks())
@@ -120,7 +135,6 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
         List<AuxiliaryRepositoryDTO> auxiliaryRepositories = Hibernate.isInitialized(exercise.getAuxiliaryRepositories())
                 ? exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList()
                 : null;
-        var submissionPolicy = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
         var plagiarismDetectionConfigEntity = exercise.getPlagiarismDetectionConfig();
         var plagiarismDetectionConfig = plagiarismDetectionConfigEntity != null && Hibernate.isInitialized(plagiarismDetectionConfigEntity)
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
@@ -134,8 +148,9 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
                 exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
                 exercise.isAllowOnlineIde(), exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(),
                 exercise.isReleaseTestsWithExampleSolution(), exercise.getProgrammingLanguage(), exercise.getProjectType(), exercise.getProjectKey(),
-                exercise.getTestRepositoryUri(), UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), gradingCriteria, competencyLinks, auxiliaryRepositories, submissionPolicy,
-                plagiarismDetectionConfig, exercise.isCourseExercise() && course != null ? new CourseRefDTO(course.getId(), null, null, null) : null,
+                exercise.getTestRepositoryUri(), UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), gradingCriteria, competencyLinks, auxiliaryRepositories,
+                SubmissionPolicyDTO.of(submissionPolicy), plagiarismDetectionConfig,
+                exercise.isCourseExercise() && course != null ? new CourseRefDTO(course.getId(), null, null, null) : null,
                 exercise.getExerciseGroup() == null ? null : new ExerciseGroupIdDTO(exercise.getExerciseGroup().getId()), null, null);
     }
 

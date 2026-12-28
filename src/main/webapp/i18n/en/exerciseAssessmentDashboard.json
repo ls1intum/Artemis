@@ -90,7 +90,12 @@
             "openAssessments": "Open assessments",
             "closedAssessments": "Closed assessments",
             "ratings": "Ratings",
-            "exerciseDetails": "Exercise Details"
+            "exerciseDetails": "Exercise Details",
+            "trainingMissing": {
+                "editor": "Tutors have no training for this exercise yet. Create an example, or complete an assessment and choose \"Use for Assessment Training\". Tutors only see examples that have an assessment.",
+                "setUp": "Set up Assessment Training",
+                "tutor": "This exercise has no Assessment Training yet. With it, you would practice on examples before you assess students. Ask the instructors of your course about it."
+            }
         }
     }
 }

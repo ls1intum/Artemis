@@ -5705,6 +5705,11 @@ paths:
         in: query
         required: true
         schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExampleSubmissionImportRequest'}
+        required: true
       responses:
         '200':
           description: OK
@@ -6593,10 +6598,10 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExampleResult'}
-  /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-instructor:
+  /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor:
     get:
       tags: [text-assessment]
-      operationId: TextAssessment_getExampleResultForInstructor
+      operationId: TextAssessment_getExampleResultForEditor
       parameters:
       - name: exerciseId
         in: path
@@ -12300,6 +12305,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponse'}
       required: [id, usedForTutorial]
@@ -12531,7 +12537,8 @@ components:
       enum: [UNEVALUABLE_ARGUMENTS, POLICY_NOT_ON_TOP_LEVEL_TYPE, POLICY_ON_ANNOTATION_TYPE,
         MULTIPLE_TOP_LEVEL_TYPES, TESTS_IN_NESTED_TYPE, TEST_CLASS_WITHOUT_POLICY,
         TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE,
-        SOURCE_TOO_LARGE, UNICODE_ESCAPE]
+        ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, TEST_INTERFACE, INHERITED_METHOD_POLICY,
+        SOURCE_TOO_LARGE, UNICODE_ESCAPE, NESTED_SUPERCLASS]
     QuizExerciseDates:
       type: object
       properties:
@@ -13577,6 +13584,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmission'}
       required: [id, usedForTutorial]
@@ -14789,6 +14797,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string, maxLength: 255, minLength: 0}
         usedForTutorial: {type: boolean}
         assessmentExplanation: {type: string}
         exercise: {$ref: '#/components/schemas/ExerciseReference'}
@@ -14817,6 +14826,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         assessmentExplanation: {type: string}
         submission: {$ref: '#/components/schemas/SubmissionContent'}
@@ -17038,6 +17048,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        title: {type: string}
         usedForTutorial: {type: boolean}
         submissionId: {type: integer, format: int64}
         assessmentExplanation: {type: string}
@@ -17086,6 +17097,11 @@ components:
         feedbacks:
           type: array
           items: {$ref: '#/components/schemas/Feedback'}
+    ExampleSubmissionImportRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 0}
+        usedForTutorial: {type: boolean}
     PresentationAssessmentInstancesBatchCreate:
       type: object
       properties:

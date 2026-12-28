@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Every submission belongs to a participation. Until now the submissions of examples had none, so a submission without a participation could not be told
+        from a lost one. Each example becomes a participation of its exercise with the discriminator EP. It keeps its submission, its assessment, its
+        explanation and the tutors who trained on it.
+
+        Submissions that belong neither to a participation nor to an example cannot be reached in the application. They are deleted with everything that depends
+        on them, so that the participation can be required afterwards.
+
+        All nodes must be stopped. Restoring a WAR that uses the table example_submission requires the pre-upgrade database backup.
+    -->
+    <changeSet id="20261227101403-01-example-discriminator" author="krusche" dbms="mysql">
+        <sql>
+            ALTER TABLE participation MODIFY COLUMN discriminator enum('P','SP','PESP','SPEP','TPEP','EP') NOT NULL
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261227101403-02-example-participation-details" author="krusche">
+        <createTable tableName="example_participation_details">
+            <column name="id" type="bigint">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+            <column name="used_for_tutorial" type="boolean"/>
+            <column name="assessment_explanation" type="varchar(2000)"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_example_participation_details_participation" baseTableName="example_participation_details" baseColumnNames="id"
+                                 referencedTableName="participation" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261227101403-03-tutor-participation-trained-example" author="krusche">
+        <createTable tableName="tutor_participation_trained_example">
+            <column name="tutor_participation_id" type="bigint">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+            <column name="example_participation_id" type="bigint">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_tutor_participation_trained_example_example" tableName="tutor_participation_trained_example">
+            <column name="example_participation_id"/>
+        </createIndex>
+        <addForeignKeyConstraint constraintName="fk_trained_example_tutor_participation" baseTableName="tutor_participation_trained_example" baseColumnNames="tutor_participation_id"
+                                 referencedTableName="tutor_participation" referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint constraintName="fk_trained_example_example_participation" baseTableName="tutor_participation_trained_example" baseColumnNames="example_participation_id"
+                                 referencedTableName="participation" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+
+    <!-- The column exists only during this migration and connects each new participation to the example it replaces. -->
+    <changeSet id="20261227101403-04-add-migrated-example" author="krusche">
+        <addColumn tableName="participation">
+            <column name="migrated_example_id" type="bigint"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261227101403-05-move-examples" author="krusche">
+        <sql>
+            INSERT INTO participation (discriminator, exercise_id, attempt, test_run, migrated_example_id)
+            SELECT 'EP', e.exercise_id, 0, FALSE, e.id
+            FROM example_submission e;
+
+            INSERT INTO example_participation_details (id, used_for_tutorial, assessment_explanation)
+            SELECT p.id, e.used_for_tutorial, e.assessment_explanation
+            FROM example_submission e
+                JOIN participation p ON p.exercise_id = e.exercise_id AND p.migrated_example_id = e.id;
+
+            INSERT INTO tutor_participation_trained_example (tutor_participation_id, example_participation_id)
+            SELECT t.tutor_participation_id, p.id
+            FROM tutor_participation_trained_example_submissions t
+                JOIN example_submission e ON e.id = t.trained_example_submissions_id
+                JOIN participation p ON p.exercise_id = e.exercise_id AND p.migrated_example_id = e.id;
+
+            UPDATE submission
+            SET participation_id = (
+                SELECT p.id
+                FROM example_submission e
+                    JOIN participation p ON p.exercise_id = e.exercise_id AND p.migrated_example_id = e.id
+                WHERE e.submission_id = submission.id
+            )
+            WHERE id IN (SELECT e.submission_id FROM example_submission e);
+        </sql>
+    </changeSet>
+
+    <!-- The rows that depend on a deleted submission are deleted from the leaves up. Tables whose foreign key cascades or is set to null are not listed. -->
+    <changeSet id="20261227101403-06-delete-submissions-without-participation" author="krusche">
+        <sql>
+            DELETE FROM complaint_response WHERE complaint_id IN (
+                SELECT c.id FROM complaint c JOIN result r ON r.id = c.result_id JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL
+            );
+            DELETE FROM complaint WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM result_rating WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM assessment_note WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM test_case_feedback WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM sca_feedback WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM feedback WHERE result_id IN (SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id WHERE s.participation_id IS NULL);
+            DELETE FROM result WHERE submission_id IN (SELECT s.id FROM submission s WHERE s.participation_id IS NULL);
+            DELETE FROM text_block WHERE submission_id IN (SELECT s.id FROM submission s WHERE s.participation_id IS NULL);
+            DELETE FROM submitted_answer WHERE submission_id IN (SELECT s.id FROM submission s WHERE s.participation_id IS NULL);
+            DELETE FROM build_log_entry WHERE programming_submission_id IN (SELECT s.id FROM submission s WHERE s.participation_id IS NULL);
+            DELETE FROM submission WHERE participation_id IS NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261227101403-07-require-participation-of-submission" author="krusche">
+        <addNotNullConstraint tableName="submission" columnName="participation_id" columnDataType="bigint"/>
+    </changeSet>
+
+    <changeSet id="20261227101403-08-drop-example-submission" author="krusche">
+        <dropTable tableName="tutor_participation_trained_example_submissions"/>
+        <dropTable tableName="example_submission"/>
+        <dropColumn tableName="participation" columnName="migrated_example_id"/>
+    </changeSet>
+</databaseChangeLog>

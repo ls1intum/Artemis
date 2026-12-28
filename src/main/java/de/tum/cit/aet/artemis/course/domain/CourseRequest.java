@@ -11,16 +11,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "course_request")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class CourseRequest extends DomainObject {
 
     public static final String TEST_COURSE_SHORT_NAME_PREFIX = "test";
@@ -73,7 +69,6 @@ public class CourseRequest extends DomainObject {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "requester_id", nullable = false)
-    @JsonIgnoreProperties(value = "courseRequests", allowSetters = true)
     @Parent
     private User requester;
 

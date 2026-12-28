@@ -262,8 +262,8 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void resultDetailsKeepEveryTopLevelKeyOfTheEntityWire() throws Exception {
-        // the route is also read by the SCORPIO VS Code extension, so the DTO must be a superset of the former entity payload
+    void resultDetailsKeepEveryTopLevelKey() throws Exception {
+        // the route is also read by the SCORPIO VS Code extension, so the response keeps every property
         Submission submission = participationUtilService.addSubmission(programmingExerciseStudentParticipation, new ProgrammingSubmission());
         Result result = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, null, submission);
         ProgrammingExerciseTestCase testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "goldenTest");
@@ -273,31 +273,16 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
                 .visibility(Visibility.ALWAYS);
         participationUtilService.addFeedbackToResult(manualFeedback, result);
 
-        Result entityResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(result.getId());
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(entityResult);
-        Map<Long, Set<String>> entityKeysById = new HashMap<>();
-        Map<Long, Set<String>> entityTestCaseKeysById = new HashMap<>();
-        for (Feedback feedback : entityResult.getFeedbacks()) {
-            JsonNode entityJson = request.getObjectMapper().valueToTree(feedback.result(null));
-            entityKeysById.put(feedback.getId(), keysOf(entityJson));
-            if (entityJson.has("testCase")) {
-                entityTestCaseKeysById.put(feedback.getId(), keysOf(entityJson.get("testCase")));
-            }
-        }
-        assertThat(entityKeysById).hasSize(3);
-        // the nested test case was serialized with all its scalars, only "tasks" and "exercise" were ignored on the entity
-        assertThat(entityTestCaseKeysById).hasSize(1);
-
         String url = "/api/assessment/participations/" + programmingExerciseStudentParticipation.getId() + "/results/" + result.getId() + "/details";
         JsonNode dtoJson = request.getObjectMapper().readTree(request.get(url, HttpStatus.OK, String.class));
         assertThat(dtoJson).hasSize(3);
+        Map<String, Set<String>> keysByText = new HashMap<>();
         for (JsonNode feedbackJson : dtoJson) {
-            long id = feedbackJson.get("id").asLong();
-            assertThat(keysOf(feedbackJson)).as("keys of feedback %d", id).containsAll(entityKeysById.get(id));
-            if (entityTestCaseKeysById.containsKey(id)) {
-                assertThat(keysOf(feedbackJson.get("testCase"))).as("test case keys of feedback %d", id).containsAll(entityTestCaseKeysById.get(id));
-            }
+            keysByText.put(feedbackJson.path("text").asString("none"), keysOf(feedbackJson));
         }
+        assertThat(keysByText).isEqualTo(Map.of("manual text", Set.of("id", "text", "detailText", "hasLongFeedbackText", "reference", "credits", "positive", "type", "visibility"),
+                "SCAFeedbackIdentifier:Bad Practice", Set.of("id", "text", "detailText", "hasLongFeedbackText", "reference", "credits", "positive", "type"), "none",
+                Set.of("id", "detailText", "hasLongFeedbackText", "credits", "positive", "type", "visibility", "testCase")));
         JsonNode testCaseJson = dtoJson.findValue("testCase");
         assertThat(testCaseJson).isNotNull();
         assertThat(testCaseJson.get("id").asLong()).isEqualTo(testCase.getId());

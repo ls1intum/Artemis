@@ -9,8 +9,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.SecondaryTable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 
@@ -20,7 +18,6 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 @Entity
 @DiscriminatorValue(value = "M")
 @SecondaryTable(name = "model_exercise_details")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ModelingExercise extends Exercise {
 
     // used to distinguish the type when used in collections (e.g. SearchResultPageDTO --> resultsOnPage)

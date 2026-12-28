@@ -325,11 +325,6 @@ public class ParticipationService {
         if (!started.createdHere() || !initializeSubmissionUnlessCreatedConcurrently(participation, exercise)) {
             return Optional.empty();
         }
-
-        // Both inserts have completed. Only the initialization fields still need writing.
-        participation.setInitializationState(InitializationState.INITIALIZED);
-        participation.setInitializationDate(ZonedDateTime.now());
-        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
         return Optional.of(participation);
     }
 
@@ -436,6 +431,12 @@ public class ParticipationService {
             return studentParticipationRepository.insertPracticeExamAttempt(participation, previousIds, inserted -> provisionGitToken(inserted, participant));
         }
         participation.setAttempt(firstFreeAttempt(exercise, participant, testRun));
+        // The unique constraints include the state. Only if the insert already stores the final one can they reject the second of two simultaneous starts.
+        // Programming exercises still need a repository, and the exam preparation repeats a failed start only while the state is not yet final.
+        if (exercise.isCourseExercise() && !(exercise instanceof ProgrammingExercise)) {
+            participation.setInitializationState(InitializationState.INITIALIZED);
+            participation.setInitializationDate(ZonedDateTime.now());
+        }
         participation = studentParticipationRepository.saveAndFlush(participation);
         provisionGitToken(participation, participant);
         return participation;

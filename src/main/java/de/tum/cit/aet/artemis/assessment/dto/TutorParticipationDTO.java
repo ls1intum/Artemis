@@ -22,8 +22,8 @@ public record TutorParticipationDTO(long id, long exerciseId, long tutorId, @Sch
      * @param tutorParticipation the TutorParticipation to convert
      */
     public static TutorParticipationDTO of(TutorParticipation tutorParticipation) {
-        Set<ExampleSubmissionDTO> trained = tutorParticipation.getTrainedExampleSubmissions() == null ? Set.of()
-                : tutorParticipation.getTrainedExampleSubmissions().stream().filter(Objects::nonNull).map(ExampleSubmissionDTO::of).collect(Collectors.toSet());
+        Set<ExampleSubmissionDTO> trained = tutorParticipation.getTrainedExampleParticipations() == null ? Set.of()
+                : tutorParticipation.getTrainedExampleParticipations().stream().filter(Objects::nonNull).map(ExampleSubmissionDTO::of).collect(Collectors.toSet());
         return new TutorParticipationDTO(tutorParticipation.getId(), tutorParticipation.getAssessedExercise().getId(), tutorParticipation.getTutor().getId(),
                 tutorParticipation.getStatus(), trained);
     }

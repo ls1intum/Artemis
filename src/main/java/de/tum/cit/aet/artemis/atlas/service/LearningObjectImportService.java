@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.modeling.api.ModelingExerciseImportApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -259,15 +260,15 @@ public class LearningObjectImportService {
                     .findByIdWithTemplateAndSolutionParticipationCategoriesAndCompetenciesElseThrow(programmingExercise.getId());
             // The team assignment and plagiarism detection settings and the submission policy are not part of the exercise, so they
             // are read here for the import to copy; without them the copy would silently get the defaults and no policy.
+            SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
             exerciseConfigurationService.attachTeamAssignmentConfig(newExercise);
             exerciseConfigurationService.attachPlagiarismDetectionConfig(newExercise);
-            submissionPolicyRepository.attachTo(newExercise);
             newExercise.setCourse(course);
             newExercise.forceNewProjectKey();
 
             clearProgrammingExerciseAttributes(newExercise);
 
-            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, false, false);
+            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, submissionPolicy, false, false);
         }
     }
 
@@ -279,7 +280,7 @@ public class LearningObjectImportService {
         programmingExercise.setGradingCriteria(new HashSet<>());
         programmingExercise.setStudentParticipations(new HashSet<>());
         programmingExercise.setTutorParticipations(new HashSet<>());
-        programmingExercise.setExampleSubmissions(new HashSet<>());
+        programmingExercise.setExampleParticipations(new HashSet<>());
         programmingExercise.setPlagiarismCases(new HashSet<>());
         programmingExercise.setCompetencyLinks(new HashSet<>());
     }

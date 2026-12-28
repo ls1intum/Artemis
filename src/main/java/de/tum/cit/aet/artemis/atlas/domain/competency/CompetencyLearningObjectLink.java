@@ -7,8 +7,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.MapsId;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 @MappedSuperclass
 public abstract class CompetencyLearningObjectLink implements Serializable {
 
@@ -47,7 +45,6 @@ public abstract class CompetencyLearningObjectLink implements Serializable {
         this.weight = weight;
     }
 
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isGeneratedByAi() {
         return generatedByAi;
     }

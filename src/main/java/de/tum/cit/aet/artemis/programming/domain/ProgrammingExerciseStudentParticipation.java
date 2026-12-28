@@ -5,15 +5,11 @@ import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 
 @Entity
 @DiscriminatorValue(value = "PESP")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ProgrammingExerciseStudentParticipation extends StudentParticipation implements ProgrammingExerciseParticipation {
 
     @Size(max = 255)
@@ -75,7 +71,6 @@ public class ProgrammingExerciseStudentParticipation extends StudentParticipatio
     }
 
     @Override
-    @JsonIgnore
     // NOTE: this is a helper method to avoid casts in other classes that want to access the underlying exercise
     public ProgrammingExercise getProgrammingExercise() {
         Exercise exercise = getExercise();

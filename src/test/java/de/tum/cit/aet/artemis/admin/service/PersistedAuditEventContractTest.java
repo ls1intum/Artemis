@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import org.hibernate.boot.Metadata;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.artemis.admin.domain.AbstractPersistedAuditEvent;
 import de.tum.cit.aet.artemis.admin.domain.ApplicationAuditEvent;
 import de.tum.cit.aet.artemis.admin.domain.PersistentAuditEvent;
 import de.tum.cit.aet.artemis.admin.domain.SecurityAuditEvent;
-import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 class PersistedAuditEventContractTest {
 
@@ -46,7 +44,7 @@ class PersistedAuditEventContractTest {
 
     @ParameterizedTest
     @MethodSource("eventTypes")
-    void preservesIdentityAndJson(Class<? extends AbstractPersistedAuditEvent> type, String tableName, String dataTableName) throws Exception {
+    void preservesIdentityAndLabel(Class<? extends AbstractPersistedAuditEvent> type, String tableName, String dataTableName) throws Exception {
         var event = type.getConstructor().newInstance();
         var other = type.getConstructor().newInstance();
         assertThat(event).isEqualTo(event).isNotEqualTo(other);
@@ -56,13 +54,6 @@ class PersistedAuditEventContractTest {
         event.setPrincipal("alice");
         event.setAuditEventDate(Instant.parse("2026-01-01T00:00:00Z"));
         event.setAuditEventType("EXERCISE_DELETED");
-        event.getData().put("exerciseId", "42");
-        var mapper = JsonObjectMapper.get();
-        var json = mapper.readTree(mapper.writeValueAsString(event));
-        assertThat(json.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("id", "principal", "auditEventDate", "auditEventType", "data");
-        assertThat(json.get("id").asLong()).isEqualTo(12L);
-        assertThat(json.get("principal").asString()).isEqualTo("alice");
-        assertThat(json.get("data").get("exerciseId").asString()).isEqualTo("42");
         assertThat(event.toString()).isEqualTo(type.getSimpleName() + "{principal='alice', auditEventDate=2026-01-01T00:00:00Z, auditEventType='EXERCISE_DELETED'}");
     }
 

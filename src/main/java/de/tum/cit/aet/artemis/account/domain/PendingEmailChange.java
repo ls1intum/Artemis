@@ -7,8 +7,6 @@ import jakarta.persistence.Embeddable;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 /**
  * An e-mail change an internal account has requested and that is waiting for both addresses to confirm it.
  * <p>
@@ -25,7 +23,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 public class PendingEmailChange {
 
     /** The address the account will have once both addresses have confirmed. */
-    @JsonIgnore
     @Column(name = "email_change_new_email", length = 100)
     private String newEmail;
 
@@ -34,7 +31,6 @@ public class PendingEmailChange {
      * applied only while the account still has it: confirming that mailbox proves nothing about an address that was assigned after the request was made.
      */
     @Nullable
-    @JsonIgnore
     @Column(name = "email_change_original_email", length = 100)
     private String originalEmail;
 
@@ -43,44 +39,36 @@ public class PendingEmailChange {
      * credentials have not changed since: a password change ends a pending request, but a request that is stored late would otherwise survive it.
      */
     @Nullable
-    @JsonIgnore
     @Column(name = "email_change_credentials_changed_at")
     private Instant credentialsChangedAt;
 
     /** Identifies the key sent to the current address. */
-    @JsonIgnore
     @Column(name = "email_change_current_key_id", length = 20, unique = true)
     private String currentKeyId;
 
     /** Hash of the secret sent to the current address. */
-    @JsonIgnore
     @Column(name = "email_change_current_key_hash", length = 255)
     private String currentKeyHash;
 
     /** Identifies the key sent to the new address. */
-    @JsonIgnore
     @Column(name = "email_change_new_key_id", length = 20, unique = true)
     private String newKeyId;
 
     /** Hash of the secret sent to the new address. */
-    @JsonIgnore
     @Column(name = "email_change_new_key_hash", length = 255)
     private String newKeyHash;
 
     /** When the request was made, against which both its validity and the pause before a new request are measured. */
-    @JsonIgnore
     @Column(name = "email_change_requested_at")
     private Instant requestedAt;
 
     /** When the current address was confirmed. Set from the start for an account that has no address yet. */
     @Nullable
-    @JsonIgnore
     @Column(name = "email_change_current_confirmed_at")
     private Instant currentConfirmedAt;
 
     /** When the new address was confirmed. */
     @Nullable
-    @JsonIgnore
     @Column(name = "email_change_new_confirmed_at")
     private Instant newConfirmedAt;
 

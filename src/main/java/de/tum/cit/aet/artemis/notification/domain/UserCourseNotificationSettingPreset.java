@@ -8,8 +8,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.UserCourseAssociation;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -19,7 +17,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "user_course_notification_setting_preset")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @IdClass(UserCourseNotificationSettingPreset.UserCourseNotificationSettingPresetId.class)
 public class UserCourseNotificationSettingPreset extends UserCourseAssociation {
 

@@ -68,6 +68,22 @@
                 }
             </div>
         </header>
+        @if (currentExercise.isAtLeastEditor && !readOnly() && !toComplete()) {
+            <tumaet-ui-form-field class="block shrink-0" controlId="example-submission-title" [label]="'artemisApp.exampleSubmission.title' | artemisTranslate">
+                <input
+                    tumAetUiInput
+                    id="example-submission-title"
+                    data-testid="example-submission-title"
+                    type="text"
+                    maxlength="255"
+                    [attr.aria-label]="'artemisApp.exampleSubmission.title' | artemisTranslate"
+                    [placeholder]="'artemisApp.exampleSubmission.titlePlaceholder' | artemisTranslate"
+                    [value]="title()"
+                    (input)="title.set(titleInput.value)"
+                    #titleInput
+                />
+            </tumaet-ui-form-field>
+        }
 
         <section class="example-submission-workspace">
             @if (!assessmentMode() && currentExercise.diagramType) {

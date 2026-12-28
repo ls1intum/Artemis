@@ -786,7 +786,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteSubmission() {
         submittedFileUploadSubmission.setFilePath("file-upload-exercises/769/submissions/406062/Pinguin.pdf");
-        fileUploadSubmissionRepository.save(submittedFileUploadSubmission);
+        participationUtilService.addSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
         fileUploadSubmissionRepository.delete(submittedFileUploadSubmission);
         assertThat(fileUploadSubmissionRepository.findAll()).doesNotContain(submittedFileUploadSubmission);
     }
@@ -795,7 +795,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testOnDeleteSubmission() {
         submittedFileUploadSubmission.setFilePath("file-upload-exercises/769/submissions/406062/Pinguin.pdf");
-        fileUploadSubmissionRepository.save(submittedFileUploadSubmission);
+        participationUtilService.addSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
         assertThatNoException().isThrownBy(() -> submittedFileUploadSubmission.onDelete());
     }
 

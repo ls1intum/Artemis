@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
@@ -188,8 +188,8 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 testRepositoryUri = programmingExercise.getTestRepositoryUri();
                 testCasesChanged = programmingExercise.getTestCasesChanged();
                 defaultTestCaseVisibility = programmingExercise.getDefaultTestCaseVisibility();
-                templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getTemplateParticipation());
-                solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getSolutionParticipation());
+                templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getLoadedTemplateParticipation());
+                solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getLoadedSolutionParticipation());
             }
             case QuizExercise quizExercise -> {
                 randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();
@@ -210,7 +210,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 exampleSolution = fileUploadExercise.getExampleSolution();
                 filePattern = fileUploadExercise.getFilePattern();
             }
-            // the cases above have to stay in sync with the @JsonSubTypes list on Exercise; a sixth subtype fails here instead of silently losing its fields
+            // a new type of exercise needs a case above; it fails here instead of silently losing its fields
             default -> throw new IllegalArgumentException("Unsupported exercise type: " + exercise.getClass().getName());
         }
 
@@ -255,7 +255,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
     }
 
     private static @Nullable List<ExampleSubmissionDTO> exampleSubmissions(Exercise exercise) {
-        Set<ExampleSubmission> submissions = initialized(exercise.getExampleSubmissions());
+        Set<ExampleParticipation> submissions = initialized(exercise.getExampleParticipations());
         if (submissions == null) {
             return null;
         }

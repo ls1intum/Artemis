@@ -16,31 +16,24 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "tutorial_group_registration")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @EntityListeners(AuditingEntityListener.class)
 public class TutorialGroupRegistration extends DomainObject {
 
     @ManyToOne
     @JoinColumn(name = "student_id", nullable = false)
     @NonNull
-    @JsonIgnoreProperties("tutorialGroupRegistrations")
     @Parent
     private User student;
 
     @ManyToOne
     @JoinColumn(name = "tutorial_group_id", nullable = false)
     @NonNull
-    @JsonIgnoreProperties("registrations")
     @Parent
     private TutorialGroup tutorialGroup;
 
@@ -55,11 +48,10 @@ public class TutorialGroupRegistration extends DomainObject {
      */
     @CreatedDate
     @Column(name = "registration_date", updatable = false)
-    @JsonIgnore
     private Instant registrationDate;
 
     public TutorialGroupRegistration() {
-        // Empty constructor needed for Jackson.
+        // Empty constructor needed for Hibernate.
     }
 
     public TutorialGroupRegistration(User student, TutorialGroup tutorialGroup, TutorialGroupRegistrationType type) {

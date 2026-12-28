@@ -53,6 +53,7 @@ import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 import { FEEDBACK_CREDITS_OUT_OF_BOUNDS, alertUpdateAfterComplaintFailure, isCreditsOutOfBounds } from 'app/assessment/shared/util/feedback-credits-bounds.util';
+import type { ExampleSubmissionImportRequest } from 'app/openapi/model/example-submission-import-request';
 
 @Component({
     selector: 'jhi-modeling-assessment-editor',
@@ -767,10 +768,10 @@ export class ModelingAssessmentEditorComponent implements OnInit {
         this.totalScore.set(getPositiveAndCappedTotalScore(creditsTotalScore, maxPoints));
     }
 
-    useStudentSubmissionAsExampleSubmission(): void {
+    useStudentSubmissionAsExampleSubmission(request: ExampleSubmissionImportRequest): void {
         if (this.submission() && this.modelingExercise()) {
-            this.exampleSubmissionApi.importExampleSubmission(this.modelingExercise()!.id!, this.submission()!.id!).subscribe({
-                next: () => this.alertService.success('artemisApp.exampleSubmission.submitSuccessful'),
+            this.exampleSubmissionApi.importExampleSubmission(this.modelingExercise()!.id!, this.submission()!.id!, request).subscribe({
+                next: () => this.alertService.success('artemisApp.exampleSubmission.trainingDialog.success'),
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
         }
