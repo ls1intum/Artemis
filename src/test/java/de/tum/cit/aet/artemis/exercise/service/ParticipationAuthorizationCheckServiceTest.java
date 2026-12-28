@@ -99,8 +99,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCanAccessParticipationAsInstructor() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         checkCanAccessParticipation(programmingExercise, participation, true, true);
     }
@@ -109,8 +108,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCanAccessParticipationAsInstructorEdgeCaseExerciseNull() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         // Check with exercise null
         participation.setExercise(null);
@@ -135,8 +133,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCanAccessParticipationAsInstructorEdgeCaseProgrammingExerciseNull() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         // Check with programmingExercise only null
         participation.setProgrammingExercise(null);
@@ -150,8 +147,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCanAccessParticipationAsInstructorEdgeCaseProgrammingExerciseUnknownId() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         // Check with programmingExercise null and a non-existent participation id
         participation.setProgrammingExercise(null);
@@ -168,8 +164,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCanAccessParticipationAsStudent() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         checkCanAccessParticipation(programmingExercise, participation, true, false);
     }
@@ -178,8 +173,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCanAccessParticipationAsTutor() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         checkCanAccessParticipation(programmingExercise, participation, true, true);
     }
@@ -188,8 +182,7 @@ class ParticipationAuthorizationCheckServiceTest extends AbstractSpringIntegrati
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testCanAccessParticipationAsEditor() {
         // Set solution and template participation
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         checkCanAccessParticipation(programmingExercise, participation, true, true);
     }

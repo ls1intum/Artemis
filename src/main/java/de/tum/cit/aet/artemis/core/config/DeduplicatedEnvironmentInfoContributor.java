@@ -31,8 +31,8 @@ import org.springframework.stereotype.Component;
  * an env-var name) &rarr; JSON key {@code testserver}.</li>
  * </ul>
  * Because {@code testServer} and {@code testserver} are distinct map keys, both end up in the response (both carrying the env-override value, since the env var outranks
- * the YAML default for either spelling). This affected {@code testServer}, {@code operatorName}, {@code textAssessmentAnalyticsEnabled} and
- * {@code studentExamStoreSessionData} — exactly the properties that are set via {@code INFO_*} env vars in the (multi-node / Playwright) run configs and on the
+ * the YAML default for either spelling). This affected {@code testServer}, {@code operatorName} and {@code studentExamStoreSessionData} — exactly the properties that are set via
+ * {@code INFO_*} env vars in the (multi-node / Playwright) run configs and on the
  * production server.
  * <p>
  * <b>Why output-normalization rather than unifying the inputs.</b> The inputs cannot be cleanly unified: an env var can never carry camelCase, so they will always

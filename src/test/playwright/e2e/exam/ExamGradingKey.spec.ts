@@ -14,7 +14,7 @@ import { ExamAssessmentPage } from '../../support/pageobjects/assessment/ExamAss
 import { EXAM_DASHBOARD_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../support/timeouts';
 import { Page } from '@playwright/test';
 
-const course = { id: SEED_COURSES.examResults.id } as any;
+const course = SEED_COURSES.examResults;
 
 /** Grades from 5.0 (failed) to 1.0 (best), as a German grading scale: below 50 percent 5.0, from 50 percent 3.0, from 80 percent 1.0. */
 const GRADE_STEPS = [
@@ -79,14 +79,7 @@ test.describe.serial('Exam grading key and bonus', { tag: '@slow' }, () => {
         await page.close();
     });
 
-    test.afterAll('Delete the exams', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        const examAPIRequests = new ExamAPIRequests(page);
-        await examAPIRequests.deleteExam(mainExam);
-        await examAPIRequests.deleteExam(bonusExam);
-        await page.close();
-    });
+    test.afterAll('Delete the exams', ({ cleanup }) => cleanup.deleteExamsInOrder(mainExam, bonusExam));
 
     test('The student sees no grade before the results are published', async ({ page, login }) => {
         await login(studentOne, `/courses/${course.id}/exams/${mainExam.id}`);

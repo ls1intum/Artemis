@@ -26,31 +26,30 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.createCompetencyRelation(sourceCourse, competency1.id!, competency2.id!, 'EXTENDS');
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(sourceCourse, admin);
-        await courseManagementAPIRequests.deleteCourse(targetCourse, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(sourceCourse);
+        cleanup.deleteCourse(targetCourse);
     });
 
     test('Imports all competencies, prerequisites and relations from other course', async ({ page, competencyManagement }) => {
         await competencyManagement.goto(targetCourse.id!);
 
         // Open Import All modal
-        await page.locator('[data-testid="courseCompetencyImportAllButton"]').click();
+        await page.getByTestId('courseCompetencyImportAllButton').click();
 
         // Wait for the import modal to load
-        await expect(page.locator('#import-objects-search')).toBeVisible();
+        await expect(page.getByTestId('import-objects-search').getByRole('searchbox')).toBeVisible();
 
         // Enable relation import
         await page.locator('#importRelations-checkbox').check();
-        await page.locator('#import-objects-search').fill(sourceCourse.title!.toString());
+        await page.getByTestId('import-objects-search').getByRole('searchbox').fill(sourceCourse.title!.toString());
 
         // Wait for search results to update and select the correct course
-        const sourceRow = page.getByRole('row', { name: new RegExp(`${sourceCourse.id}.*${sourceCourse.title}`) });
+        const sourceRow = page.getByRole('row').filter({ hasText: sourceCourse.shortName! });
         await expect(sourceRow).toBeVisible();
-        await sourceRow.getByRole('button', { name: 'Select' }).click();
+        await sourceRow.getByRole('button', { name: 'Import' }).click();
 
         // Optional: verify success message
-        await page.waitForLoadState('domcontentloaded');
         if (await page.getByText('Imported 3 competencies').isVisible()) {
             await page.locator('jhi-close-circle svg').click(); // Close success message
         }
@@ -87,19 +86,15 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await page.getByRole('button', { name: 'Import competencies' }).click();
         // The import menu is a TUM AET UI menu, so its entries are menu items, links included.
         const importLink = page.getByRole('menuitem', { name: 'Import from other course' });
-        await importLink.waitFor({ state: 'visible', timeout: 5000 });
         await importLink.click();
 
         // Wait for the competency table to load and select competency1
-        const competencyRow = page.getByRole('row', { name: '' + competency1.id! + ' ' + competency1.title! });
-        await competencyRow.waitFor({ state: 'visible', timeout: 30000 });
-        await competencyRow.getByRole('button', { name: 'Select' }).click();
+        await page.locator(`#import-competency-select-${competency1.id}`).check({ timeout: 30000 });
 
         // Click Import
-        await page.getByRole('button', { name: 'Import' }).click();
+        await page.getByRole('button', { name: 'Import (1)' }).click();
 
         // Optional: verify success message
-        await page.waitForLoadState('domcontentloaded');
         if (await page.getByText('Imported 1 competencies').isVisible()) {
             await page.locator('jhi-close-circle svg').click(); // Close success message
         }

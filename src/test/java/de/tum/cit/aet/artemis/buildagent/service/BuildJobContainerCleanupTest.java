@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.KillContainerCmd;
@@ -25,6 +27,8 @@ import com.github.dockerjava.api.command.StopContainerCmd;
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 
+/** One test waits until the ten seconds for the kill command are over, so the class does not hold up the other unit tests, which run one after the other. */
+@Execution(ExecutionMode.CONCURRENT)
 class BuildJobContainerCleanupTest {
 
     @Test

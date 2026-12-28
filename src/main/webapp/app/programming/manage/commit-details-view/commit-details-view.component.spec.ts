@@ -62,9 +62,7 @@ import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-acti
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockProgrammingExerciseParticipationService } from 'test/helpers/mocks/service/mock-programming-exercise-participation.service';
-import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
 import dayjs from 'dayjs/esm';
-import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { Observable, of, throwError } from 'rxjs';
 import { CommitInfo } from 'app/programming/shared/entities/programming-submission.model';
 import { MockComponent, MockPipe } from 'ng-mocks';
@@ -94,34 +92,9 @@ describe('CommitDetailsViewComponent', () => {
     let programmingExerciseParticipationService: ProgrammingExerciseParticipationService;
     let activatedRoute: MockActivatedRoute;
 
-    // Define mock data for participation and commits
-    const exercise = { id: 1, numberOfAssessmentsOfCorrectionRounds: [new DueDateStat()], studentAssignedTeamIdComputed: true, secondCorrectionEnabled: true };
-
     const mockTemplateCommit1: CommitInfo = { hash: 'templateCommit1', author: 'author1', message: 'message1', timestamp: dayjs('2021-01-01') };
     const mockTemplateCommit2: CommitInfo = { hash: 'templateCommit2', author: 'author2', message: 'message2', timestamp: dayjs('2021-01-02') };
     const mockTemplateCommits: CommitInfo[] = [mockTemplateCommit2, mockTemplateCommit1];
-
-    const mockParticipation: ProgrammingExerciseStudentParticipation = {
-        id: 2,
-        repositoryUri: 'student-repo-uri',
-        exercise: exercise,
-        submissions: [
-            {
-                results: [
-                    {
-                        id: 1,
-                        successful: true,
-                        completionDate: dayjs('2021-01-02'),
-                    },
-                    {
-                        id: 2,
-                        successful: false,
-                        completionDate: dayjs('2021-01-03'),
-                    },
-                ],
-            },
-        ],
-    };
 
     // template commit
     const commit1: CommitInfo = {
@@ -246,7 +219,6 @@ describe('CommitDetailsViewComponent', () => {
         activatedRoute = TestBed.inject(ActivatedRoute) as MockActivatedRoute;
         programmingExerciseParticipationService = TestBed.inject(ProgrammingExerciseParticipationService);
 
-        vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithAllResults').mockReturnValue(of(mockParticipation));
         vi.spyOn(programmingExerciseParticipationService, 'getParticipationRepositoryFilesWithContentAtCommitForCommitDetailsView' as any)
             .mockReturnValueOnce(of(mockLeftCommitFileContentByPath))
             .mockReturnValueOnce(of(mockRightCommitFileContentByPath));

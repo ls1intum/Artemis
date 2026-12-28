@@ -51,8 +51,8 @@ export function getNumberOfPlagiarismCasesForExerciseResource(courseId: Signal<n
  * @param courseId
  * @param exerciseId
  */
-export function getPlagiarismCaseForExerciseForStudentResource(courseId: Signal<number | undefined> | number, exerciseId: Signal<number | undefined> | number): HttpResourceRef<PlagiarismCaseInfo | undefined> {
-    return httpResource<PlagiarismCaseInfo>(() => {
+export function getPlagiarismCaseForExerciseForStudentResource(courseId: Signal<number | undefined> | number, exerciseId: Signal<number | undefined> | number): HttpResourceRef<(PlagiarismCaseInfo) | null | undefined> {
+    return httpResource<(PlagiarismCaseInfo) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
@@ -183,7 +183,8 @@ export function getPlagiarismCasesForExercisesForStudentResource(courseId: Signa
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'exerciseId', queryParams.exerciseId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/plagiarism/courses/${courseIdValue}/plagiarism-cases${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/plagiarism/courses/${courseIdValue}/plagiarism-cases${query}`;
     });
 }

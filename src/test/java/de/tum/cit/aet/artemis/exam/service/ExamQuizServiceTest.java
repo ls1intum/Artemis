@@ -378,7 +378,7 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             userUtilService.changeUser(TEST_PREFIX + "student" + (i + 1));
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
             var saved = assertThatDb(() -> request.putWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission,
-                    QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(15);
+                    QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(15);
             assertThat(saved.submittedAnswers()).hasSize(3);
             assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") && sql.endsWith(".id=?"));
         }

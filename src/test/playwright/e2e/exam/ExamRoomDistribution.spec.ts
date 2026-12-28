@@ -7,7 +7,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { readResponseJson } from '../../support/utils';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const roomZip = path.resolve(__dirname, '../../../../test/resources/test-data/exam-room/single-room.zip');
 const roomNumber = '5602.EG.001';
 
@@ -17,7 +17,7 @@ const roomNumber = '5602.EG.001';
  */
 test.describe('Exam room distribution', { tag: '@slow' }, () => {
     // Every test uploads the same room, and no other test touches rooms: one test at a time keeps the upload of one from replacing the room under another.
-    test.describe.configure({ mode: 'serial' });
+    test.describe.configure({ mode: 'default' });
 
     let exam: Exam;
 
@@ -38,10 +38,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect((await roomsLoaded).status()).toBe(200);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** Opens the distribution dialog and selects the uploaded room. */
     async function openDistributionWithRoom(page: Page) {
@@ -55,7 +52,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         await page.getByRole('button', { name: 'Logistics' }).click();
         // Opening the dialog loads the rooms the exam already uses and preselects them; picking a room before that answer is there would be overwritten by it.
         const roomsUsedLoaded = page.waitForResponse((response) => response.url().includes('/rooms-used'));
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Distribute students' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Distribute students' }).last().click();
         expect((await roomsUsedLoaded).status()).toBe(200);
         // The dialog takes the focus once it is open; typing into the room search before that would lose the focus again.
         await expect(page.locator('cdk-dialog-container:focus-within')).toHaveCount(1);
@@ -184,7 +181,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect(capacities[1], 'the maximum capacity is not below the default capacity').toBeGreaterThanOrEqual(capacities[0]);
     });
 
-    test('Cleaning up the rooms deletes an outdated version of a room once no exam uses it', async ({ page, login, examAPIRequests }) => {
+    test('Cleaning up the rooms deletes an outdated version of a room once no exam uses it', async ({ cleanup, page, login, examAPIRequests }) => {
         // The room of the set-up is the current version, and the exam seats its students in it.
         await login(instructor);
         const roomsOfExam = `api/exam/courses/${course.id}/exams/${exam.id}/rooms`;
@@ -226,7 +223,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect((await page.request.get(`${roomsOfProbeExam}/${version1.id}/seats`)).ok(), 'the outdated version is gone').toBe(false);
         await page.reload();
         await expect(page.locator('tbody tr', { hasText: roomNumber }), 'the current version of the room is listed').toHaveCount(1);
-        await examAPIRequests.deleteExam(probeExam);
+        cleanup.deleteExam(probeExam);
     });
 
     test('The dialog reports how many of the registered students the room can seat', async ({ page }) => {

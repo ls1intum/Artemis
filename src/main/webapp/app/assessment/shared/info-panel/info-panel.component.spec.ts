@@ -95,9 +95,9 @@ describe('InfoPanelComponent', () => {
     });
 
     describe('content projection', () => {
-        it('should project content into panel-body', () => {
+        it('should project content into panel-body', async () => {
             TestBed.resetTestingModule();
-            TestBed.configureTestingModule({
+            await TestBed.configureTestingModule({
                 imports: [TestHostComponent],
             }).compileComponents();
 
@@ -109,9 +109,9 @@ describe('InfoPanelComponent', () => {
             expect(panelBody.textContent).toContain('Test content');
         });
 
-        it('should display the correct header from host', () => {
+        it('should display the correct header from host', async () => {
             TestBed.resetTestingModule();
-            TestBed.configureTestingModule({
+            await TestBed.configureTestingModule({
                 imports: [TestHostComponent],
             }).compileComponents();
 

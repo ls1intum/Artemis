@@ -13,7 +13,7 @@ import { ModelingEditor } from '../../../support/pageobjects/exercises/modeling/
 
 // The exercise-participation seed course has studentOne + studentTwo as students and tutor as a
 // tutor, so it can host a team exercise without provisioning users at runtime.
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 const SYNC_TIMEOUT = 30000;
 

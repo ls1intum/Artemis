@@ -493,7 +493,7 @@ class MetisExerciseConfigIntegrationTest extends AbstractProgrammingIntegrationI
                 }
                 CompletableFuture<MetisExerciseConfigDTO> save = CompletableFuture.supplyAsync(() -> service.updateConfig(exerciseId, scaledSettings(exerciseId, 7, 4)));
 
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !save.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !save.isDone());
                 start.commit();
 
                 // The guard reads the started checks only once the start has committed, so it sees the start and keeps the scale
@@ -658,7 +658,7 @@ class MetisExerciseConfigIntegrationTest extends AbstractProgrammingIntegrationI
                 CompletableFuture<List<MetisGroupWindowDTO>> replacement = CompletableFuture
                         .supplyAsync(() -> service.replaceGroupWindows(exerciseId, List.of(window(tuesday, WINDOW_START, WINDOW_END))));
 
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !replacement.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !replacement.isDone());
                 otherReplacement.commit();
 
                 // The replacement read the windows once the other one had committed, so it removed Monday's window, which it does not request

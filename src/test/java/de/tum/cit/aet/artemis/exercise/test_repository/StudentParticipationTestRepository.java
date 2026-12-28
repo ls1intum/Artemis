@@ -1,14 +1,17 @@
 package de.tum.cit.aet.artemis.exercise.test_repository;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 
@@ -83,4 +86,33 @@ public interface StudentParticipationTestRepository extends StudentParticipation
             """)
     List<StudentParticipation> findByExerciseIdAndStudentIdWithEagerSubmissionsResultsAndFeedbacks(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
 
+    // The exercise is already loaded. Keep the student and full history, without the exercise/course or masked assessors.
+    @EntityGraph(attributePaths = { "student", "submissions.results.id" })
+    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(long exerciseId, long studentId);
+
+    @Query("""
+            SELECT DISTINCT p
+            FROM StudentParticipation p
+                LEFT JOIN FETCH p.team t
+                LEFT JOIN FETCH t.students s
+                LEFT JOIN FETCH p.submissions sub
+                LEFT JOIN FETCH sub.results r
+            WHERE p.exercise.id = :exerciseId
+                AND s.id = :studentId
+            """)
+    List<StudentParticipation> findAllWithTeamStudentsByExerciseIdAndTeamStudentIdWithSubmissionsAndResults(@Param("exerciseId") long exerciseId,
+            @Param("studentId") long studentId);
+
+    // Independent entity-based reference for the exercise details wire contract.
+    default List<StudentParticipation> findByExerciseAndStudentIdWithSubmissionsAndResults(Exercise exercise, Long studentId) {
+        if (exercise.isTeamMode()) {
+            // the team's graded participation, plus the practice participation the student owns on their own: it is keyed by the student, not by the team
+            List<StudentParticipation> participations = new ArrayList<>(findAllWithTeamStudentsByExerciseIdAndTeamStudentIdWithSubmissionsAndResults(exercise.getId(), studentId));
+            participations.addAll(findWithSubmissionsAndResultsByExerciseIdAndStudentId(exercise.getId(), studentId).stream().distinct().toList());
+            return participations;
+        }
+        // the collection joins repeat a participation once per fetched row; distinct on the identity Hibernate already
+        // shares, rather than a SELECT DISTINCT that sorts the whole row in the database
+        return findWithSubmissionsAndResultsByExerciseIdAndStudentId(exercise.getId(), studentId).stream().distinct().toList();
+    }
 }

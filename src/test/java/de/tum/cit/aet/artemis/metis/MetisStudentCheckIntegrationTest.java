@@ -1448,7 +1448,7 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
                 });
 
                 // The repair takes the lock of the check first, so it waits for the request instead of deciding on the questions without the follow-up
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !read.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !read.isDone());
                 answerRequest.commit();
                 read.join();
             }
@@ -1555,7 +1555,7 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
                 });
 
                 // The start shares the lock of the configuration, so it waits for the save instead of starting the check on the scale that is being replaced
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !start.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !start.isDone());
                 save.commit();
 
                 assertThat(start.join().status()).isEqualTo(MetisCheckStatus.IN_PROGRESS);

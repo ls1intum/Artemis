@@ -132,7 +132,7 @@ describe('CommitHistoryComponent', () => {
         programmingExerciseService = TestBed.inject(ProgrammingExerciseService);
 
         activatedRoute.setParameters({ repositoryId: 2 });
-        vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithAllResults').mockReturnValue(of(mockParticipation));
+        vi.spyOn(programmingExerciseParticipationService, 'getCommitHistoryWithResults').mockReturnValue(of({ participation: mockParticipation, commits: mockCommits }));
         vi.spyOn(programmingExerciseParticipationService, 'retrieveCommitHistoryForParticipation').mockReturnValue(of(mockCommits));
 
         const mockExerciseResponse: HttpResponse<ProgrammingExercise> = new HttpResponse({ body: mockExerciseWithTemplateAndSolution });
@@ -188,7 +188,7 @@ describe('CommitHistoryComponent', () => {
         // Expect subscription to be unsubscribed
         expect(component.paramSub?.closed).toBe(true);
         expect(component.participationSub?.closed).toBe(true);
-        expect(component.commitsInfoSubscription?.closed).toBe(true);
+        expect(programmingExerciseParticipationService.retrieveCommitHistoryForParticipation).not.toHaveBeenCalled();
     });
 
     it('should set student commit results', () => {
@@ -211,7 +211,7 @@ describe('CommitHistoryComponent', () => {
         // Expect subscription to be unsubscribed
         expect(component.paramSub?.closed).toBe(true);
         expect(component.participationSub?.closed).toBe(true);
-        expect(component.commitsInfoSubscription?.closed).toBe(true);
+        expect(component.commits()[0].result?.submission?.participation).toBe(mockParticipation);
     });
 
     it('should load template participation and handle commits', () => {

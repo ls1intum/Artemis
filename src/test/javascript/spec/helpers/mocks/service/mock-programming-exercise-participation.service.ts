@@ -8,7 +8,7 @@ import { VcsAccessLogDTO } from 'app/programming/shared/entities/vcs-access-log-
 export class MockProgrammingExerciseParticipationService implements IProgrammingExerciseParticipationService {
     getLatestResultWithFeedback = (participationId: number) => of({} as Result);
     getStudentParticipationWithLatestResult = (participationId: number) => of({} as ProgrammingExerciseStudentParticipation);
-    getStudentParticipationWithAllResults = (participationId: number) => of({} as ProgrammingExerciseStudentParticipation);
+    getCommitHistoryWithResults = (participationId: number) => of({ participation: { id: participationId } as ProgrammingExerciseStudentParticipation, commits: [] });
     retrieveCommitHistoryForParticipation = (participationId: number) => of([] as CommitInfo[]);
     retrieveCommitHistoryForTemplateSolutionOrTests = (participationId: number, repositoryType: string) => of([] as CommitInfo[]);
     retrieveCommitHistoryForAuxiliaryRepository = (exerciseId: number, repositoryId: number) => of([] as CommitInfo[]);

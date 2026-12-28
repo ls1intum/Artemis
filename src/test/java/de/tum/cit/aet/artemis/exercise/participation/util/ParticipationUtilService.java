@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -220,10 +219,7 @@ public class ParticipationUtilService {
             var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
             participation.setRepositoryUri(localVcRepoUri.toString());
             ensureLocalVcRepositoryExists(localVcRepoUri);
-            programmingExerciseStudentParticipationRepo.save(participation);
-            storedParticipation = programmingExerciseStudentParticipationRepo.findByExerciseIdAndStudentLogin(exercise.getId(), login);
-            assertThat(storedParticipation).isPresent();
-            studentParticipation = studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+            studentParticipation = saveAndReload(participation);
         }
         else {
             studentParticipation = storedParticipation.get();
@@ -305,20 +301,22 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation createAndSaveParticipationForExercise(Exercise exercise, String login) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                userUtilService.getUserByLogin(login).getId(), false);
-        if (storedParticipation.isEmpty()) {
-            User user = userUtilService.getUserByLogin(login);
-            StudentParticipation participation = new StudentParticipation();
-            participation.setInitializationDate(ZonedDateTime.now());
-            participation.setParticipant(user);
-            participation.setExercise(exercise);
-            studentParticipationRepo.save(participation);
-            storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                    userUtilService.getUserByLogin(login).getId(), false);
-            assertThat(storedParticipation).isPresent();
-        }
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        User user = userUtilService.getUserByLogin(login);
+        return studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), false)
+                .map(participation -> studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow())
+                .orElseGet(() -> createParticipation(exercise, user, ZonedDateTime.now()));
+    }
+
+    private StudentParticipation createParticipation(Exercise exercise, Participant participant, ZonedDateTime initializationDate) {
+        StudentParticipation participation = new StudentParticipation();
+        participation.setInitializationDate(initializationDate);
+        participation.setParticipant(participant);
+        participation.setExercise(exercise);
+        return saveAndReload(participation);
+    }
+
+    private StudentParticipation saveAndReload(StudentParticipation participation) {
+        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(studentParticipationRepo.save(participation).getId()).orElseThrow();
     }
 
     /**
@@ -345,19 +343,9 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation createAndSaveParticipationForExerciseInTheFuture(Exercise exercise, String login) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                userUtilService.getUserByLogin(login).getId(), false);
-        storedParticipation.ifPresent(studentParticipation -> studentParticipationRepo.delete(studentParticipation));
         User user = userUtilService.getUserByLogin(login);
-        StudentParticipation participation = new StudentParticipation();
-        participation.setInitializationDate(ZonedDateTime.now().plusDays(2));
-        participation.setParticipant(user);
-        participation.setExercise(exercise);
-        studentParticipationRepo.save(participation);
-        storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), userUtilService.getUserByLogin(login).getId(),
-                false);
-        assertThat(storedParticipation).isPresent();
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), false).ifPresent(studentParticipationRepo::delete);
+        return createParticipation(exercise, user, ZonedDateTime.now().plusDays(2));
     }
 
     /**
@@ -368,18 +356,9 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation addTeamParticipationForExercise(Exercise exercise, long teamId) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId);
-        if (storedParticipation.isEmpty()) {
-            Team team = teamRepo.findById(teamId).orElseThrow();
-            StudentParticipation participation = new StudentParticipation();
-            participation.setInitializationDate(ZonedDateTime.now());
-            participation.setParticipant(team);
-            participation.setExercise(exercise);
-            studentParticipationRepo.save(participation);
-            storedParticipation = studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId);
-            assertThat(storedParticipation).isPresent();
-        }
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        return studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId)
+                .map(participation -> studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow())
+                .orElseGet(() -> createParticipation(exercise, teamRepo.findById(teamId).orElseThrow(), ZonedDateTime.now()));
     }
 
     /**
@@ -395,13 +374,13 @@ public class ParticipationUtilService {
         if (existingParticipation.isPresent()) {
             return existingParticipation.get();
         }
-        ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise,
-                userUtilService.getUserByLogin(login));
+        User user = userUtilService.getUserByLogin(login);
+        ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise, user);
         final var repoName = (exercise.getProjectKey() + "-" + login).toLowerCase(Locale.ROOT);
         var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
         participation.setRepositoryUri(localVcRepoUri.toString());
         participation = programmingExerciseStudentParticipationRepo.save(participation);
-        studentGitTokenService.createStudentGitToken(userUtilService.getUserByLogin(login), participation);
+        studentGitTokenService.createStudentGitToken(user, participation);
         ensureLocalVcRepositoryExists(localVcRepoUri);
         return (ProgrammingExerciseStudentParticipation) studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow();
     }
@@ -447,7 +426,6 @@ public class ParticipationUtilService {
         }
         ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise,
                 userUtilService.getUserByLogin(login));
-        final var repoName = (exercise.getProjectKey() + "-" + login).toLowerCase(Locale.ROOT);
         participation.setRepositoryUri(localRepoPath.toString());
         ensureLocalVcRepositoryExists(localRepoPath);
         participation = programmingExerciseStudentParticipationRepo.save(participation);

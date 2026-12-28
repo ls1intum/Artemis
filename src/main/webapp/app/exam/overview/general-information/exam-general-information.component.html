@@ -107,7 +107,7 @@
                 }
                 @if (studentExam().submitted && studentExam().submissionDate && studentExam().startedDate) {
                     <tr>
-                        <th>{{ 'artemisApp.exam.overview.practiceExam.workingTimeCalculated' | artemisTranslate }} :</th>
+                        <th>{{ 'artemisApp.exam.overview.practiceExam.workingTimeCalculated' | artemisTranslate }}:</th>
                         <td>
                             <jhi-practice-exam-working-time [studentExam]="studentExam()" />
                         </td>

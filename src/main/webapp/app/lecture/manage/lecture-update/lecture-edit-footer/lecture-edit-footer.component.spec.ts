@@ -41,7 +41,7 @@ describe('LectureEditFooterComponent', () => {
     });
 
     function setInputs(
-        inputs: Partial<Record<'hasChanges' | 'hasUnsavedContent' | 'isSaving' | 'isSavingContent' | 'isEditMode', boolean>> & {
+        inputs: Partial<Record<'hasChanges' | 'hasUnsavedContent' | 'isSaving' | 'isSavingContent' | 'isAddingContent' | 'isEditMode', boolean>> & {
             savedAt?: dayjs.Dayjs;
             changedSections?: string[];
             invalidReasons?: ValidationReason[];
@@ -163,6 +163,10 @@ describe('LectureEditFooterComponent', () => {
 
         setInputs({ isEditMode: true });
         expect(text('lecture-edit-footer-hint')).toBe('artemisApp.lecture.editFooter.contentHint');
+
+        setInputs({ isAddingContent: true });
+        expect(text('lecture-edit-footer-hint')).toBe('artemisApp.lecture.editFooter.newItemHint');
+        expect(saveTooltip()).toEqual(['artemisApp.lecture.editFooter.newItemHint']);
     });
 
     it('should emit leave for Close and Cancel alike', () => {

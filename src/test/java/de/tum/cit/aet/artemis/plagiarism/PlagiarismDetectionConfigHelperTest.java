@@ -179,6 +179,19 @@ class PlagiarismDetectionConfigHelperTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "0, 0, 0, 7", "100, 100, 0, 31" })
+    void shouldAcceptTheBoundsOfEveryRange(int similarityThreshold, int minimumScore, int minimumSize, int responsePeriod) {
+        var exercise = createExerciseWithConfig();
+        var config = exercise.getPlagiarismDetectionConfig();
+        config.setSimilarityThreshold(similarityThreshold);
+        config.setMinimumScore(minimumScore);
+        config.setMinimumSize(minimumSize);
+        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(responsePeriod);
+
+        assertThatCode(() -> PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exercise, ENTITY_NAME)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
     @CsvSource({ "-1, 0, 0, invalidSimilarityThreshold", "101, 0, 0, invalidSimilarityThreshold", "50, -1, 0, invalidMinimumScore", "50, 101, 0, invalidMinimumScore",
             "50, 0, -1, invalidMinimumSize" })
     void shouldRejectDetectionParametersOutOfRange(int similarityThreshold, int minimumScore, int minimumSize, String errorKey) {

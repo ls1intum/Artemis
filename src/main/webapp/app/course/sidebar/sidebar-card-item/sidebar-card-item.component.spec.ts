@@ -13,8 +13,8 @@ describe('SidebarCardItemComponent', () => {
     let fixture: ComponentFixture<SidebarCardItemComponent>;
     let sidebarItemMock: any;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [SidebarCardItemComponent, MockComponent(ProfilePictureComponent)],
         }).compileComponents();
 

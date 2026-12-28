@@ -20,7 +20,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
-import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
@@ -36,6 +35,8 @@ class TutorialGroupHolidayPageIntegrationTest extends AbstractTutorialGroupInteg
 
     private static final String TEST_PREFIX = "tutorialgroupholidaypage";
 
+    private static final String OTHER_PREFIX = "other" + TEST_PREFIX;
+
     /** A Monday, so the sessions below land on weekdays that tutorial groups plausibly use. */
     private static final LocalDate MONDAY = LocalDate.of(2022, 9, 12);
 
@@ -50,13 +51,9 @@ class TutorialGroupHolidayPageIntegrationTest extends AbstractTutorialGroupInteg
     @Override
     void setupTestScenario() {
         super.setupTestScenario();
-        userUtilService.addStudentToCourse(testPrefix + "student1", exampleCourse);
-        userUtilService.addTeachingAssistantToCourse(testPrefix + "tutor1", exampleCourse);
-        userUtilService.addEditorToCourse(testPrefix + "editor1", exampleCourse);
-        userUtilService.addInstructorToCourse(testPrefix + "instructor1", exampleCourse);
-        if (userRepository.findOneByLogin(testPrefix + "instructor42").isEmpty()) {
-            userRepository.save(UserFactory.generateActivatedUser(testPrefix + "instructor42"));
-        }
+        userUtilService.addFurtherUsers(testPrefix, 1, 1, 1, 1);
+        userUtilService.enrollPrefixedUsersInCourse(exampleCourse, testPrefix);
+        userUtilService.addFurtherUsers(OTHER_PREFIX, 0, 0, 0, 1);
         exampleTutorialGroup = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, generateRandomTitle(), "LoremIpsum1", 10, false, "LoremIpsum1",
                 Language.ENGLISH.name(), userRepository.findOneByLogin(testPrefix + "tutor1").orElseThrow(), Set.of());
     }
@@ -375,7 +372,7 @@ class TutorialGroupHolidayPageIntegrationTest extends AbstractTutorialGroupInteg
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor42", roles = "USER")
+    @WithMockUser(username = OTHER_PREFIX + "instructor1", roles = "USER")
     void getSessionCounts_asInstructorNotInCourse_shouldReturnForbidden() throws Exception {
         request.getList(sessionCountsPath(), HttpStatus.FORBIDDEN, TutorialGroupSessionCountDTO.class, span(MONDAY, MONDAY.plusDays(6)));
     }

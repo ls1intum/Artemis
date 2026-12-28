@@ -18,11 +18,4 @@ export class FileUploadEditorPage {
         await this.page.getByTestId('exam-file-upload-area').filter({ visible: true }).getByTestId('exam-file-upload-input').setInputFiles(filePath);
         await responsePromise;
     }
-
-    async saveAndContinue() {
-        // For network requests, Playwright recommends using `waitForResponse` method.
-        const responsePromise = this.page.waitForResponse(`${BASE_API}/fileupload/exercises/*/file-upload-submissions`);
-        await this.page.click('#save');
-        await responsePromise;
-    }
 }

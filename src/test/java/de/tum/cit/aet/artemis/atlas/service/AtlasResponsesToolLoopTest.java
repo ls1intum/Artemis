@@ -121,7 +121,7 @@ class AtlasResponsesToolLoopTest extends AbstractSpringIntegrationIndependentTes
 
             assertThat(requests).hasSize(useTool ? 3 : 2);
             JsonNode firstInput = requests.getFirst().get("input");
-            assertThat(firstInput.size()).isEqualTo(23);
+            assertThat(firstInput).hasSize(23);
             assertThat(firstInput.at("/1/content").asString()).isEqualTo("question 5");
             assertThat(firstInput.at("/21/content").asString()).isEqualTo(earlierReply);
             if (useTool) {
@@ -131,7 +131,7 @@ class AtlasResponsesToolLoopTest extends AbstractSpringIntegrationIndependentTes
                 assertThat(continuation.at("/25/call_id").asString()).isEqualTo("call-1");
             }
             JsonNode followUp = requests.getLast().get("input");
-            assertThat(followUp.size()).isEqualTo(23);
+            assertThat(followUp).hasSize(23);
             assertThat(followUp.valueStream()).allSatisfy(item -> assertThat(item.has("role")).isTrue());
             assertThat(followUp.at("/21/content").asString()).isEqualTo("first reply");
             assertThat(followUp.at("/22/content").asString()).isEqualTo("follow-up question");

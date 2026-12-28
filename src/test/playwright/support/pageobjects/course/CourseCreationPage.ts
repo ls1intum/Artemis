@@ -100,16 +100,20 @@ export class CourseCreationPage {
     }
 
     /**
+     * Presses the button of the wanted state of a feature.
+     * @param id the id of the feature in the form
+     * @param enabled if the feature should be enabled
+     */
+    private async setFeature(id: string, enabled: boolean) {
+        await this.page.getByTestId(`${id}-${enabled ? 'enable' : 'disable'}`).click();
+    }
+
+    /**
      * Sets if complaints are enabled
      * @param complaints if complaints should be enabled
      */
     async setEnableComplaints(complaints: boolean) {
-        const selector = this.page.locator('#field_maxComplaintSettingEnabled');
-        if (complaints) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_maxComplaintSettingEnabled', complaints);
     }
 
     /**
@@ -137,32 +141,11 @@ export class CourseCreationPage {
     }
 
     /**
-     * Sets the maximal complaint text limit
-     * @param maxComplaintTextLimit the maximal complaint text limit
-     */
-    async setMaxComplaintTextLimit(maxComplaintTextLimit: number) {
-        await this.page.locator('#field_maxComplaintTextLimit').fill(maxComplaintTextLimit.toString());
-    }
-
-    /**
-     * Sets the maximal complaint response text limit
-     * @param maxComplaintResponseTextLimit the maximal complaint response text limit
-     */
-    async setMaxComplaintResponseTextLimit(maxComplaintResponseTextLimit: number) {
-        await this.page.locator('#field_maxComplaintResponseTextLimit').fill(maxComplaintResponseTextLimit.toString());
-    }
-
-    /**
      * Sets if more feedback requests are enabled
      * @param moreFeedback if more feedback should be enabled
      */
     async setEnableMoreFeedback(moreFeedback: boolean) {
-        const selector = this.page.locator('#field_maxRequestMoreFeedbackSettingEnabled');
-        if (moreFeedback) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_maxRequestMoreFeedbackSettingEnabled', moreFeedback);
     }
 
     /**
@@ -171,32 +154,6 @@ export class CourseCreationPage {
      */
     async setMaxRequestMoreFeedbackTimeDays(maxRequestMoreFeedbackTimeDays: number) {
         await this.page.locator('#field_maxRequestMoreFeedbackTimeDays').fill(maxRequestMoreFeedbackTimeDays.toString());
-    }
-
-    /**
-     * Sets if course is an online course
-     * @param onlineCourse if should be online course
-     */
-    async setOnlineCourse(onlineCourse: boolean) {
-        const selector = this.page.locator('#field_onlineCourse');
-        if (onlineCourse) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
-    }
-
-    /**
-     * Sets if students can register for this course
-     * @param registration if registration should be possible
-     */
-    async setRegistrationEnabled(registration: boolean) {
-        const selector = this.page.locator('#field_registrationEnabled');
-        if (registration) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
     }
 
     /**

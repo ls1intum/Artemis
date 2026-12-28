@@ -113,7 +113,11 @@ public class AnswerMessageService extends PostingService {
         var newAnswerMessage = new AnswerPost();
         newAnswerMessage.setContent(answerMessage.content());
 
-        Post post = conversationMessageRepository.findMessagePostByIdElseThrow(answerMessage.post().id());
+        Post post = conversationMessageRepository.findReplyParentElseThrow(answerMessage.post().id());
+        // Only linked channels need the exercise or exam for visibility checks and the broadcast.
+        if (post.getConversation() instanceof Channel channel && (channel.getExercise() != null || channel.getExam() != null)) {
+            post.setConversation(conversationService.getConversationById(channel.getId()));
+        }
         // the path courseId is authoritative: reject answers targeting a conversation that belongs to a different course.
         // this must happen before isMemberOrCreateForCourseWideElseThrow, which would otherwise persist a course-wide auto-join for a mismatching course.
         ensureConversationBelongsToCourseElseThrow(post.getConversation(), courseId);
@@ -140,13 +144,17 @@ public class AnswerMessageService extends PostingService {
         newAnswerMessage.setResolvesPost(false);
         // Capture the same eligible audience before persisting. The new reply only adds its own author to the
         // replier query, and that author is excluded from both unread counters and notifications.
-        var usersInvolved = conversationMessageRepository.findUserIdsWhoRepliedInMessage(post.getId());
+        var replies = answerPostRepository.findThreadRepliesByPostId(post.getId());
+        replies.forEach(reply -> reply.setPost(post));
+        post.setAnswers(replies);
+        // The recipient query checks current membership for repliers. The original author is always a candidate.
+        var usersInvolved = replies.stream().map(reply -> reply.getAuthor().getId()).collect(Collectors.toSet());
         usersInvolved.add(post.getAuthor().getId());
 
         boolean visibleToStudents = !(conversation instanceof Channel channel) || channel.isVisibleToStudents();
         // Only group chats support @all. In course-wide channels explicit mentions are resolved separately.
         boolean mentionAll = mentionsAllMembers(conversation, newAnswerMessage.getContent());
-        var candidates = mentionAll ? getNotificationRecipients(conversation) : getThreadRecipients(conversation, usersInvolved);
+        var candidates = mentionAll ? getNotificationRecipients(conversation) : getThreadRecipients(conversation, usersInvolved, post.getAuthor().getId());
         var notificationRecipientsList = candidates.filter(recipient -> visibleToStudents || recipient.isAtLeastTutorInCourse()).toList();
         var unreadRecipients = replyRecipients(usersInvolved, notificationRecipientsList, author.getId());
         AnswerPost savedAnswerMessage = answerPostRepository.saveWithUnreadMessages(newAnswerMessage, unreadRecipients.stream().map(User::getId).collect(Collectors.toSet()));
@@ -186,10 +194,10 @@ public class AnswerMessageService extends PostingService {
 
         syncAnswerPostWithWeaviate(savedAnswerMessage, conversation);
 
-        this.preparePostAndBroadcast(savedAnswerMessage, course);
-
-        // Include the new answer in the parent post's in-memory answers set so it is part of the thread context forwarded to Iris
+        // Both the broadcast and Iris need the new answer. The current viewer is the author on creation.
         post.addAnswerPost(savedAnswerMessage);
+        setSavedFlags(List.of(post), author.getId());
+        broadcastForPost(post, CommunicationCrudAction.UPDATE, courseId, null);
         try {
             autonomousTutorApi.ifPresent(api -> api.onNewAnswerMessage(savedAnswerMessage, post, conversation, course));
         }

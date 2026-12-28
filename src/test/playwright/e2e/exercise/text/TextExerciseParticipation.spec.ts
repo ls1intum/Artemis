@@ -8,7 +8,7 @@ import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { SEED_COURSES } from '../../../support/seedData';
 import { readResponseJson } from '../../../support/utils';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 test.describe('Text exercise participation', { tag: '@fast' }, () => {
     let exercise: TextExercise;

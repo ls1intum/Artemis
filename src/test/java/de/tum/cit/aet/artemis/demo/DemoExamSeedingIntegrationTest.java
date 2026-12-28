@@ -15,8 +15,6 @@ import java.util.Set;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -56,7 +54,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingDemoApi;
 import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.api.TextDemoApi;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -64,10 +62,9 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * Tests the test exam the {@code demo} profile seeds into the demo course.
  * <p>
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds first and stays correct regardless of what ran before it, because seeding is idempotent and the demo course
- * persists in the shared test database. The methods must not run in parallel, hence {@link ExecutionMode#SAME_THREAD}.
+ * persists in the shared test database. The methods must not run in parallel, which the resource lock of the base class prevents.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The title identifies the demo exam on every startup, so it is spelled out here: renaming it would create the exam a second time on existing demo instances.
     private static final String DEMO_EXAM_TITLE = "Practice Exam: Software Engineering Fundamentals";

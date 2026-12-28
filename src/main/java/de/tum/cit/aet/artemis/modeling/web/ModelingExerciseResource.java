@@ -13,6 +13,7 @@ import java.util.Set;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionExportService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
@@ -94,6 +94,9 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -217,7 +220,7 @@ public class ModelingExerciseResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a modeling exercise", description = """
-            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
+            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an \
             agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the \
@@ -285,10 +288,12 @@ public class ModelingExerciseResource {
      * @param isExamFilter   Whether to search in the groups for exercises
      * @return The desired page, sorted and matching the given query
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @GetMapping("modeling-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getAllExercisesOnPage(SearchTermPageableSearchDTO<String> search,
+    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getModelingExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         final SearchResultPageDTO<ModelingExercise> page = modelingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
@@ -454,6 +459,7 @@ public class ModelingExerciseResource {
      */
     @DeleteMapping("modeling-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion of the modeling exercise has started.")
     public ResponseEntity<Void> deleteModelingExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -482,7 +488,7 @@ public class ModelingExerciseResource {
      * @param importExerciseDTO The new exercise containing values that should get
      *                              overwritten in the imported exercise, s.a. the title
      *                              or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template
+     * @return The imported exercise (201), a not found error (404) if the template
      *         does not exist, or a forbidden error
      *         (403) if the user is not at least an instructor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
@@ -490,7 +496,8 @@ public class ModelingExerciseResource {
     @PostMapping("modeling-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody ImportModelingExerciseDTO importExerciseDTO)
+    @ApiResponse(responseCode = "201", description = "The modeling exercise was imported.")
+    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateModelingExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
         final ModelingExercise importedExercise = toExercise(importExerciseDTO);
@@ -540,7 +547,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises/{exerciseId}/export")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportModelingExercise(@PathVariable long exerciseId) {
         ModelingExercise modelingExercise = modelingExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(modelingExerciseWithSubmissionsExportService.exportExerciseForDownload(modelingExercise));
@@ -772,7 +779,7 @@ public class ModelingExerciseResource {
      * @param dto the import payload
      * @return a transient ModelingExercise carrying the values to overwrite in the imported exercise
      */
-    private ModelingExercise toExercise(ImportModelingExerciseDTO dto) {
+    private ModelingExercise toExercise(UpdateModelingExerciseDTO dto) {
         if (dto == null) {
             throw new BadRequestAlertException("No modeling exercise was provided.", ENTITY_NAME, "isNull");
         }

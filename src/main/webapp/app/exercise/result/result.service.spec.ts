@@ -419,6 +419,15 @@ describe('ResultService', () => {
             });
         });
 
+        it('should be preliminary for an automatic AI result, even if it is rated', () => {
+            const result: Result = { rated: true, assessmentType: AssessmentType.AUTOMATIC_ATHENA };
+            expect(ResultService.evaluateBadge({}, result)).toEqual({
+                severity: 'secondary',
+                text: 'artemisApp.result.preliminary',
+                tooltip: 'artemisApp.result.preliminaryTooltipAthena',
+            });
+        });
+
         it('should be calculated correctly for unrated submission', () => {
             const participation: Participation = {};
             const result: Result = { rated: false };

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { LLMSelectionModalService } from './llm-selection-popup.service';
 import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -22,18 +22,15 @@ describe('LLMSelectionModalService', () => {
             expect(service.openModal$).toBeDefined();
         });
 
-        it('should emit when open is called', () => {
-            return new Promise<void>((resolve) => {
-                service.openModal$.subscribe({
-                    next: () => {
-                        resolve();
-                    },
-                });
+        it('should emit when open is called', async () => {
+            const opened = vi.fn();
+            service.openModal$.subscribe(opened);
 
-                // Call open() to trigger openModal$ emission, then clean up with emitChoice
-                service.open();
-                service.emitChoice(LLMSelectionDecision.CLOUD_AI);
-            });
+            const choice = service.open();
+
+            expect(opened).toHaveBeenCalledOnce();
+            service.emitChoice(LLMSelectionDecision.CLOUD_AI);
+            await choice;
         });
     });
 
@@ -65,17 +62,6 @@ describe('LLMSelectionModalService', () => {
 
             // Clean up by emitting a choice
             service.emitChoice(LLMSelectionDecision.CLOUD_AI);
-        });
-
-        it('should emit to openModalSubject', () => {
-            return new Promise<void>((done) => {
-                service.openModal$.subscribe(() => {
-                    done();
-                });
-
-                service.open();
-                service.emitChoice(LLMSelectionDecision.CLOUD_AI); // Clean up
-            });
         });
 
         it('should resolve with CLOUD_AI choice', async () => {

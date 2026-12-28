@@ -309,13 +309,14 @@ describe('ProgrammingExerciseTask Service', () => {
         expect(service.hasUnsavedChanges()).toBe(true);
     });
 
-    it('should remove tasks with only duplicated tests cases', () => {
+    it('should remove tasks with only duplicated tests cases', async () => {
         // Add a second task which uses the same test cases (test1 and test2)
         const duplicatedTask: ProgrammingExerciseServerSideTask = { ...serverSideTasks[0] };
         duplicatedTask.id = 99;
 
-        firstValueFrom(service.configure(exercise as ProgrammingExercise, course, gradingStatistics));
+        const configured = firstValueFrom(service.configure(exercise as ProgrammingExercise, course, gradingStatistics));
         httpMock.expectOne(`${resourceUrl}/${exercise.id}/tasks-with-unassigned-test-cases`).flush([...serverSideTasks, duplicatedTask]);
+        await configured;
 
         const currentTasks = service.updateTasks();
         const addedTask = currentTasks.find((task) => task.id == 99);
@@ -324,7 +325,7 @@ describe('ProgrammingExerciseTask Service', () => {
         expect(addedTask).toBeUndefined();
     });
 
-    it('should remove duplicated tests cases from tasks', () => {
+    it('should remove duplicated tests cases from tasks', async () => {
         // Add a second task which uses the same test cases (test1 and test2) but also has unique tests
         const duplicatedTask: ProgrammingExerciseServerSideTask = { ...serverSideTasks[0] };
         duplicatedTask.id = 99;
@@ -340,8 +341,9 @@ describe('ProgrammingExerciseTask Service', () => {
             },
         ];
 
-        firstValueFrom(service.configure(exercise as ProgrammingExercise, course, gradingStatistics));
+        const configured = firstValueFrom(service.configure(exercise as ProgrammingExercise, course, gradingStatistics));
         httpMock.expectOne(`${resourceUrl}/${exercise.id}/tasks-with-unassigned-test-cases`).flush([...serverSideTasks, duplicatedTask]);
+        await configured;
 
         const currentTasks = service.updateTasks();
         const addedTask = currentTasks.find((task) => task.id == 99);

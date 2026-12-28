@@ -403,6 +403,15 @@ describe('CourseNotificationComponent rendering translated content', () => {
         expect(content.querySelector('span, img, strong')).toBeNull();
     });
 
+    it('should show the names of references instead of their tags', async () => {
+        const content = await renderContent('newPostNotification', {
+            postMarkdownContent: '[user]Ada Lovelace(ada)[/user] please see [channel]exercise-1(12)[/channel] and [programming]Sorting(/courses/1/exercises/2)[/programming]',
+        });
+
+        expect(content.textContent).toContain('@Ada Lovelace please see #exercise-1 and Sorting');
+        expect(content.textContent).not.toContain('[user]');
+    });
+
     it('should use the reply preview for a thread answer even when the parent message has no preview', async () => {
         const content = await renderContent('newAnswerNotification', { replyMarkdownContent: 'The build is fixed.' });
 
