@@ -103,9 +103,10 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 		}
 	case "PMD":
 		for _, f := range doc.Files {
+			file := unix(f.Name)
 			for _, v := range f.Violations {
 				report.Issues = append(report.Issues, model.Issue{
-					FilePath: new(unix(f.Name)), StartLine: &v.Start, EndLine: &v.End, StartColumn: &v.Column, EndColumn: &v.Last,
+					FilePath: &file, StartLine: &v.Start, EndLine: &v.End, StartColumn: &v.Column, EndColumn: &v.Last,
 					Rule: v.Rule, Category: v.Set, Message: new(strings.TrimSpace(v.Message)), Priority: v.Priority,
 				})
 			}
@@ -130,9 +131,18 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 			dir = doc.Sources[0]
 		}
 		dir = strings.TrimSuffix(dir, "/") + "/"
+		// Every finding repeats the directory. Stop as soon as the paths alone
+		// exceed the text limit. The caller refuses such a report, but it would
+		// be too late if all of them were in memory first.
+		left := maxTotal
 		for _, bug := range doc.Bugs {
 			for _, line := range bug.Lines {
-				report.Issues = append(report.Issues, model.Issue{FilePath: new(unix(dir + line.Path)), StartLine: &line.Start, EndLine: &line.End,
+				if left < 0 {
+					return report, nil
+				}
+				file := unix(dir + line.Path)
+				left -= len(file)
+				report.Issues = append(report.Issues, model.Issue{FilePath: &file, StartLine: &line.Start, EndLine: &line.End,
 					Rule: bug.Rule, Category: bug.Category, Message: bug.Message, Priority: bug.Priority})
 			}
 		}

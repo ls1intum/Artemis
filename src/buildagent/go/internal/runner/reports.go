@@ -76,7 +76,7 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 			case ".xml":
 				err = parseJUnit(data, tests, maxFeedback, &text)
 			case ".json":
-				parseCustom(data, tests, maxFeedback)
+				parseCustom(data, tests, maxFeedback, &text)
 			}
 		}
 		if err != nil {
@@ -112,12 +112,15 @@ func addTest(t *model.Tests, passed bool, test model.Test) {
 	}
 }
 
-func parseCustom(data []byte, tests *model.Tests, limit int) {
+func parseCustom(data []byte, tests *model.Tests, limit int, left *int) {
 	var feedback struct {
 		Name, Message string
 		Successful    bool
 	}
 	if json.Unmarshal(data, &feedback) != nil || strings.TrimSpace(feedback.Name) == "" || !feedback.Successful && strings.TrimSpace(feedback.Message) == "" {
+		return
+	}
+	if *left -= len(feedback.Name); *left < 0 {
 		return
 	}
 	addTest(tests, feedback.Successful, model.Test{Name: feedback.Name, TestMessages: []string{truncate(feedback.Message, limit)}})

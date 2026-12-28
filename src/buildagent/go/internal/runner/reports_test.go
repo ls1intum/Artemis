@@ -151,6 +151,12 @@ func TestRepeatedText(t *testing.T) {
 		err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000)
 		return result, err
 	}
+	spotbugs := func(findings int) string {
+		return "<BugCollection><Project><SrcDir>" + long + "</SrcDir></Project>" + strings.Repeat("<BugInstance type='r'><SourceLine sourcepath='A.java' start='1' end='1'/></BugInstance>", findings) + "</BugCollection>"
+	}
+	if result, err := read("spotbugsXml.xml", spotbugs(10)); err != nil || len(result.StaticCodeAnalysisReports[0].Issues) != 10 || *result.StaticCodeAnalysisReports[0].Issues[9].FilePath != long+"/A.java" {
+		t.Fatalf("findings in a long directory: %v", err)
+	}
 	if result, err := read("ruff.sarif", sarif(10)); err != nil || len(result.StaticCodeAnalysisReports[0].Issues) != 10 {
 		t.Fatalf("findings with a long message: %v", err)
 	}
@@ -158,9 +164,33 @@ func TestRepeatedText(t *testing.T) {
 		t.Fatalf("tests with a long suite name: %v", err)
 	}
 	// Both reports are small, but their result would not fit into memory.
-	for name, data := range map[string]string{"ruff.sarif": sarif(1000), "result.xml": junit(1000)} {
+	for name, data := range map[string]string{"ruff.sarif": sarif(1000), "result.xml": junit(1000), "spotbugsXml.xml": spotbugs(1000)} {
 		if _, err := read(name, data); err == nil || !strings.Contains(err.Error(), "too much text") {
 			t.Fatalf("incomplete result of %s: %v", name, err)
 		}
+	}
+}
+
+// The paths have to be checked before the whole report is in memory.
+func TestRepeatedPaths(t *testing.T) {
+	long := strings.Repeat("x", 1<<20)
+	report, err := analysisReport("SPOTBUGS", []byte("<BugCollection><Project><SrcDir>"+long+"</SrcDir></Project><BugInstance>"+strings.Repeat("<SourceLine sourcepath='A.java'/>", 1000)+"</BugInstance></BugCollection>"))
+	if err != nil || len(report.Issues) > maxTotal>>20 {
+		t.Fatalf("%d findings with a long directory: %v", len(report.Issues), err)
+	}
+	report, err = analysisReport("PMD", []byte("<pmd><file name='src\\A.java'><violation/><violation/></file></pmd>"))
+	if err != nil || *report.Issues[0].FilePath != "src/A.java" || report.Issues[0].FilePath != report.Issues[1].FilePath {
+		t.Fatalf("the findings of a file do not share its path: %v", err)
+	}
+}
+
+func TestTextLimitIncludesCustomTests(t *testing.T) {
+	var tests model.Tests
+	left := 5
+	for range 2 {
+		parseCustom([]byte(`{"name":"test","successful":true}`), &tests, 100, &left)
+	}
+	if left >= 0 || len(tests.SuccessfulTests) != 1 {
+		t.Fatalf("%d tests, %d bytes left", len(tests.SuccessfulTests), left)
 	}
 }
