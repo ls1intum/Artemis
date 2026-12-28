@@ -1372,8 +1372,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
                 "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "courseInformationSharingConfiguration", "maxComplaints", "maxTeamComplaints",
                 "maxComplaintTimeDays", "maxRequestMoreFeedbackTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled",
                 "requestMoreFeedbackEnabled", "accuracyOfScores", "presentationScore", "enrollmentEnabled", "unenrollmentEnabled", "onboardingDone", "athenaGradingFeedbackEnabled",
-                "athenaFormativeFeedbackEnabled", "learningPathsEnabled", "gradeRelevant", "dataRetentionHold", "trainingEnabled", "color", "courseIcon",
-                "enrollmentConfirmationMessage", "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
+                "athenaFormativeFeedbackEnabled", "learningPathsEnabled", "gradeRelevant", "dataRetentionHold", "color", "courseIcon", "enrollmentConfirmationMessage",
+                "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
         assertThat(course.get("color")).isEqualTo(COURSE_COLOR);
         assertThat(course.get("courseIcon")).isEqualTo(COURSE_ICON_PATH);
         assertThat(course.get("enrollmentConfirmationMessage")).isEqualTo(COURSE_ENROLLMENT_CONFIRMATION_MESSAGE);

@@ -77,7 +77,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * @param gradeRelevant                                  whether the course counts towards a grade
  * @param dataRetentionHold                              whether the course data is held back from the retention job
  * @param autoOrchestratorEnabled                        whether auto-orchestration is enabled for the course
- * @param trainingEnabled                                whether training is enabled in the course
  * @param courseArchivePath                              the path of the course archive
  * @param athenaGradingFeedbackEnabled                   whether Athena grading feedback is enabled in the course
  * @param athenaFormativeFeedbackEnabled                 whether Athena formative feedback is enabled in the course
@@ -92,8 +91,8 @@ public record ExerciseCourseDTO(long id, @Nullable String title, @Nullable Strin
         int maxComplaintResponseTextLimit, boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, int maxRequestMoreFeedbackTimeDays, @Nullable Integer presentationScore,
         @Nullable Integer maxPoints, @Nullable String timeZone, @Nullable String color, @Nullable String courseIcon, @Nullable Boolean enrollmentEnabled,
         @Nullable String enrollmentConfirmationMessage, boolean unenrollmentEnabled, boolean onboardingDone, boolean learningPathsEnabled, boolean presentationAssessmentsEnabled,
-        boolean gradeRelevant, boolean dataRetentionHold, boolean autoOrchestratorEnabled, boolean trainingEnabled, @Nullable String courseArchivePath,
-        boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration,
+        boolean gradeRelevant, boolean dataRetentionHold, boolean autoOrchestratorEnabled, @Nullable String courseArchivePath, boolean athenaGradingFeedbackEnabled,
+        boolean athenaFormativeFeedbackEnabled, @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration,
         @Nullable String courseInformationSharingMessagingCodeOfConduct) {
 
     /**
@@ -113,7 +112,7 @@ public record ExerciseCourseDTO(long id, @Nullable String title, @Nullable Strin
                 course.getRequestMoreFeedbackEnabled(), course.getMaxRequestMoreFeedbackTimeDays(), course.getPresentationScore(), course.getMaxPoints(), course.getTimeZone(),
                 course.getColor(), course.getCourseIcon(), course.isEnrollmentEnabled(), course.getEnrollmentConfirmationMessage(), course.isUnenrollmentEnabled(),
                 course.isOnboardingDone(), course.getLearningPathsEnabled(), course.getPresentationAssessmentsEnabled(), course.isGradeRelevant(), course.isDataRetentionHold(),
-                course.getAutoOrchestratorEnabled(), course.isTrainingEnabled(), course.getCourseArchivePath(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getCourseInformationSharingConfiguration(), course.getCourseInformationSharingMessagingCodeOfConduct());
+                course.getAutoOrchestratorEnabled(), course.getCourseArchivePath(), course.isAthenaGradingFeedbackEnabled(), course.isAthenaFormativeFeedbackEnabled(),
+                course.getCourseInformationSharingConfiguration(), course.getCourseInformationSharingMessagingCodeOfConduct());
     }
 }

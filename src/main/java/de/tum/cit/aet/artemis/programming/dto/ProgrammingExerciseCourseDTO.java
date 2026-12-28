@@ -24,8 +24,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * <p>
  * It also carries the course-level flags that the {@link Course} entity put on the wire whenever it was serialized
  * nested under an exercise ({@code enrollmentEnabled}, {@code unenrollmentEnabled}, {@code onboardingDone},
- * {@code athenaGradingFeedbackEnabled}, {@code athenaFormativeFeedbackEnabled}, {@code learningPathsEnabled}, {@code gradeRelevant},
- * {@code dataRetentionHold} and {@code trainingEnabled}). They matter because this record is reached from the
+ * {@code athenaGradingFeedbackEnabled}, {@code athenaFormativeFeedbackEnabled}, {@code learningPathsEnabled}, {@code gradeRelevant} and
+ * {@code dataRetentionHold}). They matter because this record is reached from the
  * {@code @AllowedTools(SCORPIO)} latest-result route, whose out-of-repo IntelliJ client cannot be grepped for
  * readers, so the payload has to stay a superset of the entity payload it replaced.
  * <p>
@@ -77,7 +77,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * @param learningPathsEnabled                           whether learning paths are enabled
  * @param gradeRelevant                                  whether the course counts towards a grade
  * @param dataRetentionHold                              whether the course data is held back from the retention job
- * @param trainingEnabled                                whether training is enabled
  * @param color                                          the course colour used by the client headers
  * @param courseIcon                                     the path of the course icon
  * @param enrollmentConfirmationMessage                  the message shown after a student enrolled
@@ -93,8 +92,8 @@ public record ProgrammingExerciseCourseDTO(Long id, String title, String descrip
         Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit, int maxComplaintResponseTextLimit,
         boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, Integer accuracyOfScores, Integer presentationScore, Boolean enrollmentEnabled, boolean unenrollmentEnabled,
         boolean onboardingDone, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled, boolean gradeRelevant,
-        boolean dataRetentionHold, boolean trainingEnabled, String color, String courseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints,
-        String timeZone, String courseInformationSharingMessagingCodeOfConduct) implements Serializable {
+        boolean dataRetentionHold, String color, String courseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints, String timeZone,
+        String courseInformationSharingMessagingCodeOfConduct) implements Serializable {
 
     /**
      * Creates a {@link ProgrammingExerciseCourseDTO} from a {@link Course}.
@@ -112,8 +111,8 @@ public record ProgrammingExerciseCourseDTO(Long id, String title, String descrip
                 course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(),
                 course.getMaxComplaintResponseTextLimit(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.getAccuracyOfScores(),
                 course.getPresentationScore(), course.isEnrollmentEnabled(), course.isUnenrollmentEnabled(), course.isOnboardingDone(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), course.isGradeRelevant(), course.isDataRetentionHold(), course.isTrainingEnabled(),
-                course.getColor(), course.getCourseIcon(), course.getEnrollmentConfirmationMessage(), course.getCourseArchivePath(), course.getMaxPoints(), course.getTimeZone(),
+                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), course.isGradeRelevant(), course.isDataRetentionHold(), course.getColor(),
+                course.getCourseIcon(), course.getEnrollmentConfirmationMessage(), course.getCourseArchivePath(), course.getMaxPoints(), course.getTimeZone(),
                 course.getCourseInformationSharingMessagingCodeOfConduct());
     }
 

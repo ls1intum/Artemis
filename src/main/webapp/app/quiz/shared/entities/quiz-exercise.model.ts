@@ -40,8 +40,6 @@ export class QuizBatch {
 
 export class QuizExercise extends Exercise implements QuizConfiguration, QuizParticipation {
     public visibleToStudents?: boolean; // (computed by server)
-    public allowedNumberOfAttempts?: number;
-    public remainingNumberOfAttempts?: number;
     public randomizeQuestionOrder?: boolean;
     public duration?: number;
     public quizQuestions?: QuizQuestion[];

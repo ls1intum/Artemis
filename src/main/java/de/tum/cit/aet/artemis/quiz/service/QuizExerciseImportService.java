@@ -132,7 +132,6 @@ public class QuizExerciseImportService extends ExerciseImportService {
         newExercise.setQuizBatches(new HashSet<>());
         super.copyExerciseBasis(newExercise, sourceExercise, new HashMap<>());
         newExercise.setRandomizeQuestionOrder(sourceExercise.isRandomizeQuestionOrder());
-        newExercise.setAllowedNumberOfAttempts(sourceExercise.getAllowedNumberOfAttempts());
         newExercise.setQuizMode(sourceExercise.getQuizMode());
         newExercise.setDuration(sourceExercise.getDuration());
     }

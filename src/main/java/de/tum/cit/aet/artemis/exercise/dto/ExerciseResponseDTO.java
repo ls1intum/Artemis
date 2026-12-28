@@ -101,8 +101,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param templateParticipation                      the template participation, on the assessment dashboard of a programming exercise
  * @param solutionParticipation                      the solution participation, on the assessment dashboard of a programming exercise
  * @param randomizeQuestionOrder                     whether the question order is randomized, for quiz exercises
- * @param allowedNumberOfAttempts                    the allowed number of attempts, for quiz exercises
- * @param remainingNumberOfAttempts                  the remaining number of attempts, for quiz exercises
  * @param quizMode                                   the quiz mode, for quiz exercises
  * @param duration                                   the quiz duration in seconds, for quiz exercises
  * @param quizStarted                                whether the quiz has started, for quiz exercises
@@ -128,10 +126,9 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Boolean releaseTestsWithExampleSolution, @Nullable ProgrammingLanguage programmingLanguage,
         @Nullable ProjectType projectType, @Nullable String packageName, @Nullable String projectKey, @Nullable String testRepositoryUri, @Nullable Boolean testCasesChanged,
         @Nullable Visibility defaultTestCaseVisibility, @Nullable TemplateSolutionParticipationDTO templateParticipation,
-        @Nullable TemplateSolutionParticipationDTO solutionParticipation, @Nullable Boolean randomizeQuestionOrder, @Nullable Integer allowedNumberOfAttempts,
-        @Nullable Integer remainingNumberOfAttempts, @Nullable QuizMode quizMode, @Nullable Integer duration, @Nullable Boolean quizStarted, @Nullable Boolean quizEnded,
-        @Nullable String exampleSolution, @Nullable String filePattern, @Nullable DiagramType diagramType, @Nullable String exampleSolutionModel,
-        @Nullable String exampleSolutionExplanation) {
+        @Nullable TemplateSolutionParticipationDTO solutionParticipation, @Nullable Boolean randomizeQuestionOrder, @Nullable QuizMode quizMode, @Nullable Integer duration,
+        @Nullable Boolean quizStarted, @Nullable Boolean quizEnded, @Nullable String exampleSolution, @Nullable String filePattern, @Nullable DiagramType diagramType,
+        @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation) {
 
     /**
      * Maps an already authorized and filtered exercise, mapping each association only when it was loaded.
@@ -158,8 +155,6 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         TemplateSolutionParticipationDTO templateParticipation = null;
         TemplateSolutionParticipationDTO solutionParticipation = null;
         Boolean randomizeQuestionOrder = null;
-        Integer allowedNumberOfAttempts = null;
-        Integer remainingNumberOfAttempts = null;
         QuizMode quizMode = null;
         Integer duration = null;
         Boolean quizStarted = null;
@@ -193,8 +188,6 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
             }
             case QuizExercise quizExercise -> {
                 randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();
-                allowedNumberOfAttempts = quizExercise.getAllowedNumberOfAttempts();
-                remainingNumberOfAttempts = quizExercise.getRemainingNumberOfAttempts();
                 quizMode = quizExercise.getQuizMode();
                 duration = quizExercise.getDuration();
                 quizStarted = quizExercise.isQuizStarted();
@@ -225,8 +218,8 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 gradingCriteria(exercise), exampleSubmissions(exercise), tutorParticipations(exercise), exercise.getLatestExamEndDate(), exercise.getAssessmentPossibleFrom(),
                 allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
                 buildAndTestStudentSubmissionsAfterDueDate, releaseTestsWithExampleSolution, programmingLanguage, projectType, packageName, projectKey, testRepositoryUri,
-                testCasesChanged, defaultTestCaseVisibility, templateParticipation, solutionParticipation, randomizeQuestionOrder, allowedNumberOfAttempts,
-                remainingNumberOfAttempts, quizMode, duration, quizStarted, quizEnded, exampleSolution, filePattern, diagramType, exampleSolutionModel, exampleSolutionExplanation);
+                testCasesChanged, defaultTestCaseVisibility, templateParticipation, solutionParticipation, randomizeQuestionOrder, quizMode, duration, quizStarted, quizEnded,
+                exampleSolution, filePattern, diagramType, exampleSolutionModel, exampleSolutionExplanation);
     }
 
     /**

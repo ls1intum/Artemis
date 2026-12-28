@@ -3385,11 +3385,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         Exam sourceExam = examUtilService.addExamWithExerciseGroup(course1, true);
         ExerciseGroup quizGroup = sourceExam.getExerciseGroups().getFirst();
         QuizExercise quiz = QuizExerciseFactory.generateQuizExerciseForExam(quizGroup);
-        // Deliberately NON-DEFAULT quiz config (factory defaults are randomizeQuestionOrder=true,
-        // allowedNumberOfAttempts=1, duration=10, quizMode=SYNCHRONIZED) so a fallback to the defaults cannot pass by
-        // coincidence.
+        // Deliberately NON-DEFAULT quiz config (factory defaults are randomizeQuestionOrder=true, duration=10,
+        // quizMode=SYNCHRONIZED) so a fallback to the defaults cannot pass by coincidence.
         quiz.setRandomizeQuestionOrder(false);
-        quiz.setAllowedNumberOfAttempts(5);
         quiz.setDuration(999);
         quiz.setQuizMode(QuizMode.BATCHED);
         // The caller-owned settings are copied off the quiz branch's own eager fetch, not off a generic lookup, so pin them here too.
@@ -3404,7 +3402,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         JsonNode fetchedQuiz = examJson.get("exerciseGroups").get(0).get("exercises").get(0);
         // Sanity: the source response still carries the non-default scalars the import is asserted on below.
         assertThat(fetchedQuiz.get("randomizeQuestionOrder").asBoolean()).isFalse();
-        assertThat(fetchedQuiz.get("allowedNumberOfAttempts").asInt()).isEqualTo(5);
         assertThat(fetchedQuiz.get("duration").asInt()).isEqualTo(999);
         assertThat(fetchedQuiz.get("quizMode").asString()).isEqualTo("BATCHED");
 
@@ -3416,7 +3413,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         long importedQuizId = importResult.exerciseGroups().getFirst().exercises().getFirst().id();
         QuizExercise importedQuiz = quizExerciseRepository.findByIdElseThrow(importedQuizId);
         assertThat(importedQuiz.isRandomizeQuestionOrder()).isFalse();
-        assertThat(importedQuiz.getAllowedNumberOfAttempts()).isEqualTo(5);
         assertThat(importedQuiz.getDuration()).isEqualTo(999);
         assertThat(importedQuiz.getQuizMode()).isEqualTo(QuizMode.BATCHED);
         assertThat(importedQuiz.getIncludedInOverallScore()).isEqualTo(IncludedInOverallScore.INCLUDED_AS_BONUS);
@@ -3855,7 +3851,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
                     }
                     case QuizExercise quiz -> {
                         assertThat(quiz.isRandomizeQuestionOrder()).as("randomizeQuestionOrder must be preserved").isTrue();
-                        assertThat(quiz.getAllowedNumberOfAttempts()).as("allowedNumberOfAttempts must be preserved").isEqualTo(1);
                         assertThat(quiz.getDuration()).as("duration must be preserved").isEqualTo(10);
                         // Quiz batches should NOT be imported for exam exercises (exam controls timing).
                         // Re-fetch with quizBatches eagerly loaded: the exam re-fetch above does not join them, so accessing
