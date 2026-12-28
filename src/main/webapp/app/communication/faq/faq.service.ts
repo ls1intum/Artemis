@@ -1,128 +1,49 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { CreateFaqDTO, Faq, FaqImportSearchResult, FaqState, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
+import { CreateFaqDTO, Faq, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { parseJson } from 'app/foundation/util/json.util';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { CreateFaq } from 'app/openapi/model/create-faq';
+import { Faq as FaqResponse } from 'app/openapi/model/faq';
+import { FaqState } from 'app/openapi/model/faq-state';
+import { UpdateFaq } from 'app/openapi/model/update-faq';
 
-type EntityResponseType = HttpResponse<Faq>;
-type EntityArrayResponseType = HttpResponse<Faq[]>;
-
+/**
+ * Reads and writes the FAQs of a course through the generated client. The server sends and receives each category as a JSON string, which this service converts from and to
+ * {@link FaqCategory} objects.
+ */
 @Service()
 export class FaqService {
-    private http = inject(HttpClient);
+    private readonly faqApi = inject(FaqApi);
 
-    public resourceUrl = 'api/communication/courses';
-
-    create(courseId: number, createFaqDTO: CreateFaqDTO): Observable<EntityResponseType> {
-        const copy = FaqService.convertCreateFaqFromClient(createFaqDTO);
-        return this.http.post<Faq>(`${this.resourceUrl}/${courseId}/faqs`, copy, { observe: 'response' }).pipe(
-            map((res: EntityResponseType) => {
-                return res;
-            }),
-        );
+    create(courseId: number, createFaqDTO: CreateFaqDTO): Observable<Faq> {
+        return this.faqApi.createFaq(courseId, FaqService.convertCreateFaqFromClient(createFaqDTO, courseId)).pipe(map((faq) => FaqService.convertFaqFromServer(faq)));
     }
 
-    update(courseId: number, updateFaqDTO: UpdateFaqDTO): Observable<EntityResponseType> {
-        const copy = FaqService.convertUpdateFaqFromClient(updateFaqDTO);
-        return this.http.put<Faq>(`${this.resourceUrl}/${courseId}/faqs/${updateFaqDTO.id}`, copy, { observe: 'response' }).pipe(
-            map((res: EntityResponseType) => {
-                return res;
-            }),
-        );
+    update(courseId: number, updateFaqDTO: UpdateFaqDTO): Observable<Faq> {
+        return this.faqApi.updateFaq(courseId, updateFaqDTO.id, FaqService.convertUpdateFaqFromClient(updateFaqDTO)).pipe(map((faq) => FaqService.convertFaqFromServer(faq)));
     }
 
-    find(courseId: number, faqId: number): Observable<EntityResponseType> {
-        return this.http
-            .get<Faq>(`${this.resourceUrl}/${courseId}/faqs/${faqId}`, { observe: 'response' })
-            .pipe(map((res: EntityResponseType) => FaqService.convertFaqCategoriesFromServer(res)));
+    findForManagement(courseId: number, faqId: number): Observable<Faq> {
+        return this.faqApi.getFaqForManagement(courseId, faqId).pipe(map((faq) => FaqService.convertFaqFromServer(faq)));
     }
 
-    findForManagement(courseId: number, faqId: number): Observable<EntityResponseType> {
-        return this.http
-            .get<Faq>(`${this.resourceUrl}/${courseId}/faqs/${faqId}/for-management`, { observe: 'response' })
-            .pipe(map((res) => FaqService.convertFaqCategoriesFromServer(res)));
+    findAllForManagement(courseId: number, faqState?: FaqState): Observable<Faq[]> {
+        return this.faqApi.getFaqsForManagement(courseId, faqState).pipe(map((faqs) => faqs.map((faq) => FaqService.convertFaqFromServer(faq))));
     }
 
-    findAllForManagement(courseId: number, faqState?: FaqState): Observable<EntityArrayResponseType> {
-        const params = faqState ? new HttpParams().set('faqState', faqState) : new HttpParams();
-        return this.http
-            .get<Faq[]>(`${this.resourceUrl}/${courseId}/faqs/for-management`, { observe: 'response', params })
-            .pipe(map((res) => FaqService.convertFaqCategoryArrayFromServer(res)));
+    findAllByCourseId(courseId: number): Observable<Faq[]> {
+        return this.faqApi.getFaqsForCourse(courseId).pipe(map((faqs) => faqs.map((faq) => FaqService.convertFaqFromServer(faq))));
     }
 
-    findAllCategoriesForManagement(courseId: number, faqState?: FaqState): Observable<HttpResponse<string[]>> {
-        const params = faqState ? new HttpParams().set('faqState', faqState) : new HttpParams();
-        return this.http.get<string[]>(`${this.resourceUrl}/${courseId}/faq-categories/for-management`, { observe: 'response', params });
+    findAllByCourseIdAndState(courseId: number, faqState: FaqState): Observable<Faq[]> {
+        return this.faqApi.getAllFaqsForCourseByStatus(courseId, faqState).pipe(map((faqs) => faqs.map((faq) => FaqService.convertFaqFromServer(faq))));
     }
 
     /**
-     * Searches visible FAQs outside the target course without loading every source course.
-     * @param courseId target course, excluded from the results
-     * @param searchTerm literal substring of the question, answer, or course name
-     * @param page zero-based result page
-     * @returns source FAQ details and exact pagination totals, normalizing omitted empty fields
-     */
-    searchForImport(courseId: number, searchTerm: string, page: number): Observable<FaqImportSearchResult> {
-        const params = new HttpParams().set('searchTerm', searchTerm).set('page', page);
-        return this.http
-            .get<Partial<FaqImportSearchResult>>(`${this.resourceUrl}/${courseId}/faqs/for-import`, { params })
-            .pipe(map((result) => ({ resultsOnPage: result.resultsOnPage ?? [], numberOfPages: result.numberOfPages ?? 0, totalElements: result.totalElements ?? 0 })));
-    }
-
-    /**
-     * Copies selected FAQs into the target course and decodes their categories for the course list.
-     * The server rechecks source access and accepts at most 500 distinct source IDs.
-     * @param courseId target course where the caller is an instructor
-     * @param faqIds source FAQ IDs selected across searches and pages
-     * @returns the created FAQ copies with their new IDs
-     */
-    importFaqs(courseId: number, faqIds: number[]): Observable<EntityArrayResponseType> {
-        return this.http
-            .post<Faq[]>(`${this.resourceUrl}/${courseId}/faqs/import`, { faqIds }, { observe: 'response' })
-            .pipe(map((res) => FaqService.convertFaqCategoryArrayFromServer(res)));
-    }
-
-    findAllByCourseId(courseId: number): Observable<EntityArrayResponseType> {
-        return this.http
-            .get<Faq[]>(`${this.resourceUrl}/${courseId}/faqs`, {
-                observe: 'response',
-            })
-            .pipe(map((res: EntityArrayResponseType) => FaqService.convertFaqCategoryArrayFromServer(res)));
-    }
-
-    findAllByCourseIdAndState(courseId: number, faqState: FaqState): Observable<EntityArrayResponseType> {
-        return this.http
-            .get<Faq[]>(`${this.resourceUrl}/${courseId}/faq-state/${faqState}`, {
-                observe: 'response',
-            })
-            .pipe(map((res: EntityArrayResponseType) => FaqService.convertFaqCategoryArrayFromServer(res)));
-    }
-
-    delete(courseId: number, faqId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}/${courseId}/faqs/${faqId}`, { observe: 'response' });
-    }
-
-    findAllCategoriesByCourseId(courseId: number) {
-        return this.http.get<string[]>(`${this.resourceUrl}/${courseId}/faq-categories`, {
-            observe: 'response',
-        });
-    }
-    /**
-     * Converts the faq category json string into FaqCategory objects (if it exists).
-     * @param res the response
-     */
-    static convertFaqCategoriesFromServer<ERT extends EntityResponseType>(res: ERT): ERT {
-        if (res.body?.categories) {
-            FaqService.parseFaqCategories(res.body);
-        }
-        return res;
-    }
-
-    /**
-     * Converts a faqs categories into a json string (to send them to the server). Does nothing if no categories exist
+     * Converts the categories of a FAQ into JSON strings (to send them to the server). Returns undefined if no categories exist.
      * @param faq the faq
      */
     static stringifyFaqCategories(faq: CreateFaqDTO | UpdateFaqDTO): string[] | undefined {
@@ -130,53 +51,57 @@ export class FaqService {
         return faq.categories?.map((category) => (typeof category === 'string' ? category : JSON.stringify(category)));
     }
 
-    convertFaqCategoriesAsStringFromServer(categories: string[]): FaqCategory[] {
-        return categories.map((category) => parseJson<FaqCategory>(category));
+    /**
+     * Creates the request of the generated client without changing the given FAQ.
+     * @param createFaq the FAQ to create
+     * @param courseId the course in the path, which the server compares with the course of the FAQ
+     */
+    static convertCreateFaqFromClient(createFaq: CreateFaqDTO, courseId: number): CreateFaq {
+        return {
+            courseId: createFaq.courseId ?? courseId,
+            questionTitle: createFaq.questionTitle,
+            questionAnswer: createFaq.questionAnswer!, // the form requires an answer
+            categories: FaqService.stringifyFaqCategories(createFaq),
+            faqState: createFaq.faqState,
+        };
     }
 
     /**
-     * Converts the faq category json strings into FaqCategory objects (if it exists).
-     * @param res the response
+     * Creates the request of the generated client without changing the given FAQ.
+     * @param updateFaq the new content of the FAQ
      */
-    static convertFaqCategoryArrayFromServer<EART extends EntityArrayResponseType>(res: EART): EART {
-        if (res.body) {
-            res.body.forEach((faq: Faq) => FaqService.parseFaqCategories(faq));
-        }
-        return res;
+    static convertUpdateFaqFromClient(updateFaq: UpdateFaqDTO): UpdateFaq {
+        return {
+            id: updateFaq.id,
+            questionTitle: updateFaq.questionTitle,
+            // The server leaves out an empty answer, so accepting or rejecting such a FAQ sends none, which the server refuses.
+            questionAnswer: updateFaq.questionAnswer!,
+            categories: FaqService.stringifyFaqCategories(updateFaq),
+            faqState: updateFaq.faqState,
+        };
     }
 
     /**
-     * Parses the faq categories JSON string into {@link FaqCategory} objects.
-     * @param faq - the faq
+     * Creates a client FAQ from a FAQ sent by the server, decoding its categories.
+     * @param response the FAQ sent by the server
      */
-    static parseFaqCategories(faq?: Faq) {
-        if (faq?.categories) {
-            faq.categories = faq.categories.map((category) => {
-                // Server sends categories as JSON strings; the model field carries FaqCategory objects after parsing.
-                const categoryObj = typeof category === 'string' ? parseJson<FaqCategory>(category) : category;
-                return new FaqCategory(categoryObj.category, categoryObj.color);
-            });
-        }
+    private static convertFaqFromServer(response: FaqResponse): Faq {
+        const faq = new Faq();
+        faq.id = response.id;
+        faq.questionTitle = response.questionTitle;
+        faq.questionAnswer = response.questionAnswer;
+        faq.faqState = response.faqState;
+        faq.categories = response.categories?.map((category) => FaqService.parseFaqCategory(category));
+        return faq;
     }
 
     /**
-     * Prepare client-faq to be uploaded to the server
-     * @param { CreateFaqDTO } createFaq - faq that will be modified
+     * Parses a category sent by the server as JSON string into a {@link FaqCategory}.
+     * @param category the JSON string of the category
      */
-    static convertCreateFaqFromClient<F extends CreateFaqDTO>(createFaq: F): CreateFaqDTO {
-        const copy = deepClone(createFaq);
-        copy.categories = FaqService.stringifyFaqCategories(copy);
-        return copy;
-    }
-
-    /**
-     * Prepare client-faq to be uploaded to the server
-     * @param { UpdateFaqDTO } updateFaq - faq that will be modified
-     */
-    static convertUpdateFaqFromClient<F extends UpdateFaqDTO>(updateFaq: F): UpdateFaqDTO {
-        const copy = deepClone(updateFaq);
-        copy.categories = FaqService.stringifyFaqCategories(copy);
-        return copy;
+    private static parseFaqCategory(category: string): FaqCategory {
+        const categoryObj = parseJson<FaqCategory>(category);
+        return new FaqCategory(categoryObj.category, categoryObj.color);
     }
 
     toggleFilter(category: string, activeFilters: Set<string>) {
@@ -212,11 +137,5 @@ export class FaqService {
         const tokens = searchTerm.toLowerCase().split(' ');
         const faqText = `${faq.questionTitle ?? ''} ${faq.questionAnswer ?? ''}`.toLowerCase();
         return tokens.every((token) => faqText.includes(token));
-    }
-
-    findAllCategoriesByCourseIdAndCategory(courseId: number, faqState: FaqState) {
-        return this.http.get<string[]>(`${this.resourceUrl}/${courseId}/faq-categories/${faqState}`, {
-            observe: 'response',
-        });
     }
 }

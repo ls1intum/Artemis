@@ -167,7 +167,7 @@ examples.forEach((activeConversation) => {
                     MockProvider(ProfileService),
                     MockProvider(AlertService),
                     MockProvider(FaqService, {
-                        findAllByCourseIdAndState: () => of(new HttpResponse({ body: [] })),
+                        findAllByCourseIdAndState: () => of([]),
                     }),
                     provideHttpClient(),
                     provideHttpClientTesting(),

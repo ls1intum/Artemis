@@ -1,12 +1,7 @@
 import { BaseEntity } from 'app/foundation/model/base-entity';
 import { Course } from 'app/course/shared/entities/course.model';
+import { FaqState } from 'app/openapi/model/faq-state';
 import { FaqCategory } from './faq-category.model';
-
-export enum FaqState {
-    ACCEPTED = 'ACCEPTED',
-    REJECTED = 'REJECTED',
-    PROPOSED = 'PROPOSED',
-}
 
 export class Faq implements BaseEntity {
     public id?: number;
@@ -55,21 +50,4 @@ export class UpdateFaqDTO {
 
         return new UpdateFaqDTO(faq.id, faq.faqState, faq.questionTitle ?? '', faq.categories, faq.questionAnswer);
     }
-}
-
-/** A visible FAQ and its source course, for the import picker. */
-export interface FaqImportCandidate {
-    id: number;
-    questionTitle: string;
-    questionAnswer?: string;
-    faqState: FaqState;
-    courseId: number;
-    courseTitle: string;
-    courseSemester?: string;
-}
-
-export interface FaqImportSearchResult {
-    resultsOnPage: FaqImportCandidate[];
-    numberOfPages: number;
-    totalElements: number;
 }
