@@ -28,7 +28,7 @@ const (
 func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxFeedback int) error {
 	reader := tar.NewReader(src)
 	var total int64
-	remaining, text := maxIssues, maxTotal
+	remaining, text, shortened := maxIssues, maxTotal, false
 	tests := &result.Jobs[0]
 	for {
 		h, err := reader.Next()
@@ -80,6 +80,10 @@ func readReports(src io.Reader, result *model.BuildResult, logs *buildLogs, maxF
 		}
 		if err != nil {
 			logs.line("Error while parsing report file %s, ignoring.", name)
+		}
+		if text < 0 && !shortened {
+			shortened = true
+			logs.line("The reports contain too much text. Further tests and issues are ignored, starting in the file %s.", name)
 		}
 	}
 }

@@ -145,8 +145,12 @@ func TestRepeatedText(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := model.BuildResult{Jobs: []model.Tests{{}}}
-		if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
+		logs := &buildLogs{limit: 10, width: 200}
+		if err := readReports(&b, &result, logs, 20000); err != nil {
 			t.Fatal(err)
+		}
+		if len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, "too much text") {
+			t.Fatalf("unexpected logs: %+v", logs.entries)
 		}
 		return result
 	}

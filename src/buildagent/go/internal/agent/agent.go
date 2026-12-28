@@ -255,6 +255,11 @@ func (a *Agent) fill(ctx context.Context) {
 		}
 		run, cancel := context.WithCancelCause(ctx)
 		att := &attempt{job: *job, ctx: run, cancel: cancel, timeout: budget}
+		if old := a.active[job.ID]; old != nil {
+			// During an outage Core has given up on this agent and has queued
+			// its job again. The result of the old attempt is no longer wanted.
+			old.cancel(errRequeue)
+		}
 		a.active[job.ID] = att
 		if err = a.register(ctx); err != nil {
 			slog.Warn("could not register active job", "error", err)
@@ -384,7 +389,9 @@ func (a *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	done.attempt.pending = nil
-	delete(a.active, done.attempt.job.ID)
+	if id := done.attempt.job.ID; a.active[id] == done.attempt {
+		delete(a.active, id)
+	}
 	done.attempt.cancel(nil)
 	return err
 }

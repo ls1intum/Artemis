@@ -148,6 +148,31 @@ func TestSlotsAndExternalCancellation(t *testing.T) {
 	}
 }
 
+// Core has queued the job again, and the same agent claims it a second time.
+func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
+	l := &lab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
+	store := &lockedStore{lab: l, responses: []error{nil, nil}, missing: true}
+	a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, l)
+	for range 2 {
+		l.pending <- model.Job{ID: "job"}
+		a.fill(t.Context())
+		receive(t, l.started)
+	}
+	replacement := a.active["job"]
+	old := receive(t, a.finished)
+	if old.attempt == replacement || !errors.Is(context.Cause(old.attempt.ctx), errRequeue) {
+		t.Fatal("the old attempt was not stopped")
+	}
+	if err := a.finish(t.Context(), &old); err != nil || a.active["job"] != replacement {
+		t.Fatal("the old attempt released the slot of its replacement")
+	}
+	l.returns <- runner.Outcome{}
+	last := receive(t, a.finished)
+	if err := a.finish(t.Context(), &last); err != nil || len(a.active) != 0 {
+		t.Fatal("the replacement kept its slot")
+	}
+}
+
 func TestPauseRequeuesWithoutPublishing(t *testing.T) {
 	l, _ := startLab(t, 1, time.Minute)
 	l.submit("first")
@@ -217,6 +242,8 @@ func (s *lockedStore) Complete(_ context.Context, item model.Result, allowMissin
 	s.responses = s.responses[1:]
 	return err == nil && (allowMissing || !s.missing), err
 }
+
+func (s *lockedStore) Requeue(context.Context, model.Job) (bool, error) { return !s.missing, nil }
 
 func TestDelayedCompletionKeepsSlotAndOriginalResult(t *testing.T) {
 	for _, reason := range []error{model.ErrContended, fmt.Errorf("%w: connection refused", model.ErrUnavailable)} {
