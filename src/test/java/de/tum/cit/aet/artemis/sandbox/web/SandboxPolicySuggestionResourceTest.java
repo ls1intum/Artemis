@@ -39,7 +39,7 @@ class SandboxPolicySuggestionResourceTest {
         SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO("b".repeat(40), null, List.of(), List.of("SecurityPolicy.yaml"));
 
         new SandboxPolicySuggestionResource(programmingExerciseRepository, mock(SandboxPolicySuggestionService.class), policyService, userRepository, mutationGuard)
-                .saveSuggestedPolicies(42L, "instructor1", change);
+                .saveSuggestedPolicies(42L, change);
 
         // Live saves and generation runs change the same repositories, so the exercise is claimed before the save and released after it.
         InOrder order = inOrder(mutationGuard, policyService, release);

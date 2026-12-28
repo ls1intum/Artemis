@@ -98,8 +98,7 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     private static SandboxPolicyService.Snapshot snapshot(BuildFiles buildFiles) {
-        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(),
-                Set.of());
+        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(), Set.of());
     }
 
     /** @return a bare repository without a commit, as a repository is right after its creation */
