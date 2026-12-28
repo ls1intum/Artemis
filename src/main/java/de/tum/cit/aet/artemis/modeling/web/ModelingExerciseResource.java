@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -583,7 +584,7 @@ public class ModelingExerciseResource {
         ModelingExercise exerciseForReevaluation = update(updateModelingExerciseDTO, existingExercise);
         PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateModelingExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        List<Result> failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateModelingExercise() to avoid double side effects.
         ModelingExercise savedExercise = modelingExerciseRepository.save(exerciseForReevaluation);
@@ -598,6 +599,8 @@ public class ModelingExerciseResource {
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
+
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
 
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can
         // resolve the non-cascaded exerciseGroup association to an uninitialized proxy.

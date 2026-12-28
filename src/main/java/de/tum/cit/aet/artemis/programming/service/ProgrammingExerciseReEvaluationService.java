@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -12,6 +13,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -126,7 +128,7 @@ public class ProgrammingExerciseReEvaluationService {
 
             programmingExerciseCreationUpdateService.prepareAndValidateTimelineForUpdate(programmingExercise, buildConfig, originalBuildAndTestOffset);
 
-            exerciseService.reEvaluateExercise(programmingExercise, deleteFeedbackAfterGradingInstructionUpdate);
+            List<Result> failedResults = exerciseService.reEvaluateExercise(programmingExercise, deleteFeedbackAfterGradingInstructionUpdate);
 
             // Call the service directly with the captured originals instead of re-entering the update path
             // (which would re-capture stale "originals" from the already-mutated L1 cache entity).
@@ -144,6 +146,8 @@ public class ProgrammingExerciseReEvaluationService {
             else {
                 exerciseVersionService.createExerciseVersion(savedExercise, user);
             }
+            ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+
             // The update leaves the submission policy as it is, and the response carries the stored one, like the stored settings.
             // They are read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening. A
             // retry would not repeat them, as it would take the saved due date for the original one.

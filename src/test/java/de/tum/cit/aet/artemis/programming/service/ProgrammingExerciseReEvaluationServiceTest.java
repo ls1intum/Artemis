@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -31,6 +34,8 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -173,5 +178,22 @@ class ProgrammingExerciseReEvaluationServiceTest {
         order.verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
         order.verify(exerciseVersionService).createExerciseVersion(exercise, user);
         order.verify(submissionPolicyRepository).findByProgrammingExerciseId(EXERCISE_ID);
+    }
+
+    @Test
+    void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
+        var user = new User();
+        var submission = new ProgrammingSubmission();
+        submission.setParticipation(new ProgrammingExerciseStudentParticipation());
+        var failed = new Result();
+        failed.setSubmission(submission);
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(List.of(failed));
+        when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
+
+        assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))
+                .isInstanceOf(InternalServerErrorAlertException.class);
+
+        verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
+        verify(exerciseVersionService).createExerciseVersion(exercise, user);
     }
 }

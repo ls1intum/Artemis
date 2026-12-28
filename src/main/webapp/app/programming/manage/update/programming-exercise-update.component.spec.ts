@@ -44,6 +44,7 @@ import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/
 import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -860,6 +861,50 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(update).toHaveBeenCalledOnce();
                 expect(update.mock.calls[0][0].problemStatement).toBe('Draft remains editable');
             }
+        });
+
+        it.each([
+            ['the own save', 2, true],
+            ['a later change of somebody else', 3, false],
+        ])('after an incomplete re-evaluation, the next attempt meets %s', async (_, storedCredits, isSent) => {
+            protectedSettings();
+            const withCredits = (credits: number) => [{ id: 1, title: 'Quality', structuredGradingInstructions: [{ id: 7, credits, usageCount: 0 }] }] as GradingCriterion[];
+            const stored = (credits: number) => {
+                const response = savedExercise('Original statement');
+                response.body!.gradingCriteria = withCredits(credits);
+                return of(response);
+            };
+            comp.backupExercise.gradingCriteria = withCredits(1);
+            comp.programmingExercise.gradingCriteria = withCredits(2);
+            comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
+            const reEvaluated = new Subject<void>();
+            vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
+            const popupService = comp['popupService'];
+            vi.spyOn(popupService, 'open').mockReturnValue({
+                componentInstance: { confirmed: new Subject<void>(), reEvaluated, deleteFeedback: signal(false) },
+            } as unknown as ReturnType<typeof popupService.open>);
+            const incomplete = new HttpErrorResponse({ status: 500, error: { errorKey: 'reEvaluationIncomplete' } });
+            const reevaluate = vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate').mockReturnValue(throwError(() => incomplete));
+            // the check before the first save, the settings that this save stored, and the check before the second save
+            vi.spyOn(programmingExerciseService, 'find').mockReturnValueOnce(stored(1)).mockReturnValueOnce(stored(2)).mockReturnValueOnce(stored(storedCredits));
+
+            const onSaveError = vi.spyOn(comp as any, 'onSaveError');
+
+            comp.save();
+            await Promise.resolve();
+            reEvaluated.next();
+            expect(reevaluate).toHaveBeenCalledOnce();
+            expect(onSaveError).toHaveBeenCalledExactlyOnceWith(incomplete);
+            expect(comp.isSaving()).toBe(false);
+
+            popupService.creditChanged = false;
+            comp.save();
+            await Promise.resolve();
+            expect(popupService.creditChanged).toBe(true);
+            reEvaluated.next();
+
+            expect(reevaluate).toHaveBeenCalledTimes(isSent ? 2 : 1);
+            expect(comp.generationRefreshRequired()).toBe(!isSent);
         });
 
         it('blocks save while generation status is active or unknown', () => {
