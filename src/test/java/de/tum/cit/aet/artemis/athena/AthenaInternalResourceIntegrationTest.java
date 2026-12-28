@@ -68,8 +68,7 @@ class AthenaInternalResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 

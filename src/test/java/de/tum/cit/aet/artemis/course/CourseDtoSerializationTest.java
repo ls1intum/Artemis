@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
@@ -64,13 +63,8 @@ class CourseDtoSerializationTest {
     void shouldPreservePresentationAssessmentFlagInCourseManagementResponse() {
         Course course = new Course();
         course.setId(42L);
-        CourseConfiguration configuration = new CourseConfiguration();
-        configuration.setId(43L);
-        configuration.setCourse(course);
-        course.setCourseConfiguration(configuration);
         for (boolean enabled : new boolean[] { true, false }) {
-            configuration.setPresentationAssessmentsEnabled(enabled);
-            CourseManagementDTO dto = CourseManagementDTO.of(course);
+            CourseManagementDTO dto = CourseManagementDTO.of(course, null, null, null, null, enabled, null, null);
             assertThat(dto.presentationAssessmentsEnabled()).isEqualTo(enabled);
             JsonNode json = objectMapper.valueToTree(dto);
             assertThat(json.get("presentationAssessmentsEnabled").asBoolean()).isEqualTo(enabled);
@@ -164,7 +158,7 @@ class CourseDtoSerializationTest {
         course.addExercises(programmingExercise);
         course.addExercises(textExercise);
 
-        CourseWithExercisesDTO dto = CourseWithExercisesDTO.of(course);
+        CourseWithExercisesDTO dto = CourseWithExercisesDTO.of(course, Map.of());
         String json = objectMapper.writeValueAsString(dto);
 
         assertThat(json).contains("\"type\":\"programming\"");
@@ -225,7 +219,7 @@ class CourseDtoSerializationTest {
         quizExercise.setShortName("quiz");
         course.addExercises(quizExercise);
 
-        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithExercisesDTO.of(course)).get("exercises"));
+        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithExercisesDTO.of(course, Map.of())).get("exercises"));
         assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithContentDTO.of(course)).get("exercises"));
     }
 

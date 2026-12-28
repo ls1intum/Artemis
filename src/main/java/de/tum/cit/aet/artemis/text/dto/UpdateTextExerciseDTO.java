@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.CompetencyLinksHolderDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseImportSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
@@ -39,6 +40,17 @@ public record UpdateTextExerciseDTO(Long id, String title, String channelName, S
      * @return the corresponding DTO
      */
     public static UpdateTextExerciseDTO of(TextExercise exercise) {
+        return of(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates an UpdateTextExerciseDTO from the given TextExercise domain object and its settings.
+     *
+     * @param exercise the text exercise to convert
+     * @param settings the settings that are stored outside the exercise
+     * @return the corresponding DTO
+     */
+    public static UpdateTextExerciseDTO of(TextExercise exercise, ExerciseSettingsDTO settings) {
         if (exercise == null) {
             throw new BadRequestAlertException("No text exercise was provided.", "textExercise", "textExercise.isNull");
         }
@@ -52,20 +64,12 @@ public record UpdateTextExerciseDTO(Long id, String title, String channelName, S
         List<GradingCriterionDTO> gradingCriterionDTOs = GradingCriterionDTO.ofAllIfInitialized(exercise.getGradingCriteria());
         Set<CompetencyLinkDTO> competencyLinkDTOs = CompetencyLinkDTO.ofAllIfInitialized(exercise.getCompetencyLinks());
 
-        // Only expose the team and plagiarism configs when the lazy associations are already initialized
-        TeamAssignmentConfigDTO teamAssignmentConfigDTO = Hibernate.isInitialized(exercise.getTeamAssignmentConfig())
-                ? TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig())
-                : null;
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfigDTO = Hibernate.isInitialized(exercise.getPlagiarismDetectionConfig())
-                ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
-
         Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : null;
-        return new UpdateTextExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(), categories,
+        return new UpdateTextExerciseDTO(exercise.getId(), exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(), categories,
                 exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
-                exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), courseId, exerciseGroupId, exercise.getMode(), teamAssignmentConfigDTO,
-                gradingCriterionDTOs, competencyLinkDTOs, plagiarismDetectionConfigDTO);
+                exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), courseId, exerciseGroupId, exercise.getMode(), settings.teamAssignmentConfig(),
+                gradingCriterionDTOs, competencyLinkDTOs, settings.plagiarismDetectionConfig());
     }
 }

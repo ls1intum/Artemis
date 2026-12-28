@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.athena.service.connectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,8 +37,6 @@ import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -68,6 +65,10 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     private static final String TEST_PREFIX = "athenafeedbacksuggestionsservicetest";
 
+    private static final CourseAthenaConfigDTO GRADING_FEEDBACK_ENABLED = new CourseAthenaConfigDTO(true, false, 0, 0);
+
+    private static final CourseAthenaConfigDTO FORMATIVE_FEEDBACK_ENABLED = new CourseAthenaConfigDTO(false, true, 0, 0);
+
     @Autowired
     private AthenaFeedbackSuggestionsService athenaFeedbackSuggestionsService;
 
@@ -95,8 +96,6 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     private ModelingSubmission modelingSubmission;
 
-    private Course autoCourse;
-
     /** Ready-made accounts with a known decision, created in setUp so that no test has to write one. */
     private User cloudAiUser;
 
@@ -107,19 +106,16 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     private User noAiUser;
 
     /**
-     * The real {@code learnerProfileApi} and {@code courseAthenaConfigRepository} beans, captured before a test
-     * replaces either with a mock via {@link ReflectionTestUtils}, so {@link #restoreAthenaFeedbackSuggestionsServiceFields}
-     * can put them back: {@code athenaFeedbackSuggestionsService} is a singleton Spring bean shared across every test
-     * in this class, so a mock left in place after one test would otherwise leak into the next.
+     * The real {@code learnerProfileApi} bean, captured before a test replaces it with a mock via
+     * {@link ReflectionTestUtils}, so {@link #restoreLearnerProfileApi} can put it back:
+     * {@code athenaFeedbackSuggestionsService} is a singleton Spring bean shared across every test in this class, so a
+     * mock left in place after one test would otherwise leak into the next.
      */
     private Object originalLearnerProfileApi;
-
-    private Object originalCourseAthenaConfigRepository;
 
     @BeforeEach
     void setUp() {
         originalLearnerProfileApi = ReflectionTestUtils.getField(athenaFeedbackSuggestionsService, "learnerProfileApi");
-        originalCourseAthenaConfigRepository = ReflectionTestUtils.getField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository");
 
         athenaRequestMockProvider.enableMockingOfRequests();
 
@@ -143,19 +139,6 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         userUtilService.setAiSelectionDecision(noAiUser, AiSelectionDecision.NO_AI);
 
         var course = courseUtilService.createCourse();
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setCourse(course);
-        athenaConfig.setGradingFeedbackEnabled(true);
-        athenaConfig.setFormativeFeedbackEnabled(false);
-        course.setAthenaConfig(athenaConfig);
-        course = courseUtilService.saveWithConfigurations(course);
-
-        // Only ever read off an exercise already in memory, so it does not need a row of its own.
-        var autoConfig = new CourseAthenaConfig();
-        autoConfig.setGradingFeedbackEnabled(false);
-        autoConfig.setFormativeFeedbackEnabled(true);
-        autoCourse = new Course();
-        autoCourse.setAthenaConfig(autoConfig);
 
         textExercise = textExerciseUtilService.createSampleTextExercise(course);
         textSubmission = new TextSubmission(2L).text("This is a text submission");
@@ -187,9 +170,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     }
 
     @AfterEach
-    void restoreAthenaFeedbackSuggestionsServiceFields() {
+    void restoreLearnerProfileApi() {
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", originalLearnerProfileApi);
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", originalCourseAthenaConfigRepository);
     }
 
     @Test
@@ -198,7 +180,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.submission.id").value(textSubmission.getId()),
                 jsonPath("$.submission.text").value(textSubmission.getText()), jsonPath("$.selection").doesNotExist());
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, null);
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().indexStart()).isEqualTo(3);
         athenaRequestMockProvider.verify();
@@ -211,7 +193,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.submission.id").value(textSubmission.getId()),
                 jsonPath("$.submission.text").value(textSubmission.getText()));
 
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, null);
 
         assertThat(suggestions.getFirst().id()).isNull();
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
@@ -221,18 +203,15 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     @Test
     void testTextFeedbackSuggestionsReturnsEmptyWhenGradingFeedbackDisabled() throws NetworkingException {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, CourseAthenaConfigDTO.DISABLED, textSubmission, true, null);
 
         assertThat(suggestions).isEmpty();
     }
 
     @Test
     void testProgrammingFeedbackSuggestionsReturnsEmptyWhenGradingFeedbackDisabled() throws NetworkingException {
-        programmingExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, true, null);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, CourseAthenaConfigDTO.DISABLED,
+                programmingSubmission, true, null);
 
         assertThat(suggestions).isEmpty();
     }
@@ -243,16 +222,16 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         // when the course has grading feedback enabled.
         programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
 
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, true, null);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, GRADING_FEEDBACK_ENABLED,
+                programmingSubmission, true, null);
 
         assertThat(suggestions).isEmpty();
     }
 
     @Test
     void testModelingFeedbackSuggestionsReturnsEmptyWhenGradingFeedbackDisabled() throws NetworkingException {
-        modelingExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-
-        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, modelingSubmission, true, null);
+        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, CourseAthenaConfigDTO.DISABLED,
+                modelingSubmission, true, null);
 
         assertThat(suggestions).isEmpty();
     }
@@ -264,7 +243,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
                 jsonPath("$.exercise.title").value(programmingExercise.getTitle()), jsonPath("$.submission.id").value(programmingSubmission.getId()),
                 jsonPath("$.submission.repositoryUri").value(serverUrl + "/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/submissions/3/repository"),
                 jsonPath("$.selection").doesNotExist());
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, true, null);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, GRADING_FEEDBACK_ENABLED,
+                programmingSubmission, true, null);
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().lineStart()).isEqualTo(3);
         athenaRequestMockProvider.verify();
@@ -276,7 +256,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling", jsonPath("$.exercise.id").value(modelingExercise.getId()),
                 jsonPath("$.submission.id").value(modelingSubmission.getId()), jsonPath("$.selection").doesNotExist());
 
-        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, modelingSubmission, true, null);
+        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, GRADING_FEEDBACK_ENABLED, modelingSubmission,
+                true, null);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -287,7 +268,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.submission.id").value(textSubmission.getId()),
                 jsonPath("$.selection").value(AiSelectionDecision.LOCAL_AI.name()));
 
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, localAiUser);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, localAiUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -298,8 +279,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("programming", jsonPath("$.submission.id").value(programmingSubmission.getId()),
                 jsonPath("$.selection").value(AiSelectionDecision.CLOUD_AI.name()));
 
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, true,
-                cloudAiUser);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, GRADING_FEEDBACK_ENABLED,
+                programmingSubmission, true, cloudAiUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -310,7 +291,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling", jsonPath("$.submission.id").value(modelingSubmission.getId()),
                 jsonPath("$.selection").value(AiSelectionDecision.LOCAL_AI.name()));
 
-        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, modelingSubmission, true, localAiUser);
+        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, GRADING_FEEDBACK_ENABLED, modelingSubmission,
+                true, localAiUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -319,13 +301,13 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsTextIncludesSelectionForNonGradedRequest() throws NetworkingException {
-        textExercise.setCourse(autoCourse);
         var currentUser = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.submission.id").value(textSubmission.getId()),
                 jsonPath("$.submission.text").value(textSubmission.getText()), jsonPath("$.selection").value(AiSelectionDecision.LOCAL_AI.name()));
 
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, false, currentUser);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, FORMATIVE_FEEDBACK_ENABLED, textSubmission, false,
+                currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().indexStart()).isEqualTo(3);
@@ -335,15 +317,14 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsProgrammingIncludesSelectionForNonGradedRequest() throws NetworkingException {
-        programmingExercise.setCourse(autoCourse);
         var currentUser = ((StudentParticipation) programmingSubmission.getParticipation()).getStudent().orElseThrow();
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("programming", jsonPath("$.exercise.id").value(programmingExercise.getId()),
                 jsonPath("$.exercise.title").value(programmingExercise.getTitle()), jsonPath("$.submission.id").value(programmingSubmission.getId()),
                 jsonPath("$.submission.repositoryUri").value(serverUrl + "/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/submissions/3/repository"),
                 jsonPath("$.selection").value(AiSelectionDecision.CLOUD_AI.name()));
 
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, false,
-                currentUser);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, FORMATIVE_FEEDBACK_ENABLED,
+                programmingSubmission, false, currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().lineStart()).isEqualTo(3);
@@ -354,12 +335,11 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsProgrammingSendsNoLearnerProfile() throws NetworkingException {
         LearnerProfileApi learnerProfileApi = mockLearnerProfileForEveryStudent();
-        programmingExercise.setCourse(autoCourse);
         var currentUser = ((StudentParticipation) programmingSubmission.getParticipation()).getStudent().orElseThrow();
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("programming", jsonPath("$.submission.id").value(programmingSubmission.getId()),
                 jsonPath("$.learnerProfile").doesNotExist());
 
-        athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, programmingSubmission, false, currentUser);
+        athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, FORMATIVE_FEEDBACK_ENABLED, programmingSubmission, false, currentUser);
 
         athenaRequestMockProvider.verify();
         // Athena's programming module does not read the profile, so it is not even looked up.
@@ -370,12 +350,11 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsModelingSendsNoLearnerProfile() throws NetworkingException {
         LearnerProfileApi learnerProfileApi = mockLearnerProfileForEveryStudent();
-        modelingExercise.setCourse(autoCourse);
         var currentUser = ((StudentParticipation) modelingSubmission.getParticipation()).getStudent().orElseThrow();
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling", jsonPath("$.submission.id").value(modelingSubmission.getId()),
                 jsonPath("$.learnerProfile").doesNotExist());
 
-        athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, modelingSubmission, false, currentUser);
+        athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, FORMATIVE_FEEDBACK_ENABLED, modelingSubmission, false, currentUser);
 
         athenaRequestMockProvider.verify();
         // Athena's modeling module does not read the profile, so it is not even looked up.
@@ -397,12 +376,12 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsModelingIncludesSelectionForNonGradedRequest() throws NetworkingException {
-        modelingExercise.setCourse(autoCourse);
         var currentUser = ((StudentParticipation) modelingSubmission.getParticipation()).getStudent().orElseThrow();
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling", jsonPath("$.exercise.id").value(modelingExercise.getId()),
                 jsonPath("$.submission.id").value(modelingSubmission.getId()), jsonPath("$.selection").value(AiSelectionDecision.LOCAL_AI.name()));
 
-        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, modelingSubmission, false, currentUser);
+        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, FORMATIVE_FEEDBACK_ENABLED, modelingSubmission,
+                false, currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -411,7 +390,6 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsTextTeamParticipationIncludesCurrentUsersSelectionForNonGradedRequest() throws NetworkingException {
-        textExercise.setCourse(autoCourse);
         var teamParticipation = new StudentParticipation().exercise(textExercise);
         teamParticipation.setId(7L);
         var team = new Team();
@@ -437,7 +415,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
                 jsonPath("$.submission.text").value(teamSubmission.getText()), jsonPath("$.selection").value(AiSelectionDecision.CLOUD_AI.name()),
                 jsonPath("$.learnerProfile.feedbackDetail").value(3), jsonPath("$.learnerProfile.feedbackFormality").value(1));
 
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, teamSubmission, false, currentUser);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, FORMATIVE_FEEDBACK_ENABLED, teamSubmission, false,
+                currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().indexStart()).isEqualTo(3);
@@ -447,7 +426,6 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsProgrammingTeamParticipationIncludesCurrentUsersSelectionForNonGradedRequest() throws NetworkingException {
-        programmingExercise.setCourse(autoCourse);
         var teamParticipation = new ProgrammingExerciseStudentParticipation();
         teamParticipation.setExercise(programmingExercise);
         teamParticipation.setId(10L);
@@ -467,7 +445,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
                         .value(serverUrl + "/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/submissions/12/repository"),
                 jsonPath("$.selection").value(AiSelectionDecision.LOCAL_AI.name()));
 
-        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, teamSubmission, false, currentUser);
+        List<ProgrammingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getProgrammingFeedbackSuggestions(programmingExercise, FORMATIVE_FEEDBACK_ENABLED,
+                teamSubmission, false, currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().lineStart()).isEqualTo(3);
@@ -477,7 +456,6 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsModelingTeamParticipationIncludesCurrentUsersSelectionForNonGradedRequest() throws NetworkingException {
-        modelingExercise.setCourse(autoCourse);
         var teamParticipation = new StudentParticipation().exercise(modelingExercise);
         teamParticipation.setId(16L);
         var team = new Team();
@@ -493,7 +471,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling", jsonPath("$.exercise.id").value(modelingExercise.getId()),
                 jsonPath("$.submission.id").value(teamSubmission.getId()), jsonPath("$.selection").value(AiSelectionDecision.CLOUD_AI.name()));
 
-        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, teamSubmission, false, currentUser);
+        List<ModelingFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getModelingFeedbackSuggestions(modelingExercise, FORMATIVE_FEEDBACK_ENABLED, teamSubmission, false,
+                currentUser);
 
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         athenaRequestMockProvider.verify();
@@ -501,32 +480,30 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     @Test
     void testFeedbackSuggestionsTextRejectsNoAiSelectionForNonGradedRequest() {
-        textExercise.setCourse(autoCourse);
         var currentUser = noAiUser;
 
         assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, false, currentUser));
+                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, FORMATIVE_FEEDBACK_ENABLED, textSubmission, false, currentUser));
     }
 
     @Test
     void testFeedbackSuggestionsTextRejectsMissingSelectionForNonGradedRequest() {
-        textExercise.setCourse(autoCourse);
         var currentUser = undecidedUser;
 
         assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, false, currentUser));
+                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, FORMATIVE_FEEDBACK_ENABLED, textSubmission, false, currentUser));
     }
 
     @Test
     void testFeedbackSuggestionsTextRejectsNoAiSelectionForGradedRequestOfAssessor() {
         assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, noAiUser));
+                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, noAiUser));
     }
 
     @Test
     void testFeedbackSuggestionsTextRejectsMissingSelectionForGradedRequestOfAssessor() {
         assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, undecidedUser));
+                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, undecidedUser));
     }
 
     @Test
@@ -534,7 +511,8 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
         var otherExercise = new TextExercise();
         textSubmission.setParticipation(new StudentParticipation().exercise(otherExercise)); // Add submission to wrong exercise
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null));
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, null));
     }
 
     // ===== Tests for extractLearnerProfile method =====
@@ -619,34 +597,26 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         profile.setHasSetupFeedbackPreferences(true);
 
         // A course default is configured, but must be ignored: the student has explicitly set their own preference.
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(anyLong())).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, false, 1, 2)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, false, 1, 2);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, athenaConfig);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(3);
         assertThat(result.feedbackFormality()).isEqualTo(1);
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
     }
 
     @Test
     void testBuildLearnerProfileDTO_UsesCourseDefaultWhenPreferencesNotSetUp() throws Exception {
-        // A transient course, as built in setUp, has no id; give it one so the lookup below has something to key on.
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
-
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         profile.setHasSetupFeedbackPreferences(false);
         // feedbackDetail/feedbackFormality stay at their untouched entity default (2), which the course default below
         // must override.
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, false, 3, 1)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, false, 3, 1);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, athenaConfig);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(3);
@@ -655,17 +625,13 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     @Test
     void testBuildLearnerProfileDTO_FallsBackToProfileDefaultWhenNoCourseConfig() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
-
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         profile.setHasSetupFeedbackPreferences(false);
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.empty());
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = CourseAthenaConfigDTO.DISABLED;
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, athenaConfig);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(LearnerProfile.DEFAULT_PROFILE_VALUE);
@@ -676,12 +642,13 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     void testBuildLearnerProfileDTO_FallsBackToProfileDefaultForExamExerciseWithMaskedExam() throws Exception {
         // an exercise group without its exam, as in a student-facing exam payload, has no course to read the defaults from
         textExercise.setExerciseGroup(new ExerciseGroup());
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(textExercise);
 
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         profile.setHasSetupFeedbackPreferences(false);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, athenaConfig);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(LearnerProfile.DEFAULT_PROFILE_VALUE);
@@ -690,17 +657,14 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     @Test
     void testBuildLearnerProfileDTO_SendsNoProfileWhenTheLookupFails() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
         User student = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
         when(mockLearnerProfileApi.getOrCreateLearnerProfile(student)).thenThrow(new RuntimeException("API Error"));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, true, 2, 3);
 
         // The student may have a preference of their own, so the course default must not replace it.
-        assertThat(invokeBuildLearnerProfileDTOWithoutStub(true)).isNull();
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
+        assertThat(invokeBuildLearnerProfileDTOWithoutStub(athenaConfig, true)).isNull();
     }
 
     @Test
@@ -715,15 +679,13 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
         when(mockLearnerProfileApi.getOrCreateLearnerProfile(requester)).thenReturn(profile);
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, true, 2, 3);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTOForTeam(true, requester);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTOForTeam(athenaConfig, true, requester);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(3);
         assertThat(result.feedbackFormality()).isEqualTo(1);
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
     }
 
     @Test
@@ -733,20 +695,17 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
 
-        assertThat(invokeBuildLearnerProfileDTOForTeam(false, tutor)).isNull();
+        assertThat(invokeBuildLearnerProfileDTOForTeam(GRADING_FEEDBACK_ENABLED, false, tutor)).isNull();
         verify(mockLearnerProfileApi, never()).getOrCreateLearnerProfile(any());
     }
 
     @Test
     void testBuildLearnerProfileDTO_UsesCourseDefaultWithoutLearnerProfileApi() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.empty());
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, false, 3, 0)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, false, 3, 0);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTOWithoutStub(true);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTOWithoutStub(athenaConfig, true);
 
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(3);
@@ -757,54 +716,41 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
     @Test
     void testBuildLearnerProfileDTO_SendsNoProfileWithoutLearnerProfileApiAndCourseDefault() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.empty());
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, false, 0, 0)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, false, 0, 0);
 
-        assertThat(invokeBuildLearnerProfileDTOWithoutStub(true)).isNull();
+        assertThat(invokeBuildLearnerProfileDTOWithoutStub(athenaConfig, true)).isNull();
     }
 
     @Test
     void testBuildLearnerProfileDTO_IgnoresCourseDefaultWithoutLearnerProfileApiWhenNotApplicable() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.empty());
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, true, 2, 3);
 
-        assertThat(invokeBuildLearnerProfileDTOWithoutStub(false)).isNull();
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
+        assertThat(invokeBuildLearnerProfileDTOWithoutStub(athenaConfig, false)).isNull();
     }
 
     @Test
     void testBuildLearnerProfileDTO_IgnoresCourseDefaultWhenNotApplicable() throws Exception {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
-
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         profile.setHasSetupFeedbackPreferences(false);
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, true, 3, 1)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, true, 3, 1);
 
-        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, false);
+        LearnerProfileDTO result = invokeBuildLearnerProfileDTO(profile, athenaConfig, false);
 
-        // Athena does not adapt such a request to the learner profile, so the course default is not even looked up.
+        // Athena does not adapt such a request to the learner profile, so the course default does not apply.
         assertThat(result).isNotNull();
         assertThat(result.feedbackDetail()).isEqualTo(LearnerProfile.DEFAULT_PROFILE_VALUE);
         assertThat(result.feedbackFormality()).isEqualTo(LearnerProfile.DEFAULT_PROFILE_VALUE);
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFeedbackSuggestionsTextNonGradedSendsCourseDefault() throws NetworkingException {
-        textExercise.setCourse(autoCourse);
-        autoCourse.setId(999L);
         var currentUser = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
 
         LearnerProfile profile = new LearnerProfile();
@@ -812,14 +758,12 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         profile.setHasSetupFeedbackPreferences(false);
         stubLearnerProfile(profile);
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(false, true, 3, 1)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(false, true, 3, 1);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.isGraded").value(false), jsonPath("$.learnerProfile.feedbackDetail").value(3),
                 jsonPath("$.learnerProfile.feedbackFormality").value(1));
 
-        athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, false, currentUser);
+        athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, athenaConfig, textSubmission, false, currentUser);
 
         athenaRequestMockProvider.verify();
     }
@@ -827,25 +771,20 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testFeedbackSuggestionsTextGradedDoesNotApplyCourseDefault() throws NetworkingException {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
-
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         profile.setHasSetupFeedbackPreferences(false);
         stubLearnerProfile(profile);
 
-        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
-        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(true, true, 3, 1)));
-        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+        var athenaConfig = new CourseAthenaConfigDTO(true, true, 3, 1);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.isGraded").value(true),
                 jsonPath("$.learnerProfile.feedbackDetail").value(LearnerProfile.DEFAULT_PROFILE_VALUE),
                 jsonPath("$.learnerProfile.feedbackFormality").value(LearnerProfile.DEFAULT_PROFILE_VALUE));
 
-        athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null);
+        athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, athenaConfig, textSubmission, true, null);
 
         athenaRequestMockProvider.verify();
-        verify(mockConfigRepository, never()).findConfigByCourseId(anyLong());
     }
 
     @Test
@@ -857,7 +796,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
                 jsonPath("$.submission.text").value(textSubmission.getText()));
 
         // The service should handle null latest submission without throwing an exception
-        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, true, null);
+        List<TextFeedbackDTO> suggestions = athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, GRADING_FEEDBACK_ENABLED, textSubmission, true, null);
         assertThat(suggestions.getFirst().title()).isEqualTo("Not so good");
         assertThat(suggestions.getFirst().indexStart()).isEqualTo(3);
         athenaRequestMockProvider.verify();
@@ -886,38 +825,38 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     /**
      * Invokes the private buildLearnerProfileDTO method via reflection for a request the course defaults apply to.
      */
-    private LearnerProfileDTO invokeBuildLearnerProfileDTO(LearnerProfile learnerProfile) throws Exception {
-        return invokeBuildLearnerProfileDTO(learnerProfile, true);
+    private LearnerProfileDTO invokeBuildLearnerProfileDTO(LearnerProfile learnerProfile, CourseAthenaConfigDTO athenaConfig) throws Exception {
+        return invokeBuildLearnerProfileDTO(learnerProfile, athenaConfig, true);
     }
 
     /**
      * Invokes the private buildLearnerProfileDTO method via reflection, stubbing the learner profile API so
      * {@code textSubmission}'s student resolves to the given profile.
      */
-    private LearnerProfileDTO invokeBuildLearnerProfileDTO(LearnerProfile learnerProfile, boolean applyCourseDefaults) throws Exception {
+    private LearnerProfileDTO invokeBuildLearnerProfileDTO(LearnerProfile learnerProfile, CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults) throws Exception {
         stubLearnerProfile(learnerProfile);
-        return invokeBuildLearnerProfileDTOWithoutStub(applyCourseDefaults);
+        return invokeBuildLearnerProfileDTOWithoutStub(athenaConfig, applyCourseDefaults);
     }
 
-    private LearnerProfileDTO invokeBuildLearnerProfileDTOWithoutStub(boolean applyCourseDefaults) throws Exception {
-        return invokeBuildLearnerProfileDTO(textSubmission, applyCourseDefaults, null);
+    private LearnerProfileDTO invokeBuildLearnerProfileDTOWithoutStub(CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults) throws Exception {
+        return invokeBuildLearnerProfileDTO(textSubmission, athenaConfig, applyCourseDefaults, null);
     }
 
-    private LearnerProfileDTO invokeBuildLearnerProfileDTOForTeam(boolean applyCourseDefaults, User user) throws Exception {
+    private LearnerProfileDTO invokeBuildLearnerProfileDTOForTeam(CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults, User user) throws Exception {
         var teamParticipation = new StudentParticipation().exercise(textExercise);
         var team = new Team();
         team.setId(8L);
         teamParticipation.setParticipant(team);
         var teamSubmission = new TextSubmission(9L).text("This is a team text submission");
         teamSubmission.setParticipation(teamParticipation);
-        return invokeBuildLearnerProfileDTO(teamSubmission, applyCourseDefaults, user);
+        return invokeBuildLearnerProfileDTO(teamSubmission, athenaConfig, applyCourseDefaults, user);
     }
 
-    private LearnerProfileDTO invokeBuildLearnerProfileDTO(Submission submission, boolean applyCourseDefaults, User user) throws Exception {
-        Method buildLearnerProfileDTOMethod = AthenaFeedbackSuggestionsService.class.getDeclaredMethod("buildLearnerProfileDTO", Submission.class, Exercise.class, boolean.class,
-                User.class);
+    private LearnerProfileDTO invokeBuildLearnerProfileDTO(Submission submission, CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults, User user) throws Exception {
+        Method buildLearnerProfileDTOMethod = AthenaFeedbackSuggestionsService.class.getDeclaredMethod("buildLearnerProfileDTO", Submission.class, Exercise.class,
+                CourseAthenaConfigDTO.class, boolean.class, User.class);
         buildLearnerProfileDTOMethod.setAccessible(true);
-        return (LearnerProfileDTO) buildLearnerProfileDTOMethod.invoke(athenaFeedbackSuggestionsService, submission, textExercise, applyCourseDefaults, user);
+        return (LearnerProfileDTO) buildLearnerProfileDTOMethod.invoke(athenaFeedbackSuggestionsService, submission, textExercise, athenaConfig, applyCourseDefaults, user);
     }
 
     /**

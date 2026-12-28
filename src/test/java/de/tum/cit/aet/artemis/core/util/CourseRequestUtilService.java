@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -22,6 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
@@ -51,20 +53,31 @@ public class CourseRequestUtilService {
     }
 
     /**
-     * Converts a Course entity to a CourseCreateDTO for use in API tests.
+     * Converts a Course entity to a CourseCreateDTO with the default settings.
      *
      * @param course the course entity to convert
      * @return the corresponding CourseCreateDTO
      */
     public static CourseCreateDTO toCourseCreateDTO(@NonNull Course course) {
+        return toCourseCreateDTO(course, new CourseConfiguration());
+    }
+
+    /**
+     * Converts a Course entity to a CourseCreateDTO.
+     *
+     * @param course        the course entity to convert
+     * @param configuration the requested settings
+     * @return the corresponding CourseCreateDTO
+     */
+    public static CourseCreateDTO toCourseCreateDTO(@NonNull Course course, @NonNull CourseConfiguration configuration) {
         return new CourseCreateDTO(course.getTitle(), course.getShortName(), course.getDescription(), course.getSemester(), course.getStartDate(), course.getEndDate(),
                 course.getEnrollmentStartDate(), course.getEnrollmentEndDate(), course.getUnenrollmentEndDate(), course.isTestCourse(), course.isOnlineCourse(),
                 course.getLanguage(), course.getDefaultProgrammingLanguage(), course.getMaxComplaints(), course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(),
                 course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(), course.getColor(),
                 course.isEnrollmentEnabled(), course.getEnrollmentConfirmationMessage(), course.isUnenrollmentEnabled(), course.getLearningPathsEnabled(),
-                course.getPresentationAssessmentsEnabled(), course.getPresentationScore(), course.getMaxPoints(), course.getAccuracyOfScores(), course.getTimeZone(),
-                course.getCourseInformationSharingConfiguration(), course.isGradeRelevant(), course.getAutoOrchestratorEnabled(), course.getDebounceWindowSecondsOverride(),
-                course.getMaxDailyOrchestrationOverride(), course.getCourseConfiguration() == null ? null : course.getCourseConfiguration().getStudentWelcomeContext());
+                configuration.isPresentationAssessmentsEnabled(), course.getPresentationScore(), course.getMaxPoints(), course.getAccuracyOfScores(), course.getTimeZone(),
+                course.getCourseInformationSharingConfiguration(), configuration.isGradeRelevant(), configuration.isAutoOrchestratorEnabled(),
+                configuration.getDebounceWindowSecondsOverride(), configuration.getMaxDailyOrchestrationOverride(), configuration.getStudentWelcomeContext());
     }
 
     public MockMultipartHttpServletRequestBuilder buildUpdateCourse(long id, @NonNull Course course) throws JacksonException {
@@ -82,7 +95,7 @@ public class CourseRequestUtilService {
     }
 
     public static CourseUpdateDTO toCourseUpdateDTO(@NonNull Course course) {
-        return toCourseUpdateDTO(course, null);
+        return toCourseUpdateDTO(course, new CourseConfiguration());
     }
 
     /**
@@ -97,22 +110,34 @@ public class CourseRequestUtilService {
     }
 
     /**
-     * Converts a Course entity to a CourseUpdateDTO that also changes the welcome text for students.
+     * Converts a Course entity to a CourseUpdateDTO.
      *
-     * @param course                the course entity to convert
-     * @param studentWelcomeContext the welcome text, or null to leave it unchanged
+     * @param course        the course entity to convert
+     * @param configuration the requested settings
      * @return the corresponding CourseUpdateDTO
      */
-    public static CourseUpdateDTO toCourseUpdateDTO(@NonNull Course course, String studentWelcomeContext) {
+    public static CourseUpdateDTO toCourseUpdateDTO(@NonNull Course course, @NonNull CourseConfiguration configuration) {
+        return toCourseUpdateDTO(course, configuration, configuration.getStudentWelcomeContext());
+    }
+
+    /**
+     * Converts a Course entity to a CourseUpdateDTO.
+     *
+     * @param course                the course entity to convert
+     * @param configuration         the requested settings
+     * @param studentWelcomeContext the requested welcome text; null leaves the stored one unchanged, an empty text removes it
+     * @return the corresponding CourseUpdateDTO
+     */
+    public static CourseUpdateDTO toCourseUpdateDTO(@NonNull Course course, @NonNull CourseConfiguration configuration, @Nullable String studentWelcomeContext) {
         return new CourseUpdateDTO(course.getId(), course.getTitle(), course.getShortName(), course.getDescription(), course.getSemester(), course.getStartDate(),
                 course.getEndDate(), course.getEnrollmentStartDate(), course.getEnrollmentEndDate(), course.getUnenrollmentEndDate(), course.isTestCourse(),
                 course.isOnlineCourse(), course.getLanguage(), course.getDefaultProgrammingLanguage(), course.getMaxComplaints(), course.getMaxTeamComplaints(),
                 course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(),
                 course.getColor(), course.getCourseIcon(), course.isEnrollmentEnabled(), course.getEnrollmentConfirmationMessage(), course.isUnenrollmentEnabled(),
-                course.getCourseInformationSharingMessagingCodeOfConduct(), course.getLearningPathsEnabled(), course.getPresentationAssessmentsEnabled(),
+                course.getCourseInformationSharingMessagingCodeOfConduct(), course.getLearningPathsEnabled(), configuration.isPresentationAssessmentsEnabled(),
                 course.getPresentationScore(), course.getMaxPoints(), course.getAccuracyOfScores(), course.getTimeZone(), course.getCourseInformationSharingConfiguration(),
-                course.isOnboardingDone(), course.isGradeRelevant(), course.isDataRetentionHold(), course.getAutoOrchestratorEnabled(), course.getDebounceWindowSecondsOverride(),
-                course.getMaxDailyOrchestrationOverride(), studentWelcomeContext, null);
+                course.isOnboardingDone(), configuration.isGradeRelevant(), configuration.isDataRetentionHold(), configuration.isAutoOrchestratorEnabled(),
+                configuration.getDebounceWindowSecondsOverride(), configuration.getMaxDailyOrchestrationOverride(), studentWelcomeContext, null);
     }
 
     /**

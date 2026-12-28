@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -129,23 +130,39 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation) {
 
     /**
-     * Maps an already authorized and filtered exercise, mapping each association only when it was loaded.
+     * Maps an already authorized and filtered exercise, mapping each association only when it was loaded. The response reports neither the team assignment configuration nor the
+     * Athena settings of the course.
      *
      * @param exercise the exercise to map
-     * @return the exercise as the management, assessment and example solution pages read it
+     * @return the exercise as the example solution and participation pages read it
      */
     public static ExerciseResponseDTO of(@NonNull Exercise exercise) {
-        return of(exercise, null);
+        return of(exercise, null, null, null);
     }
 
     /**
-     * Maps an exercise for the assessment dashboard, which tells tutors from when on they can assess an exam exercise.
+     * Maps an already authorized and filtered exercise, mapping each association only when it was loaded. The response does not report the Athena settings of the course.
      *
-     * @param exercise            the exercise to map
-     * @param examAssessmentDates the dates that decide when an exam exercise can be assessed, null for other exercises
+     * @param exercise             the exercise to map
+     * @param teamAssignmentConfig its team assignment configuration, null for an individual exercise
+     * @return the exercise as the management and assessment pages read it
+     */
+    public static ExerciseResponseDTO of(@NonNull Exercise exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig) {
+        return of(exercise, teamAssignmentConfig, null, null);
+    }
+
+    /**
+     * Maps an exercise for a page that shows Athena features depending on the settings of the course: the student details page and the assessment dashboard. The latter also tells
+     * tutors from when on they can assess an exam exercise.
+     *
+     * @param exercise             the exercise to map
+     * @param teamAssignmentConfig its team assignment configuration, null for an individual exercise or if the response does not report it
+     * @param athenaConfig         the Athena settings of the course the exercise belongs to, null if the response does not report them
+     * @param examAssessmentDates  the dates that decide when an exam exercise can be assessed, null for other exercises
      * @return the exercise response
      */
-    public static ExerciseResponseDTO of(@NonNull Exercise exercise, @Nullable ExamAssessmentDates examAssessmentDates) {
+    public static ExerciseResponseDTO of(@NonNull Exercise exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable CourseAthenaConfigDTO athenaConfig,
+            @Nullable ExamAssessmentDates examAssessmentDates) {
         Boolean allowOnlineEditor = null;
         Boolean allowOfflineIde = null;
         Boolean allowOnlineIde = null;
@@ -221,8 +238,8 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getAssessmentType(),
                 exercise.getDifficulty(), exercise.getMode(), exercise.isTeamMode(), exercise.isVisibleToStudents(), exercise.getIncludedInOverallScore(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), categories(exercise),
-                TeamAssignmentConfigDTO.of(initialized(exercise.getTeamAssignmentConfig())), ExerciseCourseDTO.of(courseOfCourseExercise(exercise)),
-                ExerciseGroupContextDTO.of(initialized(exercise.getExerciseGroup())), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()),
+                teamAssignmentConfig, ExerciseCourseDTO.of(courseOfCourseExercise(exercise), athenaConfig),
+                ExerciseGroupContextDTO.of(initialized(exercise.getExerciseGroup()), athenaConfig), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()),
                 gradingCriteria(exercise), exampleSubmissions(exercise), tutorParticipations(exercise),
                 examAssessmentDates == null ? null : examAssessmentDates.latestExamEndDate(), examAssessmentDates == null ? null : examAssessmentDates.assessmentPossibleFrom(),
                 allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,

@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseImportSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 
 public abstract class ExerciseImportService {
 
@@ -115,6 +114,9 @@ public abstract class ExerciseImportService {
      * so a bulk caller has to copy the ones it wants from the source itself. For the same reason a bulk caller must set
      * {@code gradingCriteria} to {@code null} on its skeleton to request the deep copy from the source; an initialized
      * (possibly empty) collection is treated as the caller's own content.
+     * <p>
+     * The team assignment and the plagiarism detection configuration are rows of their own, so they are not copied here:
+     * once the new exercise is stored, {@link ExerciseConfigurationService#initializeImport} writes them.
      *
      * @param newExercise                   the exercise being built; already carries the destination and any caller
      *                                          overrides, receives the source content for every field it does not define
@@ -165,42 +167,14 @@ public abstract class ExerciseImportService {
         }
         newExercise.setCompetencyLinks(copiedLinks);
 
-        // The source comes straight from a query, which does not carry the configuration: read it explicitly, and only
-        // here, because only an exercise that brought none of its own needs it.
-        if (!hasPlagiarismDetectionConfig(newExercise)) {
-            exerciseConfigurationService.attachPlagiarismDetectionConfig(sourceExercise);
-        }
-        Exercise plagiarismSource = hasPlagiarismDetectionConfig(newExercise) ? newExercise : sourceExercise;
-        if (hasPlagiarismDetectionConfig(plagiarismSource)) {
-            newExercise.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig(plagiarismSource.getPlagiarismDetectionConfig()));
-        }
-
         if (newExercise.getExerciseGroup() != null) {
-            // Exam exercises are always individual. newExercise may be a client-supplied entity, so a team assignment
-            // configuration it carries has to be cleared explicitly - it would otherwise be cascade-persisted.
+            // Exam exercises are always individual.
             newExercise.setMode(ExerciseMode.INDIVIDUAL);
-            newExercise.setTeamAssignmentConfig(null);
         }
         else {
             Exercise categoriesSource = hasInitializedCategories(newExercise) && !newExercise.getCategories().isEmpty() ? newExercise : sourceExercise;
             if (hasInitializedCategories(categoriesSource)) {
                 newExercise.setCategories(new HashSet<>(categoriesSource.getCategories()));
-            }
-            if (newExercise.getMode() == ExerciseMode.TEAM) {
-                // The source comes straight from a query, which does not carry the configuration: read it explicitly, and
-                // only here, because only a team exercise that brought none of its own needs it.
-                if (!hasTeamAssignmentConfig(newExercise)) {
-                    exerciseConfigurationService.attachTeamAssignmentConfig(sourceExercise);
-                }
-                Exercise teamConfigSource = hasTeamAssignmentConfig(newExercise) ? newExercise : sourceExercise;
-                if (hasTeamAssignmentConfig(teamConfigSource)) {
-                    // Always a fresh copy: a caller-supplied configuration may still carry the source's id.
-                    newExercise.setTeamAssignmentConfig(teamConfigSource.getStoredTeamAssignmentConfig().copyTeamAssignmentConfig());
-                }
-            }
-            else {
-                // An individual exercise must not keep a configuration a client-supplied entity brought along.
-                newExercise.setTeamAssignmentConfig(null);
             }
         }
     }
@@ -222,36 +196,14 @@ public abstract class ExerciseImportService {
         return Hibernate.isInitialized(exercise.getCategories()) && exercise.getCategories() != null;
     }
 
-    private static boolean hasPlagiarismDetectionConfig(Exercise exercise) {
-        return exercise.getPlagiarismDetectionConfig() != null;
-    }
-
-    private static boolean hasTeamAssignmentConfig(Exercise exercise) {
-        return exercise.getStoredTeamAssignmentConfig() != null;
-    }
-
     /**
-     * Gives the saved copy its permanent configuration rows and applies the settings {@link #copyExerciseBasis} left on
-     * {@code newExercise}: the rows hold the key to their exercise, so they can only be written once it is saved. Call it for
-     * every exercise this service saved as a new one.
+     * Restores the resolved exercise group after saving competency links, because the merge can replace it with a detached
+     * proxy. Reuse the original group so scoring can read the exam course before mapping the response.
      *
-     * @param persistedExercise the saved exercise that the caller goes on to return
-     * @param newExercise       the exercise {@link #copyExerciseBasis} prepared, which carries the settings to apply
-     */
-    protected void initializeConfigurations(Exercise persistedExercise, Exercise newExercise) {
-        exerciseConfigurationService.initialize(persistedExercise, newExercise.getStoredTeamAssignmentConfig(), newExercise.getPlagiarismDetectionConfig());
-    }
-
-    /**
-     * Restores the import settings after saving competency links. The merge can replace the resolved exercise group
-     * with a detached proxy. Reuse the original group so scoring can read the exam course before mapping the response.
-     *
-     * @param firstSave the target exercise with its resolved destination and transient settings
+     * @param firstSave the target exercise with its resolved destination
      * @param merged    the same exercise returned by the second save, with persisted competency links
      */
     protected void restoreAfterCompetencyLinkMerge(Exercise firstSave, Exercise merged) {
-        exerciseConfigurationService.carryOver(firstSave, merged);
-        merged.setChannelName(firstSave.getChannelName());
         merged.setExerciseGroup(firstSave.getExerciseGroup());
     }
 

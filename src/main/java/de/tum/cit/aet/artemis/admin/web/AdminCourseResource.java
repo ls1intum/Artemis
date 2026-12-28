@@ -187,7 +187,7 @@ public class AdminCourseResource {
             course.setCourseIcon(fileUploadService.saveCourseIcon(file));
         }
 
-        Course createdCourse = courseRepository.saveWithDefaultConfigurations(course);
+        Course createdCourse = courseRepository.createWithConfiguration(course, courseDTO.toCourseConfiguration());
 
         channelService.createDefaultChannels(createdCourse);
 

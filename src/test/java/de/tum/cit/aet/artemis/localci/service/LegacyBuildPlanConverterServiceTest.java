@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 
 class LegacyBuildPlanConverterServiceTest {
@@ -13,7 +12,7 @@ class LegacyBuildPlanConverterServiceTest {
 
     @Test
     void adaptLegacyBuildPlanConfiguration_shouldConvertLegacyConfiguration() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig("""
+        final String buildPlanConfiguration = """
                 {
                     "metadata": {
                         "docker": {
@@ -39,9 +38,9 @@ class LegacyBuildPlanConverterServiceTest {
                         }
                     ]
                 }
-                """, "echo hi");
+                """;
 
-        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig);
+        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, "echo hi");
 
         assertThat(buildPlanPhases).isPresent();
         assertThat(buildPlanPhases.orElseThrow().dockerImage()).isEqualTo("my/legacy-image:1.0");
@@ -66,9 +65,9 @@ class LegacyBuildPlanConverterServiceTest {
 
     @Test
     void convertLegacyBuildPlanConfiguration_shouldConvertBuildScriptWithInvalidJson() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig("non legacy", "echo hi");
+        final String buildPlanConfiguration = "non legacy";
 
-        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig);
+        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, "echo hi");
 
         assertThat(buildPlanPhases).isPresent();
         assertThat(buildPlanPhases.orElseThrow().dockerImage()).isNull();
@@ -81,14 +80,14 @@ class LegacyBuildPlanConverterServiceTest {
 
     @Test
     void convertLegacyBuildPlanConfiguration_shouldReturnEmptyForInvalidJsonWithoutBuildScript() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig("non legacy", null);
+        final String buildPlanConfiguration = "non legacy";
 
-        assertThat(legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig)).isEmpty();
+        assertThat(legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, null)).isEmpty();
     }
 
     @Test
     void convertLegacyBuildPlanConfiguration_shouldIgnoreNonTextualResultPath() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig("""
+        final String buildPlanConfiguration = """
                 {
                     "actions": [
                         {
@@ -100,9 +99,9 @@ class LegacyBuildPlanConverterServiceTest {
                         }
                     ]
                 }
-                """, "echo hi");
+                """;
 
-        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig);
+        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, "echo hi");
 
         assertThat(buildPlanPhases).isPresent();
         assertThat(buildPlanPhases.orElseThrow().phases().getFirst().resultPaths()).isEmpty();
@@ -110,7 +109,7 @@ class LegacyBuildPlanConverterServiceTest {
 
     @Test
     void convertLegacyBuildPlanConfiguration_shouldConvertLegacyActionsWhenBuildScriptIsMissing() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig("""
+        final String buildPlanConfiguration = """
                 {
                     "metadata": {
                         "docker": {
@@ -143,9 +142,9 @@ class LegacyBuildPlanConverterServiceTest {
                         }
                     ]
                 }
-                """, null);
+                """;
 
-        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig);
+        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, null);
 
         assertThat(buildPlanPhases).isPresent();
         assertThat(buildPlanPhases.orElseThrow().dockerImage()).isEqualTo("my/legacy-image:1.0");
@@ -176,9 +175,9 @@ class LegacyBuildPlanConverterServiceTest {
 
     @Test
     void convertLegacyBuildPlanConfiguration_shouldRejectExcessivelyWideConfiguration() {
-        final ProgrammingExerciseBuildConfig buildConfig = createBuildConfig(buildWideLegacyConfiguration(6_000), "echo hi");
+        final String buildPlanConfiguration = buildWideLegacyConfiguration(6_000);
 
-        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildConfig);
+        var buildPlanPhases = legacyBuildPlanConverterService.convertLegacyBuildPlanConfiguration(buildPlanConfiguration, "echo hi");
 
         // Parsing the oversized configuration is rejected during parsing, so the converter falls back to the build script
         // and never reads the planted actions (which would otherwise contribute a result path and a docker image).
@@ -198,12 +197,5 @@ class LegacyBuildPlanConverterServiceTest {
         }
         builder.append('}');
         return builder.toString();
-    }
-
-    private static ProgrammingExerciseBuildConfig createBuildConfig(String buildPlanConfiguration, String buildScript) {
-        final ProgrammingExerciseBuildConfig buildConfig = new ProgrammingExerciseBuildConfig();
-        buildConfig.setBuildPlanConfiguration(buildPlanConfiguration);
-        buildConfig.setBuildScript(buildScript);
-        return buildConfig;
     }
 }

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import jakarta.validation.Valid;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -39,6 +40,17 @@ public record UpdateQuizExerciseDTO(String title, String channelName, Set<String
      * @return the corresponding DTO
      */
     public static UpdateQuizExerciseDTO of(QuizExercise quizExercise) {
+        return of(quizExercise, null);
+    }
+
+    /**
+     * Creates an UpdateQuizExerciseDTO like {@link #of(QuizExercise)} that also requests a new name for the channel of the quiz.
+     *
+     * @param quizExercise the quiz exercise to convert
+     * @param channelName  the requested name of the channel, or null to keep the current one
+     * @return the corresponding DTO
+     */
+    public static UpdateQuizExerciseDTO of(QuizExercise quizExercise, @Nullable String channelName) {
         List<QuizQuestionFromEditorDTO> questionDTOs = quizExercise.getQuizQuestions().stream().map(QuizQuestionFromEditorDTO::of).toList();
         Set<QuizBatchFromEditorDTO> batchDTOs = Optional.ofNullable(quizExercise.getQuizBatches()).orElse(Set.of()).stream().map(QuizBatchFromEditorDTO::of)
                 .collect(Collectors.toSet());
@@ -48,8 +60,8 @@ public record UpdateQuizExerciseDTO(String title, String channelName, Set<String
             competencyLinkDTOs = quizExercise.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet());
         }
         Set<String> categories = Hibernate.isInitialized(quizExercise.getCategories()) ? quizExercise.getCategories() : null;
-        return new UpdateQuizExerciseDTO(quizExercise.getTitle(), quizExercise.getChannelName(), categories, competencyLinkDTOs, quizExercise.getDifficulty(),
-                quizExercise.getDuration(), quizExercise.isRandomizeQuestionOrder(), quizExercise.getQuizMode(), batchDTOs, quizExercise.getReleaseDate(),
-                quizExercise.getStartDate(), quizExercise.getDueDate(), quizExercise.getIncludedInOverallScore(), questionDTOs);
+        return new UpdateQuizExerciseDTO(quizExercise.getTitle(), channelName, categories, competencyLinkDTOs, quizExercise.getDifficulty(), quizExercise.getDuration(),
+                quizExercise.isRandomizeQuestionOrder(), quizExercise.getQuizMode(), batchDTOs, quizExercise.getReleaseDate(), quizExercise.getStartDate(),
+                quizExercise.getDueDate(), quizExercise.getIncludedInOverallScore(), questionDTOs);
     }
 }

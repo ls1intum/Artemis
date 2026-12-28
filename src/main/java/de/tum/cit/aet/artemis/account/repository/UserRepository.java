@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
@@ -1495,32 +1496,15 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     List<CourseRoleCountDTO> countAllRolesByCourseIds(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Counts non-deleted users for all roles of a course and sets the counts on the course object.
+     * Counts the non-deleted users of a course per role, with a single query for all roles.
      *
-     * @param course the course to set user counts for
+     * @param courseId the id of the course
+     * @return the number of users per role, 0 for a role that nobody has
      */
-    default void setUserCountsForCourse(Course course) {
-        setUserCountsForCourses(List.of(course));
-    }
-
-    /**
-     * Counts non-deleted users for all roles of multiple courses and sets the counts on each course object.
-     * Uses a single query for all courses and all roles combined.
-     *
-     * @param courses the courses to set user counts for
-     */
-    default void setUserCountsForCourses(List<Course> courses) {
-        Set<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
-        Map<Long, Map<CourseRole, Long>> countMap = countAllRolesByCourseIds(courseIds).stream()
-                .collect(Collectors.groupingBy(CourseRoleCountDTO::courseId, Collectors.toMap(CourseRoleCountDTO::role, CourseRoleCountDTO::count)));
-
-        for (Course course : courses) {
-            var roleCounts = countMap.getOrDefault(course.getId(), Map.of());
-            course.setNumberOfStudents(roleCounts.getOrDefault(CourseRole.STUDENT, 0L));
-            course.setNumberOfTeachingAssistants(roleCounts.getOrDefault(CourseRole.TEACHING_ASSISTANT, 0L));
-            course.setNumberOfEditors(roleCounts.getOrDefault(CourseRole.EDITOR, 0L));
-            course.setNumberOfInstructors(roleCounts.getOrDefault(CourseRole.INSTRUCTOR, 0L));
-        }
+    default CourseMemberCountsDTO countMembersByCourseId(long courseId) {
+        Map<CourseRole, Long> countByRole = countAllRolesByCourseIds(Set.of(courseId)).stream().collect(Collectors.toMap(CourseRoleCountDTO::role, CourseRoleCountDTO::count));
+        return new CourseMemberCountsDTO(countByRole.getOrDefault(CourseRole.STUDENT, 0L), countByRole.getOrDefault(CourseRole.TEACHING_ASSISTANT, 0L),
+                countByRole.getOrDefault(CourseRole.EDITOR, 0L), countByRole.getOrDefault(CourseRole.INSTRUCTOR, 0L));
     }
 
     @Query(value = """

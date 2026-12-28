@@ -12455,7 +12455,7 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroup'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
         id, secondCorrectionEnabled]
     TextSubmissionResponse:
       type: object
@@ -14447,7 +14447,6 @@ components:
         bonusPoints: {type: number, format: double}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
-        allowFeedbackRequests: {type: boolean}
         type: {$ref: '#/components/schemas/ExerciseType'}
         filePattern: {type: string}
         teamMode: {type: boolean}
@@ -14626,7 +14625,6 @@ components:
         teamMode: {type: boolean}
         teamAssignmentConfig: {$ref: '#/components/schemas/FileUploadTeamAssignmentConfig'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
-        allowFeedbackRequests: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
         gradingInstructions: {type: string}
@@ -18744,7 +18742,6 @@ components:
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
         description: {type: string}
-        numberOfStudents: {type: integer, format: int64}
     SearchResultPageDTOSimpleLecture:
       type: object
       properties:

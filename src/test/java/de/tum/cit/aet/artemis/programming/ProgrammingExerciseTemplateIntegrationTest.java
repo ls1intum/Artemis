@@ -63,6 +63,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -493,9 +494,9 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                var createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                        CreateProgrammingExerciseDTO.of(exercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class,
-                        HttpStatus.CREATED);
+                var createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise,
+                        ProgrammingExerciseFactory.generateGradleBuildConfig(), null, ExerciseSettingsDTO.NONE.withChannelName("exercise-pe")),
+                        ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
                 log.info("Successfully created exercise on attempt {}/{}", attempt, maxAttempts);
                 return programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(createdExercise.id());
             }
@@ -571,7 +572,6 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
         exercise.setProgrammingLanguage(language);
         exercise.setProjectType(projectType);
         mockConnectorRequestsForSetup(exercise, false, true, false);
-        exercise.setChannelName("exercise-pe");
 
         exercise = createExerciseWithRetry();
 

@@ -32,6 +32,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +73,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.dto.CreateExerciseVariantGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository;
@@ -269,11 +271,10 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
         newExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, newExercise, 1)));
-        newExercise.setChannelName("testchannelname-pe");
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", createRequest(newExercise, null, "testchannelname-pe"),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         ProgrammingExercise createdExercise = programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow();
         createdExercisesToCleanUp.add(createdExercise);
@@ -544,19 +545,18 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
         programmingExercise.setGradingCriteria(ProgrammingExerciseFactory.generateGradingCriteria(programmingExercise));
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportTitle", "imported", programmingExercise,
                 courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
 
         // Import the exercise and load all referenced entities
         var params = new LinkedMultiValueMap<String, String>();
         params.add("recreateBuildPlans", "true");
-        exerciseToBeImported.setChannelName("testchannel-pe-imported");
         exerciseToBeImported.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exerciseToBeImported, 1)));
         exerciseToBeImported.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
         var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
+                importRequest(exerciseToBeImported, null, "testchannel-pe-imported"), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
 
         // Assert that the repositories were correctly created for the imported exercise.
         ProgrammingExercise importedExerciseWithParticipations = programmingExerciseRepository.findWithAllParticipationsById(importedExercise.id()).orElseThrow();
@@ -594,16 +594,15 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         final long sourceBuildConfigId = programmingExerciseUtilService.buildConfigOf(programmingExercise).getId();
         programmingExercise.setGradingCriteria(ProgrammingExerciseFactory.generateGradingCriteria(programmingExercise));
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("InitTitle", "initimp", programmingExercise,
                 courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
-        exerciseToBeImported.setChannelName("testchannel-pe-init");
         var params = new LinkedMultiValueMap<String, String>();
         params.add("recreateBuildPlans", "true");
 
         var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
+                importRequest(exerciseToBeImported, null, "testchannel-pe-init"), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
 
         // The template and solution participations are persisted and INITIALIZED even though the import no longer runs in
         // a surrounding transaction (they are set up and saved explicitly). This is the core guarantee of the refactor.
@@ -616,12 +615,11 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
         // The grading criteria and build config are deep-copied from the source: the grading criteria are preserved and
         // the build config is a fresh entity (different id).
-        ProgrammingExercise importedWithReferences = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(importedExercise.id()).orElseThrow();
+        ProgrammingExercise importedWithReferences = programmingExerciseUtilService.findWithGradingCriteriaById(importedExercise.id()).orElseThrow();
         assertThat(importedWithReferences.getGradingCriteria()).hasSize(1);
         assertThat(programmingExerciseUtilService.buildConfigOf(importedWithReferences).getId()).isNotEqualTo(sourceBuildConfigId);
 
-        // The channel is created with the name the client supplied. The channel name is transient, so it does not survive
-        // the re-fetch of the imported exercise and has to be captured before it (regression guard).
+        // The channel is created with the name the client supplied (regression guard).
         assertThat(channelRepository.findChannelByExerciseId(importedExercise.id())).isNotNull().extracting(Channel::getName).isEqualTo("testchannel-pe-init");
 
         // The repositories were really created on the local VCS (not mocked).
@@ -724,7 +722,7 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         programmingExerciseBuildConfigRepository.save(buildConfig);
 
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportADDTitle", "addimport", programmingExercise,
                 courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
@@ -735,19 +733,17 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
         var params = new LinkedMultiValueMap<String, String>();
         params.add("recreateBuildPlans", "false");
-        exerciseToBeImported.setChannelName("testchannel-pe-addimport");
         exerciseToBeImported.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exerciseToBeImported, 1)));
         exerciseToBeImported.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
         var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, importBuildConfig), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
+                importRequest(exerciseToBeImported, importBuildConfig, "testchannel-pe-addimport"), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
 
         // Verify that the Build And Test Date was correctly computed and persisted
         ProgrammingExercise importedExerciseWithParticipations = programmingExerciseRepository.findWithAllParticipationsById(importedExercise.id()).orElseThrow();
 
         assertThat(importedExerciseWithParticipations.getBuildAndTestStudentSubmissionsAfterDueDate())
                 .as("buildAndTestStudentSubmissionsAfterDueDate should be auto-computed and persisted").isNotNull().isAfter(exerciseToBeImported.getDueDate());
-        assertThat(importedExerciseWithParticipations.getAllowFeedbackRequests()).as("feedback requests must be disabled when run tests after due date is auto-computed").isFalse();
     }
 
     @Test
@@ -755,23 +751,22 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
     void testImportProgrammingExercise_withOversizedInheritedBuildPlanConfiguration_shouldReturnBadRequest() throws Exception {
         // The source exercise carries an oversized build plan configuration, as could exist for data created before the size limit
         // was introduced. It is written directly to the entity to bypass the create/update validation.
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         var oversizedPhase = new BuildPhaseDTO("Test", "a".repeat(MAX_BUILD_PLAN_CONFIGURATION_LENGTH + 1), BuildPhaseCondition.ALWAYS, false, List.of());
         var oversizedBuildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
         oversizedBuildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(oversizedPhase), "ubuntu:latest").toBuildPlanConfiguration());
         programmingExerciseBuildConfigRepository.save(oversizedBuildConfig);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportOversizedTitle", "importoversized",
                 programmingExercise, courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
         // The import request omits the build plan configuration, so it is inherited from the oversized source exercise and must be
         // rejected by the size validation after inheritance, not silently persisted again.
-        exerciseToBeImported.setChannelName("testchannel-pe-importoversized");
         exerciseToBeImported.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exerciseToBeImported, 1)));
         exerciseToBeImported.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
         request.postAndExpectError("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId() + "&recreateBuildPlans=false",
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), HttpStatus.BAD_REQUEST, "buildPlanConfigurationTooLong");
+                importRequest(exerciseToBeImported, null, "testchannel-pe-importoversized"), HttpStatus.BAD_REQUEST, "buildPlanConfigurationTooLong");
     }
 
     @Test
@@ -964,11 +959,10 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         Course targetCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Competency targetCourseCompetency = competencyUtilService.createCompetency(targetCourse);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("LinkTitle", "linkimport", programmingExercise, targetCourse);
-        exerciseToBeImported.setChannelName("testchannel-pe-linkimport");
         exerciseToBeImported.setCompetencyLinks(Set.of(new CompetencyExerciseLink(targetCourseCompetency, exerciseToBeImported, 0.5)));
         exerciseToBeImported.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
-        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported);
+        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported, "testchannel-pe-linkimport");
 
         // read the rows back, not the in-memory graph: the links are persisted only after the exercise has an id
         List<CompetencyExerciseLink> storedLinks = competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(importedExercise.id());
@@ -992,13 +986,12 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         Competency targetCourseCompetency = competencyUtilService.createCompetency(targetCourse);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ForeignLinkTitle", "foreignlinkimport", programmingExercise,
                 targetCourse);
-        exerciseToBeImported.setChannelName("testchannel-pe-foreignimport");
         // `competency` belongs to the course of the source exercise
         exerciseToBeImported.setCompetencyLinks(
                 Set.of(new CompetencyExerciseLink(competency, exerciseToBeImported, 1), new CompetencyExerciseLink(targetCourseCompetency, exerciseToBeImported, 1)));
         exerciseToBeImported.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
-        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported);
+        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported, "testchannel-pe-foreignimport");
 
         assertThat(competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(importedExercise.id())).extracting(link -> link.getCompetency().getId())
                 .containsExactly(targetCourseCompetency.getId());
@@ -1013,9 +1006,8 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         competencyUtilService.createCompetency(targetCourse);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("NoLinkTitle", "nolinkimport", programmingExercise,
                 targetCourse);
-        exerciseToBeImported.setChannelName("testchannel-pe-nolinkimport");
 
-        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported);
+        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported, "testchannel-pe-nolinkimport");
 
         assertThat(competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(importedExercise.id())).isEmpty();
     }
@@ -1035,14 +1027,13 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         deletedCompetency.setId(Long.MAX_VALUE);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("MissingCompetencyTitle", "missingcompetencyimport",
                 programmingExercise, targetCourse);
-        exerciseToBeImported.setChannelName("testchannel-pe-missingcomp");
         exerciseToBeImported.setCompetencyLinks(Set.of(new CompetencyExerciseLink(deletedCompetency, exerciseToBeImported, 1)));
         long exercisesBefore = programmingExerciseRepository.count();
 
         var params = new LinkedMultiValueMap<String, String>();
         params.add("recreateBuildPlans", "false");
         request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.NOT_FOUND);
+                importRequest(exerciseToBeImported, null, "testchannel-pe-missingcomp"), ProgrammingExerciseResponseDTO.class, params, HttpStatus.NOT_FOUND);
 
         assertThat(programmingExerciseRepository.count()).isEqualTo(exercisesBefore);
     }
@@ -1055,14 +1046,22 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         dockerClientTestService.mockInspectImage(dockerClient);
 
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
     }
 
-    private ProgrammingExerciseResponseDTO importWithoutRecreatingBuildPlans(ProgrammingExercise exerciseToBeImported) throws Exception {
+    private ProgrammingExerciseResponseDTO importWithoutRecreatingBuildPlans(ProgrammingExercise exerciseToBeImported, String channelName) throws Exception {
         var params = new LinkedMultiValueMap<String, String>();
         params.add("recreateBuildPlans", "false");
         return request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
-                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
+                importRequest(exerciseToBeImported, null, channelName), ProgrammingExerciseResponseDTO.class, params, HttpStatus.OK);
+    }
+
+    private static ImportProgrammingExerciseRequestDTO importRequest(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, String channelName) {
+        return ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, ExerciseSettingsDTO.NONE.withChannelName(channelName));
+    }
+
+    private static CreateProgrammingExerciseDTO createRequest(ProgrammingExercise exercise, @Nullable SubmissionPolicy policy, String channelName) {
+        return CreateProgrammingExerciseDTO.of(exercise, ProgrammingExerciseFactory.generateGradleBuildConfig(), policy, ExerciseSettingsDTO.NONE.withChannelName(channelName));
     }
 
     /**
@@ -1081,12 +1080,11 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         var loaded = request.get("/api/programming/programming-exercises/" + programmingExercise.getId(), HttpStatus.OK, ProgrammingExerciseResponseDTO.class);
         assertThat(loaded.exerciseVariantGroup()).as("precondition: the import dialog receives the group of the source").isNotNull();
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         Course targetCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("GroupedTitle", "groupedimport", programmingExercise,
                 targetCourse);
-        exerciseToBeImported.setChannelName("testchannel-pe-groupedimport");
-        ObjectNode body = objectMapper.valueToTree(ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null));
+        ObjectNode body = objectMapper.valueToTree(importRequest(exerciseToBeImported, null, "testchannel-pe-groupedimport"));
         body.set("exerciseVariantGroup", objectMapper.valueToTree(loaded.exerciseVariantGroup()));
 
         var params = new LinkedMultiValueMap<String, String>();
@@ -1105,14 +1103,12 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
-        newExercise.setChannelName("pe-submission-policy");
         LockRepositoryPolicy policy = new LockRepositoryPolicy();
         policy.setActive(true);
         policy.setSubmissionLimit(3);
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig(), policy), ProgrammingExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", createRequest(newExercise, policy, "pe-submission-policy"),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
         createdExercisesToCleanUp.add(programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow());
 
         SubmissionPolicy stored = submissionPolicyRepository.findByProgrammingExerciseId(response.id());
@@ -1131,10 +1127,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
-        newExercise.setChannelName("pe-placeholder-author");
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", createRequest(newExercise, null, "pe-placeholder-author"),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
         ProgrammingExercise created = programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow();
         createdExercisesToCleanUp.add(created);
 
@@ -1164,10 +1159,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
-        newExercise.setChannelName("pe-creator-author");
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", createRequest(newExercise, null, "pe-creator-author"),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
         ProgrammingExercise created = programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow();
         createdExercisesToCleanUp.add(created);
 
@@ -1209,8 +1203,7 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
-        newExercise.setChannelName("testchannel-pe-groupedsetup");
-        ObjectNode body = objectMapper.valueToTree(CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()));
+        ObjectNode body = objectMapper.valueToTree(createRequest(newExercise, null, "testchannel-pe-groupedsetup"));
         body.putObject("exerciseVariantGroup").put("id", group.id()).put("title", group.title());
 
         var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", body, ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
@@ -1359,7 +1352,6 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
     private ProgrammingExercise createExerciseThroughTheSetupEndpoint(ProgrammingExercise newExercise, ProgrammingExerciseBuildConfig buildConfig, String channelName,
             boolean emptyRepositories) throws Exception {
         mockDockerForTheBuildsCreatingAnExerciseTriggers();
-        newExercise.setChannelName(channelName);
         var params = new LinkedMultiValueMap<String, String>();
         params.add("emptyRepositories", String.valueOf(emptyRepositories));
         // Create the exercise and verify status code 201. The query cap guards against the response mapping pulling
@@ -1368,8 +1360,10 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         // PostgreSQL (76/136 statements) and MySQL (77/137 statements). These include a SELECT for the course's first-commit author setting
         // and two statements to read and insert the exercise's Metis configuration row.
         int queryLimit = (Boolean.TRUE.equals(newExercise.isStaticCodeAnalysisEnabled()) ? 137 : 77) + newExercise.getAuxiliaryRepositories().size();
-        var response = assertThatDb(() -> request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
-                ProgrammingExerciseResponseDTO.class, params, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(queryLimit);
+        var requestBody = CreateProgrammingExerciseDTO.of(newExercise, buildConfig, null, ExerciseSettingsDTO.NONE.withChannelName(channelName));
+        var response = assertThatDb(
+                () -> request.postWithResponseBody("/api/programming/programming-exercises/setup", requestBody, ProgrammingExerciseResponseDTO.class, params, HttpStatus.CREATED))
+                .hasBeenCalledAtMostTimes(queryLimit);
         assertCreationResponseReadContract(response, newExercise);
         assertThat(programmingExerciseUtilService.buildConfigOf(programmingExerciseRepository.findByIdElseThrow(response.id())).getBranch()).isEqualTo(defaultBranch);
         ProgrammingExercise createdExercise = programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow();

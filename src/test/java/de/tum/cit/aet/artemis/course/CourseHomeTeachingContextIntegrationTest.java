@@ -21,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
@@ -38,6 +39,8 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
     private Validator validator;
 
     private Course course;
+
+    private CourseConfiguration requestedConfiguration;
 
     private long configurationId;
 
@@ -57,7 +60,7 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
         configuration.setAutoOrchestratorEnabled(true);
         configuration.setDebounceWindowSecondsOverride(12);
         configuration.setMaxDailyOrchestrationOverride(4);
-        course.setCourseConfiguration(configuration);
+        requestedConfiguration = configuration;
         configurations.saveAndFlush(configuration);
         configurationId = configurations.findByCourseId(course.getId()).orElseThrow().getId();
     }
@@ -70,10 +73,10 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
 
         update(mapper, "Work together and explain your reasoning.", 200);
         assertPreserved("Work together and explain your reasoning.");
-        assertThat(mapper.writeValueAsString(CourseRequestUtilService.toCourseUpdateDTO(course, null))).doesNotContain("studentWelcomeContext");
+        assertThat(mapper.writeValueAsString(updateRequest(null))).doesNotContain("studentWelcomeContext");
         update(mapper, null, 200);
         assertPreserved("Work together and explain your reasoning.");
-        assertThat(mapperWithEmptyValues.writeValueAsString(CourseRequestUtilService.toCourseUpdateDTO(course, null))).contains("\"studentWelcomeContext\":null");
+        assertThat(mapperWithEmptyValues.writeValueAsString(updateRequest(null))).contains("\"studentWelcomeContext\":null");
         update(mapperWithEmptyValues, null, 200);
         assertPreserved("Work together and explain your reasoning.");
         update(mapperWithEmptyValues, "", 200);
@@ -92,7 +95,8 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
     @Test
     void createDtoCarriesTeachingContext() {
         course.setShortName(PREFIX + "new");
-        var created = courseRepository.saveWithDefaultConfigurations(createRequest("Learn through practice.").toCourse());
+        CourseCreateDTO createRequest = createRequest("Learn through practice.");
+        var created = courseRepository.createWithConfiguration(createRequest.toCourse(), createRequest.toCourseConfiguration());
         assertThat(configurations.findByCourseId(created.getId()).orElseThrow().getStudentWelcomeContext()).isEqualTo("Learn through practice.");
     }
 
@@ -103,13 +107,16 @@ class CourseHomeTeachingContextIntegrationTest extends AbstractSpringIntegration
     }
 
     private CourseCreateDTO createRequest(String studentWelcomeContext) {
-        course.getCourseConfiguration().setStudentWelcomeContext(studentWelcomeContext);
-        return CourseRequestUtilService.toCourseCreateDTO(course);
+        requestedConfiguration.setStudentWelcomeContext(studentWelcomeContext);
+        return CourseRequestUtilService.toCourseCreateDTO(course, requestedConfiguration);
+    }
+
+    private CourseUpdateDTO updateRequest(String studentWelcomeContext) {
+        return CourseRequestUtilService.toCourseUpdateDTO(course, requestedConfiguration, studentWelcomeContext);
     }
 
     private void update(JsonMapper mapper, String studentWelcomeContext, int expected) throws Exception {
-        CourseUpdateDTO update = CourseRequestUtilService.toCourseUpdateDTO(course, studentWelcomeContext);
-        var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsBytes(update));
+        var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsBytes(updateRequest(studentWelcomeContext)));
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + course.getId()).file(part);
         request.performMvcRequest(builder).andExpect(status().is(expected));
     }

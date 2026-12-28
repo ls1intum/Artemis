@@ -69,7 +69,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromConductionProjection() {
-        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap(), Map.of(), new ExamSessionForConductionDTO(5L, "token", true, Instant.now()));
+        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap(), Map.of(), null, new ExamSessionForConductionDTO(5L, "token", true, Instant.now()));
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);
@@ -81,7 +81,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromSummaryProjection() {
-        var dto = StudentExamForSummaryDTO.of(studentExamWithNullExerciseGap());
+        var dto = StudentExamForSummaryDTO.of(studentExamWithNullExerciseGap(), null);
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);

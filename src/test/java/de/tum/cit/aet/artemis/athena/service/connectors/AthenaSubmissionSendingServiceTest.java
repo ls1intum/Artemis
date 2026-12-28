@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.athena.service.AthenaDTOConverterService;
 import de.tum.cit.aet.artemis.athena.service.AthenaModuleService;
 import de.tum.cit.aet.artemis.athena.service.AthenaSubmissionSendingService;
 import de.tum.cit.aet.artemis.core.domain.Language;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -47,6 +47,8 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     private static final String TEST_PREFIX = "athenasubmissionsendingservice";
+
+    private static final CourseAthenaConfigDTO GRADING_FEEDBACK_ENABLED = new CourseAthenaConfigDTO(true, false, 0, 0);
 
     private static final int MAX_SUBMISSIONS_PER_REQUEST = 100;
 
@@ -95,11 +97,6 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         athenaSubmissionSendingService = createService(submissionRepository);
 
         var course = courseUtilService.createCourse();
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setCourse(course);
-        athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        course = courseUtilService.saveWithConfigurations(course);
 
         textExercise = textExerciseUtilService.createSampleTextExercise(course);
 
@@ -137,7 +134,7 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
                 jsonPath("$.exercise.problemStatement").value(textExercise.getProblemStatement()), jsonPath("$.submissions[0].exerciseId").value(textExercise.getId()),
                 jsonPath("$.submissions[0].text").value(DEFAULT_SUBMISSION_TEXT), jsonPath("$.submissions[0].language").value(DEFAULT_SUBMISSION_LANGUAGE.toString()));
 
-        athenaSubmissionSendingService.sendSubmissions(textExercise);
+        athenaSubmissionSendingService.sendSubmissions(textExercise, GRADING_FEEDBACK_ENABLED);
         athenaRequestMockProvider.verify();
     }
 
@@ -159,14 +156,14 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
                 jsonPath("$.exercise.problemStatement").value(programmingExercise.getProblemStatement()),
                 jsonPath("$.submissions[0].exerciseId").value(programmingExercise.getId()), jsonPath("$.submissions[0].repositoryUri").isString());
 
-        athenaSubmissionSendingService.sendSubmissions(programmingExercise);
+        athenaSubmissionSendingService.sendSubmissions(programmingExercise, GRADING_FEEDBACK_ENABLED);
         athenaRequestMockProvider.verify();
     }
 
     @Test
     void testSendNoSubmissions() {
-        athenaSubmissionSendingService.sendSubmissions(textExercise);
-        athenaSubmissionSendingService.sendSubmissions(programmingExercise);
+        athenaSubmissionSendingService.sendSubmissions(textExercise, GRADING_FEEDBACK_ENABLED);
+        athenaSubmissionSendingService.sendSubmissions(programmingExercise, GRADING_FEEDBACK_ENABLED);
         athenaRequestMockProvider.verify(); // Ensure that there was no request
     }
 
@@ -186,7 +183,7 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", sendsSubmissions(1, MAX_SUBMISSIONS_PER_REQUEST));
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", sendsSubmissions(MAX_SUBMISSIONS_PER_REQUEST + 1, MAX_SUBMISSIONS_PER_REQUEST + 1));
 
-        createService(pagedSubmissions).sendSubmissions(textExercise);
+        createService(pagedSubmissions).sendSubmissions(textExercise, GRADING_FEEDBACK_ENABLED);
 
         athenaRequestMockProvider.verify();
     }
@@ -209,7 +206,6 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     @Test
     void testSendSubmissionsWithFeedbackSuggestionsDisabledText() {
-        textExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
-        assertThatThrownBy(() -> athenaSubmissionSendingService.sendSubmissions(textExercise)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> athenaSubmissionSendingService.sendSubmissions(textExercise, CourseAthenaConfigDTO.DISABLED)).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exam.repository.ExerciseGroupRepository;
 import de.tum.cit.aet.artemis.exercise.domain.BaseExercise;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadImportApi;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -490,7 +491,9 @@ public class ExamImportService {
                         copyProgrammingExerciseInformationForExamImport(originalProgrammingExercise, newProgrammingExercise);
                         prepareProgrammingExerciseForExamImport(newProgrammingExercise);
 
-                        yield Optional.of(programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, newProgrammingExercise, null, false, false));
+                        // An exam exercise is always individual, keeps the default plagiarism detection settings and has no channel.
+                        yield Optional.of(programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, newProgrammingExercise, null,
+                                ExerciseSettingsDTO.NONE, false, false));
                     }
 
                     case FILE_UPLOAD -> {

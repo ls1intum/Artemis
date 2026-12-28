@@ -180,18 +180,13 @@ public class QuizExerciseRetrievalResource {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
         boolean testRunsExist = quizExercise.isExamExercise() && studentParticipationRepository.hasTestRuns(quizExerciseId);
-        if (quizExercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(quizExercise.getId());
-            if (channelName != null) {
-                quizExercise.setChannelName(channelName);
-            }
-        }
+        String channelName = quizExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(quizExerciseId) : null;
         setQuizBatches(user, quizExercise);
         boolean isEditable = quizExerciseService.isEditable(quizExercise);
         boolean effectiveQuizEnded = computeEffectiveQuizEnded(quizExercise);
         // practice exams have no common end and are evaluated when each attempt is handed in, so only real exams can be evaluated for all students at once
         boolean canBeEvaluated = effectiveQuizEnded && !quizExercise.isPracticeExamExercise();
-        QuizExerciseDetailsDTO quizExerciseDTO = QuizExerciseDetailsDTO.of(quizExercise, isEditable, effectiveQuizEnded, canBeEvaluated, testRunsExist);
+        QuizExerciseDetailsDTO quizExerciseDTO = QuizExerciseDetailsDTO.of(quizExercise, channelName, isEditable, effectiveQuizEnded, canBeEvaluated, testRunsExist);
         return ResponseEntity.ok(quizExerciseDTO);
     }
 

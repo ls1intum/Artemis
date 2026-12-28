@@ -24,6 +24,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
@@ -108,7 +109,7 @@ class MetisModuleDisabledIntegrationTest extends AbstractProgrammingIntegrationJ
         ProgrammingExercise toBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("Imported", "IMPORTED", exercise, targetCourse);
 
         ProgrammingExercise imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(exercise, programmingExerciseUtilService.buildConfigOf(exercise),
-                toBeImported, null, null);
+                toBeImported, null, null, ExerciseSettingsDTO.NONE);
 
         assertThat(imported.getId()).isNotEqualTo(exercise.getId());
         assertThat(storedConfiguration(imported.getId())).usingRecursiveComparison().isEqualTo(defaultsOf(imported.getId()));

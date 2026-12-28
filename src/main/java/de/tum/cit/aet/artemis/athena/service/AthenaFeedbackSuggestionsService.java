@@ -49,7 +49,6 @@ import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
-import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -93,8 +92,6 @@ public class AthenaFeedbackSuggestionsService {
 
     private final Optional<CourseCompetencyApi> courseCompetencyApi;
 
-    private final CourseAthenaConfigRepository courseAthenaConfigRepository;
-
     private final Optional<FeatureUsageCollector> featureUsageCollector;
 
     @Value("${artemis.athena.allowed-feedback-requests:10}")
@@ -103,20 +100,18 @@ public class AthenaFeedbackSuggestionsService {
     /**
      * Create a new AthenaFeedbackSuggestionsService to receive feedback suggestions from the Athena service.
      *
-     * @param athenaRestClient             REST client used for the communication with Athena
-     * @param athenaModuleService          Athena module serviced used to determine the urls for different modules
-     * @param athenaDTOConverterService    Service to convert exercises and submissions to DTOs
-     * @param llmTokenUsageService         Service to store the usage of LLM tokens
-     * @param learnerProfileApi            API for learner profile operations
-     * @param courseCompetencyApi          API for course competency operations
-     * @param courseAthenaConfigRepository repository for the course-level Athena configuration, read to resolve a
-     *                                         course's feedback style defaults for non-graded text feedback
-     * @param featureUsageCollector        counts feedback suggestion requests for the feature usage analysis
+     * @param athenaRestClient          REST client used for the communication with Athena
+     * @param athenaModuleService       Athena module serviced used to determine the urls for different modules
+     * @param athenaDTOConverterService Service to convert exercises and submissions to DTOs
+     * @param llmTokenUsageService      Service to store the usage of LLM tokens
+     * @param learnerProfileApi         API for learner profile operations
+     * @param courseCompetencyApi       API for course competency operations
+     * @param featureUsageCollector     counts feedback suggestion requests for the feature usage analysis
      */
     public AthenaFeedbackSuggestionsService(@Qualifier("athenaRestClient") RestClient athenaRestClient, AthenaModuleService athenaModuleService,
             AthenaDTOConverterService athenaDTOConverterService, LLMTokenUsageService llmTokenUsageService, ResultRepository resultRepository,
             Optional<LearnerProfileApi> learnerProfileApi, Optional<CourseCompetencyApi> courseCompetencyApi, UserAiPreferenceService userAiPreferenceService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<FeatureUsageCollector> featureUsageCollector) {
+            Optional<FeatureUsageCollector> featureUsageCollector) {
         textAthenaConnector = new AthenaConnector<>(athenaRestClient, ResponseDTOText.class);
         this.userAiPreferenceService = userAiPreferenceService;
         programmingAthenaConnector = new AthenaConnector<>(athenaRestClient, ResponseDTOProgramming.class);
@@ -127,7 +122,6 @@ public class AthenaFeedbackSuggestionsService {
         this.learnerProfileApi = learnerProfileApi;
         this.resultRepository = resultRepository;
         this.courseCompetencyApi = courseCompetencyApi;
-        this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.featureUsageCollector = featureUsageCollector;
     }
 
@@ -189,20 +183,20 @@ public class AthenaFeedbackSuggestionsService {
      * where the student has not set a preference of their own (see {@link LearnerProfileDTO#withCourseDefaults}).
      * <p>
      * Only used for text requests: Athena's programming and modeling modules do not read the learner profile. Within
-     * text, only non-graded feedback is adapted to it, so the course defaults are only looked up for such a request,
-     * which saves the query for graded ones. The course defaults also apply without a profile, as when Atlas is disabled,
-     * but not when reading the profile failed: the student may have a preference of their own, so neither is sent then.
-     * A failure reading the course configuration is deliberately not caught and fails the request: continuing would
-     * silently replace the defaults the instructor configured with neutral values.
+     * text, only non-graded feedback is adapted to it, so the course defaults only apply to such a request. They also
+     * apply without a profile, as when Atlas is disabled, but not when reading the profile failed: the student may have a
+     * preference of their own, so neither is sent then.
      *
      * @param submission          the submission to extract the profile from
-     * @param exercise            the exercise the submission belongs to, used to look up the course's Athena configuration
+     * @param exercise            the exercise the submission belongs to
+     * @param athenaConfig        the Athena settings of the course, which hold its feedback style defaults
      * @param applyCourseDefaults whether the request is non-graded, so that Athena adapts it to the profile and the course
      *                                defaults apply
      * @param user                the user requesting the feedback, whose preference counts for a non-graded request of a team
      * @return the resulting DTO, or null if the submission has neither a learner profile nor course defaults that apply
      */
-    private LearnerProfileDTO buildLearnerProfileDTO(Submission submission, Exercise exercise, boolean applyCourseDefaults, @Nullable User user) {
+    private LearnerProfileDTO buildLearnerProfileDTO(Submission submission, Exercise exercise, CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults,
+            @Nullable User user) {
         LearnerProfile learnerProfile;
         try {
             learnerProfile = extractLearnerProfile(submission, applyCourseDefaults ? user : null);
@@ -215,15 +209,8 @@ public class AthenaFeedbackSuggestionsService {
             return LearnerProfileDTO.of(learnerProfile);
         }
 
-        // The course is null for an exam exercise whose exam is masked out, and its id for a transient exercise/course pair
-        // built in a test rather than persisted; both read the same as a course with no Athena configuration, i.e. no course default.
-        var course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        Long courseId = course != null ? course.getId() : null;
-        CourseAthenaConfigDTO courseConfig = courseId != null ? courseAthenaConfigRepository.findConfigByCourseId(courseId).orElse(null) : null;
-        int defaultFeedbackDetail = courseConfig != null ? courseConfig.defaultFeedbackDetail() : 0;
-        int defaultFeedbackFormality = courseConfig != null ? courseConfig.defaultFeedbackFormality() : 0;
-        return learnerProfile != null ? LearnerProfileDTO.withCourseDefaults(learnerProfile, defaultFeedbackDetail, defaultFeedbackFormality)
-                : LearnerProfileDTO.ofCourseDefaults(defaultFeedbackDetail, defaultFeedbackFormality);
+        return learnerProfile != null ? LearnerProfileDTO.withCourseDefaults(learnerProfile, athenaConfig.defaultFeedbackDetail(), athenaConfig.defaultFeedbackFormality())
+                : LearnerProfileDTO.ofCourseDefaults(athenaConfig.defaultFeedbackDetail(), athenaConfig.defaultFeedbackFormality());
     }
 
     /**
@@ -252,18 +239,18 @@ public class AthenaFeedbackSuggestionsService {
     /**
      * Calls the remote Athena service to get feedback suggestions for a given submission.
      *
-     * @param exercise   the {@link TextExercise} the suggestions are fetched for
-     * @param submission the {@link TextSubmission} the suggestions are fetched for
-     * @param isGraded   the {@link Boolean} should Athena generate grade suggestions or not
-     * @param user       the user who triggered the feedback generation
+     * @param exercise     the {@link TextExercise} the suggestions are fetched for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission   the {@link TextSubmission} the suggestions are fetched for
+     * @param isGraded     the {@link Boolean} should Athena generate grade suggestions or not
+     * @param user         the user who triggered the feedback generation
      * @return a list of feedback suggestions
      */
-    public List<TextFeedbackDTO> getTextFeedbackSuggestions(TextExercise exercise, TextSubmission submission, boolean isGraded, @Nullable User user) throws NetworkingException {
+    public List<TextFeedbackDTO> getTextFeedbackSuggestions(TextExercise exercise, CourseAthenaConfigDTO athenaConfig, TextSubmission submission, boolean isGraded,
+            @Nullable User user) throws NetworkingException {
         log.debug("Start Athena '{}' Feedback Suggestions Service for Exercise '{}' (#{}).", isGraded ? "Graded" : "Non Graded", exercise.getTitle(), exercise.getId());
 
-        // Through the exercise rather than by hand off the course: those accessors guard with Hibernate.isInitialized,
-        // so they answer without initialising the lazy configuration and without a query per call.
-        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled() : exercise.getAllowFeedbackRequests();
+        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled(athenaConfig) : athenaConfig.formativeFeedbackEnabled();
         if (!feedbackEnabled) {
             log.warn("Athena {} feedback is not enabled for course of exercise '{}' (#{}). Returning empty list.", isGraded ? "grading" : "auto", exercise.getTitle(),
                     exercise.getId());
@@ -281,7 +268,7 @@ public class AthenaFeedbackSuggestionsService {
         List<CourseCompetencyDTO> competencies = courseCompetencyApi.map(api -> api.findAllByExerciseId(exercise.getId()).stream().map(CourseCompetencyDTO::of).toList())
                 .orElse(null);
         final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission),
-                buildLearnerProfileDTO(submission, exercise, !isGraded, user), isGraded, extractSelectedLLMUsage(user, isGraded), latestSubmissionDTO, competencies);
+                buildLearnerProfileDTO(submission, exercise, athenaConfig, !isGraded, user), isGraded, extractSelectedLLMUsage(user, isGraded), latestSubmissionDTO, competencies);
         final long startNanos = System.nanoTime();
         // stays true if the call to Athena throws, so a failed request is recorded as a failure rather than not at all
         boolean failed = true;
@@ -300,14 +287,15 @@ public class AthenaFeedbackSuggestionsService {
     /**
      * Calls the remote Athena service to get feedback suggestions for a given programming submission.
      *
-     * @param exercise   the {@link ProgrammingExercise} the suggestions are fetched for
-     * @param submission the {@link ProgrammingSubmission} the suggestions are fetched for
-     * @param isGraded   the {@link Boolean} should Athena generate grade suggestions or not
-     * @param user       the user who triggered the feedback generation
+     * @param exercise     the {@link ProgrammingExercise} the suggestions are fetched for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission   the {@link ProgrammingSubmission} the suggestions are fetched for
+     * @param isGraded     the {@link Boolean} should Athena generate grade suggestions or not
+     * @param user         the user who triggered the feedback generation
      * @return a list of feedback suggestions
      */
-    public List<ProgrammingFeedbackDTO> getProgrammingFeedbackSuggestions(ProgrammingExercise exercise, ProgrammingSubmission submission, boolean isGraded, @Nullable User user)
-            throws NetworkingException {
+    public List<ProgrammingFeedbackDTO> getProgrammingFeedbackSuggestions(ProgrammingExercise exercise, CourseAthenaConfigDTO athenaConfig, ProgrammingSubmission submission,
+            boolean isGraded, @Nullable User user) throws NetworkingException {
         log.debug("Start Athena '{}' Feedback Suggestions Service for Exercise '{}' (#{}).", isGraded ? "Graded" : "Non Graded", exercise.getTitle(), exercise.getId());
 
         if (isGraded && exercise.getAssessmentType() != AssessmentType.SEMI_AUTOMATIC) {
@@ -316,9 +304,7 @@ public class AthenaFeedbackSuggestionsService {
             return List.of();
         }
 
-        // Through the exercise rather than by hand off the course: those accessors guard with Hibernate.isInitialized,
-        // so they answer without initialising the lazy configuration and without a query per call.
-        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled() : exercise.getAllowFeedbackRequests();
+        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled(athenaConfig) : athenaConfig.formativeFeedbackEnabled();
         if (!feedbackEnabled) {
             log.warn("Athena {} feedback is not enabled for course of exercise '{}' (#{}). Returning empty list.", isGraded ? "grading" : "auto", exercise.getTitle(),
                     exercise.getId());
@@ -347,19 +333,18 @@ public class AthenaFeedbackSuggestionsService {
     /**
      * Retrieve feedback suggestions for a given modeling exercise submission from Athena
      *
-     * @param exercise   the {@link ModelingExercise} the suggestions are fetched for
-     * @param submission the {@link ModelingSubmission} the suggestions are fetched for
-     * @param isGraded   the {@link Boolean} should Athena generate grade suggestions or not
-     * @param user       the user who triggered the feedback generation
+     * @param exercise     the {@link ModelingExercise} the suggestions are fetched for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission   the {@link ModelingSubmission} the suggestions are fetched for
+     * @param isGraded     the {@link Boolean} should Athena generate grade suggestions or not
+     * @param user         the user who triggered the feedback generation
      * @return a list of feedback suggestions generated by Athena
      */
-    public List<ModelingFeedbackDTO> getModelingFeedbackSuggestions(ModelingExercise exercise, ModelingSubmission submission, boolean isGraded, @Nullable User user)
-            throws NetworkingException {
+    public List<ModelingFeedbackDTO> getModelingFeedbackSuggestions(ModelingExercise exercise, CourseAthenaConfigDTO athenaConfig, ModelingSubmission submission, boolean isGraded,
+            @Nullable User user) throws NetworkingException {
         log.debug("Start Athena '{}' Feedback Suggestions Service for Modeling Exercise '{}' (#{}).", isGraded ? "Graded" : "Non Graded", exercise.getTitle(), exercise.getId());
 
-        // Through the exercise rather than by hand off the course: those accessors guard with Hibernate.isInitialized,
-        // so they answer without initialising the lazy configuration and without a query per call.
-        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled() : exercise.getAllowFeedbackRequests();
+        boolean feedbackEnabled = isGraded ? exercise.areFeedbackSuggestionsEnabled(athenaConfig) : athenaConfig.formativeFeedbackEnabled();
         if (!feedbackEnabled) {
             log.warn("Athena {} feedback is not enabled for course of exercise '{}' (#{}). Returning empty list.", isGraded ? "grading" : "auto", exercise.getTitle(),
                     exercise.getId());

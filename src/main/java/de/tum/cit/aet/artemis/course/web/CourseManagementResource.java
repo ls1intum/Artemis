@@ -197,8 +197,7 @@ public class CourseManagementResource {
         Course course = courseRepository.findWithEagerExercisesById(courseId);
         // The exercises report their team assignment configuration, which an exercise does not carry by itself: one query
         // for all of them.
-        teamAssignmentConfigRepository.attachTo(course.getExercises());
-        return ResponseEntity.ok(CourseWithExercisesDTO.of(course));
+        return ResponseEntity.ok(CourseWithExercisesDTO.of(course, teamAssignmentConfigRepository.loadAllFor(course.getExercises())));
     }
 
     /**

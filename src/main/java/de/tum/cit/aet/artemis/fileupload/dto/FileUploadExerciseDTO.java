@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
@@ -43,9 +44,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param assessmentType                         the assessment type
  * @param mode                                   whether the exercise is individual or team-based
  * @param teamMode                               whether the exercise is team-based
- * @param teamAssignmentConfig                   the team-assignment settings, when initialized
+ * @param teamAssignmentConfig                   the team-assignment settings of a team exercise, when the response reports them
  * @param allowComplaintsForAutomaticAssessments whether complaints for automatic assessments are allowed
- * @param allowFeedbackRequests                  whether feedback requests are allowed
+ *
  * @param presentationScoreEnabled               whether presentation scores are enabled
  * @param secondCorrectionEnabled                whether a second correction round is enabled
  * @param gradingInstructions                    the free-text grading instructions
@@ -62,40 +63,52 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param exerciseVariantGroup                   the minimal exercise-variant-group context, when initialized
  * @param gradingCriteria                        the grading criteria, when initialized together with their instructions
  * @param competencyLinks                        the competency links, when initialized
- * @param plagiarismDetectionConfig              the plagiarism-detection settings, when initialized
+ * @param plagiarismDetectionConfig              the plagiarism-detection settings, when the response reports them
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type,
         @Nullable String title, @Nullable String channelName, @Nullable String shortName, @Nullable String problemStatement, @Nullable Set<String> categories,
         @Nullable DifficultyLevel difficulty, @Nullable Double maxPoints, @Nullable Double bonusPoints, @Nullable IncludedInOverallScore includedInOverallScore,
         @Nullable AssessmentType assessmentType, @Nullable ExerciseMode mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode,
-        @Nullable FileUploadTeamAssignmentConfigDTO teamAssignmentConfig, @Nullable Boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean allowFeedbackRequests,
-        @Nullable Boolean presentationScoreEnabled, @Nullable Boolean secondCorrectionEnabled, @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate,
-        @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
-        @Nullable String exampleSolution, @Nullable String filePattern, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean gradingInstructionFeedbackUsed,
-        @Nullable FileUploadExerciseCourseDTO course, @Nullable FileUploadExerciseExamGroupDTO exerciseGroup, @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
+        @Nullable FileUploadTeamAssignmentConfigDTO teamAssignmentConfig, @Nullable Boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean presentationScoreEnabled,
+        @Nullable Boolean secondCorrectionEnabled, @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate,
+        @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable String exampleSolution,
+        @Nullable String filePattern, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean gradingInstructionFeedbackUsed, @Nullable FileUploadExerciseCourseDTO course,
+        @Nullable FileUploadExerciseExamGroupDTO exerciseGroup, @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
         @Nullable List<GradingCriterionDTO> gradingCriteria, @Nullable Set<CompetencyLinkDTO> competencyLinks,
         @Nullable FileUploadPlagiarismDetectionConfigDTO plagiarismDetectionConfig) implements CourseManagementExerciseDTO {
 
     /**
-     * Maps a full create, import, detail, update, or re-evaluation response. Optional associations are included only when Hibernate has initialized them.
+     * Maps a full response without the settings that are stored outside the exercise. Optional associations are included only when Hibernate has initialized them.
      *
      * @param exercise the exercise to map
      * @return the full response DTO
      */
     public static FileUploadExerciseDTO of(FileUploadExercise exercise) {
-        return map(exercise, false, true, true, false);
+        return of(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Maps a full response together with the settings that are stored outside the exercise. Optional associations are included only when Hibernate has initialized them.
+     *
+     * @param exercise the exercise to map
+     * @param settings its settings that are stored outside the exercise
+     * @return the full response DTO
+     */
+    public static FileUploadExerciseDTO of(FileUploadExercise exercise, ExerciseSettingsDTO settings) {
+        return map(exercise, settings, false, true, true, false);
     }
 
     /**
      * Maps the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
      *
      * @param exercise                       the exercise to map
+     * @param settings                       its settings that are stored outside the exercise
      * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
      * @return the full response DTO
      */
-    public static FileUploadExerciseDTO ofForManagement(FileUploadExercise exercise, boolean gradingInstructionFeedbackUsed) {
-        return map(exercise, gradingInstructionFeedbackUsed, true, true, false);
+    public static FileUploadExerciseDTO ofForManagement(FileUploadExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
+        return map(exercise, settings, gradingInstructionFeedbackUsed, true, true, false);
     }
 
     /**
@@ -105,10 +118,11 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * The plagiarism configuration of a file upload exercise carries no id.
      *
      * @param exercise the exercise to export
+     * @param settings its settings that are stored outside the exercise
      * @return the export response DTO
      */
-    public static FileUploadExerciseDTO forExport(FileUploadExercise exercise) {
-        return map(exercise, false, true, true, true);
+    public static FileUploadExerciseDTO forExport(FileUploadExercise exercise, ExerciseSettingsDTO settings) {
+        return map(exercise, settings.withoutIds(), false, true, true, true);
     }
 
     /**
@@ -118,7 +132,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the lean search response DTO
      */
     public static FileUploadExerciseDTO forSearch(FileUploadExercise exercise) {
-        return map(exercise, false, true, false, false);
+        return map(exercise, ExerciseSettingsDTO.NONE, false, true, false, false);
     }
 
     /**
@@ -129,13 +143,14 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the lean course-list response DTO
      */
     public static FileUploadExerciseDTO forCourseList(FileUploadExercise exercise) {
-        return map(exercise, false, false, false, false);
+        return map(exercise, ExerciseSettingsDTO.NONE, false, false, false, false);
     }
 
-    private static FileUploadExerciseDTO map(FileUploadExercise exercise, boolean gradingInstructionFeedbackUsed, boolean includeContext, boolean includeInitializedAssociations,
-            boolean forExport) {
+    private static FileUploadExerciseDTO map(FileUploadExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed, boolean includeContext,
+            boolean includeInitializedAssociations, boolean forExport) {
         Set<String> categories = initialized(exercise.getCategories()) ? Set.copyOf(exercise.getCategories()) : null;
-        FileUploadTeamAssignmentConfigDTO teamAssignmentConfig = mapTeamAssignmentConfig(exercise, includeInitializedAssociations, forExport);
+        FileUploadTeamAssignmentConfigDTO teamAssignmentConfig = settings.teamAssignmentConfig() == null ? null
+                : FileUploadTeamAssignmentConfigDTO.of(settings.teamAssignmentConfig());
         List<GradingCriterionDTO> gradingCriteria = includeInitializedAssociations ? mapGradingCriteria(exercise.getGradingCriteria()) : null;
         if (forExport && gradingCriteria != null) {
             gradingCriteria = gradingCriteria.stream().map(GradingCriterionDTO::withoutIds).toList();
@@ -143,29 +158,19 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
         Set<CompetencyLinkDTO> competencyLinks = includeInitializedAssociations && initialized(exercise.getCompetencyLinks())
                 ? exercise.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet())
                 : null;
-        FileUploadPlagiarismDetectionConfigDTO plagiarismDetectionConfig = includeInitializedAssociations && initialized(exercise.getPlagiarismDetectionConfig())
-                ? FileUploadPlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
+        FileUploadPlagiarismDetectionConfigDTO plagiarismDetectionConfig = settings.plagiarismDetectionConfig() == null ? null
+                : FileUploadPlagiarismDetectionConfigDTO.of(settings.plagiarismDetectionConfig());
         FileUploadExerciseCourseDTO course = includeContext && exercise.isCourseExercise() ? FileUploadExerciseCourseDTO.of(exercise.getCourseViaExerciseGroupOrCourseMember())
                 : null;
         FileUploadExerciseExamGroupDTO exerciseGroup = includeContext && exercise.isExamExercise() ? FileUploadExerciseExamGroupDTO.of(exercise.getExerciseGroup()) : null;
         ExerciseVariantGroupReferenceDTO exerciseVariantGroup = ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup());
 
-        return new FileUploadExerciseDTO(exercise.getId(), "file-upload", exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(),
+        return new FileUploadExerciseDTO(exercise.getId(), "file-upload", exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(),
                 categories, exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType(),
-                exercise.getMode(), exercise.isTeamMode(), teamAssignmentConfig, exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getAllowFeedbackRequests(),
-                exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.getGradingInstructions(), exercise.getReleaseDate(),
-                exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(),
-                exercise.getFilePattern(), gradingInstructionFeedbackUsed, course, exerciseGroup, exerciseVariantGroup, gradingCriteria, competencyLinks,
-                plagiarismDetectionConfig);
-    }
-
-    private static @Nullable FileUploadTeamAssignmentConfigDTO mapTeamAssignmentConfig(FileUploadExercise exercise, boolean includeInitializedAssociations, boolean forExport) {
-        if (!includeInitializedAssociations || !initialized(exercise.getTeamAssignmentConfig())) {
-            return null;
-        }
-        FileUploadTeamAssignmentConfigDTO config = FileUploadTeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig());
-        return forExport ? config.withoutId() : config;
+                exercise.getMode(), exercise.isTeamMode(), teamAssignmentConfig, exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(),
+                exercise.getSecondCorrectionEnabled(), exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(),
+                exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), exercise.getFilePattern(),
+                gradingInstructionFeedbackUsed, course, exerciseGroup, exerciseVariantGroup, gradingCriteria, competencyLinks, plagiarismDetectionConfig);
     }
 
     private static List<GradingCriterionDTO> mapGradingCriteria(@Nullable Set<GradingCriterion> gradingCriteria) {

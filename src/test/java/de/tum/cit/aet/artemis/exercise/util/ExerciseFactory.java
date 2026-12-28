@@ -13,9 +13,6 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.factories.ExerciseDates;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
 /**
@@ -39,9 +36,6 @@ public class ExerciseFactory {
         de.tum.cit.aet.artemis.exercise.factories.ExerciseFactory.populateExercise(exercise, UUID.randomUUID().toString(), "t" + UUID.randomUUID().toString().substring(0, 3),
                 "Problem Statement", 5.0, 0.0, new ExerciseDates(releaseDate, null, dueDate, assessmentDueDate), course);
         exercise.getCategories().add("Category");
-        if (!(exercise instanceof QuizExercise) && !(exercise instanceof FileUploadExercise) && !(exercise instanceof ModelingExercise)) {
-            exercise.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig());
-        }
         return exercise;
     }
 
@@ -67,9 +61,6 @@ public class ExerciseFactory {
         exercise.getCategories().add("Category");
         exercise.setExerciseGroup(exerciseGroup);
         exercise.setCourse(null);
-        if (!(exercise instanceof QuizExercise) && !(exercise instanceof FileUploadExercise)) {
-            exercise.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig());
-        }
         if (!(exercise instanceof QuizExercise)) {
             exercise.setGradingInstructions("Grading instructions");
             exercise.setGradingCriteria(Set.of(new GradingCriterion()));

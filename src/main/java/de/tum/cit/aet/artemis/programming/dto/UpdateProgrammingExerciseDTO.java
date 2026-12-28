@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.CompetencyLinksHolderDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseMetadataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -64,6 +65,16 @@ public record UpdateProgrammingExerciseDTO(
         PlagiarismDetectionConfigDTO plagiarismDetectionConfig) implements CompetencyLinksHolderDTO, ExerciseMetadataDTO {
 
     /**
+     * The settings the update carries that are stored outside the exercise. An update carries no team settings, because
+     * they are fixed at creation.
+     *
+     * @return the requested settings
+     */
+    public ExerciseSettingsDTO settings() {
+        return new ExerciseSettingsDTO(null, plagiarismDetectionConfig, channelName);
+    }
+
+    /**
      * Creates a DTO from a ProgrammingExercise entity.
      * Used when you need to send exercise data to the client for editing. The submission policy is left out, because the
      * update does not change it.
@@ -72,6 +83,19 @@ public record UpdateProgrammingExerciseDTO(
      * @return a new UpdateProgrammingExerciseDTO with data from the entity
      */
     public static UpdateProgrammingExerciseDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig) {
+        return of(exercise, buildConfig, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates a DTO like {@link #of(ProgrammingExercise, ProgrammingExerciseBuildConfig)} that also carries the settings
+     * stored outside the exercise. An update carries no team settings, because they are fixed at creation.
+     *
+     * @param exercise    the ProgrammingExercise entity to convert
+     * @param buildConfig the build configuration of the exercise
+     * @param settings    the settings that are stored outside the exercise
+     * @return a new UpdateProgrammingExerciseDTO with data from the entity and the settings
+     */
+    public static UpdateProgrammingExerciseDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, ExerciseSettingsDTO settings) {
         if (exercise == null) {
             throw new BadRequestAlertException("No programming exercise was provided.", "programmingExercise", "programmingExercise.isNull");
         }
@@ -100,14 +124,9 @@ public record UpdateProgrammingExerciseDTO(
                     : exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList();
         }
 
-        // Only expose the plagiarism config when the lazy association is already initialized
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfigDTO = Hibernate.isInitialized(exercise.getPlagiarismDetectionConfig())
-                ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
-
         Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : null;
-        return new UpdateProgrammingExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(),
-                categories, exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
+        return new UpdateProgrammingExerciseDTO(exercise.getId(), exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(), categories,
+                exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                 exercise.getExampleSolutionPublicationDate(), courseId, exerciseGroupId, gradingCriterionDTOs, competencyLinkDTOs, exercise.getTestRepositoryUri(),
@@ -115,6 +134,6 @@ public record UpdateProgrammingExerciseDTO(
                 exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getProgrammingLanguage(), exercise.getPackageName(),
                 exercise.getShowTestNamesToStudents(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getTestCasesChanged(), exercise.getProjectKey(), null,
                 exercise.getProjectType(), exercise.isReleaseTestsWithExampleSolution(), exercise.getAssessmentType(), UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig),
-                plagiarismDetectionConfigDTO);
+                settings.plagiarismDetectionConfig());
     }
 }

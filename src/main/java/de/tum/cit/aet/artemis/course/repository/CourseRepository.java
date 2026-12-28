@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
@@ -110,28 +111,47 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return the stored course
      */
     default Course saveWithDefaultConfigurations(Course course) {
-        boolean newCourse = course.getId() == null;
         Course saved = save(course);
         ensureDefaultConfigurations(saved.getId());
-        if (newCourse) {
-            applyRequestedConfigurations(course, saved.getId());
-        }
         return saved;
     }
 
     /**
+     * Stores a new course like {@link #saveWithDefaultConfigurations(Course)} and then writes the requested settings into its
+     * new configuration row. Every other configuration starts with its defaults, for example with Athena switched off.
+     *
+     * @param course                 the new course to store
+     * @param requestedConfiguration the requested settings; only its values are read
+     * @return the stored course
+     */
+    default Course createWithConfiguration(Course course, CourseConfiguration requestedConfiguration) {
+        Course saved = saveWithDefaultConfigurations(course);
+        applyRequestedConfiguration(saved.getId(), requestedConfiguration);
+        return saved;
+    }
+
+    /**
+     * A course to create together with the settings that are stored in its configuration row.
+     *
+     * @param course                 the course, not stored yet
+     * @param requestedConfiguration the requested settings; only its values are read
+     */
+    record NewCourse(Course course, CourseConfiguration requestedConfiguration) {
+    }
+
+    /**
      * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
-     * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
+     * exception to the rule of {@link #createWithConfiguration(Course, CourseConfiguration)} that each statement commits on its own: when the
      * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
      * not stay behind, as the next attempt would then be refused because of their short names. The transaction covers only the
      * storing of the courses; what the caller does afterwards, such as creating the default channels, is not part of it.
      *
-     * @param courses the new courses to store, each with its configurations
+     * @param newCourses the new courses to store, each with its requested settings
      * @return the stored courses in the order of the given courses
      */
     @Transactional // ok because the courses must be stored together
-    default List<Course> saveAllWithDefaultConfigurations(List<Course> courses) {
-        return courses.stream().map(this::saveWithDefaultConfigurations).toList();
+    default List<Course> createAllWithConfigurations(List<NewCourse> newCourses) {
+        return newCourses.stream().map(newCourse -> createWithConfiguration(newCourse.course(), newCourse.requestedConfiguration())).toList();
     }
 
     /**
@@ -223,7 +243,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
      * old courses are due for a student-data reset. The course configuration is not part of the result: the cleanup
-     * attaches it with {@code CourseConfigurationRepository.attachTo}, in one query for all of them.
+     * reads it with {@code CourseConfigurationRepository.findConfigurationsByCourseIds}, in one query for all of them.
      *
      * @param endDateBefore only courses whose end date is non-null and strictly before this are returned
      * @return the matching courses
@@ -240,7 +260,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * Finds all courses whose data-privacy reset warning has already been sent (i.e. their configuration has a non-null
      * reset warning date) and that have not been reset yet. Used by the retention cleanup to determine which warned
      * courses are past the grace period and due for a student-data reset. The configuration is not part of the result:
-     * the cleanup attaches it with {@code CourseConfigurationRepository.attachTo}.
+     * the cleanup reads it with {@code CourseConfigurationRepository.findConfigurationsByCourseIds}.
      *
      * @return the matching courses
      */

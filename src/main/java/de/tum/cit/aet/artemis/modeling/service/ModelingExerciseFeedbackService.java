@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.athena.dto.ModelingFeedbackDTO;
 import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
@@ -66,9 +67,11 @@ public class ModelingExerciseFeedbackService {
      *
      * @param participation    the student participation associated with the exercise
      * @param modelingExercise the modeling exercise
+     * @param athenaConfig     the Athena settings of the course the exam belongs to
      * @param submission       the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, CourseAthenaConfigDTO athenaConfig,
+            Submission submission) {
         if (this.athenaFeedbackApi.isEmpty()) {
             return;
         }
@@ -87,7 +90,7 @@ public class ModelingExerciseFeedbackService {
         // Capture the user on the calling (request) thread — SecurityContext is not propagated into the async executor.
         User requestingUser = userRepository.getUser();
         try {
-            scheduleFeedback(modelingSubmission, participation, modelingExercise, requestingUser);
+            scheduleFeedback(modelingSubmission, participation, modelingExercise, athenaConfig, requestingUser);
         }
         catch (BadRequestAlertException duplicateOrLimit) {
             log.debug("Skipping duplicate or rate-limited practice-exam feedback for submission {}", submission.getId());
@@ -100,9 +103,10 @@ public class ModelingExerciseFeedbackService {
      *
      * @param participation    the student participation associated with the exercise.
      * @param modelingExercise the modeling exercise object.
+     * @param athenaConfig     the Athena settings of the course the exercise belongs to
      * @return StudentParticipation updated modeling exercise for an AI assessment
      */
-    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, ModelingExercise modelingExercise) {
+    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, ModelingExercise modelingExercise, CourseAthenaConfigDTO athenaConfig) {
         if (this.athenaFeedbackApi.isPresent()) {
             AthenaFeedbackApi api = athenaFeedbackApi.get();
             api.checkRateLimitOrThrow(participation);
@@ -123,13 +127,15 @@ public class ModelingExerciseFeedbackService {
             }
 
             User requestingUser = userRepository.getUser();
-            scheduleFeedback(modelingSubmission, participation, modelingExercise, requestingUser);
+            scheduleFeedback(modelingSubmission, participation, modelingExercise, athenaConfig, requestingUser);
         }
         return participation;
     }
 
-    private void scheduleFeedback(ModelingSubmission submission, StudentParticipation participation, ModelingExercise exercise, User requestingUser) {
-        athenaFeedbackScheduler.schedule(submission, participation, pending -> generateAutomaticNonGradedFeedback(submission, participation, exercise, requestingUser, pending));
+    private void scheduleFeedback(ModelingSubmission submission, StudentParticipation participation, ModelingExercise exercise, CourseAthenaConfigDTO athenaConfig,
+            User requestingUser) {
+        athenaFeedbackScheduler.schedule(submission, participation,
+                pending -> generateAutomaticNonGradedFeedback(submission, participation, exercise, athenaConfig, requestingUser, pending));
     }
 
     /**
@@ -139,17 +145,18 @@ public class ModelingExerciseFeedbackService {
      * @param modelingSubmission the modeling submission associated with the student participation.
      * @param participation      the student participation associated with the exercise.
      * @param modelingExercise   the modeling exercise object.
+     * @param athenaConfig       the Athena settings of the course the exercise belongs to
      * @param requestingUser     the user that requested the feedback generation
      * @param automaticResult    the durable reservation owned by this worker
      */
     private void generateAutomaticNonGradedFeedback(ModelingSubmission modelingSubmission, StudentParticipation participation, ModelingExercise modelingExercise,
-            User requestingUser, Result automaticResult) {
+            CourseAthenaConfigDTO athenaConfig, User requestingUser, Result automaticResult) {
         log.debug("Using athena to generate (modeling exercise) feedback request: {}", modelingExercise.getId());
 
         try {
             log.debug("Submission id: {}", modelingSubmission.getId());
 
-            List<Feedback> feedbacks = getAthenaFeedback(modelingExercise, modelingSubmission, requestingUser);
+            List<Feedback> feedbacks = getAthenaFeedback(modelingExercise, athenaConfig, modelingSubmission, requestingUser);
 
             double totalFeedbackScore = calculateTotalFeedbackScore(feedbacks, modelingExercise);
 
@@ -177,15 +184,17 @@ public class ModelingExerciseFeedbackService {
      * Retrieves feedback from the Athena service.
      *
      * @param modelingExercise the modeling exercise
+     * @param athenaConfig     the Athena settings of the course the exercise belongs to
      * @param submission       the modeling submission
      * @param requestingUser   the user that requested the feedback generation
      * @return a list of Feedback objects
      * @throws NetworkingException if there's a problem communicating with Athena
      */
-    private List<Feedback> getAthenaFeedback(ModelingExercise modelingExercise, ModelingSubmission submission, User requestingUser) throws NetworkingException {
+    private List<Feedback> getAthenaFeedback(ModelingExercise modelingExercise, CourseAthenaConfigDTO athenaConfig, ModelingSubmission submission, User requestingUser)
+            throws NetworkingException {
         AthenaFeedbackApi api = athenaFeedbackApi.orElseThrow(() -> new ApiProfileNotPresentException(AthenaFeedbackApi.class, MODULE_FEATURE_ATHENA));
-        return api.getModelingFeedbackSuggestions(modelingExercise, submission, false, requestingUser).stream().filter(feedbackItem -> feedbackItem.description() != null)
-                .map(this::convertToFeedback).toList();
+        return api.getModelingFeedbackSuggestions(modelingExercise, athenaConfig, submission, false, requestingUser).stream()
+                .filter(feedbackItem -> feedbackItem.description() != null).map(this::convertToFeedback).toList();
     }
 
     /**

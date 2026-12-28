@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -428,8 +429,6 @@ public class ProgrammingSubmissionResource {
         }
         final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(context.exerciseId());
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, programmingExercise, user);
-        // the code editor gates feedback suggestions on the course's Athena setting, which the reload above does not carry
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
         final var numberOfEnabledCorrectionRounds = programmingExercise.getNumberOfCorrectionRounds();
         var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
@@ -488,7 +487,9 @@ public class ProgrammingSubmissionResource {
             resultsForResponse = List.of(resultForCorrectionRound);
         }
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse));
+        // the code editor gates feedback suggestions on the course's Athena setting
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse, athenaConfig));
     }
 
     /**
@@ -519,10 +520,10 @@ public class ProgrammingSubmissionResource {
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // code editor gates the feedback suggestions on the same setting.
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
-        Long submissionId = programmingSubmissionService.selectSubmissionForAssessment(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound)
-                .orElse(null);
+        Long submissionId = programmingSubmissionService
+                .selectSubmissionForAssessment(programmingExercise, athenaConfig, !lockSubmission, programmingExercise.isExamExercise(), correctionRound).orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
@@ -542,6 +543,6 @@ public class ProgrammingSubmissionResource {
         // attach the synthesized legacy views so the tutor sees the automatic feedback in the editor
         manualResults.forEach(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExercise, false));
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults));
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults, athenaConfig));
     }
 }

@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
@@ -164,10 +163,6 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
 
         if (isTeamExercise) {
             textExercise.setMode(ExerciseMode.TEAM);
-            TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
-            teamAssignmentConfig.setMinTeamSize(1);
-            teamAssignmentConfig.setMaxTeamSize(2);
-            textExercise.setTeamAssignmentConfig(teamAssignmentConfig);
         }
         textExercise = exerciseRepository.save(textExercise);
 

@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Set;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
@@ -45,24 +48,47 @@ public record ModelingExerciseResponseDTO(@Schema(requiredMode = Schema.Required
         ModelingExerciseExamGroupDTO exerciseGroup, ExerciseVariantGroupReferenceDTO exerciseVariantGroup) implements Serializable, CourseManagementExerciseDTO {
 
     /**
-     * Creates a {@link ModelingExerciseResponseDTO} from the given {@link ModelingExercise}.
+     * Creates a {@link ModelingExerciseResponseDTO} from the given {@link ModelingExercise}, without the settings that are stored outside the exercise.
      *
      * @param exercise the modeling exercise to convert (may be {@code null})
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static ModelingExerciseResponseDTO of(ModelingExercise exercise) {
-        return of(exercise, false, false);
+        return of(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates a {@link ModelingExerciseResponseDTO} from the given {@link ModelingExercise} and its settings.
+     *
+     * @param exercise the modeling exercise to convert (may be {@code null})
+     * @param settings its settings that are stored outside the exercise
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static ModelingExerciseResponseDTO of(ModelingExercise exercise, ExerciseSettingsDTO settings) {
+        return of(exercise, settings, null, false, false);
+    }
+
+    /**
+     * Creates the response for the assessment editor, which offers feedback suggestions depending on the Athena settings of the course.
+     *
+     * @param exercise     the modeling exercise to convert
+     * @param athenaConfig the Athena settings of the course the exercise belongs to, or {@code null} if the response does not report them
+     * @return the corresponding DTO
+     */
+    public static ModelingExerciseResponseDTO ofForAssessment(ModelingExercise exercise, @Nullable CourseAthenaConfigDTO athenaConfig) {
+        return of(exercise, ExerciseSettingsDTO.NONE, athenaConfig, false, false);
     }
 
     /**
      * Creates the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
      *
      * @param exercise                       the modeling exercise to convert
+     * @param settings                       its settings that are stored outside the exercise
      * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
      * @return the corresponding DTO
      */
-    public static ModelingExerciseResponseDTO ofForManagement(ModelingExercise exercise, boolean gradingInstructionFeedbackUsed) {
-        return of(exercise, gradingInstructionFeedbackUsed, false);
+    public static ModelingExerciseResponseDTO ofForManagement(ModelingExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, settings, null, gradingInstructionFeedbackUsed, false);
     }
 
     /**
@@ -71,18 +97,20 @@ public record ModelingExerciseResponseDTO(@Schema(requiredMode = Schema.Required
      * of this instance, and a file read back elsewhere must not carry them.
      *
      * @param exercise the modeling exercise to export (may be {@code null})
+     * @param settings its settings that are stored outside the exercise
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
-    public static ModelingExerciseResponseDTO forExport(ModelingExercise exercise) {
-        return of(exercise, false, true);
+    public static ModelingExerciseResponseDTO forExport(ModelingExercise exercise, ExerciseSettingsDTO settings) {
+        return of(exercise, settings.withoutIds(), null, false, true);
     }
 
-    private static ModelingExerciseResponseDTO of(ModelingExercise exercise, boolean gradingInstructionFeedbackUsed, boolean forExport) {
+    private static ModelingExerciseResponseDTO of(ModelingExercise exercise, ExerciseSettingsDTO settings, @Nullable CourseAthenaConfigDTO athenaConfig,
+            boolean gradingInstructionFeedbackUsed, boolean forExport) {
         if (exercise == null) {
             return null;
         }
 
-        var context = ExerciseResponseContextDTO.of(exercise, ModelingExerciseExamGroupDTO::of);
+        var context = ExerciseResponseContextDTO.of(exercise, athenaConfig, ModelingExerciseExamGroupDTO::of);
 
         List<GradingCriterionDTO> gradingCriterionDTOs = exercise.getGradingCriteria() != null && Hibernate.isInitialized(exercise.getGradingCriteria())
                 ? GradingCriterionDTO.ofAll(exercise.getGradingCriteria())
@@ -90,17 +118,7 @@ public record ModelingExerciseResponseDTO(@Schema(requiredMode = Schema.Required
 
         Set<CompetencyLinkDTO> competencyLinkDTOs = ModelingDtoCollections.setFromInitializedSet(exercise.getCompetencyLinks(), CompetencyLinkDTO::of);
 
-        TeamAssignmentConfigDTO teamAssignmentConfigDTO = Hibernate.isInitialized(exercise.getTeamAssignmentConfig())
-                ? TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig())
-                : null;
-
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfigDTO = Hibernate.isInitialized(exercise.getPlagiarismDetectionConfig())
-                ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
-
         if (forExport) {
-            teamAssignmentConfigDTO = teamAssignmentConfigDTO == null ? null : teamAssignmentConfigDTO.withoutId();
-            plagiarismDetectionConfigDTO = plagiarismDetectionConfigDTO == null ? null : plagiarismDetectionConfigDTO.withoutId();
             gradingCriterionDTOs = gradingCriterionDTOs == null ? null : gradingCriterionDTOs.stream().map(GradingCriterionDTO::withoutIds).toList();
         }
 
@@ -120,9 +138,9 @@ public record ModelingExerciseResponseDTO(@Schema(requiredMode = Schema.Required
                 exercise.getDifficulty(), exercise.getMode(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getReleaseDate(),
                 exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getAssessmentType(),
                 exercise.getSecondCorrectionEnabled(), exercise.getPresentationScoreEnabled(), exercise.getProblemStatement(), exercise.getDiagramType(),
-                exercise.getExampleSolutionModel(), exercise.getExampleSolutionExplanation(), exercise.getGradingInstructions(), categories, exercise.getChannelName(),
+                exercise.getExampleSolutionModel(), exercise.getExampleSolutionExplanation(), exercise.getGradingInstructions(), categories, settings.channelName(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), context.courseId(), context.courseAccuracyOfScores(), context.course(), context.exerciseGroupId(),
-                context.examId(), context.examPublishResultsDate(), teamAssignmentConfigDTO, gradingCriterionDTOs, competencyLinkDTOs, plagiarismDetectionConfigDTO,
+                context.examId(), context.examPublishResultsDate(), settings.teamAssignmentConfig(), gradingCriterionDTOs, competencyLinkDTOs, settings.plagiarismDetectionConfig(),
                 gradingInstructionFeedbackUsed, exampleSubmissionDTOs, exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(), exerciseVariantGroupDTO);
     }
 }

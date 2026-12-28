@@ -61,8 +61,10 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CreateExerciseVariantGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
@@ -78,6 +80,7 @@ import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 
 class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTest {
 
@@ -105,14 +108,18 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     private final String creationFilePattern = "png, pdf, jPg , r, DOCX";
 
     static FileUploadExerciseInputDTO inputDTO(Exercise exercise) {
+        return inputDTO(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    static FileUploadExerciseInputDTO inputDTO(Exercise exercise, ExerciseSettingsDTO settings) {
         FileUploadExercise fileUploadExercise = (FileUploadExercise) exercise;
-        var teamConfig = initialized(exercise.getTeamAssignmentConfig()) ? FileUploadTeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig()) : null;
-        var plagiarismConfig = initialized(exercise.getPlagiarismDetectionConfig()) ? FileUploadPlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig()) : null;
+        var teamConfig = settings.teamAssignmentConfig() == null ? null : FileUploadTeamAssignmentConfigDTO.of(settings.teamAssignmentConfig());
+        var plagiarismConfig = settings.plagiarismDetectionConfig() == null ? null : FileUploadPlagiarismDetectionConfigDTO.of(settings.plagiarismDetectionConfig());
         var criteria = mapGradingCriteria(exercise);
         var competencyLinks = initialized(exercise.getCompetencyLinks()) ? exercise.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet()) : null;
         Long courseId = exercise.isCourseExercise() ? exercise.getCourseViaExerciseGroupOrCourseMember().getId() : null;
         Long exerciseGroupId = exercise.isExamExercise() ? exercise.getExerciseGroup().getId() : null;
-        return new FileUploadExerciseInputDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(),
+        return new FileUploadExerciseInputDTO(exercise.getId(), exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(),
                 exercise.getCategories(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getMode(),
                 teamConfig, exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
@@ -189,10 +196,9 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         courseUtilService.enableMessagingForCourse(course);
         fileUploadExercise.setFilePattern(creationFilePattern);
         fileUploadExercise.setTitle("new fileupload exercise");
-        fileUploadExercise.setChannelName(channelName);
         gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
-        FileUploadExerciseDTO receivedFileUploadExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise),
-                FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        FileUploadExerciseDTO receivedFileUploadExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises",
+                inputDTO(fileUploadExercise, ExerciseSettingsDTO.NONE.withChannelName(channelName)), FileUploadExerciseDTO.class, HttpStatus.CREATED);
 
         Channel channelFromDB = channelRepository.findChannelByExerciseId(receivedFileUploadExercise.id());
 
@@ -285,16 +291,12 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setTitle("new team file upload exercise");
         fileUploadExercise.setFilePattern(creationFilePattern);
         fileUploadExercise.setMode(ExerciseMode.TEAM);
-        TeamAssignmentConfig teamConfig = new TeamAssignmentConfig();
-        teamConfig.setMinTeamSize(2);
-        teamConfig.setMaxTeamSize(4);
-        fileUploadExercise.setTeamAssignmentConfig(teamConfig);
         PlagiarismDetectionConfig plagiarismConfig = PlagiarismDetectionConfig.createDefault();
         plagiarismConfig.setSimilarityThreshold(75);
-        fileUploadExercise.setPlagiarismDetectionConfig(plagiarismConfig);
+        var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(null, 2, 4), PlagiarismDetectionConfigDTO.of(plagiarismConfig), null);
 
-        FileUploadExerciseDTO createdExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class,
-                HttpStatus.CREATED);
+        FileUploadExerciseDTO createdExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise, settings),
+                FileUploadExerciseDTO.class, HttpStatus.CREATED);
         FileUploadExerciseDTO retrievedExercise = request.get("/api/fileupload/file-upload-exercises/" + createdExercise.id(), HttpStatus.OK, FileUploadExerciseDTO.class);
 
         assertThat(createdExercise.mode()).isEqualTo(ExerciseMode.TEAM);
@@ -313,7 +315,6 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     void createTeamFileUploadExercise_withoutTeamAssignmentConfig_badRequest() throws Exception {
         fileUploadExercise.setId(null);
         fileUploadExercise.setMode(ExerciseMode.TEAM);
-        fileUploadExercise.setTeamAssignmentConfig(null);
         fileUploadExercise.setFilePattern(creationFilePattern);
 
         MockHttpServletResponse response = request.postWithoutResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), HttpStatus.BAD_REQUEST, null);
@@ -760,8 +761,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(2);
         teamAssignmentConfig.setMaxTeamSize(4);
-        teamExercise.setTeamAssignmentConfig(teamAssignmentConfig);
         fileUploadExerciseRepository.save(teamExercise);
+        exerciseUtilService.saveTeamAssignmentConfig(teamExercise, teamAssignmentConfig);
         List<FileUploadExerciseDTO> receivedFileUploadExercises = request.getList("/api/fileupload/courses/" + course.getId() + "/file-upload-exercises", HttpStatus.OK,
                 FileUploadExerciseDTO.class);
 
@@ -846,8 +847,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 HttpStatus.OK);
 
         Channel channel = conversationUtilService.addChannelToExercise(exercise);
-        exercise.setChannelName(channel.getName());
-        ObjectNode updateBody = request.getObjectMapper().valueToTree(UpdateFileUploadExerciseDTO.of(exercise));
+        ObjectNode updateBody = request.getObjectMapper().valueToTree(UpdateFileUploadExerciseDTO.of(exercise, channel.getName()));
         updateBody.putArray("gradingCriteria");
         updateBody.putArray("competencyLinks");
         String endpoint = "/api/fileupload/file-upload-exercises/" + exercise.getId() + (reEvaluate ? "/re-evaluate?deleteFeedback=false" : "");
@@ -1031,8 +1031,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         var exampleSolutionPublicationDate = baseTime.plusHours(4);
         fileUploadExercise.setExampleSolutionPublicationDate(exampleSolutionPublicationDate);
 
-        fileUploadExercise.setChannelName("test-" + UUID.randomUUID().toString().substring(0, 4));
-        var result = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("test-" + UUID.randomUUID().toString().substring(0, 4));
+        var result = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise, settings), FileUploadExerciseDTO.class, HttpStatus.CREATED);
         // The response DTO is reloaded from the database, which stores timestamps with millisecond precision, so the
         // sub-millisecond part of the in-memory value does not survive the round trip.
         assertThat(result.exampleSolutionPublicationDate()).isCloseTo(exampleSolutionPublicationDate, within(1, ChronoUnit.MILLIS));
@@ -1045,31 +1045,15 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setId(null);
         fileUploadExercise.setTitle("new fileupload exercise with invalid config");
         fileUploadExercise.setFilePattern(creationFilePattern);
-        fileUploadExercise.setChannelName("test-channel");
 
-        var config = new PlagiarismDetectionConfig();
-        config.setSimilarityThreshold(-1); // invalid: below 0
-        config.setMinimumScore(50);
-        config.setMinimumSize(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        fileUploadExercise.setPlagiarismDetectionConfig(config);
-
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
-
-        // Test invalid minimumScore
-        config.setSimilarityThreshold(50);
-        config.setMinimumScore(101); // invalid: above 100
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
-
-        // Test invalid minimumSize
-        config.setMinimumScore(50);
-        config.setMinimumSize(-1); // invalid: negative
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
-
-        // Test invalid response period
-        config.setMinimumSize(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(5); // invalid: below 7
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+        var similarityThresholdBelowZero = new PlagiarismDetectionConfigDTO(null, false, false, 7, -1, 50, 50);
+        var minimumScoreAboveHundred = new PlagiarismDetectionConfigDTO(null, false, false, 7, 50, 101, 50);
+        var negativeMinimumSize = new PlagiarismDetectionConfigDTO(null, false, false, 7, 50, 50, -1);
+        var responsePeriodBelowSevenDays = new PlagiarismDetectionConfigDTO(null, false, false, 5, 50, 50, 50);
+        for (var config : List.of(similarityThresholdBelowZero, minimumScoreAboveHundred, negativeMinimumSize, responsePeriodBelowSevenDays)) {
+            request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise, new ExerciseSettingsDTO(null, config, "test-channel")),
+                    FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+        }
     }
 
     @ParameterizedTest
@@ -1107,12 +1091,12 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setFilePattern(",");
         fileUploadExercise = fileUploadExerciseRepository.saveAndFlush(fileUploadExercise);
         var importUrl = "/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId();
-        fileUploadExercise.setChannelName("import-c-source");
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("import-c-source");
         fileUploadExercise.setFilePattern(null);
-        request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise, settings), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
 
         fileUploadExercise.setFilePattern(" C ");
-        var imported = request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        var imported = request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise, settings), FileUploadExerciseDTO.class, HttpStatus.CREATED);
         assertThat(imported.filePattern()).isEqualTo("c");
     }
 
@@ -1123,18 +1107,13 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();
         Course course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         expectedFileUploadExercise.setCourse(course2);
-        expectedFileUploadExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
 
-        var config = new PlagiarismDetectionConfig();
-        config.setSimilarityThreshold(50);
-        config.setMinimumScore(-5); // invalid: negative
-        config.setMinimumSize(50);
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        expectedFileUploadExercise.setPlagiarismDetectionConfig(config);
+        var negativeMinimumScore = new PlagiarismDetectionConfigDTO(null, false, false, 7, 50, -5, 50);
+        var settings = new ExerciseSettingsDTO(null, negativeMinimumScore, "test" + UUID.randomUUID().toString().substring(0, 8));
 
         var sourceExerciseId = expectedFileUploadExercise.getId();
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise), FileUploadExerciseDTO.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId, inputDTO(expectedFileUploadExercise, settings),
+                FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -1150,19 +1129,16 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         courseUtilService.enableMessagingForCourse(course2);
         expectedFileUploadExercise.setCourse(course2);
         expectedFileUploadExercise.setMode(ExerciseMode.TEAM);
-        TeamAssignmentConfig teamConfig = new TeamAssignmentConfig();
-        teamConfig.setMinTeamSize(2);
-        teamConfig.setMaxTeamSize(4);
-        expectedFileUploadExercise.setTeamAssignmentConfig(teamConfig);
         String uniqueChannelName = "test" + UUID.randomUUID().toString().substring(0, 8);
-        expectedFileUploadExercise.setChannelName(uniqueChannelName);
         fileUploadExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, fileUploadExercise, 1)));
 
         var sourceExerciseId = expectedFileUploadExercise.getId();
+        var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(null, 2, 4),
+                PlagiarismDetectionConfigDTO.of(exerciseUtilService.plagiarismDetectionConfigOf(sourceExerciseId)), uniqueChannelName);
         FileUploadExerciseDTO importedFileUploadExerciseDTO = request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExerciseId,
-                inputDTO(expectedFileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+                inputDTO(expectedFileUploadExercise, settings), FileUploadExerciseDTO.class, HttpStatus.CREATED);
         FileUploadExercise importedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(importedFileUploadExerciseDTO.id());
-        FileUploadExerciseDTO expectedFileUploadExerciseDTO = FileUploadExerciseDTO.of(expectedFileUploadExercise);
+        FileUploadExerciseDTO expectedFileUploadExerciseDTO = FileUploadExerciseDTO.of(expectedFileUploadExercise, settings);
         // File upload exercises are always assessed manually
         assertThat(importedFileUploadExerciseDTO.assessmentType()).isEqualTo(AssessmentType.MANUAL);
         assertThat(importedFileUploadExerciseDTO.mode()).isEqualTo(ExerciseMode.TEAM);
@@ -1196,13 +1172,10 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         sourceExercise.setDueDate(null);
         sourceExercise.setAssessmentDueDate(null);
         sourceExercise.setMode(ExerciseMode.TEAM);
-        TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
-        teamAssignmentConfig.setMinTeamSize(2);
-        teamAssignmentConfig.setMaxTeamSize(4);
-        sourceExercise.setTeamAssignmentConfig(teamAssignmentConfig);
+        var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(null, 2, 4), null, null);
 
         FileUploadExerciseDTO importedExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + sourceExercise.getId(),
-                inputDTO(sourceExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+                inputDTO(sourceExercise, settings), FileUploadExerciseDTO.class, HttpStatus.CREATED);
 
         assertThat(importedExercise.course()).isNull();
         assertThat(importedExercise.exerciseGroup()).isNotNull();
@@ -1350,10 +1323,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
     void getFileUploadExercise_routesEnforceKindAndCurrentDatabaseRoles() throws Exception {
         fileUploadExercise.setMode(ExerciseMode.TEAM);
         fileUploadExercise = fileUploadExerciseRepository.save(fileUploadExercise);
-        var teamSettings = new TeamAssignmentConfig();
-        teamSettings.setMinTeamSize(2);
-        teamSettings.setMaxTeamSize(4);
-        teamAssignmentConfigRepository.applyTo(fileUploadExercise, teamSettings);
+        teamAssignmentConfigRepository.applyTo(fileUploadExercise.getId(), new TeamAssignmentConfigDTO(null, 2, 4));
         var examExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
         var examCourse = examExercise.getExerciseGroup().getExam().getCourse();
         String courseUrl = "/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId();

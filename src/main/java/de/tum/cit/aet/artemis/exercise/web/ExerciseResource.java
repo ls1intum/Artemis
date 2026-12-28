@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDetailsExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -214,9 +216,8 @@ public class ExerciseResource {
         if (!exercise.isVisibleToStudents()) {
             throw new AccessForbiddenException();
         }
-        teamAssignmentConfigRepository.attachTo(exercise);
         exercise.filterSensitiveInformation();
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, teamAssignmentConfigRepository.loadFor(exercise)));
     }
 
     /**
@@ -270,9 +271,8 @@ public class ExerciseResource {
     }
 
     private ResponseEntity<ExerciseResponseDTO> exerciseForStaff(Exercise exercise) {
-        teamAssignmentConfigRepository.attachTo(exercise);
         exercise.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, teamAssignmentConfigRepository.loadFor(exercise)));
     }
 
     /**
@@ -331,6 +331,7 @@ public class ExerciseResource {
     public ResponseEntity<ExerciseResponseDTO> getExerciseForAssessmentDashboard(@PathVariable Long exerciseId) {
         User user = userRepository.getUserWithAuthorities();
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
+        TeamAssignmentConfigDTO teamAssignmentConfig = null;
 
         if (exercise instanceof ProgrammingExercise) {
             // Programming exercises with only automatic assessment should *NOT* be
@@ -340,10 +341,9 @@ public class ExerciseResource {
                         "programmingExerciseWithOnlyAutomaticAssessment");
             }
             exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationCategoriesElseThrow(exerciseId);
-            teamAssignmentConfigRepository.attachTo(exercise);
+            teamAssignmentConfig = teamAssignmentConfigRepository.loadFor(exercise);
         }
-        // after the reload above, which answers from its own persistence context and carries no configuration
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
 
         ExamAssessmentDates examAssessmentDates = null;
         if (exercise.isExamExercise()) {
@@ -366,7 +366,7 @@ public class ExerciseResource {
             tutorParticipation.setStatus(TutorParticipationStatus.TRAINED);
         }
         exercise.setTutorParticipations(Set.of(tutorParticipation));
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, examAssessmentDates));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, teamAssignmentConfig, athenaConfig, examAssessmentDates));
     }
 
     /**
@@ -485,8 +485,8 @@ public class ExerciseResource {
         CourseRole minimum = exercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT;
         var user = authCheckService.getCurrentUserWithCourseAccessElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), minimum);
         Long assignedTeamId = exerciseService.findAssignedTeamIds(List.of(exercise), user.id()).get(exerciseId);
-        // the page offers the AI feedback request based on these, and the config is lazy
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
+        // the page offers the AI feedback request based on these settings
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
 
         var participations = participationService.findStudentDetails(exercise, user.id());
 
@@ -505,8 +505,8 @@ public class ExerciseResource {
         BuildTimeWindow buildTimeWindow = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId)
                 : null;
         SubmissionPolicy submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exerciseId) : null;
-        return ResponseEntity
-                .ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, assignedTeamId, buildTimeWindow, submissionPolicy, participations), plagiarismCaseInfo));
+        return ResponseEntity.ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, athenaConfig, assignedTeamId, buildTimeWindow, submissionPolicy, participations),
+                plagiarismCaseInfo));
     }
 
     /**

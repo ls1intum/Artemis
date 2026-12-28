@@ -1550,7 +1550,7 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
-      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
         id, secondCorrectionEnabled]
     TextSubmissionResponseDTO:
       type: object
@@ -1737,11 +1737,7 @@ components:
         enrollmentEnabled: {type: boolean}
         unenrollmentEnabled: {type: boolean}
         onboardingDone: {type: boolean}
-        athenaGradingFeedbackEnabled: {type: boolean}
-        athenaFormativeFeedbackEnabled: {type: boolean}
         learningPathsEnabled: {type: boolean}
-        gradeRelevant: {type: boolean}
-        dataRetentionHold: {type: boolean}
         color: {type: string}
         courseIcon: {type: string}
         enrollmentConfirmationMessage: {type: string}

@@ -79,8 +79,7 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(persisted);
         athenaConfig.setGradingFeedbackEnabled(enabled);
-        persisted.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(persisted);
+        courseUtilService.saveWithAthenaConfig(persisted, athenaConfig);
     }
 
     private CourseAthenaConfigDTO updateAthenaConfig(CourseAthenaConfigUpdateDTO update) throws Exception {
@@ -161,7 +160,7 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         assertThat(updated.description()).isEqualTo("Unrelated description change");
         // The response must still report the stored flag, so the client does not cache a course that claims Athena is off
         assertThat(updated.athenaGradingFeedbackEnabled()).isTrue();
-        assertThat(courseAthenaConfigRepository.findByCourseId(course.getId()).orElseThrow().isGradingFeedbackEnabled()).isTrue();
+        assertThat(courseAthenaConfigRepository.findConfigByCourseId(course.getId()).orElseThrow().gradingFeedbackEnabled()).isTrue();
         verify(instanceMessageSendService, never()).sendProgrammingExerciseSchedule(programmingExercise.getId());
         verify(instanceMessageSendService, never()).sendTextExerciseSchedule(textExercise.getId());
     }

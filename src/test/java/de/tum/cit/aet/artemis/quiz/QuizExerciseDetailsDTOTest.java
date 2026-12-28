@@ -58,7 +58,7 @@ class QuizExerciseDetailsDTOTest {
         quiz.setId(4L);
         quiz.setExerciseGroup(group);
 
-        for (var details : List.of(QuizExerciseDetailsDTO.of(quiz), QuizExerciseDetailsDTO.of(quiz, true), QuizExerciseDetailsDTO.of(quiz, true, true, false, false))) {
+        for (var details : List.of(QuizExerciseDetailsDTO.of(quiz), QuizExerciseDetailsDTO.of(quiz, true), QuizExerciseDetailsDTO.of(quiz, null, true, true, false, false))) {
             var json = JsonObjectMapper.get().valueToTree(details);
             assertThat(json.path("exerciseGroup").path("id").asLong()).isEqualTo(group.getId());
             assertThat(json.path("exerciseGroup").path("exam").path("id").asLong()).isEqualTo(exam.getId());
@@ -67,7 +67,7 @@ class QuizExerciseDetailsDTOTest {
             assertThat(json.path("exerciseGroup").path("exam").has("title")).isFalse();
             assertThat(json.path("course").path("id").asLong()).as("the existing flattened course remains available").isEqualTo(course.getId());
         }
-        var json = JsonObjectMapper.get().valueToTree(QuizExerciseDetailsDTO.of(quiz, true, true, false, false));
+        var json = JsonObjectMapper.get().valueToTree(QuizExerciseDetailsDTO.of(quiz, null, true, true, false, false));
         assertThat(json.path("isEditable").asBoolean()).isTrue();
         assertThat(json.path("quizEnded").asBoolean()).isTrue();
         assertThat(json.path("canBeEvaluated").asBoolean()).isFalse();

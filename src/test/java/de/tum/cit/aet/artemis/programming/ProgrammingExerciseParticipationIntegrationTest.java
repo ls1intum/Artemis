@@ -65,7 +65,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
@@ -1372,8 +1371,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
      * drops them from the entity payload and from the projection alike. {@link #populateEveryCourseScalar} therefore
      * gives every nullable course scalar a value first, so the key set below is exact rather than incidental.
      * <p>
-     * The keys are the complete serializable scalar set of the {@code Course} entity. Its associations and its
-     * {@code @Transient} dashboard counters are absent by design; see {@code ProgrammingExerciseCourseDTO}.
+     * The keys are the complete serializable scalar set of the {@code Course} entity. Its associations, its settings with
+     * a table of their own and its member counts are absent by design; see {@code ProgrammingExerciseCourseDTO}.
      *
      * @param course the parsed course node
      */
@@ -1381,9 +1380,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(course).containsOnlyKeys("id", "title", "description", "shortName", "startDate", "endDate", "enrollmentStartDate", "enrollmentEndDate", "unenrollmentEndDate",
                 "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "courseInformationSharingConfiguration", "maxComplaints", "maxTeamComplaints",
                 "maxComplaintTimeDays", "maxRequestMoreFeedbackTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled",
-                "requestMoreFeedbackEnabled", "accuracyOfScores", "presentationScore", "enrollmentEnabled", "unenrollmentEnabled", "onboardingDone", "athenaGradingFeedbackEnabled",
-                "athenaFormativeFeedbackEnabled", "learningPathsEnabled", "gradeRelevant", "dataRetentionHold", "color", "courseIcon", "enrollmentConfirmationMessage",
-                "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
+                "requestMoreFeedbackEnabled", "accuracyOfScores", "presentationScore", "enrollmentEnabled", "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled",
+                "color", "courseIcon", "enrollmentConfirmationMessage", "courseArchivePath", "maxPoints", "timeZone", "courseInformationSharingMessagingCodeOfConduct");
         assertThat(course.get("color")).isEqualTo(COURSE_COLOR);
         assertThat(course.get("courseIcon")).isEqualTo(COURSE_ICON_PATH);
         assertThat(course.get("enrollmentConfirmationMessage")).isEqualTo(COURSE_ENROLLMENT_CONFIRMATION_MESSAGE);
@@ -1429,11 +1427,6 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         course.setEnrollmentEnabled(true);
         course.setUnenrollmentEnabled(true);
         course.setOnboardingDone(true);
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setCourse(course);
-        athenaConfig.setGradingFeedbackEnabled(true);
-        athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
         course.setColor(COURSE_COLOR);
         course.setCourseIcon(COURSE_ICON_PATH);
         course.setEnrollmentConfirmationMessage(COURSE_ENROLLMENT_CONFIRMATION_MESSAGE);
@@ -1441,7 +1434,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         course.setMaxPoints(120);
         course.setTimeZone(COURSE_TIME_ZONE);
         course.setCourseInformationSharingMessagingCodeOfConduct(COURSE_CODE_OF_CONDUCT);
-        return courseUtilService.saveWithConfigurations(course);
+        return courseRepository.save(course);
     }
 
     /**
