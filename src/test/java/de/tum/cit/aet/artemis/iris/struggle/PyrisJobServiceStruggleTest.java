@@ -11,8 +11,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -28,10 +26,9 @@ import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
  * cross-contaminate.
  *
  * <p>
- * Serialised, because two of these tests rewrite singleton state every other method shares, restored in a finally
- * block that does nothing for a sibling already running inside the window.
+ * Two of these tests rewrite singleton state that every other method shares. The resource lock of the base class runs
+ * the tests one after the other, so none of them sees the changed state of another one.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class PyrisJobServiceStruggleTest extends AbstractIrisIntegrationTest {
 
     @Autowired

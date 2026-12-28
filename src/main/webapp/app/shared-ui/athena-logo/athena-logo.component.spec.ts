@@ -11,8 +11,8 @@ describe('AthenaLogoComponent', () => {
         return fixture.nativeElement.querySelector('img');
     }
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({ imports: [AthenaLogoComponent] }).compileComponents();
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [AthenaLogoComponent] }).compileComponents();
 
         fixture = TestBed.createComponent(AthenaLogoComponent);
         componentRef = fixture.componentRef;

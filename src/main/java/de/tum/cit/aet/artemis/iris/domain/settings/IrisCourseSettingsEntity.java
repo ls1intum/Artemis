@@ -8,8 +8,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
@@ -18,7 +16,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "course_iris_settings")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisCourseSettingsEntity {
 
     @Id

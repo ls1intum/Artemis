@@ -496,14 +496,14 @@ describe('QuizQuestionListEditExistingComponent', () => {
     });
 
     describe('add existing questions', () => {
-        it('should call addQuestions', () => {
+        it('should call addQuestions', async () => {
             const question0 = new MultipleChoiceQuestion();
             question0.exportQuiz = true;
             const question1 = new MultipleChoiceQuestion();
             question1.exportQuiz = false;
             component.existingQuestions.set([question0, question1]);
             const addQuestionsSpy = vi.spyOn(component, 'addQuestions').mockResolvedValue(undefined);
-            component.addExistingQuestions();
+            await component.addExistingQuestions();
             expect(addQuestionsSpy).toHaveBeenCalledExactlyOnceWith([question0]);
         });
     });

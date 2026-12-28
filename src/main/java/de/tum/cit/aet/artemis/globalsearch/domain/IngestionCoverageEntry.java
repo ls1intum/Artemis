@@ -13,8 +13,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.globalsearch.dto.IngestionTypeCountDTO;
@@ -32,7 +30,6 @@ import de.tum.cit.aet.artemis.globalsearch.dto.IngestionTypeCountDTO;
 @AggregateRoot("Derived read model keyed by a plain course id with no foreign key; the recompute reconciles it with the current courses.")
 @Entity
 @Table(name = "ingestion_coverage")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IngestionCoverageEntry extends DomainObject {
 
     @Column(name = "course_id", nullable = false, unique = true)

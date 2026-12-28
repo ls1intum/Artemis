@@ -10,7 +10,7 @@ import { Commands } from '../../../support/commands';
 import { expectNoScrollPastApollonCanvas, newBrowserPage } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
+const course = SEED_COURSES.exerciseAssessment;
 
 test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
     let modelingExercise: ModelingExercise;
@@ -23,8 +23,7 @@ test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
         await Commands.login(page, admin);
         modelingExercise = await exerciseAPIRequests.createModelingExercise({ course });
         await Commands.login(page, studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
-        const participation = await response.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
         participationId = participation.id;
         await exerciseAPIRequests.makeModelingExerciseSubmission(modelingExercise.id!, participation);
         await Commands.login(page, instructor);
@@ -34,9 +33,8 @@ test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
     });
 
     test.describe.serial('Handling complaints', () => {
-        test('Tutor can assess a submission', async ({ login, page, courseManagement, exerciseAssessment, modelingExerciseAssessment, toggleSidebar }) => {
-            await login(tutor, '/courses');
-            await courseManagement.openSubmissionsForExerciseAndCourse(course.id!, modelingExercise.id!);
+        test('Tutor can assess a submission', async ({ login, page, exerciseAssessment, modelingExerciseAssessment, toggleSidebar }) => {
+            await login(tutor, `/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/participations`);
             await toggleSidebar();
             await expect(page.getByRole('columnheader', { name: 'Participation ID', exact: true })).toBeVisible();
             await expect(page.getByRole('cell', { name: String(participationId), exact: true })).toBeVisible();
@@ -53,7 +51,7 @@ test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
             await modelingExerciseAssessment.assessComponent(2, 'Good');
             await modelingExerciseAssessment.clickNextAssessment();
             await modelingExerciseAssessment.assessComponent(0, 'Unnecessary');
-            await modelingExerciseAssessment.submit();
+            expect((await modelingExerciseAssessment.submit()).status()).toBe(200);
         });
 
         test('Student can view the assessment and complain', async ({
@@ -86,7 +84,8 @@ test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
             // contains complaints from other assessment tests, so opening the first one races them and can open
             // an already-handled complaint whose response editor stays disabled.
             await courseAssessment.showTheComplaint(modelingExercise.title);
-            await modelingExerciseAssessment.rejectComplaint('You are wrong.', false);
+            const response = await modelingExerciseAssessment.rejectComplaint('You are wrong.', false);
+            expect(response.status()).toBe(200);
         });
     });
 

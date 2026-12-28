@@ -25,8 +25,8 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
     let comp: StructuredGradingInstructionsAssessmentLayoutComponent;
     let fixture: ComponentFixture<StructuredGradingInstructionsAssessmentLayoutComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 MockDirective(TumAetUiTooltipDirective),
                 FaIconComponent,
@@ -36,14 +36,12 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
                 MockPipe(ArtemisTranslatePipe),
             ],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, { provide: TumAetUiDialogService, useClass: MockDialogService }, provideHttpClient()],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(StructuredGradingInstructionsAssessmentLayoutComponent);
-                comp = fixture.componentInstance;
-                fixture.componentRef.setInput('readonly', undefined);
-                fixture.componentRef.setInput('criteria', undefined);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(StructuredGradingInstructionsAssessmentLayoutComponent);
+        comp = fixture.componentInstance;
+        fixture.componentRef.setInput('readonly', undefined);
+        fixture.componentRef.setInput('criteria', undefined);
     });
 
     it('should initialize', () => {

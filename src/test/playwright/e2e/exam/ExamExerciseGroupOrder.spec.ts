@@ -5,7 +5,7 @@ import { generateUUID } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The order of the exercise groups is the order in which students find the exercises in their exam. An instructor changes it with the
@@ -14,10 +14,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam exercise group order', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** The titles of the groups in the order in which the page lists them. */
     async function listedGroupTitles(page: Page): Promise<string[]> {

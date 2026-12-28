@@ -110,7 +110,6 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Bonus` | GradingScale `bonus_to_grading_scale_id` | Required | No |  |
 | `Complaint` | Result `result_id` | Required | No | Complainant is a student or a team; both columns are nullable. |
 | `ComplaintResponse` | Complaint `complaint_id` | Required | No |  |
-| `ExampleSubmission` | Exercise `exercise_id` | Required | No |  |
 | `Feedback` | Result `result_id` | Required | No | Cascades. |
 | `FeedbackMessage` | — | Root | No | Reference data. |
 | `GradeStep` | GradingScale `grading_scale_id` | Required | No |  |
@@ -134,7 +133,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `CompetencyProgress` | Competency `competency_id` and User `user_id` | Required (all) | No |  |
 | `CompetencyRelation` | Competency head and tail | Required (all) | No | Cascades on both. |
 | `CourseLearnerProfile` | Course `course_id` and LearnerProfile `learner_profile_id` | Required (all) | No |  |
-| `KnowledgeArea` | KnowledgeArea `parent_id` | Optional | **Yes** | Self-referencing tree; a null parent is a legitimate root. |
+| `KnowledgeArea` | — | Root | No | Server-wide catalogue. The areas form a tree: a top-level area has no parent, a nested one is deleted together with its parent. |
 | `LearnerProfile` | User `user_id` | Required | No | Unique per account, cascades on account deletion. |
 | `LearningPath` | Course `course_id` and User `user_id` | Required (all) | No | Cascades on both. |
 | `PracticeLog` | PracticeSession `practice_session_id` | Required | No | Cascades. |
@@ -204,8 +203,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Exercise` and 5 subclasses | Course `course_id` or ExerciseGroup `exercise_group_id` | Required (check constraint) | No | `CHECK_EXERCISE_COURSE_OR_EXERCISE_GROUP`. |
 | `ExerciseVariantGroup` | Course `course_id` | Required | No | The key lives on the group, so a course-less group cannot be written. |
 | `ExerciseVersion` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. |
-| `Participation` and 4 subclasses | Exercise `exercise_id` | Optional | **Yes** | Nullable. Template and solution participations are reached from the exercise instead. |
-| `Submission` and 5 subclasses | Participation `participation_id` | Optional | **Yes** | Nullable. |
+| `Participation` and 5 subclasses | Exercise `exercise_id` | Required | No | On PostgreSQL, a partial unique index allows one template and one solution participation per exercise. |
+| `Submission` and 5 subclasses | Participation `participation_id` | Required | No | The submission of an example belongs to an `ExampleParticipation`. |
 | `SubmissionVersion` | Submission `submission_id` | Required | No | Cascades on submission deletion. |
 | `Team` | Exercise `exercise_id` | Required | No |  |
 | `TeamAssignmentConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no mapped association to it. |
@@ -284,7 +283,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 
 | Entity | Belongs to | Parent required | Orphan possible | Notes |
 | --- | --- | --- | --- | --- |
-| `ApollonDiagram` | — | Root | No | Stores a course id as a plain column with no foreign key. |
+| `ApollonDiagram` | Course `course_id` | Required | No |  |
 
 ### Notification
 
@@ -308,7 +307,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `PlagiarismDetectionConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no mapped association to it. |
 | `PlagiarismResult` | Exercise `exercise_id` | Required | No |  |
 | `PlagiarismSubmission` | PlagiarismComparison `plagiarism_comparison_id` | Required | No | Cascades. `comparison_side` says which half of the pair it is; the plagiarism case is a reference, not a parent. |
-| `PlagiarismSubmissionElement` | PlagiarismSubmission `plagiarism_submission_id` | Optional | **Yes** | Nullable, though it cascades when set. |
+| `PlagiarismSubmissionElement` | PlagiarismSubmission `plagiarism_submission_id` | Required | No |  |
 
 ### Presentation
 
@@ -330,12 +329,12 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Ide` | — | Root | No | Reference data. |
 | `StudentGitToken` | Participation `participation_id` and User `user_id` | Required (all) | No |  |
 | `ProgrammingExerciseBuildConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no association to it. |
-| `ProgrammingExerciseBuildStatistics` | — | Root | No | Keyed by exercise id as a plain column with no foreign key. |
+| `ProgrammingExerciseBuildStatistics` | Exercise `exercise_id` | Required | No |  |
 | `ProgrammingExerciseTask` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `ProgrammingExerciseTestCase` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `StaffGitToken` | Exercise `exercise_id` and User `user_id` | Required | No |  |
 | `StaticCodeAnalysisCategory` | ProgrammingExercise `exercise_id` | Required | No |  |
-| `SubmissionPolicy` and 2 subclasses | Exercise `exercise.submission_policy_id` | Held by the parent | **Yes** | The exercise points at it; nothing points back. |
+| `SubmissionPolicy` and 2 subclasses | ProgrammingExercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no association to it. |
 | `UserIdeMapping` | Ide `ide_id` and User `user_id` | Required (all) | No |  |
 | `UserSshPublicKey` | User `user_id` | Required | No |  |
 | `UserVCSAccessToken` | User `user_id` | Required | No | Cascades on user deletion. |
@@ -356,7 +355,6 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 
 | Entity | Belongs to | Parent required | Orphan possible | Notes |
 | --- | --- | --- | --- | --- |
-| `TextAssessmentEvent` | — | Root | No | Analytics event; ids are plain columns with no foreign key. |
 | `TextBlock` | TextSubmission `submission_id` | Required | No |  |
 
 ### Tutorial group
@@ -396,7 +394,6 @@ the migration will apply.
 ```sql
 SELECT 'attachment.attachment_unit_id'              AS column_checked, COUNT(*) AS orphans FROM attachment                     WHERE attachment_unit_id IS NULL
 UNION ALL SELECT 'data_export.user_id',                        COUNT(*) FROM data_export                    WHERE user_id IS NULL
-UNION ALL SELECT 'example_submission.exercise_id',             COUNT(*) FROM example_submission             WHERE exercise_id IS NULL
 UNION ALL SELECT 'exercise_variant_group.course_id',           COUNT(*) FROM exercise_variant_group         WHERE course_id IS NULL
 UNION ALL SELECT 'grading_criterion.exercise_id',              COUNT(*) FROM grading_criterion              WHERE exercise_id IS NULL
 UNION ALL SELECT 'grading_instruction.grading_criterion_id',   COUNT(*) FROM grading_instruction            WHERE grading_criterion_id IS NULL
@@ -496,7 +493,19 @@ UNION ALL SELECT 'plagiarism_detection_config no exercise points at', COUNT(*)
   FROM plagiarism_detection_config p WHERE NOT EXISTS (SELECT 1 FROM exercise e WHERE e.plagiarism_detection_config_id = p.id);
 ```
 
-The last seven rows read the pointer a course used to carry to its tutorial groups configuration, its online
+These three apply to every database that has not run the migration requiring the parents of the build
+statistics, the diagrams and the plagiarism submission elements:
+
+```sql
+SELECT 'programming_exercise_build_statistics of no exercise' AS what, COUNT(*) AS rows_affected
+  FROM programming_exercise_build_statistics s WHERE NOT EXISTS (SELECT 1 FROM exercise e WHERE e.id = s.exercise_id)
+UNION ALL SELECT 'apollon_diagram of no course', COUNT(*)
+  FROM apollon_diagram d WHERE NOT EXISTS (SELECT 1 FROM course c WHERE c.id = d.course_id)
+UNION ALL SELECT 'plagiarism_submission_element of no submission', COUNT(*)
+  FROM plagiarism_submission_element WHERE plagiarism_submission_id IS NULL;
+```
+
+The last seven rows of the first query read the pointer a course used to carry to its tutorial groups configuration, its online
 course configuration, its Athena configuration and its course configuration, and the pointer an exercise used to
 carry to its team assignment configuration and its plagiarism detection configuration, so they apply to a database
 that has not been upgraded yet. The old mapping never removed a configuration that an update replaced, so the last
@@ -517,17 +526,13 @@ name.
 
 ## Where orphans are still possible
 
-Of the 176 tables behind the 215 entities, 113 have a required parent, 29 are roots by design, 23 are
+Of the 174 tables behind the 214 entities, 118 have a required parent, 27 are roots by design, 23 are
 join entities whose parents are all required and five carry a check constraint over alternative
-parents. That leaves **6 tables where the schema permits an orphan**, in two shapes.
+parents. That leaves **one table where the schema permits an orphan**: `BuildPlan`.
 
 ### An owning foreign key that is nullable
 
-`Participation`, `Submission`, `PlagiarismSubmissionElement` and `KnowledgeArea`.
-
-`KnowledgeArea` is held open by the model rather than by old data: it is a tree, so a null parent
-means a root node. The other three hold rows today that carry no evidence of which parent they
-belonged to, so a constraint needs a decision about those rows before a migration.
+No table is left in this group.
 
 `Feedback.result` and `QuizQuestion.exercise` used to be here and are now required. Both needed a
 decision beyond the rows. Feedback naming no result is listed by nothing and carries no evidence of
@@ -535,20 +540,35 @@ which result it was written for, so the migration deletes it before requiring th
 questions naming no exercise were reachable only through submitted answers whose submissions had
 themselves lost their participation, so settling them meant settling those rows too.
 
+`Submission.participation` is required as well. The submissions of examples had no participation, so
+a lost submission looked exactly like a valid example. An example is an `ExampleParticipation` of its
+exercise now, and the migration deletes the submissions that belong to neither.
+
+`Participation.exercise` is required for every kind of participation. The exercise used to point at its
+template and solution participation, and those two named no exercise. They now name it like the
+participation of a student, and `ProgrammingExercise` maps them as two lazy collections with at most one
+element. The migration deletes the participations that belong to no exercise.
+
+As a consequence, all five kinds of participations of an exercise share the column `exercise_id`. A query
+that counts or lists the work of students therefore selects `StudentParticipation`, or limits the type to
+`StudentParticipation` and `ProgrammingExerciseStudentParticipation`.
+
 That retires a whole category of the admin cleanup page. Three of its entries asked what hangs off
 feedback naming no result — the feedback itself, its long feedback text and its text blocks — and
 each can now only ever answer nothing, so the queries behind them go with the constraint rather than
-reporting an empty category forever. The operation keeps the rows that still find something: scores
-naming neither a student nor a team, and everything hanging off a result that has lost its
-submission or participation, which is a different orphan and still reachable.
+reporting an empty category forever. The entries for results that lost their submission or participation
+went the same way when both columns became required. The operation keeps the one entry that still finds
+something: feedback messages that no feedback references.
 
-### One-to-one where the parent holds the pointer
+### A pointer that only the parent holds
 
-Two tables have no foreign key of their own. Nothing in the schema connects them to anything, and
-the only thing keeping them reachable is a nullable column on the parent: `SubmissionPolicy` and
-`BuildPlan`.
+`BuildPlan` has no foreign key of its own. Nothing in the schema connects it to anything, and the
+only thing keeping it reachable is a nullable column on the programming exercise. It is shared rather
+than owned: several programming exercises point at one build plan, so there is no single parent for it
+to name, and "at least one exercise still points at this row" is not a foreign key. It needs a cleanup
+instead.
 
-Moving the key onto the configuration is the fix, and it costs more than the migration. **The
+In a one-to-one, moving the key onto the child is the fix, and it costs more than the migration. **The
 parent-side association has to go with it**, not merely become `mappedBy`: the non-owning side of a
 `@OneToOne` cannot be lazy, so Hibernate issues a select per configuration to decide between null
 and a proxy. Leaving four such associations on `Course` turns one query for a course into five,
@@ -571,15 +591,13 @@ and a row that a failed creation left out, or that a node still running the prev
 the exercise during a rolling deployment, reads as the defaults in the Metis module, which inserts it before it first
 writes one: saving the Metis settings or a tutorial-group window calls `MetisExerciseConfigRepository.ensureExistsFor`.
 
-Two of them carry a further constraint. `BuildPlan` is shared rather than owned: several
-programming exercises point at one build plan, so there is no single parent for it to name, and "at
-least one exercise still points at this row" is not a foreign key — it needs a cleanup instead.
-`SubmissionPolicy` is written while a programming exercise is being created, before the exercise
-row exists, so moving its key means the exercise has to be saved first, reversing an order the
-creation path relies on in roughly a hundred places.
+`SubmissionPolicy` is the optional case: an exercise has at most one, so no default row exists and an empty slot
+means that the exercise has no policy. The creation and the import store the requested policy with
+`SubmissionPolicyRepository.createFor` once the exercise exists. Changing the type of a policy needs a new row, which
+`replaceFor` puts in the place of the previous one.
 
-`ScienceEvent.resourceId`, `ApollonDiagram.courseId` and `ProgrammingExerciseBuildStatistics` hold
-untyped pointers with no foreign key, which is why they are listed as roots above: there is no
+`ScienceEvent.resourceId` is an untyped pointer with no foreign key, because the resource it names
+depends on the kind of event. That is why the event is listed as a root above: there is no
 relationship to enforce.
 
 ## When adding an entity

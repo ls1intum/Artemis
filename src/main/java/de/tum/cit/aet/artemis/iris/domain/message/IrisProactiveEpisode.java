@@ -10,8 +10,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -39,7 +37,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "iris_proactive_episode")
-@JsonIgnoreProperties(ignoreUnknown = true)
 public class IrisProactiveEpisode extends DomainObject {
 
     /**

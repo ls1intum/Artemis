@@ -26,10 +26,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.assessment.config.FeedbackConfiguration;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -41,7 +37,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
  */
 @Entity
 @Table(name = "feedback")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Feedback extends DomainObject {
 
     public static final int MAX_REFERENCE_LENGTH = 2000;
@@ -71,7 +66,6 @@ public class Feedback extends DomainObject {
     private boolean hasLongFeedbackText = false;
 
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore // important, data should only be requested explicitly
     private Set<LongFeedbackText> longFeedbackText = new HashSet<>();
 
     /**
@@ -84,14 +78,10 @@ public class Feedback extends DomainObject {
     /**
      * Reference to the test case, TRANSIENT: persisted automatic test feedback lives in the
      * {@link TestCaseFeedback} table (which owns the test_case_id column). This field only carries the
-     * test case on synthesized legacy views for serialization (see ProgrammingFeedbackSynthesizerService)
+     * test case on synthesized legacy views for the client (see ProgrammingFeedbackSynthesizerService)
      * and on in-memory feedback during grading-related computations.
      */
-    // NOTE: Helper variable name must be different from the getter name, so that Jackson ignores the
-    // @Transient annotation (the test case must still be serialized on the synthesized feedback views;
-    // the client renders test names from it), but Hibernate still respects it
     @Transient
-    @JsonIgnoreProperties({ "tasks", "exercise" })
     private ProgrammingExerciseTestCase testCaseTransient;
 
     /**
@@ -117,7 +107,6 @@ public class Feedback extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "result_id", nullable = false)
-    @JsonIgnoreProperties("feedbacks")
     @Parent
     private Result result;
 
@@ -243,7 +232,6 @@ public class Feedback extends DomainObject {
         this.hasLongFeedbackText = hasLongFeedbackText;
     }
 
-    @JsonIgnore
     public Optional<LongFeedbackText> getLongFeedback() {
         return getLongFeedbackText().stream().findAny();
     }
@@ -259,7 +247,6 @@ public class Feedback extends DomainObject {
      *
      * @return The long feedback this feedback is attached to.
      */
-    @JsonIgnore
     public Set<LongFeedbackText> getLongFeedbackText() {
         return longFeedbackText;
     }
@@ -367,12 +354,10 @@ public class Feedback extends DomainObject {
         return visibility;
     }
 
-    @JsonIgnore
     public boolean isAfterDueDate() {
         return this.visibility == Visibility.AFTER_DUE_DATE;
     }
 
-    @JsonIgnore
     public boolean isInvisible() {
         return this.visibility == Visibility.NEVER;
     }
@@ -431,7 +416,6 @@ public class Feedback extends DomainObject {
      *
      * @return true if it is static code analysis feedback else false
      */
-    @JsonIgnore
     public boolean isStaticCodeAnalysisFeedback() {
         return this.text != null && this.text.startsWith(STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER) && this.type == FeedbackType.AUTOMATIC;
     }
@@ -441,7 +425,6 @@ public class Feedback extends DomainObject {
      *
      * @return true if it is submission policy feedback else false
      */
-    @JsonIgnore
     public boolean isSubmissionPolicyFeedback() {
         return this.text != null && this.text.startsWith(SUBMISSION_POLICY_FEEDBACK_IDENTIFIER) && this.type == FeedbackType.AUTOMATIC;
     }
@@ -451,7 +434,6 @@ public class Feedback extends DomainObject {
      *
      * @return true if it is a test feedback else false
      */
-    @JsonIgnore
     public boolean isTestFeedback() {
         return this.type == FeedbackType.AUTOMATIC && !isStaticCodeAnalysisFeedback() && !isSubmissionPolicyFeedback();
     }
@@ -462,7 +444,6 @@ public class Feedback extends DomainObject {
      *
      * @return true if it is a manual feedback else false
      */
-    @JsonIgnore
     public boolean isManualFeedback() {
         return this.type == FeedbackType.MANUAL || this.type == FeedbackType.MANUAL_UNREFERENCED;
     }
@@ -476,7 +457,6 @@ public class Feedback extends DomainObject {
      * @return true if this feedback is a synthesized view of a typed automatic feedback row
      * @see de.tum.cit.aet.artemis.core.config.Constants#SYNTHETIC_FEEDBACK_ID_STRIDE
      */
-    @JsonIgnore
     public boolean isSynthesizedView() {
         return getId() != null && getId() < 0;
     }
@@ -487,7 +467,6 @@ public class Feedback extends DomainObject {
      *
      * @return The Artemis static code analysis category to which this feedback belongs
      */
-    @JsonIgnore
     public String getStaticCodeAnalysisCategory() {
         if (isStaticCodeAnalysisFeedback()) {
             return this.getText().substring(Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER.length());
@@ -502,7 +481,6 @@ public class Feedback extends DomainObject {
      * @param gradingInstructions empty grading instruction Map to collect the used gradingInstructions
      * @return calculated total score from feedback elements set by SGI
      */
-    @JsonIgnore
     public double computeTotalScore(double inputScore, Map<Long, Integer> gradingInstructions) {
         double totalScore = inputScore;
         if (gradingInstructions.get(getGradingInstruction().getId()) != null) {

@@ -17,9 +17,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -28,7 +25,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "text_block")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TextBlock implements Serializable {
 
     @Serial
@@ -59,11 +55,9 @@ public class TextBlock implements Serializable {
 
     // There is a foreign key on delete set null
     @OneToOne
-    @JsonIgnore
     private Feedback feedback;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private TextSubmission submission;

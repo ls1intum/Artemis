@@ -11,13 +11,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.TutorLeaderboardService;
-import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.TutorLeaderboardDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -35,6 +35,7 @@ class TutorLeaderboardServiceTest {
         course.setId(1L);
         var exercise = new ModelingExercise();
         exercise.setId(2L);
+        exercise.setMaxPoints(1.0);
         exercise.setCourse(course);
         var tutor = user(1L);
         var editor = user(2L);
@@ -43,9 +44,8 @@ class TutorLeaderboardServiceTest {
         var student = user(5L);
         var cancelledEditor = user(6L);
         var negativeInstructor = user(7L);
-        when(users.getTutors(course)).thenReturn(Set.of(tutor));
-        when(users.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR)))
-                .thenReturn(Set.of(editor, instructor, inactiveInstructor, cancelledEditor, negativeInstructor));
+        when(users.findLeaderboardStaff(course.getId())).thenReturn(List.of(tutor, editor, instructor, inactiveInstructor, cancelledEditor, negativeInstructor).stream()
+                .map(user -> new LeaderboardStaffDTO(user.getId(), user.getFirstName(), user.getLastName(), user.getLogin(), user.equals(tutor))).toList());
         var assessments = List.of(assessment(editor, 10.0), assessment(instructor, 20.0), assessment(student, 30.0), assessment(cancelledEditor, 2.0));
         var complaintPoints = List.of(new TutorLeaderboardComplaintsDTO(cancelledEditor.getId(), 1L, 1L, 1.0),
                 new TutorLeaderboardComplaintsDTO(negativeInstructor.getId(), 1L, 1L, 1.0));
@@ -58,7 +58,8 @@ class TutorLeaderboardServiceTest {
             }
             case "exercise" -> {
                 when(results.findTutorLeaderboardAssessmentByExerciseId(exercise.getId())).thenReturn(assessments);
-                when(complaints.findTutorLeaderboardComplaintsByExerciseId(exercise.getId())).thenReturn(complaintPoints);
+                when(complaints.countByAssessorForExercise(exercise.getId())).thenReturn(List.of(new ComplaintRepository.AssessorCounts(cancelledEditor.getId(), 1, 1, 0, 0),
+                        new ComplaintRepository.AssessorCounts(negativeInstructor.getId(), 1, 1, 0, 0)));
                 leaderboard = service.getExerciseLeaderboard(exercise);
             }
             case "exam" -> {

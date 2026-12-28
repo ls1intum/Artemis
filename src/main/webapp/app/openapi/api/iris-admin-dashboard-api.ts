@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IrisDashboardBreakdownEntry } from '../model/iris-dashboard-breakdown-entry';
 import { IrisDashboardAiSelection } from '../model/iris-dashboard-ai-selection';
@@ -24,7 +24,7 @@ import { IrisDashboardTimeSeries } from '../model/iris-dashboard-time-series';
 import { IrisDashboardMetric } from '../model/iris-dashboard-metric';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class IrisAdminDashboardApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -45,7 +45,8 @@ export class IrisAdminDashboardApi {
         appendQueryParam(queryParams, 'dimension', dimension);
         appendQueryParam(queryParams, 'aiSelection', aiSelection);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/admin/dashboard/breakdown${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/admin/dashboard/breakdown${query}`;
         return this.http.get<Array<IrisDashboardBreakdownEntry>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -73,7 +74,8 @@ export class IrisAdminDashboardApi {
         appendQueryParam(queryParams, 'to', to);
         appendQueryParam(queryParams, 'aiSelection', aiSelection);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/admin/dashboard/overview${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/admin/dashboard/overview${query}`;
         return this.http.get<IrisDashboardOverview>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -95,7 +97,8 @@ export class IrisAdminDashboardApi {
         appendQueryParam(queryParams, 'metric', metric);
         appendQueryParam(queryParams, 'aiSelection', aiSelection);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/admin/dashboard/time-series${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/admin/dashboard/time-series${query}`;
         return this.http.get<IrisDashboardTimeSeries>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

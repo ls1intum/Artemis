@@ -27,6 +27,16 @@ import de.tum.cit.aet.artemis.lecture.dto.SlideUnhideDTO;
 @Repository
 public interface SlideRepository extends ArtemisJpaRepository<Slide, Long> {
 
+    record HiddenSlide(long unitId, int slideNumber) {
+    }
+
+    @Query("""
+            SELECT s.attachmentVideoUnit.id, s.slideNumber
+            FROM Slide s
+            WHERE s.attachmentVideoUnit.id IN :unitIds AND s.hidden IS NOT NULL AND s.superseded = FALSE AND s.slideNumber IS NOT NULL
+            """)
+    List<HiddenSlide> findHiddenSlideNumbers(Set<Long> unitIds);
+
     Slide findSlideByAttachmentVideoUnitIdAndSlideNumberAndSupersededIsFalse(long attachmentVideoUnitId, int slideNumber);
 
     /**

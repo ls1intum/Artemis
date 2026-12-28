@@ -296,7 +296,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         Exercise fetchedExercise = fetchExerciseForComparison(exercise);
         ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(fetchedExercise,
                 programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(fetchedExercise.getId()).orElse(null),
-                ExerciseVersionCommitHashResolver.resolveForExercise(fetchedExercise, gitService));
+                submissionPolicyRepository.findByProgrammingExerciseId(fetchedExercise.getId()), ExerciseVersionCommitHashResolver.resolveForExercise(fetchedExercise, gitService));
         // Compare via JSON strings to avoid null vs empty list mismatches from @JsonInclude(NON_EMPTY) round-trip
         assertThat(objectMapper.writeValueAsString(snapshot)).isEqualTo(objectMapper.writeValueAsString(expectedSnapshot));
         assertThat(objectMapper.writeValueAsString(snapshot)).isNotEqualTo(objectMapper.writeValueAsString(previousVersion.getExerciseSnapshot()));
@@ -328,7 +328,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         Exercise fetchedExercise = fetchExerciseForComparison(exercise);
         ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(fetchedExercise,
                 programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(fetchedExercise.getId()).orElse(null),
-                ExerciseVersionCommitHashResolver.resolveForExercise(fetchedExercise, gitService));
+                submissionPolicyRepository.findByProgrammingExerciseId(fetchedExercise.getId()), ExerciseVersionCommitHashResolver.resolveForExercise(fetchedExercise, gitService));
         // Compare via JSON strings to avoid null vs empty list mismatches from @JsonInclude(NON_EMPTY) round-trip
         assertThat(objectMapper.writeValueAsString(snapshot)).isEqualTo(objectMapper.writeValueAsString(expectedSnapshot));
     }
@@ -422,9 +422,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         penaltyPolicy.setSubmissionLimit(7);
         penaltyPolicy.setExceedingPenalty(1.2);
         penaltyPolicy.setActive(true);
-        penaltyPolicy.setProgrammingExercise(newProgrammingExercise);
-        penaltyPolicy = submissionPolicyRepository.saveAndFlush(penaltyPolicy);
-        newProgrammingExercise.setSubmissionPolicy(penaltyPolicy);
+        submissionPolicyRepository.createFor(newProgrammingExercise, penaltyPolicy);
         programmingExerciseRepository.saveAndFlush(newProgrammingExercise);
 
         try {
@@ -825,7 +823,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         programmingExerciseRepository.saveAndFlush(exercise);
         exercise = programmingExerciseRepository.findForVersioningById(exercise.getId()).orElseThrow();
         ExerciseSnapshotDTO previousSnapshot = ExerciseSnapshotDTO.of(exercise, programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(exercise.getId()).orElse(null),
-                ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService));
+                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()), ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService));
 
         exercise.setProblemStatement("Rewritten problem statement covering new content");
         exercise.setTitle("Updated Title");
@@ -833,7 +831,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         programmingExerciseRepository.saveAndFlush(exercise);
         exercise = programmingExerciseRepository.findForVersioningById(exercise.getId()).orElseThrow();
         ExerciseSnapshotDTO newSnapshot = ExerciseSnapshotDTO.of(exercise, programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(exercise.getId()).orElse(null),
-                ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService));
+                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()), ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService));
 
         Set<String> changedFields = exerciseVersionService.collectChangedFieldsForEvent(newSnapshot, previousSnapshot);
 
@@ -856,20 +854,20 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCollectChangedFieldsForEventDoesNotTriggerOnUnextractedTypeSpecificFields() {
         ModelingExercise modelingExercise = createModelingExercise();
-        ExerciseSnapshotDTO previousModeling = ExerciseSnapshotDTO.of(fetchExerciseForComparison(modelingExercise), null, null);
+        ExerciseSnapshotDTO previousModeling = ExerciseSnapshotDTO.of(fetchExerciseForComparison(modelingExercise), null, null, null);
         modelingExercise.setExampleSolutionModel("{\"updated\": \"model\"}");
         modelingExerciseRepository.saveAndFlush(modelingExercise);
-        ExerciseSnapshotDTO newModeling = ExerciseSnapshotDTO.of(fetchExerciseForComparison(modelingExercise), null, null);
+        ExerciseSnapshotDTO newModeling = ExerciseSnapshotDTO.of(fetchExerciseForComparison(modelingExercise), null, null, null);
 
         assertThat(Collections.disjoint(exerciseVersionService.collectChangedFieldsForEvent(newModeling, previousModeling), ExerciseVersionService.COMPETENCY_RELEVANT_FIELDS))
                 .as("example-solution model is not extracted, so it must not arm orchestration").isTrue();
 
         QuizExercise quizExercise = createQuizExercise();
-        ExerciseSnapshotDTO previousQuiz = ExerciseSnapshotDTO.of(fetchExerciseForComparison(quizExercise), null, null);
+        ExerciseSnapshotDTO previousQuiz = ExerciseSnapshotDTO.of(fetchExerciseForComparison(quizExercise), null, null, null);
         quizExercise.setDuration(quizExercise.getDuration() == null ? 600 : quizExercise.getDuration() + 600);
         quizExercise.setRandomizeQuestionOrder(!Boolean.TRUE.equals(quizExercise.isRandomizeQuestionOrder()));
         quizExerciseRepository.saveAndFlush(quizExercise);
-        ExerciseSnapshotDTO newQuiz = ExerciseSnapshotDTO.of(fetchExerciseForComparison(quizExercise), null, null);
+        ExerciseSnapshotDTO newQuiz = ExerciseSnapshotDTO.of(fetchExerciseForComparison(quizExercise), null, null, null);
 
         assertThat(Collections.disjoint(exerciseVersionService.collectChangedFieldsForEvent(newQuiz, previousQuiz), ExerciseVersionService.COMPETENCY_RELEVANT_FIELDS))
                 .as("quiz delivery settings are not extracted, so they must not arm orchestration").isTrue();

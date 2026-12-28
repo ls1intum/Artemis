@@ -15,9 +15,6 @@
                 "error": "Error while creating Apollon Diagram",
                 "validationError": "Validation Error: Please add interactive elements first."
             },
-            "update": {
-                "error": "Error while updating Apollon Diagram"
-            },
             "delete": {
                 "question": "Are you sure you want to delete Apollon Diagram '{{ title }}'?",
                 "success": "Apollon Diagram with title {{ title }} was deleted successfully",

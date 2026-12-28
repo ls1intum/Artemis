@@ -42,7 +42,7 @@ Replace it with the test that covers the change, such as `AsyncMailArchitectureT
 | An entity or an association            | Caching, entity conventions, column mapping         |
 | Anything at all in a large file        | Counted gates                                       |
 | Anything that lowercases or uppercases | Case conversion                                     |
-| Anything that serializes JSON          | Jackson version                                     |
+| Anything that serializes JSON          | Jackson version, no entity in JSON                  |
 | A websocket topic or message handler   | Websocket topics                                    |
 | Anything that calls a language model   | Language models                                     |
 | An endpoint a coding agent should call | Endpoints opted in to access tokens                 |
@@ -159,6 +159,13 @@ other classes of `tools.jackson.databind.node`, and does not call `readTree`, `v
 exceptions. Enforced by `JacksonTreeModelArchitectureTest` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
 
+**No entity in a websocket message or in JSON.** Send, write and read a DTO, also inside collections and other records. The
+rule looks at the type of the value at each call of `WebsocketMessagingService`, of Jackson's `writeValue…`, `readValue` and
+`convertValue`, and of `RestClient`'s `body`. "Passes a value of an unknown type" means that the code does not name the type:
+assign the value to a variable that declares it. For the same reason, an entity has no Jackson annotations.
+Enforced by `EntityJsonArchitectureTest` in
+`src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
+
 **Endpoints opted in to access tokens.** Opting an endpoint in with `@AllowedScopes` makes it reachable by a coding agent that
 holds a personal access token, so it needs an `@EnforceAtLeast...` annotation, DTOs only in its request body and response, an
 `@Operation` summary, and an entry in the committed agent specification
@@ -175,6 +182,10 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 `QuizOpenApiSpecificationArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/quiz/architecture/`, which compares the
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
+
+**Success codes in the OpenAPI specification.** An endpoint in `config/openapi/openapi.yaml` declares every 2xx code it returns with
+`@ApiResponse`. `CommittedOpenApiSpecificationTest` finds 201, 202 and 204 in the handler itself, not in a helper method, and compares the
+declared codes with the committed file. `UNDOCUMENTED_SUCCESS_CODES_BASELINE` may only shrink.
 
 **Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
 `<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name, and its own `@Tag` name if it has one, handlers set no tag of their own, and

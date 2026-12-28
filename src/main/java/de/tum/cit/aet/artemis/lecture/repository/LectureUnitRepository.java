@@ -19,12 +19,12 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitAccessDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCombinedStatusDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
@@ -175,13 +175,13 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
     Optional<LectureUnit> findByIdWithCompletedUsers(@Param("lectureUnitId") long lectureUnitId);
 
     @Query("""
-            SELECT cu
+            SELECT lu.id
             FROM LectureUnit lu
                 JOIN lu.completedUsers cu
             WHERE lu.lecture.id = :lectureId
                 AND cu.user.id = :userId
             """)
-    Set<LectureUnitCompletion> findCompletionsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
+    Set<Long> findCompletedUnitIdsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
 
     /**
      * Finds a lecture unit by name, lecture title and course id. Currently, name duplicates are allowed but this method throws an exception if multiple lecture units with the
@@ -394,4 +394,16 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             WHERE u.id = :unitId
             """)
     Optional<LectureUnitAccessDTO> findCompletionAccess(long unitId, String login);
+
+    @Query("""
+            SELECT u.id, COALESCE(s.phase, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.IDLE), COALESCE(s.retryCount, 0), s.startedAt, s.errorKey,
+                   t.transcriptionStatus, s.currentStage, s.stageProgress, s.stageTotal, s.lastHeartbeatAt
+            FROM AttachmentVideoUnit u
+                LEFT JOIN LectureUnitProcessingState s ON s.lectureUnit.id = u.id
+                LEFT JOIN LectureTranscription t ON t.lectureUnit.id = u.id
+            WHERE u.lecture.id = :lectureId
+            ORDER BY u.lectureUnitOrder
+            """)
+    List<LectureUnitCombinedStatusDTO> findCombinedStatuses(long lectureId);
+
 }

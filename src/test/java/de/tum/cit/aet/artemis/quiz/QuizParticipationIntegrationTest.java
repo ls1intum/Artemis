@@ -3,9 +3,12 @@ package de.tum.cit.aet.artemis.quiz;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -28,11 +31,12 @@ import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromStudentDTO;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 import de.tum.cit.aet.artemis.quiz.web.QuizParticipationResource;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**
- * Integration tests for {@link QuizParticipationResource#getParticipationResult}.
+ * Integration tests for {@link QuizParticipationResource}.
  * <p>
  * These tests guard the practice-vs-graded result lookup (issue #12955, PR #12972): practice participations use
  * unrated results, so the endpoint must not filter them out by {@code rated = true}, while graded participations must
@@ -62,6 +66,83 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 0, 1);
     }
 
+    @ParameterizedTest
+    @CsvSource({ "false, false", "true, false", "true, true" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void firstJoinAndRejoinBeforeSynchronizedQuizStarts(boolean persistedBatch, boolean scheduled) throws Exception {
+        var quiz = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1), QuizMode.SYNCHRONIZED);
+        if (persistedBatch) {
+            quiz.getQuizBatches().forEach(batch -> batch.setStartTime(scheduled ? ZonedDateTime.now().plusMinutes(10) : null));
+        }
+        else {
+            quiz.setQuizBatches(Set.of());
+        }
+        quiz = quizExerciseService.save(quiz);
+        String url = "/api/quiz/quiz-exercises/" + quiz.getId() + "/start-participation";
+
+        queryInterceptor.startQueryCount();
+        var first = request.postWithResponseBody(url, null, JsonNode.class, HttpStatus.OK);
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
+        assertThat(reads).hasSizeLessThanOrEqualTo(7);
+        assertThat(reads)
+                .noneMatch(sql -> sql.contains(" quiz_question ") || sql.contains(" from quiz_batch ") || sql.contains(" from result ") || sql.contains(" from submission "));
+        assertThat(first.path("quizQuestionsType").asString()).isEqualTo("before-quiz-start");
+        assertThat(first.path("initializationState").asString()).isEqualTo("INITIALIZED");
+        assertThat(first.path("exercise").has("quizQuestions")).isFalse();
+        assertThat(first.at("/exercise/quizBatches").size()).isOne();
+        assertThat(first.at("/exercise/quizBatches/0").has("id")).isEqualTo(persistedBatch);
+        assertThat(first.at("/exercise/quizBatches/0").has("startTime")).isEqualTo(scheduled);
+        assertThat(first.path("submissions").size()).isOne();
+        assertThat(first.at("/submissions/0/id").asLong()).isPositive();
+        assertThat(first.at("/submissions/0").has("submittedAnswers")).isFalse();
+
+        var rejoin = request.postWithResponseBody(url, null, JsonNode.class, HttpStatus.OK);
+        assertThat(rejoin.path("id")).isEqualTo(first.path("id"));
+        assertThat(rejoin.path("student")).isEqualTo(first.path("student"));
+        assertThat(rejoin.path("exercise")).isEqualTo(first.path("exercise"));
+        assertThat(rejoin.path("submissions")).isEqualTo(first.path("submissions"));
+        assertThat(rejoin.path("initializationState")).isEqualTo(first.path("initializationState"));
+        assertThat(participationRepository.findByExerciseId(quiz.getId())).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void rejoinAfterSynchronizedQuizEndsRestoresGradedSubmission() throws Exception {
+        var quiz = createEndedCourseQuiz();
+        var participation = createParticipation(quiz, TEST_PREFIX + "student1", false);
+        var submission = addSubmissionWithResult(participation, true, 80D, ZonedDateTime.now().minusMinutes(1));
+
+        var rejoin = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quiz.getId() + "/start-participation", null, JsonNode.class, HttpStatus.OK);
+
+        assertThat(rejoin.path("quizQuestionsType").asString()).isEqualTo("after-quiz-end");
+        assertThat(rejoin.at("/exercise/quizQuestions").size()).isEqualTo(3);
+        assertThat(rejoin.at("/submissions/0/id").asLong()).isEqualTo(submission.getId());
+        assertThat(rejoin.at("/submissions/0/results/0/score").asDouble()).isEqualTo(80D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void rejoinAfterSynchronizedQuizStartsRestoresAnswers() throws Exception {
+        var quiz = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1), QuizMode.SYNCHRONIZED);
+        quiz.getQuizBatches().forEach(batch -> batch.setStartTime(null));
+        quiz = quizExerciseService.save(quiz);
+        String url = "/api/quiz/quiz-exercises/" + quiz.getId() + "/start-participation";
+        var first = request.postWithResponseBody(url, null, JsonNode.class, HttpStatus.OK);
+
+        quiz.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().minusSeconds(1)));
+        quiz = quizExerciseService.save(quiz);
+        var submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quiz, 1, false, null);
+        submission.setId(first.at("/submissions/0/id").asLong());
+        var saved = request.postWithResponseBody("/api/quiz/exercises/" + quiz.getId() + "/submissions/live", QuizSubmissionRequests.of(submission), JsonNode.class, HttpStatus.OK);
+
+        var rejoin = request.postWithResponseBody(url, null, JsonNode.class, HttpStatus.OK);
+        assertThat(rejoin.path("quizQuestionsType").asString()).isEqualTo("live-quiz");
+        assertThat(rejoin.at("/exercise/quizQuestions").size()).isEqualTo(3);
+        assertThat(rejoin.at("/submissions/0/id")).isEqualTo(first.at("/submissions/0/id"));
+        assertThat(rejoin.at("/submissions/0/submittedAnswers").size()).isEqualTo(3);
+        assertThat(rejoin.at("/submissions/0/submittedAnswers").values()).containsExactlyInAnyOrderElementsOf(saved.path("submittedAnswers").values());
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetParticipationResultForPracticeParticipationReturnsUnratedResult() throws Exception {
@@ -74,7 +155,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         assertThat(participationJson.get("quizQuestionsType").asString()).isEqualTo("after-quiz-end");
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         assertThat(results.get(0).has("id")).isTrue();
     }
@@ -91,7 +172,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class, params);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         // a real (persisted) result is returned, not the empty fallback: the empty fallback also serializes rated=false
         // (primitive default) but carries no id/score, so these assertions are what actually guard against the bug.
@@ -111,7 +192,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         assertThat(results.get(0).get("score").asDouble()).isEqualTo(80D);
     }
@@ -132,7 +213,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isTrue();
         assertThat(results.get(0).get("score").asDouble()).isEqualTo(90D);
     }
@@ -156,9 +237,9 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         JsonNode json = objectMapper.readTree(content);
         JsonNode submissions = json.get("submissions");
         assertThat(submissions).isNotNull();
-        assertThat(submissions.size()).isEqualTo(1);
+        assertThat(submissions).hasSize(1);
         JsonNode results = submissions.get(0).get("results");
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         // the empty fallback result also serializes rated=false, so assert a real persisted result is returned
         assertThat(results.get(0).has("id")).isTrue();
@@ -200,7 +281,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         JsonNode json = objectMapper.readTree(content);
         JsonNode submissions = json.get("submissions");
         assertThat(submissions).isNotNull();
-        assertThat(submissions.size()).isEqualTo(1);
+        assertThat(submissions).hasSize(1);
         return submissions.get(0).get("results");
     }
 }

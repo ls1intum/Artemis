@@ -6,9 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.web.AssessmentResource;
@@ -65,8 +63,8 @@ public class FileUploadAssessmentResource extends AssessmentResource {
 
     public FileUploadAssessmentResource(AuthorizationCheckService authCheckService, AssessmentService assessmentService, UserRepository userRepository,
             FileUploadExerciseRepository fileUploadExerciseRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository, ExerciseRepository exerciseRepository,
-            ResultRepository resultRepository, ExampleSubmissionRepository exampleSubmissionRepository, SubmissionRepository submissionRepository) {
-        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, assessmentService, resultRepository, exampleSubmissionRepository, submissionRepository);
+            ResultRepository resultRepository, ExampleParticipationRepository exampleParticipationRepository, SubmissionRepository submissionRepository) {
+        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, assessmentService, resultRepository, exampleParticipationRepository, submissionRepository);
         this.fileUploadExerciseRepository = fileUploadExerciseRepository;
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
     }
@@ -82,7 +80,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @EnforceAtLeastStudent
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionId(@PathVariable Long submissionId) {
         var response = super.getAssessmentBySubmissionId(submissionId, false);
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -97,7 +95,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @ManualConfig
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionIdForInstructor(@PathVariable Long submissionId) {
         var response = super.getAssessmentBySubmissionId(submissionId, true);
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -119,7 +117,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
         var latestResult = submission.getLatestResult();
         var resultId = latestResult != null ? latestResult.getId() : null;
         var response = super.saveAssessment(submission, submit, fileUploadAssessment.feedbackEntities(), resultId, fileUploadAssessment.assessmentNote());
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -181,9 +179,5 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @ManualConfig
     public ResponseEntity<Void> deleteFileUploadAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
         return super.deleteAssessment(participationId, submissionId, resultId);
-    }
-
-    private static ResponseEntity<FileUploadResultDTO> toFileUploadResultResponse(HttpStatusCode status, HttpHeaders headers, Result result) {
-        return ResponseEntity.status(status).headers(headers).body(FileUploadResultDTO.ofTopLevel(result));
     }
 }

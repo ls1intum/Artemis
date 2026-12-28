@@ -80,13 +80,13 @@ describe('QuizExercise Re-evaluate Component', () => {
         return { question, dragItem1, dragItem2, dropLocation, correctDragAndDropMapping };
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const courseSnapshot = new ActivatedRouteSnapshot();
         courseSnapshot.params = {};
         vi.spyOn(courseSnapshot, 'pathFromRoot', 'get').mockReturnValue([courseSnapshot]);
         route.snapshot = courseSnapshot;
         vi.useFakeTimers();
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 MockProvider(TumAetUiDialogService),
                 { provide: ActivatedRoute, useValue: route },

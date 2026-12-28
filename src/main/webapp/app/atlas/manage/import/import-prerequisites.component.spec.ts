@@ -5,7 +5,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { CompetencyWithTailRelationDTO } from 'app/atlas/shared/entities/competency.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { ImportPrerequisitesComponent } from 'app/atlas/manage/import/import-prerequisites.component';
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -21,8 +21,8 @@ describe('ImportPrerequisitesComponent', () => {
     let component: ImportPrerequisitesComponent;
     let prerequisiteService: PrerequisiteService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ImportCompetenciesComponent],
             declarations: [],
             providers: [
@@ -39,13 +39,11 @@ describe('ImportPrerequisitesComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(ImportPrerequisitesComponent);
-                component = componentFixture.componentInstance;
-                prerequisiteService = TestBed.inject(PrerequisiteService);
-            });
+        }).compileComponents();
+
+        componentFixture = TestBed.createComponent(ImportPrerequisitesComponent);
+        component = componentFixture.componentInstance;
+        prerequisiteService = TestBed.inject(PrerequisiteService);
     });
 
     afterEach(() => {
@@ -58,18 +56,16 @@ describe('ImportPrerequisitesComponent', () => {
     });
 
     it('should import prerequisites on submit', () => {
-        const competencyDTOs: CompetencyWithTailRelationDTO[] = [{ competency: { id: 1 } }, { competency: { id: 2 } }];
-        const importBulkSpy = vi.spyOn(prerequisiteService, 'importBulk').mockReturnValue(
-            of({
-                body: competencyDTOs,
-            } as HttpResponse<CompetencyWithTailRelationDTO[]>),
-        );
+        const competencyDTOs = [new CompetencyWithTailRelationDTO(), new CompetencyWithTailRelationDTO()];
+        const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
+        const importBulkSpy = vi.spyOn(prerequisiteService, 'importBulk').mockReturnValue(of(competencyDTOs));
         const router: Router = TestBed.inject(Router);
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         component.onSubmit();
 
         expect(importBulkSpy).toHaveBeenCalled();
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.prerequisite.import.success', { numPrerequisites: 2 });
         expect(navigateSpy).toHaveBeenCalled();
     });
 });

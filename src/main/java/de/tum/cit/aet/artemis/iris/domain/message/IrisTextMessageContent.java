@@ -7,15 +7,12 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 /**
  * An IrisMessageTextContent represents the text content of a message in an IrisSession.
  */
 @Entity
 @Table(name = "iris_text_message_content")
 @DiscriminatorValue(value = "TEXT")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisTextMessageContent extends IrisMessageContent {
 
     @Nullable

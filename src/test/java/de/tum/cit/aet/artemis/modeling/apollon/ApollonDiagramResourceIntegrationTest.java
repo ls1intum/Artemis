@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO;
+import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramUpdateDTO;
 import de.tum.cit.aet.artemis.modeling.repository.ApollonDiagramRepository;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -64,13 +65,17 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
         apollonDiagramRepository.deleteAll();
     }
 
+    private static ApollonDiagramUpdateDTO requestOf(ApollonDiagram diagram) {
+        return new ApollonDiagramUpdateDTO(diagram.getId(), diagram.getTitle(), diagram.getJsonRepresentation(), diagram.getDiagramType(), diagram.getCourse().getId());
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCreateApollonDiagram_CREATED() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
-        ApollonDiagramDTO response = request.postWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, ApollonDiagramDTO.class,
-                HttpStatus.CREATED);
+        ApollonDiagramDTO response = request.postWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram),
+                ApollonDiagramDTO.class, HttpStatus.CREATED);
         assertThat(response.id()).as("response carries the generated id").isNotNull();
         assertThat(response.title()).as("title is the same").isEqualTo(apollonDiagram.getTitle());
         assertThat(response.diagramType()).as("diagram type is the same").isEqualByComparingTo(apollonDiagram.getDiagramType());
@@ -81,7 +86,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
         ApollonDiagram persisted = apollonDiagramRepository.findByIdElseThrow(response.id());
         assertThat(persisted.getTitle()).isEqualTo(apollonDiagram.getTitle());
         assertThat(persisted.getDiagramType()).isEqualByComparingTo(apollonDiagram.getDiagramType());
-        assertThat(persisted.getCourseId()).isEqualTo(course1.getId());
+        assertThat(persisted.getCourse().getId()).isEqualTo(course1.getId());
         assertThat(persisted.getJsonRepresentation()).isEqualTo(JSON_REPRESENTATION);
         assertThat(apollonDiagramRepository.findDiagramsByCourseId(course1.getId())).as("exactly one diagram persisted for the course").hasSize(1);
     }
@@ -93,10 +98,10 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCreateApollonDiagram_returnsLocationHeader() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
 
-        URI location = request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, HttpStatus.CREATED);
+        URI location = request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram), HttpStatus.CREATED);
 
         assertThat(location).isNotNull();
         assertThat(location.getPath()).as("Location header must include the course id segment matching the GET route")
@@ -109,16 +114,16 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCreateApollonDiagram_BAD_REQUEST() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram.setId(1L);
-        request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, HttpStatus.BAD_REQUEST);
+        request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram), HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testCreateApollonDiagram_AccessForbidden() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
-        request.postWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, ApollonDiagramDTO.class, HttpStatus.FORBIDDEN);
+        apollonDiagram.setCourse(course1);
+        request.postWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram), ApollonDiagramDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -127,13 +132,13 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
         // The diagram must already belong to course1 in the DB before the update: the course-scoped lookup verifies
         // this (see the cross-course tests below), so setting courseId only on the in-memory object after save() -
         // without persisting it - would not reflect a genuine same-course diagram.
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram = apollonDiagramRepository.save(apollonDiagram);
         apollonDiagram.setTitle("updated title");
         apollonDiagram.setDiagramType(DiagramType.ClassDiagram);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
-        ApollonDiagramDTO response = request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, ApollonDiagramDTO.class,
-                HttpStatus.OK);
+        ApollonDiagramDTO response = request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram),
+                ApollonDiagramDTO.class, HttpStatus.OK);
 
         assertThat(response.id()).as("response keeps the same id").isEqualTo(apollonDiagram.getId());
         assertThat(response.diagramType()).as("diagram type updated").isEqualByComparingTo(DiagramType.ClassDiagram);
@@ -151,8 +156,8 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testUpdateApollonDiagram_CREATED() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
-        request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, HttpStatus.CREATED);
+        apollonDiagram.setCourse(course1);
+        request.post("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram), HttpStatus.CREATED);
     }
 
     /**
@@ -165,7 +170,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testUpdateApollonDiagram_fromDifferentCourse_notFound() throws Exception {
-        apollonDiagram.setCourseId(course2.getId());
+        apollonDiagram.setCourse(course2);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
         ApollonDiagram savedInCourse2 = apollonDiagramRepository.save(apollonDiagram);
 
@@ -174,45 +179,45 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
         updatePayload.setJsonRepresentation("{\"attacker\":\"payload\"}");
         // Body course id matches the path (course1), so the body-vs-path courseMismatch check passes; only the
         // course-scoped lookup for the actual diagram (which lives in course2) can still catch the cross-course access.
-        updatePayload.setCourseId(course1.getId());
+        updatePayload.setCourse(course1);
 
-        request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", updatePayload, ApollonDiagramDTO.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(updatePayload), ApollonDiagramDTO.class, HttpStatus.NOT_FOUND);
 
         ApollonDiagram reloaded = apollonDiagramRepository.findByIdElseThrow(savedInCourse2.getId());
         assertThat(reloaded.getTitle()).as("title must be unchanged").isEqualTo(savedInCourse2.getTitle());
         assertThat(reloaded.getJsonRepresentation()).as("json representation must be unchanged").isEqualTo(JSON_REPRESENTATION);
         assertThat(reloaded.getDiagramType()).as("diagram type must be unchanged").isEqualByComparingTo(savedInCourse2.getDiagramType());
-        assertThat(reloaded.getCourseId()).as("course id must be unchanged").isEqualTo(course2.getId());
+        assertThat(reloaded.getCourse().getId()).as("course id must be unchanged").isEqualTo(course2.getId());
     }
 
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testUpdateApollonDiagram_AccessForbidden() throws Exception {
+        apollonDiagram.setCourse(course1);
         apollonDiagram = apollonDiagramRepository.save(apollonDiagram);
         apollonDiagram.setTitle("updated title");
         apollonDiagram.setDiagramType(DiagramType.ClassDiagram);
-        apollonDiagram.setCourseId(course1.getId());
-        request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", apollonDiagram, ApollonDiagramDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", requestOf(apollonDiagram), ApollonDiagramDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetDiagramsByCourse() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagramRepository.save(apollonDiagram);
         List<ApollonDiagramDTO> responseCourse1 = request.getList("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", HttpStatus.OK, ApollonDiagramDTO.class);
         assertThat(responseCourse1).as("response is not empty").isNotEmpty();
         assertThat(responseCourse1).as("response has length 1 ").hasSize(1);
 
         ApollonDiagram newDiagramCourse1 = ModelingExerciseFactory.generateApollonDiagram(DiagramType.ClassDiagram, "new title");
-        newDiagramCourse1.setCourseId(course1.getId());
+        newDiagramCourse1.setCourse(course1);
         apollonDiagramRepository.save(newDiagramCourse1);
         List<ApollonDiagramDTO> updatedResponseCourse1 = request.getList("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", HttpStatus.OK, ApollonDiagramDTO.class);
         assertThat(updatedResponseCourse1).as("updated response is not empty").isNotEmpty();
         assertThat(updatedResponseCourse1).as("updated response has length 2").hasSize(2);
 
         ApollonDiagram newDiagramCourse2 = ModelingExerciseFactory.generateApollonDiagram(DiagramType.ClassDiagram, "newer title");
-        newDiagramCourse2.setCourseId(course2.getId());
+        newDiagramCourse2.setCourse(course2);
         apollonDiagramRepository.save(newDiagramCourse2);
         updatedResponseCourse1 = request.getList("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", HttpStatus.OK, ApollonDiagramDTO.class);
         assertThat(updatedResponseCourse1).as("updated response is not empty").isNotEmpty();
@@ -226,7 +231,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testGetDiagramsByCourse_AccessForbidden() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagramRepository.save(apollonDiagram);
         request.get("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams", HttpStatus.FORBIDDEN, List.class);
         request.get("/api/modeling/courses/" + course2.getId() + "/apollon-diagrams", HttpStatus.FORBIDDEN, List.class);
@@ -242,7 +247,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetDiagramsByCourse_dtoMappingIsConstantQueryCount() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
         apollonDiagramRepository.save(apollonDiagram);
 
@@ -258,7 +263,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
 
         for (String title : List.of("second diagram", "third diagram")) {
             ApollonDiagram extra = ModelingExerciseFactory.generateApollonDiagram(DiagramType.ClassDiagram, title);
-            extra.setCourseId(course1.getId());
+            extra.setCourse(course1);
             extra.setJsonRepresentation(JSON_REPRESENTATION);
             apollonDiagramRepository.save(extra);
         }
@@ -273,7 +278,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetApollonDiagram() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         apollonDiagram.setJsonRepresentation(JSON_REPRESENTATION);
         ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
 
@@ -288,7 +293,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testGetApollonDiagram_AccessForbidden() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
 
         request.get("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + savedDiagram.getId(), HttpStatus.FORBIDDEN, ApollonDiagramDTO.class);
@@ -302,7 +307,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetApollonDiagram_fromDifferentCourse_notFound() throws Exception {
-        apollonDiagram.setCourseId(course2.getId());
+        apollonDiagram.setCourse(course2);
         ApollonDiagram savedInCourse2 = apollonDiagramRepository.save(apollonDiagram);
 
         request.get("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + savedInCourse2.getId(), HttpStatus.NOT_FOUND, ApollonDiagramDTO.class);
@@ -318,11 +323,11 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = OTHER_PREFIX + "tutor1", roles = "USER")
     void testGetApollonDiagram_unauthorizedForCourse_uniform403() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         ApollonDiagram existingInCourse1 = apollonDiagramRepository.save(apollonDiagram);
 
         ApollonDiagram diagramInCourse2 = ModelingExerciseFactory.generateApollonDiagram(DiagramType.ClassDiagram, "course2 diagram");
-        diagramInCourse2.setCourseId(course2.getId());
+        diagramInCourse2.setCourse(course2);
         ApollonDiagram existingInCourse2 = apollonDiagramRepository.save(diagramInCourse2);
 
         request.get("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + existingInCourse1.getId(), HttpStatus.FORBIDDEN, ApollonDiagramDTO.class);
@@ -333,7 +338,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteApollonDiagram() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
         request.delete("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + savedDiagram.getId(), HttpStatus.OK);
         assertThat(apollonDiagramRepository.findDiagramsByCourseId(course1.getId())).as("repository is empty").isEmpty();
@@ -347,7 +352,7 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteApollonDiagram_fromDifferentCourse_notFound() throws Exception {
-        apollonDiagram.setCourseId(course2.getId());
+        apollonDiagram.setCourse(course2);
         ApollonDiagram savedInCourse2 = apollonDiagramRepository.save(apollonDiagram);
 
         request.delete("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + savedInCourse2.getId(), HttpStatus.NOT_FOUND);
@@ -358,50 +363,32 @@ class ApollonDiagramResourceIntegrationTest extends AbstractSpringIntegrationInd
     @Test
     @WithMockUser(username = OTHER_PREFIX + "instructor1", roles = "USER")
     void testDeleteApollonDiagram_AccessForbidden() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
+        apollonDiagram.setCourse(course1);
         ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
         request.delete("/api/modeling/courses/" + course1.getId() + "/apollon-diagrams/" + savedDiagram.getId(), HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetDiagramTitleAsInstructor() throws Exception {
-        testGetDiagramTitle();
+    void deletingACourseRemovesOnlyItsDiagrams() {
+        apollonDiagram.setCourse(course1);
+        ApollonDiagram savedInCourse1 = apollonDiagramRepository.save(apollonDiagram);
+        ApollonDiagram diagramInCourse2 = ModelingExerciseFactory.generateApollonDiagram(DiagramType.ClassDiagram, "course2 diagram");
+        diagramInCourse2.setCourse(course2);
+        ApollonDiagram savedInCourse2 = apollonDiagramRepository.save(diagramInCourse2);
+
+        courseRepository.deleteById(course1.getId());
+
+        assertThat(apollonDiagramRepository.findById(savedInCourse1.getId())).as("a diagram does not outlive its course").isEmpty();
+        assertThat(apollonDiagramRepository.findById(savedInCourse2.getId())).as("the diagram of another course stays").isPresent();
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testGetDiagramTitleAsTeachingAssistant() throws Exception {
-        testGetDiagramTitle();
-    }
+    @WithMockUser(username = "admin", roles = { "USER", "ADMIN" })
+    void creatingADiagramForACourseThatDoesNotExistIsNotFound() throws Exception {
+        long missingCourseId = Long.MAX_VALUE;
+        var payload = new ApollonDiagramUpdateDTO(null, "diagram without a course", JSON_REPRESENTATION, DiagramType.ClassDiagram, missingCourseId);
 
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetDiagramTitleAsUser() throws Exception {
-        testGetDiagramTitle();
-    }
-
-    private void testGetDiagramTitle() throws Exception {
-        apollonDiagram.setCourseId(course1.getId());
-        ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
-
-        final var title = request.get("/api/modeling/apollon-diagrams/" + savedDiagram.getId() + "/title", HttpStatus.OK, String.class);
-        assertThat(title).isEqualTo(apollonDiagram.getTitle());
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "outsider", roles = "USER")
-    void testGetDiagramTitleAsUserOutsideTheCourse_forbidden() throws Exception {
-        userUtilService.createAndSaveUser(TEST_PREFIX + "outsider");
-        apollonDiagram.setCourseId(course1.getId());
-        ApollonDiagram savedDiagram = apollonDiagramRepository.save(apollonDiagram);
-
-        request.get("/api/modeling/apollon-diagrams/" + savedDiagram.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "user1", roles = "USER")
-    void testGetDiagramTitleForNonExistingDiagram() throws Exception {
-        request.get("/api/modeling/apollon-diagrams/12312312412/title", HttpStatus.NOT_FOUND, String.class);
+        request.post("/api/modeling/courses/" + missingCourseId + "/apollon-diagrams", payload, HttpStatus.NOT_FOUND);
     }
 }

@@ -15,18 +15,22 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
+import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -45,6 +49,27 @@ public class ProgrammingExerciseParticipationUtilService {
 
     @Autowired
     private UserTestRepository userRepositoryForParticipationLookup;
+
+    @Autowired
+    private ProgrammingExerciseTestRepository programmingExerciseRepository;
+
+    @Autowired
+    private TemplateProgrammingExerciseParticipationTestRepository templateProgrammingExerciseParticipationTestRepo;
+
+    @Autowired
+    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepo;
+
+    @Autowired
+    private LocalVCRepositoryTestService localVCRepositoryTestService;
+
+    @Autowired
+    private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
+
+    @Autowired
+    private TestEntityStore testEntityStore;
+
+    @Value("${artemis.version-control.url}")
+    protected URI localVCBaseUri;
 
     /**
      * Finds the participation a student has in a programming exercise, by their login.
@@ -86,60 +111,106 @@ public class ProgrammingExerciseParticipationUtilService {
         return programmingExerciseStudentParticipationTestRepository.findAllByExerciseIdAndStudentLogin(exercise.getId(), username);
     }
 
-    @Autowired
-    private ProgrammingExerciseTestRepository programmingExerciseRepository;
-
-    @Autowired
-    private TemplateProgrammingExerciseParticipationTestRepository templateProgrammingExerciseParticipationTestRepo;
-
-    @Autowired
-    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepo;
-
-    @Autowired
-    private LocalVCRepositoryTestService localVCRepositoryTestService;
-
-    @Value("${artemis.version-control.url}")
-    protected URI localVCBaseUri;
-
     /**
-     * Adds template participation to the provided programming exercise.
+     * Adds a template participation and its repository to a stored programming exercise.
      *
      * @param exercise The exercise to which the template participation should be added.
      * @return The programming exercise to which a participation was added.
      */
     public ProgrammingExercise addTemplateParticipationForProgrammingExercise(ProgrammingExercise exercise) {
-        final var repoName = exercise.generateRepositoryName(RepositoryType.TEMPLATE);
-        TemplateProgrammingExerciseParticipation participation = new TemplateProgrammingExerciseParticipation();
-        participation.setProgrammingExercise(exercise);
-        participation.setBuildPlanId(exercise.generateBuildPlanId(BuildPlanType.TEMPLATE));
-        var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
-        participation.setRepositoryUri(localVcRepoUri.toString());
-        participation.setInitializationState(InitializationState.INITIALIZED);
-        localVCRepositoryTestService.ensureRepositoryExists(exercise.getProjectKey(), repoName);
-        templateProgrammingExerciseParticipationTestRepo.saveAndFlush(participation);
-        exercise.setTemplateParticipation(participation);
-        return programmingExerciseRepository.saveAndFlush(exercise);
+        return testEntityStore.inOneTransaction(() -> {
+            var participation = storeTemplateParticipation(exercise, findOrCreateTemplateParticipation(exercise));
+            ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
+            participation.setProgrammingExercise(storedExercise);
+            return storedExercise;
+        });
     }
 
     /**
-     * Adds a solution participation to the provided programming exercise.
+     * Adds a solution participation and its repository to a stored programming exercise. The tests repository is created as well: it has no participation of its own, but the
+     * exercise points at it.
      *
      * @param exercise The exercise to which the solution participation should be added.
      * @return The programming exercise to which a participation was added.
      */
     public ProgrammingExercise addSolutionParticipationForProgrammingExercise(ProgrammingExercise exercise) {
-        final var repoName = exercise.generateRepositoryName(RepositoryType.SOLUTION);
-        SolutionProgrammingExerciseParticipation participation = new SolutionProgrammingExerciseParticipation();
+        return testEntityStore.inOneTransaction(() -> {
+            var participation = storeSolutionParticipation(exercise, findOrCreateSolutionParticipation(exercise));
+            ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
+            participation.setProgrammingExercise(storedExercise);
+            return storedExercise;
+        });
+    }
+
+    /**
+     * Adds the template and the solution participation with their repositories to a stored programming exercise. This saves the exercise only once, which matters because saving a
+     * stored exercise first reads all of its collections.
+     *
+     * @param exercise The exercise to which the participations should be added.
+     * @return The programming exercise to which the participations were added.
+     */
+    public ProgrammingExercise addTemplateAndSolutionParticipation(ProgrammingExercise exercise) {
+        return testEntityStore.inOneTransaction(() -> {
+            var templateParticipation = storeTemplateParticipation(exercise, findOrCreateTemplateParticipation(exercise));
+            var solutionParticipation = storeSolutionParticipation(exercise, findOrCreateSolutionParticipation(exercise));
+            ProgrammingExercise storedExercise = programmingExerciseRepository.save(exercise);
+            templateParticipation.setProgrammingExercise(storedExercise);
+            solutionParticipation.setProgrammingExercise(storedExercise);
+            return storedExercise;
+        });
+    }
+
+    /**
+     * Stores a new programming exercise with its settings, its build configuration, its template and solution participation and their repositories. The participations name
+     * their exercise, so the exercise is stored first and does not have to be saved again.
+     *
+     * @param newExercise The exercise, which must not be stored yet.
+     * @param buildConfig The build configuration of the exercise, which must not be stored yet either.
+     * @return The given exercise, which is stored now.
+     */
+    public ProgrammingExercise storeWithParticipations(ProgrammingExercise newExercise, ProgrammingExerciseBuildConfig buildConfig) {
+        return testEntityStore.inOneTransaction(() -> {
+            ProgrammingExercise storedExercise = testEntityStore.store(newExercise);
+            storeTemplateParticipation(storedExercise, new TemplateProgrammingExerciseParticipation());
+            storeSolutionParticipation(storedExercise, new SolutionProgrammingExerciseParticipation());
+            programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, storedExercise);
+            return storedExercise;
+        });
+    }
+
+    /** An exercise has at most one template participation, so adding it a second time updates it. */
+    private TemplateProgrammingExerciseParticipation findOrCreateTemplateParticipation(ProgrammingExercise exercise) {
+        return templateProgrammingExerciseParticipationTestRepo.findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exercise.getId())
+                .orElseGet(TemplateProgrammingExerciseParticipation::new);
+    }
+
+    /** An exercise has at most one solution participation, so adding it a second time updates it. */
+    private SolutionProgrammingExerciseParticipation findOrCreateSolutionParticipation(ProgrammingExercise exercise) {
+        return solutionProgrammingExerciseParticipationRepo.findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exercise.getId())
+                .orElseGet(SolutionProgrammingExerciseParticipation::new);
+    }
+
+    private TemplateProgrammingExerciseParticipation storeTemplateParticipation(ProgrammingExercise exercise, TemplateProgrammingExerciseParticipation participation) {
+        participation.setProgrammingExercise(exercise);
+        participation.setBuildPlanId(exercise.generateBuildPlanId(BuildPlanType.TEMPLATE));
+        initializeWithRepository(participation, exercise, RepositoryType.TEMPLATE);
+        exercise.setTemplateParticipation(templateProgrammingExerciseParticipationTestRepo.save(participation));
+        return participation;
+    }
+
+    private SolutionProgrammingExerciseParticipation storeSolutionParticipation(ProgrammingExercise exercise, SolutionProgrammingExerciseParticipation participation) {
         participation.setProgrammingExercise(exercise);
         participation.setBuildPlanId(exercise.generateBuildPlanId(BuildPlanType.SOLUTION));
-        var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
-        participation.setRepositoryUri(localVcRepoUri.toString());
-        participation.setInitializationState(InitializationState.INITIALIZED);
-        localVCRepositoryTestService.ensureRepositoryExists(exercise.getProjectKey(), repoName);
-        // The tests repository has no participation of its own, but the exercise URI points at it, so it has to exist too.
+        initializeWithRepository(participation, exercise, RepositoryType.SOLUTION);
         localVCRepositoryTestService.ensureRepositoryExists(exercise.getProjectKey(), exercise.generateRepositoryName(RepositoryType.TESTS));
-        solutionProgrammingExerciseParticipationRepo.saveAndFlush(participation);
-        exercise.setSolutionParticipation(participation);
-        return programmingExerciseRepository.saveAndFlush(exercise);
+        exercise.setSolutionParticipation(solutionProgrammingExerciseParticipationRepo.save(participation));
+        return participation;
+    }
+
+    private void initializeWithRepository(AbstractBaseProgrammingExerciseParticipation participation, ProgrammingExercise exercise, RepositoryType repositoryType) {
+        String repositoryName = exercise.generateRepositoryName(repositoryType);
+        localVCRepositoryTestService.ensureRepositoryExists(exercise.getProjectKey(), repositoryName);
+        participation.setRepositoryUri(new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repositoryName).toString());
+        participation.setInitializationState(InitializationState.INITIALIZED);
     }
 }

@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -76,6 +79,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Autowired
     private SubmissionTestRepository submissionRepository;
 
+    @Autowired
+    private ParticipationDeletionService participationDeletionService;
+
     private Course course1;
 
     private Course course2;
@@ -103,7 +109,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
             submissionRepository.save(text);
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
             attempt.setExercises(List.of(exercise));
-            attempt.setStudentParticipations(List.of(participation));
+            attempt.setStudentParticipations(Set.of(participation));
             studentExamRepository.save(attempt);
             attempts.add(attempt.getId());
             participations.add(participation.getId());
@@ -117,6 +123,23 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         queryInterceptor.startQueryCount();
         assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("student_exam_participation") && sql.contains("submission_date")).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deletingAParticipationRemovesItFromItsAttempt() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var deleted = participationService.startExercise(exercise, student1, true, false);
+        var kept = participationService.startExercise(exercise, student1, true, false);
+        var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
+        attempt.setStudentParticipations(Set.of(deleted, kept));
+        studentExamRepository.save(attempt);
+
+        participationDeletionService.delete(deleted.getId());
+
+        assertThat(studentExamRepository.findWithStudentParticipationsById(attempt.getId()).orElseThrow().getStudentParticipations()).containsExactly(kept);
+        assertThat(studentExamRepository.isSubmitted(deleted.getId())).isEmpty();
     }
 
     @BeforeEach
@@ -192,7 +215,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testCreatePracticeExam_asInstructor() throws Exception {
         // Test the creation of a test exam
         Exam examA = ExamFactory.generatePracticeExam(course1);
-        URI examUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", examA, HttpStatus.CREATED);
+        URI examUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examA), HttpStatus.CREATED);
         Exam savedExam = request.get(String.valueOf(examUri), HttpStatus.OK, Exam.class);
 
         Channel channelFromDB = channelRepository.findChannelByExamId(savedExam.getId());
@@ -204,7 +227,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testCreatePracticeExam_asInstructor_failsWithVisibleDateEqualsStartDate() throws Exception {
         Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setVisibleDate(examB.getStartDate());
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", examB, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examB), HttpStatus.BAD_REQUEST);
 
     }
 
@@ -214,7 +237,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // Test for bad request, where workingTime is greater than difference between StartDate and EndDate
         Exam examC = ExamFactory.generatePracticeExam(course1);
         examC.setWorkingTime(5000);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", examC, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examC), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -223,7 +246,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // Test for bad request, if the working time is 0
         Exam examD = ExamFactory.generatePracticeExam(course1);
         examD.setWorkingTime(0);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", examD, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examD), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -232,7 +255,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // Test for bad request if the attendance check is turned on
         Exam examD = ExamFactory.generatePracticeExam(course1);
         examD.setExamWithAttendanceCheck(true);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", examD, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examD), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -240,7 +263,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testCreatePracticeExam_asInstructor_practiceExam_CorrectionRoundViolation() throws Exception {
         Exam exam = ExamFactory.generatePracticeExam(course1);
         exam.setNumberOfCorrectionRoundsInExam(1);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", exam, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -248,10 +271,10 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testCreatePracticeExam_asInstructor_realExam_CorrectionRoundViolation() throws Exception {
         Exam exam = ExamFactory.generateExam(course1);
         exam.setNumberOfCorrectionRoundsInExam(0);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", exam, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
 
         exam.setNumberOfCorrectionRoundsInExam(3);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams", exam, HttpStatus.BAD_REQUEST);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -260,20 +283,20 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // The Exam-Mode should not be changeable with a PUT / update operation, a CONFLICT should be returned instead
         // Case 1: test exam should be updated to real exam
         Exam examA = ExamFactory.generatePracticeExam(course1);
-        Exam createdExamA = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", examA, Exam.class, HttpStatus.CREATED);
+        Exam createdExamA = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examA), Exam.class, HttpStatus.CREATED);
         createdExamA.setNumberOfCorrectionRoundsInExam(1);
         createdExamA.setExamMode(ExamMode.REAL);
-        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", createdExamA, Exam.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamA), Exam.class, HttpStatus.CONFLICT);
 
         // Case 2: real exam should be updated to test exam
         Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setNumberOfCorrectionRoundsInExam(1);
         examB.setExamMode(ExamMode.REAL);
         examB.setChannelName("examB");
-        Exam createdExamB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", examB, Exam.class, HttpStatus.CREATED);
+        Exam createdExamB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examB), Exam.class, HttpStatus.CREATED);
         createdExamB.setExamMode(ExamMode.PRACTICE);
         createdExamB.setNumberOfCorrectionRoundsInExam(0);
-        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", createdExamB, Exam.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(createdExamB), Exam.class, HttpStatus.CONFLICT);
     }
 
     @Test

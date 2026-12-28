@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGenerationRequestDTO;
@@ -65,7 +64,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.iris.api.IrisCompetencyApi;
 import de.tum.cit.aet.artemis.iris.dto.IrisCompetencyRecommendationDTO;
@@ -168,10 +166,9 @@ public class CourseCompetencyResource {
     @Operation(summary = "Get one course competency", description = "Returns a competency or prerequisite of the course with its linked exercises and lecture units, as far as the caller may see them.")
     public ResponseEntity<CourseCompetencyResponseDTO> getCourseCompetency(@PathVariable long competencyId, @PathVariable long courseId) {
         log.info("REST request to get Competency : {}", competencyId);
-        var currentUser = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
+        var currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
         var competency = courseCompetencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
-        checkCourseForCompetency(course, competency);
+        checkCourseForCompetency(courseId, competency);
 
         courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
 
@@ -213,21 +210,13 @@ public class CourseCompetencyResource {
     public ResponseEntity<CompetencyProgressDTO> getCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId,
             @RequestParam(defaultValue = "false") boolean refresh) {
         log.debug("REST request to get student progress for competency: {}", competencyId);
-        var user = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
         var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
-        checkCourseForCompetency(course, competency);
-
-        CompetencyProgress studentProgress;
+        checkCourseForCompetency(courseId, competency);
         if (refresh) {
-            studentProgress = competencyProgressService.updateCompetencyProgress(competencyId, user);
+            var progress = competencyProgressService.updateCompetencyProgress(competency, userRepository.getUserWithAuthorities());
+            return ResponseEntity.ok(CompetencyProgressDTO.of(progress));
         }
-        else {
-            studentProgress = competencyProgressRepository.findEagerByCompetencyIdAndUserId(competencyId, user.getId()).orElse(null);
-        }
-
-        var progressDto = studentProgress == null ? null : CompetencyProgressDTO.of(studentProgress);
-        return ResponseEntity.ok(progressDto);
+        return ResponseEntity.ok(competencyProgressRepository.findStudentProgress(competencyId, userRepository.getUserIdElseThrow()).orElse(null));
     }
 
     /**
@@ -347,9 +336,9 @@ public class CourseCompetencyResource {
         var course = courseRepository.findByIdElseThrow(courseId);
 
         var tailCompetency = courseCompetencyRepository.findByIdElseThrow(tailId);
-        checkCourseForCompetency(course, tailCompetency);
+        checkCourseForCompetency(courseId, tailCompetency);
         var headCompetency = courseCompetencyRepository.findByIdElseThrow(headId);
-        checkCourseForCompetency(course, headCompetency);
+        checkCourseForCompetency(courseId, headCompetency);
 
         var createdRelation = competencyRelationService.createCompetencyRelation(tailCompetency, headCompetency, relation.relationType(), course);
 
@@ -367,11 +356,10 @@ public class CourseCompetencyResource {
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<Void> removeCompetencyRelation(@PathVariable long courseId, @PathVariable("relationId") long competencyRelationId) {
         log.info("REST request to remove a competency relation: {}", competencyRelationId);
-        var course = courseRepository.findByIdElseThrow(courseId);
         var relation = competencyRelationRepository.findById(competencyRelationId).orElseThrow();
 
-        checkCourseForCompetency(course, relation.getTailCompetency());
-        checkCourseForCompetency(course, relation.getHeadCompetency());
+        checkCourseForCompetency(courseId, relation.getTailCompetency());
+        checkCourseForCompetency(courseId, relation.getHeadCompetency());
 
         competencyRelationRepository.delete(relation);
 
@@ -438,8 +426,7 @@ public class CourseCompetencyResource {
     @EnforceAtLeastStudentInExercise
     public ResponseEntity<List<CompetencyContributionDTO>> getCompetencyContributionsForExercise(@PathVariable long exerciseId) {
         log.debug("REST request to get competency contributions for exercise: {}", exerciseId);
-        final var user = userRepository.getUserWithAuthorities();
-        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForExercise(exerciseId, user.getId());
+        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForExercise(exerciseId, userRepository.getCurrentUserLogin());
 
         return ResponseEntity.ok(competencyContributions);
     }
@@ -455,8 +442,7 @@ public class CourseCompetencyResource {
     @EnforceAtLeastStudentInLectureUnit
     public ResponseEntity<List<CompetencyContributionDTO>> getCompetencyContributionsForLectureUnit(@PathVariable long lectureUnitId) {
         log.debug("REST request to get competency contributions for lecture unit: {}", lectureUnitId);
-        final var user = userRepository.getUserWithAuthorities();
-        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForLectureUnit(lectureUnitId, user.getId());
+        final var competencyContributions = courseCompetencyService.getCompetencyContributionsForLectureUnit(lectureUnitId, userRepository.getCurrentUserLogin());
 
         return ResponseEntity.ok(competencyContributions);
     }
@@ -464,14 +450,14 @@ public class CourseCompetencyResource {
     /**
      * Checks if the course competency matches the course.
      *
-     * @param course     The course for which to check the authorization role for
+     * @param courseId   The requested course ID
      * @param competency The course competency to be accessed by the user
      */
-    private void checkCourseForCompetency(@NonNull Course course, @NonNull CourseCompetency competency) {
+    private void checkCourseForCompetency(long courseId, @NonNull CourseCompetency competency) {
         if (competency.getCourse() == null) {
             throw new BadRequestAlertException("A course competency must belong to a course", ENTITY_NAME, "courseCompetencyNoCourse");
         }
-        if (!competency.getCourse().getId().equals(course.getId())) {
+        if (!competency.getCourse().getId().equals(courseId)) {
             throw new BadRequestAlertException("The course competency does not belong to the correct course", ENTITY_NAME, "courseCompetencyWrongCourse");
         }
     }

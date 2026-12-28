@@ -8,14 +8,12 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('Feature Overlay Component Tests', () => {
     let fixture: ComponentFixture<FeatureOverlayComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(FeatureOverlayComponent);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(FeatureOverlayComponent);
     });
 
     it('should display tooltip and disable the content when enabled is false', () => {

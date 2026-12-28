@@ -18,8 +18,8 @@ A grading key maps a percentage to a grade or a bonus. You can create one after 
 For a course, first check [which points count](/instructor/assessment-grading/course-scores). For an exam, check the maximum
 in the [exam configuration](/instructor/exams/create-an-exam).
 
-Grade steps cover 0 to 100%. **Inclusivity** decides which step owns a shared boundary.
-With **Lower Bound Inclusive**, 70% belongs to the step starting at 70%.
+Grade steps cover 0 to 100%. **Result Exactly on a Boundary** decides which of two neighboring steps
+gets a result on their shared boundary. With **Belongs to the step that starts there**, 70% belongs to the step starting at 70%.
 A value within 0.01 percentage points of a boundary can count as equal to it.
 When checking a grade, use the percentage that Artemis compares with the key.
 
@@ -37,16 +37,18 @@ When checking a grade, use the percentage that Artemis compares with the key.
 
 <Image src={courseGradingKey} alt="Course grading key of type Grade, with its grade steps and special grades" size={ImageSize.large} caption="A course grading key of type Grade" />
 
-**Mode** decides how the boundaries are written: **Percentage** for a key that works on any total, **Points** for one
-whose bands are absolute. The **Detailed** tab beside **Interval** is the same steps laid out one row per field, which
+The switch above the grade steps decides how the boundaries are written: **Percentage** for a key that works on any
+total, **Points** for one whose bands are absolute. **Points** is available once **Maximum Points** is set.
+The **Detailed** tab beside **Interval** is the same steps laid out one row per field, which
 is the easier of the two to correct a single boundary in.
 
-**Max. Points for Course** is used for examples in the grading key editor. Changing it does
+**Maximum Points** of a course is used for examples in the grading key editor. Changing it does
 not change the maximum in course **Statistics**. There, **Grade** uses overall points and
 **Bonus** uses attainable points. For an exam, the configured exam maximum affects the actual grade.
 
 **Set Default Grading Key** fills the form with a complete German scale — 5.0 up to 1.0, with 4.0 as the first
-passing grade and lower bounds inclusive. It is the quickest way to start a key of type **Grade**, and every step
+passing grade. A result exactly on a boundary belongs to the step that starts there. It is the quickest way to start a
+key of type **Grade**, and every step
 stays editable afterwards.
 
 ## Special Grades
@@ -80,7 +82,7 @@ for an exam bonus. Each exercise carries its own setting for whether it counts t
 **Import CSV** and **Export CSV** move grade steps in and out of Artemis, so a key can be reused across courses or
 edited in a spreadsheet. The columns depend on the grade type: `gradeName,lowerBoundPercentage,upperBoundPercentage,isPassingGrade`
 for a key of type Grade, and `bonusPoints,lowerBoundPercentage,upperBoundPercentage` for one of type Bonus. Points and
-inclusivity are set in Artemis afterwards.
+the rule for a result exactly on a boundary are set in Artemis afterwards.
 
 When a grading key exists, exporting student results includes the grade each student reached alongside their points.
 

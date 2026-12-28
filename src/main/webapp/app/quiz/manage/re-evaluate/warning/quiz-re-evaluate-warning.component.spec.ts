@@ -69,14 +69,14 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
     const dialogData = {} as { quizExercise: QuizExercise; files: Map<string, File>; includeCategories: boolean };
     const dialogConfig = new TumAetUiDialogConfig({ data: dialogData });
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const quizExercise = createQuizExercise();
         const files = new Map<string, File>();
         dialogData.quizExercise = quizExercise;
         dialogData.includeCategories = true;
         dialogData.files = files;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 MockProvider(TumAetUiDialogRef),
                 { provide: TumAetUiDialogConfig, useValue: dialogConfig },

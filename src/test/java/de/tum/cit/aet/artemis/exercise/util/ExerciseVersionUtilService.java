@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -91,6 +92,9 @@ public class ExerciseVersionUtilService {
 
     @Autowired
     private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
+
+    @Autowired
+    private SubmissionPolicyRepository submissionPolicyRepository;
 
     @Autowired
     private GitService gitService;
@@ -182,7 +186,9 @@ public class ExerciseVersionUtilService {
         // The build configuration is a row of its own that names the exercise, so the expected snapshot reads it here.
         var buildConfig = savedExercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(savedExercise.getId())
                 : null;
-        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
+        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId());
+        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, submissionPolicy,
+                ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
         ExerciseSnapshotDTO actualSnapshot = version.getExerciseSnapshot();
         assertThat(actualSnapshot).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class).isEqualTo(expectedSnapshot);
 

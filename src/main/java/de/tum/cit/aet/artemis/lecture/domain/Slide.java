@@ -10,9 +10,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -20,7 +17,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Entity
 @Table(name = "slide")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Slide extends DomainObject {
 
     @ManyToOne
@@ -52,14 +48,12 @@ public class Slide extends DomainObject {
      * The version of the attachment file this slide was split from. Together with {@link #attachmentSha256Hash} it tells whether the slide belongs to the stored file, which
      * the student version needs: it removes hidden slides from that file by slide number.
      */
-    @JsonIgnore
     @Column(name = "attachment_version")
     private Integer attachmentVersion;
 
     /**
      * The SHA-256 hash of the attachment file this slide was split from, see {@link #attachmentVersion}.
      */
-    @JsonIgnore
     @Column(name = "attachment_sha256_hash", length = 64)
     private String attachmentSha256Hash;
 

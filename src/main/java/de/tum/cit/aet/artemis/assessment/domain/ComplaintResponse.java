@@ -16,10 +16,6 @@ import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -32,7 +28,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "complaint_response")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ComplaintResponse extends AbstractAuditingEntity {
 
     @Column(name = "response_text", columnDefinition = "TEXT")
@@ -47,7 +42,6 @@ public class ComplaintResponse extends AbstractAuditingEntity {
 
     @OneToOne
     @JoinColumn(unique = true, nullable = false)
-    @JsonIgnoreProperties(value = "complaintResponse", allowSetters = true)
     @Parent
     private Complaint complaint;
 
@@ -59,7 +53,6 @@ public class ComplaintResponse extends AbstractAuditingEntity {
      *
      * @return true if complaint response is time locked, false otherwise
      */
-    @JsonProperty("isCurrentlyLocked")
     public boolean isCurrentlyLocked() {
         if (getCreatedDate() == null) {
             return false;
@@ -77,7 +70,6 @@ public class ComplaintResponse extends AbstractAuditingEntity {
      * @return date of lock end in UTC
      */
     @Nullable
-    @JsonProperty("lockEndDate")
     public ZonedDateTime lockEndDate() {
         if (getCreatedDate() == null) {
             return null;

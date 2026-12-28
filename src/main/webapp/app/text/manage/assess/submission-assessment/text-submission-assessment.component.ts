@@ -2,7 +2,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import dayjs from 'dayjs/esm';
@@ -54,6 +54,7 @@ import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import type { ExampleSubmissionImportRequest } from 'app/openapi/model/example-submission-import-request';
 
 @Component({
     selector: 'jhi-text-submission-assessment',
@@ -539,9 +540,9 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         });
     }
 
-    protected override handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {
-        super.handleSaveOrSubmitSuccessWithAlert(response, translationKey);
-        this.result.set(response.body!);
+    protected override handleSaveOrSubmitSuccessWithAlert(result: Result, translationKey: string): void {
+        super.handleSaveOrSubmitSuccessWithAlert(result, translationKey);
+        this.result.set(result);
         setSubmissionResultByCorrectionRound(this.submission!, this.result()!, this.correctionRound());
         this.saveBusy.set(false);
         this.submitBusy.set(false);
@@ -729,10 +730,10 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
     /**
      * Invokes the example submission import when useAsExampleSubmission is emitted in assessment-layout
      */
-    useStudentSubmissionAsExampleSubmission(): void {
+    useStudentSubmissionAsExampleSubmission(request: ExampleSubmissionImportRequest): void {
         if (this.submission && this.exercise) {
-            this.exampleSubmissionApi.importExampleSubmission(this.exercise.id!, this.submission.id!).subscribe({
-                next: () => this.alertService.success('artemisApp.exampleSubmission.submitSuccessful'),
+            this.exampleSubmissionApi.importExampleSubmission(this.exercise.id!, this.submission.id!, request).subscribe({
+                next: () => this.alertService.success('artemisApp.exampleSubmission.trainingDialog.success'),
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
         }

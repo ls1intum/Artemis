@@ -6,8 +6,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 
 @Entity
@@ -18,7 +16,6 @@ public class CalendarSubscriptionTokenStore extends DomainObject {
     private String token;
 
     @OneToOne
-    @JsonIgnore
     @JoinColumn(name = "jhi_user_id", nullable = false, unique = true)
     @Parent
     private User user;

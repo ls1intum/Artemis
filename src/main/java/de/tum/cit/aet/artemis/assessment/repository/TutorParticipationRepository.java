@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 @Repository
 public interface TutorParticipationRepository extends ArtemisJpaRepository<TutorParticipation, Long> {
 
-    @EntityGraph(type = LOAD, attributePaths = { "trainedExampleSubmissions", "trainedExampleSubmissions.submission.results" })
+    @EntityGraph(type = LOAD, attributePaths = { "trainedExampleParticipations", "trainedExampleParticipations.submissions.results" })
     TutorParticipation findWithEagerExampleSubmissionAndResultsByAssessedExerciseAndTutor(Exercise assessedExercise, User tutor);
 
     boolean existsByAssessedExerciseIdAndTutorId(Long assessedExerciseId, Long tutorId);
@@ -58,7 +58,7 @@ public interface TutorParticipationRepository extends ArtemisJpaRepository<Tutor
     @Query("""
             SELECT t.assessedExercise.id, t.id, t.status, ex.id, ex.usedForTutorial
             FROM TutorParticipation t
-                LEFT JOIN t.trainedExampleSubmissions ex
+                LEFT JOIN t.trainedExampleParticipations ex
             WHERE t.assessedExercise.id IN :exerciseIds AND t.tutor.id = :tutorId
             """)
     List<DashboardTutorDTO.ParticipationRowDTO> findExamDashboardParticipations(@Param("exerciseIds") Set<Long> exerciseIds, @Param("tutorId") long tutorId);

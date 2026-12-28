@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAssignmentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
@@ -91,15 +92,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
 
     /**
-     * Append the already persisted attempts in exercise order. Managing the owning collection is enough to
+     * Append the already persisted attempts. Managing the owning collection is enough to
      * write the join rows without merging the detached exam, exercises and participations.
      *
      * @param studentExamId the practice exam attempt
      * @param generated     newly initialized participations
      * @return all participations linked to this attempt
      */
-    @Transactional // ok because the ordered association must be updated on the managed student exam
-    default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+    @Transactional // ok because the association must be updated on the managed student exam
+    default Set<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
         var linked = studentExam.getStudentParticipations();
         if (!linked.isEmpty()) {
@@ -109,14 +110,13 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
         }
         linked.addAll(generated);
-        return new ArrayList<>(linked);
+        return new HashSet<>(linked);
     }
 
     @Query("""
             SELECT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-                LEFT JOIN FETCH e.submissionPolicy
                 LEFT JOIN FETCH e.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam
                 LEFT JOIN FETCH se.examSessions
@@ -186,7 +186,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * @param userId     the student
      * @param examId     the exam being conducted
      * @param exerciseId the exercise being saved
-     * @return the attempts linked to the student's latest participation, or none before preparation
+     * @return the attempt linked to the student's latest participation, or none before preparation
      */
     @Query("""
             SELECT se.id
@@ -203,7 +203,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                     LIMIT 1
                 )
             """)
-    Set<Long> findAttemptIdsForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
+    Optional<Long> findAttemptIdForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
 
     /**
      * Finds students with multiple regular attempts, including unsubmitted attempts.
@@ -1197,4 +1197,16 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             ORDER BY studentExam.id
             """)
     List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
+
+    @Query("""
+            SELECT se.id, se.examMode, se.submitted, u.id, u.firstName, u.lastName, u.login, u.email, u.registrationNumber, e.id
+            FROM StudentExam se
+                JOIN se.user u
+                LEFT JOIN se.exercises e
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+            ORDER BY se.id, INDEX(e)
+            """)
+    List<ExamScoreAssignmentDTO> findScoreAssignments(long examId);
+
 }

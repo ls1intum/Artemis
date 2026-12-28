@@ -19,12 +19,6 @@ import org.hibernate.annotations.ConcreteProxy;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
@@ -38,18 +32,8 @@ import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "Q")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = MultipleChoiceQuestion.class, name = "multiple-choice"),
-    @JsonSubTypes.Type(value = DragAndDropQuestion.class, name = "drag-and-drop"),
-    @JsonSubTypes.Type(value = ShortAnswerQuestion.class, name = "short-answer") }
-)
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class QuizQuestion extends DomainObject {
 
-    @JsonIgnore
     @Column(name = "quiz_questions_order")
     private Integer sortOrder;
 
@@ -80,17 +64,14 @@ public abstract class QuizQuestion extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "exercise_id", nullable = false)
-    @JsonIgnore
     @Parent
     private QuizExercise exercise;
 
     // The question type-specific "correct answer" content (drop locations / drag items / correct mappings for DnD, answer options for MC, spots / solutions / correct mappings for
     // SA), stored as JSON instead of separate relational child tables. All three question types use it.
-    // @JsonIgnore because this is an internal storage representation: subclasses expose the content through their existing getters (e.g. getDropLocations()), preserving the
-    // REST/websocket wire format.
+    // Subclasses expose the content through their getters (e.g. getDropLocations()).
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "content")
-    @JsonIgnore
     private QuizQuestionContent content;
 
     void setSortOrder(int sortOrder) {
@@ -109,7 +90,6 @@ public abstract class QuizQuestion extends DomainObject {
         return super.equals(obj);
     }
 
-    @JsonProperty("exerciseId")
     public Long getExerciseId() {
         return exercise != null ? exercise.getId() : null;
     }
@@ -243,7 +223,6 @@ public abstract class QuizQuestion extends DomainObject {
      *
      * @return true, if the question is valid, otherwise false
      */
-    @JsonIgnore
     public Boolean isValid() {
         // check title and score
         return getTitle() != null && !getTitle().isEmpty() && Double.compare(getPoints(), 0.0) > 0;

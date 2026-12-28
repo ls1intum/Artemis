@@ -11,18 +11,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
-import jakarta.persistence.Persistence;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.NonNull;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -34,7 +28,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 @Entity
 @Table(name = "tutorial_group")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorialGroup extends DomainObject {
 
     @ManyToOne
@@ -75,7 +68,6 @@ public class TutorialGroup extends DomainObject {
     private User teachingAssistant;
 
     @OneToMany(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "tutorialGroup", allowSetters = true)
     private Set<TutorialGroupRegistration> registrations = new HashSet<>();
     // ==== Transient fields ====
 
@@ -149,16 +141,13 @@ public class TutorialGroup extends DomainObject {
     private Double averageAttendance;
 
     @OneToOne(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "tutorialGroup", allowSetters = true)
     private TutorialGroupSchedule tutorialGroupSchedule;
 
     @OneToMany(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "tutorialGroup, tutorialGroupSchedule", allowSetters = true)
     private Set<TutorialGroupSession> tutorialGroupSessions = new HashSet<>();
 
     @OneToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "tutorial_group_channel_id")
-    @JsonIgnore // we send the DTO as a transient field instead
     private Channel tutorialGroupChannel;
 
     public TutorialGroupSchedule getTutorialGroupSchedule() {
@@ -178,7 +167,7 @@ public class TutorialGroup extends DomainObject {
     }
 
     public TutorialGroup() {
-        // Empty constructor needed for Jackson.
+        // Empty constructor needed for Hibernate.
     }
 
     public TutorialGroup(Course course, String title) {
@@ -271,8 +260,6 @@ public class TutorialGroup extends DomainObject {
         this.campus = campus;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Boolean getIsUserRegistered() {
         return isUserRegistered;
     }
@@ -281,8 +268,6 @@ public class TutorialGroup extends DomainObject {
         isUserRegistered = userRegistered;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Boolean getIsUserTutor() {
         return isUserTutor;
     }
@@ -291,8 +276,6 @@ public class TutorialGroup extends DomainObject {
         isUserTutor = userTutor;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Integer getNumberOfRegisteredUsers() {
         return numberOfRegisteredUsers;
     }
@@ -301,8 +284,6 @@ public class TutorialGroup extends DomainObject {
         this.numberOfRegisteredUsers = numberOfRegisteredUsers;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Boolean getCapacityReached() {
         return capacityReached;
     }
@@ -311,20 +292,14 @@ public class TutorialGroup extends DomainObject {
         this.capacityReached = capacityReached;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public String getTeachingAssistantName() {
         return teachingAssistantName;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Long getTeachingAssistantId() {
         return teachingAssistantId;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public String getTeachingAssistantImageUrl() {
         return teachingAssistantImageUrl;
     }
@@ -341,8 +316,6 @@ public class TutorialGroup extends DomainObject {
         this.teachingAssistantImageUrl = teachingAssistantImageUrl;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public String getCourseTitle() {
         return courseTitle;
     }
@@ -351,8 +324,6 @@ public class TutorialGroup extends DomainObject {
         this.courseTitle = courseTitle;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public TutorialGroupSession getNextSession() {
         return nextSession;
     }
@@ -361,7 +332,6 @@ public class TutorialGroup extends DomainObject {
         this.nextSession = nextSession;
     }
 
-    @JsonIgnore
     public Channel getTutorialGroupChannel() {
         return tutorialGroupChannel;
     }
@@ -370,8 +340,6 @@ public class TutorialGroup extends DomainObject {
         this.tutorialGroupChannel = tutorialGroupChannel;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public ChannelDTO getChannel() {
         return channel;
     }
@@ -380,8 +348,6 @@ public class TutorialGroup extends DomainObject {
         this.channel = channel;
     }
 
-    @JsonIgnore(false)
-    @JsonProperty
     public Double getAverageAttendance() {
         return averageAttendance;
     }
@@ -407,30 +373,6 @@ public class TutorialGroup extends DomainObject {
         this.setTeachingAssistantImageUrl(null);
         this.setCourseTitle(null);
         // capacityReached stays: it is an aggregate (full or not), not the exact registration count, and students filter on it.
-    }
-
-    /**
-     * Removes circular references for JSON serialization.
-     *
-     * @param tutorialGroup the tutorial group to remove circular references for
-     * @return the tutorial group without circular references
-     */
-    public static TutorialGroup preventCircularJsonConversion(TutorialGroup tutorialGroup) {
-
-        // prevent circular to json conversion
-        if (Persistence.getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.TUTORIAL_GROUP_SCHEDULE) && tutorialGroup.getTutorialGroupSchedule() != null) {
-            tutorialGroup.getTutorialGroupSchedule().setTutorialGroup(null);
-        }
-        if (Persistence.getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.TUTORIAL_GROUP_SESSIONS) && tutorialGroup.getTutorialGroupSessions() != null) {
-            tutorialGroup.getTutorialGroupSessions().forEach(tutorialGroupSession -> {
-                tutorialGroupSession.setTutorialGroup(null);
-                if (tutorialGroupSession.getTutorialGroupSchedule() != null) {
-                    tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroup(null);
-                    tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroupSessions(null);
-                }
-            });
-        }
-        return tutorialGroup;
     }
 
 }

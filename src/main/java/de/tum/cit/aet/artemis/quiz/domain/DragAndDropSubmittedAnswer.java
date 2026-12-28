@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz.domain;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -9,8 +10,6 @@ import java.util.stream.Collectors;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
-
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.quiz.domain.compare.DnDMapping;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.artemis.quiz.domain.compare.DnDMapping;
  */
 @Entity
 @DiscriminatorValue(value = "DD")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DragAndDropSubmittedAnswer extends SubmittedAnswer {
 
     private DragAndDropSubmittedAnswerSelection dndSelection() {
@@ -51,7 +49,8 @@ public class DragAndDropSubmittedAnswer extends SubmittedAnswer {
      * @return the resolved submitted mappings
      */
     public Set<DragAndDropMapping> getMappings() {
-        Set<DragAndDropMapping> result = new HashSet<>();
+        // Keeps the stored order: the client sends it back, and mappings in another order would count as a changed answer.
+        Set<DragAndDropMapping> result = new LinkedHashSet<>();
         if (!(getSelection() instanceof DragAndDropSubmittedAnswerSelection selection)) {
             return result;
         }

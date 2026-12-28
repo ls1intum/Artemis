@@ -44,7 +44,7 @@ public record ProgrammingExerciseExamGroupDTO(Long id, String title, Boolean isM
      * <li>the associations {@code exerciseGroups}, {@code studentExams}, {@code examUsers} and
      * {@code examRoomAssignments}. All four are lazy, none of them is initialized by an exercise fetch graph, and
      * {@code exerciseGroups} would re-enter the very group this exam hangs under.</li>
-     * <li>the {@code @Transient} slots {@code numberOfExamUsers}, {@code channelName} and {@code quizExamMaxPoints},
+     * <li>the {@code @Transient} slots {@code numberOfExamUsers} and {@code channelName},
      * which only the exam-management read paths fill in. No path that reaches an exercise sets them, so they were
      * absent from the entity wire here as well.</li>
      * </ul>

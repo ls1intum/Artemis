@@ -350,7 +350,8 @@ public class TutorialGroupResource {
 
         String updatedTitle = updateTutorialGroupRequestDTO.title().trim();
         boolean titleChanges = !tutorialGroup.getTitle().equals(updatedTitle);
-        if (titleChanges && tutorialGroupRepository.existsByTitleAndCourse(updatedTitle, course)) {
+        // MySQL ignores case when it compares titles, so the group itself must not count as a duplicate
+        if (titleChanges && tutorialGroupRepository.existsByTitleAndCourseAndIdNot(updatedTitle, course, tutorialGroup.getId())) {
             throw new BadRequestException("A tutorial group with this title already exists in the course.");
         }
 

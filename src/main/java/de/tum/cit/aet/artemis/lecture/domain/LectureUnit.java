@@ -25,13 +25,6 @@ import jakarta.persistence.Transient;
 
 import org.hibernate.annotations.ConcreteProxy;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
@@ -44,17 +37,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue("L")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type", visible = true)
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-// Annotation necessary to distinguish between concrete implementations of lecture-content when deserializing from JSON
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = AttachmentVideoUnit.class, name = "attachment"),
-    @JsonSubTypes.Type(value = ExerciseUnit.class, name = "exercise"),
-    @JsonSubTypes.Type(value = TextUnit.class, name = "text"),
-    @JsonSubTypes.Type(value = OnlineUnit.class, name = "online")
-})
-// @formatter:on
 public abstract class LectureUnit extends DomainObject implements LearningObject {
 
     /** Creation is known for new content; older undated content deliberately stays unknown. */
@@ -71,7 +53,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
     protected ZonedDateTime releaseDate;
 
     // internal order field, NOT exposed in public API
-    @JsonIgnore
     @Column(name = "lecture_unit_order", nullable = false)
     private int lectureUnitOrder;   // package-private, no getter/setter
 
@@ -88,11 +69,9 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
     private Lecture lecture;
 
     @OneToMany(mappedBy = "lectureUnit", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties("lectureUnit")
     protected Set<CompetencyLectureUnitLink> competencyLinks = new HashSet<>();
 
     @OneToMany(mappedBy = "lectureUnit", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnore // important, so that the completion status of other users do not leak to anyone
     private Set<LectureUnitCompletion> completedUsers = new HashSet<>();
 
     public String getName() {
@@ -130,8 +109,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
 
     // NOTE: we explicitly do not add LectureTranscription here to avoid Hibernate issues because of its OneToOne relationship which is EAGER and cannot be set to LAZY
 
-    @JsonIgnore(false)
-    @JsonProperty("completed")
     public boolean isCompleted() {
         return completed;
     }
@@ -154,7 +131,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
      *
      * @return true if the lecture unit is visible to the students, false otherwise
      */
-    @JsonProperty("visibleToStudents")
     public boolean isVisibleToStudents() {
         if (releaseDate == null) {
             return true;
@@ -191,7 +167,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
         return "LectureUnit{" + "id=" + getId() + ", type=" + getType() + ", name='" + name + "'" + ", releaseDate=" + releaseDate + ", lectureUnitOrder=" + lectureUnitOrder + '}';
     }
 
-    @JsonIgnore
     public ZonedDateTime getCreatedDate() {
         return createdDate;
     }

@@ -74,8 +74,9 @@ export function getDistributionCapacitiesResource(courseId: Signal<number | unde
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'reserveFactor', queryParams.reserveFactor);
         appendQueryParam(searchParams, 'examRoomIds', queryParams.examRoomIds);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/rooms/distribution-capacities${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/rooms/distribution-capacities${query}`;
     });
 }
 

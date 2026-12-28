@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 type PreparationStatus = { finished: number; failed: number; overall: number; participationCount: number } | null;
 
@@ -18,10 +18,7 @@ type PreparationStatus = { finished: number; failed: number; overall: number; pa
 test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     async function status(page: Page): Promise<PreparationStatus> {
         const response = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/start-exercises/status`);
@@ -33,7 +30,12 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
     }
 
     async function openStatusPopover(page: Page) {
-        await page.getByRole('button', { name: 'Individual exams status', exact: true }).click();
+        const button = page.getByRole('button', { name: 'Individual exams status', exact: true });
+        // The tooltip opens shortly after the mouse reaches the button, and the click removes it. A click before that lets it open on top of the popover,
+        // where it takes the Escape that should close the popover.
+        await button.hover();
+        await expect(page.getByRole('tooltip')).toBeVisible();
+        await button.click();
         return page.getByRole('dialog', { name: 'Individual exams status' });
     }
 
@@ -64,11 +66,12 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         let popover = await openStatusPopover(page);
         await expect(popover).toContainText('Not all exercises are prepared for all individual exams');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
 
         // The instructor prepares the exercises; the server counts the individual exams it has finished and ends with all of them.
         await page.getByRole('button', { name: 'Individual exams', exact: true }).click();
         const started = page.waitForResponse((response) => response.url().includes('start-exercises') && response.request().method() === 'POST');
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Prepare exercise start' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Prepare exercise start' }).last().click();
         expect((await started).status()).toBeLessThan(300);
         await expect.poll(async () => (await status(page))?.finished, { message: 'all three individual exams are prepared', timeout: 60_000 }).toBe(3);
         const done = (await status(page))!;
@@ -95,6 +98,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         await expect(popover).toContainText('All exercises are prepared for all individual exams');
         await expect(popover).toContainText('3 / 3');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
 
         // Late registration generates and prepares the new student's exam automatically.
         await login(admin);
@@ -128,6 +132,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         await expect(popover).toContainText('All exercises are prepared for all individual exams');
         await expect(popover).toContainText('4 / 4');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
         await page.getByRole('button', { name: 'Individual exams', exact: true }).click();
         await expect(page.getByTestId('exam-students-menu-entry').filter({ hasText: 'Generate missing individual exams' })).toHaveAttribute('aria-disabled', 'true');
     });

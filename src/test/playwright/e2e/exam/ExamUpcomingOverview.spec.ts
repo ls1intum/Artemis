@@ -8,25 +8,20 @@ import { ExamMode } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Course } from 'app/course/shared/entities/course.model';
 
-const testCourse = { id: SEED_COURSES.examManagement.id } as any;
+const testCourse = SEED_COURSES.examManagement;
 
 /**
  * The admin overview of upcoming exams lists the exams of all courses that are held today or later, ordered by their start, with the exam mode, the
  * course and the dates of each. Exams that are over do not appear, and only an admin may see the list.
  */
 test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
-    let exams: Exam[] = [];
+    let examInTestCourse: Exam | undefined;
     let realCourse: Course | undefined;
 
-    test.afterEach('Delete exams and the course', async ({ login, examAPIRequests, courseManagementAPIRequests }) => {
-        await login(admin);
-        for (const exam of exams) {
-            await examAPIRequests.deleteExam(exam);
-        }
-        exams = [];
-        // Deleting the course deletes its exams with it.
-        await courseManagementAPIRequests.deleteCourse(realCourse, admin);
-        realCourse = undefined;
+    test.afterEach('Delete the course with its exams and the exam in the test course', ({ cleanup }) => {
+        cleanup.deleteCourse(realCourse);
+        cleanup.deleteExam(examInTestCourse);
+        realCourse = examInTestCourse = undefined;
     });
 
     test('The admin sees the exams that are held today or later in the order of their start, but not the ones that are over', async ({
@@ -64,14 +59,13 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
             gracePeriod: 0,
         });
         // An upcoming exam of a test course is not listed.
-        const inTestCourse = await examAPIRequests.createExam({
+        const inTestCourse = (examInTestCourse = await examAPIRequests.createExam({
             course: testCourse,
             title: `In test course ${uid}`,
             visibleDate: dayjs(),
             startDate: dayjs().add(1, 'day'),
             endDate: dayjs().add(2, 'days'),
-        });
-        exams.push(later, sooner, practiceExam, over, inTestCourse);
+        }));
 
         // The server lists the current and upcoming exams ordered by their start, without the exam that is over.
         const listed = await page.request.get('api/exam/admin/courses/upcoming-exams');

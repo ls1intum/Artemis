@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +67,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromConductionProjection() {
-        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap());
+        var dto = StudentExamForConductionDTO.of(studentExamWithNullExerciseGap(), Map.of());
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);
@@ -88,7 +89,7 @@ class StudentExamProjectionNullExerciseTest {
 
     @Test
     void shouldDropNullExercisesFromDetailProjection() {
-        var dto = StudentExamForDetailDTO.of(studentExamWithNullExerciseGap());
+        var dto = StudentExamForDetailDTO.of(studentExamWithNullExerciseGap(), Map.of());
 
         assertThat(dto.exercises()).doesNotContainNull().hasSize(1);
         assertThat(dto.exercises().getFirst().base().id()).isEqualTo(42L);

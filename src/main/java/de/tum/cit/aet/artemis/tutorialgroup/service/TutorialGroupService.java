@@ -353,15 +353,24 @@ public class TutorialGroupService {
             tutorialGroupToRegisteredUsers.computeIfAbsent(tutorialGroup, key -> new HashSet<>()).add(user);
         }
 
-        // All instructor registrations for these students are replaced. No per-group registration lookup
-        // is needed after the delete. Student registrations of other types remain untouched.
+        // The instructor registrations of these students are replaced. Students who are already registered in their target group keep that
+        // registration, so its date and the channel membership survive a repeated import. Student registrations of other types remain untouched.
         if (!tutorialGroupToRegisteredUsers.isEmpty()) {
-            var students = new HashSet<>(uniqueRegistrationsWithMatchingUsers.values());
-            tutorialGroupRegistrationRepository.deleteImportedRegistrations(students, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course);
-            tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
-            var replacements = tutorialGroupToRegisteredUsers.entrySet().stream().flatMap(entry -> entry.getValue().stream()
-                    .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION))).toList();
-            tutorialGroupRegistrationRepository.saveAll(replacements);
+            Map<User, Long> studentToTargetGroupId = new HashMap<>();
+            tutorialGroupToRegisteredUsers.forEach((group, members) -> members.forEach(student -> studentToTargetGroupId.put(student, group.getId())));
+            var registrationsToKeep = tutorialGroupRegistrationRepository.findAllByTutorialGroupIn(tutorialGroupToRegisteredUsers.keySet()).stream()
+                    .filter(registration -> registration.getType() == TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION
+                            && registration.getTutorialGroup().getId().equals(studentToTargetGroupId.get(registration.getStudent())))
+                    .collect(Collectors.toSet());
+            var studentsToKeep = registrationsToKeep.stream().map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
+            tutorialGroupRegistrationRepository.deleteImportedRegistrations(studentToTargetGroupId.keySet(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course,
+                    registrationsToKeep);
+            tutorialGroupChannelManagementService.removeUsersFromOtherTutorialGroupChannelsInCourse(course, tutorialGroupToRegisteredUsers);
+            var newRegistrations = tutorialGroupToRegisteredUsers.entrySet().stream()
+                    .flatMap(entry -> entry.getValue().stream().filter(student -> !studentsToKeep.contains(student))
+                            .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION)))
+                    .toList();
+            tutorialGroupRegistrationRepository.saveAll(newRegistrations);
             tutorialGroupToRegisteredUsers
                     .forEach((group, members) -> tutorialGroupChannelManagementService.registerUsers(group, members, Optional.ofNullable(group.getTutorialGroupChannel())));
         }
@@ -565,7 +574,6 @@ public class TutorialGroupService {
                 }
             }
         });
-        tutorialGroups.forEach(TutorialGroup::preventCircularJsonConversion);
         return tutorialGroups;
     }
 

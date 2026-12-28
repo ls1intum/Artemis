@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizExerciseDates } from '../model/quiz-exercise-dates';
 import { QuizExerciseCategories } from '../model/quiz-exercise-categories';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class QuizExerciseApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

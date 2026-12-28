@@ -19,7 +19,6 @@ export class MultipleChoiceQuiz {
         // the (click) handler that toggles selection is wired only after the component's
         // first change-detection cycle — clicking too early lands on a static div with no
         // handler and the toggle silently no-ops.
-        await answerOption.waitFor({ state: 'visible', timeout: 30_000 });
         await answerOption.locator('.selection fa-icon').first().waitFor({ state: 'visible', timeout: 30_000 });
         // Click the parent answer-option div (which owns the toggleSelection handler)
         // rather than the inner .selection icon — clicking the icon child works when

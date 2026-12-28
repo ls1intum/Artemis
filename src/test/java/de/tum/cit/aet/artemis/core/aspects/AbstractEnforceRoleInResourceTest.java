@@ -6,13 +6,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * This abstract class is used to test the aspect that enforces the role of the user for a specific resource.
  * It provides a method to set up the course and other required resources.
  */
-public abstract class AbstractEnforceRoleInResourceTest extends AbstractSpringIntegrationIndependentTest {
+public abstract class AbstractEnforceRoleInResourceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     @Autowired
     protected UserUtilService userUtilService;
@@ -50,9 +50,6 @@ public abstract class AbstractEnforceRoleInResourceTest extends AbstractSpringIn
 
         // create users of other course
         // Users of the "other" course - not enrolled in the main course by design (tests 403 paths)
-        userUtilService.addStudent(getOtherPrefix() + "student1");
-        userUtilService.addTeachingAssistant(getOtherPrefix() + "tutor1");
-        userUtilService.addEditor(getOtherPrefix() + "editor1");
-        userUtilService.addInstructor(getOtherPrefix() + "instructor1");
+        userUtilService.addFurtherUsers(getOtherPrefix(), 1, 1, 1, 1);
     }
 }

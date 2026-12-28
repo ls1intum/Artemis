@@ -28,9 +28,9 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.studentParticipations
                 LEFT JOIN FETCH p.categories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
-                LEFT JOIN FETCH p.exampleSubmissions
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
+                LEFT JOIN FETCH p.exampleParticipations
                 LEFT JOIN FETCH p.tutorParticipations
                 LEFT JOIN FETCH p.testCases
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
@@ -48,8 +48,8 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation
-                LEFT JOIN FETCH pe.solutionParticipation
+                LEFT JOIN FETCH pe.templateParticipations
+                LEFT JOIN FETCH pe.solutionParticipations
             """)
     List<ProgrammingExercise> findAllWithEagerTemplateAndSolutionParticipations();
 
@@ -87,24 +87,24 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
         return findAllByBuildAndTestStudentSubmissionsAfterDueDateAfterDate(ZonedDateTime.now());
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationByIdIn(Set<Long> exerciseIds);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "studentParticipations.team.students" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "studentParticipations.team.students" })
     Optional<ProgrammingExercise> findWithAllParticipationsById(long exerciseId);
 
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation
-                LEFT JOIN FETCH pe.solutionParticipation
+                LEFT JOIN FETCH pe.templateParticipations
+                LEFT JOIN FETCH pe.solutionParticipations
             WHERE pe.id = :exerciseId
             """)
     Optional<ProgrammingExercise> findWithEagerTemplateAndSolutionParticipationsById(@Param("exerciseId") long exerciseId);
 
     List<ProgrammingExercise> findAllByCourseId(long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations" })
     Optional<ProgrammingExercise> findWithTemplateParticipationById(long exerciseId);
 
     /**

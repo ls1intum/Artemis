@@ -11,6 +11,7 @@ function toExam(dto: ExamForExerciseGroup): Exam {
     // Plain objects, not new Exam() / new Course(): the constructors add defaults the server never sent.
     const course: Course | undefined = dto.course && {
         id: dto.course.id,
+        shortName: dto.course.shortName,
         defaultProgrammingLanguage: Object.values(ProgrammingLanguage).find((language) => language === dto.course?.defaultProgrammingLanguage),
         accuracyOfScores: dto.course.accuracyOfScores,
     };

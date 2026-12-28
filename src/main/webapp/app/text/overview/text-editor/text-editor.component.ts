@@ -437,8 +437,8 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
             }
             newSubmission.text = this.answer();
             if (this.submission()?.id) {
-                this.textSubmissionService.update(newSubmission, this.textExercise().id!).subscribe((response) => {
-                    this.submission.set(response.body!);
+                this.textSubmissionService.update(newSubmission, this.textExercise().id!).subscribe((submission) => {
+                    this.submission.set(submission);
                     setLatestSubmissionResult(this.submission(), getLatestSubmissionResult(this.submission()));
                     // Reconnect the submission to its participation so that the submission status
                     // is displayed correctly in the result component after auto-save.
@@ -587,8 +587,8 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
         }
 
         this.textSubmissionService.update(submissionToCreateOrUpdate, this.textExercise().id!).subscribe({
-            next: (response) => {
-                this.submission.set(response.body!);
+            next: (submission) => {
+                this.submission.set(submission);
                 if (this.participation().team) {
                     // Make sure the team is not lost during update
                     const studentParticipation = this.submission().participation as StudentParticipation;

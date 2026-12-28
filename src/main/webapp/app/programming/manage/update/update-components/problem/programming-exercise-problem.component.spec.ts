@@ -92,8 +92,8 @@ describe('ProgrammingExerciseProblemComponent', () => {
         warning: vi.fn(),
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: route },
