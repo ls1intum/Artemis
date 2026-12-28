@@ -320,7 +320,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseServer.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseServer.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     case TextExercise ignored -> assertThat(exerciseServer.exampleSolution()).as("Sample solution was filtered out").isNull();
                     default -> {
@@ -544,7 +543,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                 "maxComplaintTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled", "requestMoreFeedbackEnabled",
                 "maxRequestMoreFeedbackTimeDays", "presentationScore", "maxPoints", "timeZone", "color", "courseIcon", "enrollmentEnabled", "enrollmentConfirmationMessage",
                 "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "presentationAssessmentsEnabled", "gradeRelevant", "dataRetentionHold", "autoOrchestratorEnabled",
-                "trainingEnabled", "courseArchivePath", "athenaGradingFeedbackEnabled", "athenaFormativeFeedbackEnabled", "courseInformationSharingConfiguration",
+                "courseArchivePath", "athenaGradingFeedbackEnabled", "athenaFormativeFeedbackEnabled", "courseInformationSharingConfiguration",
                 "courseInformationSharingMessagingCodeOfConduct");
         assertThat(courseNode.get("description")).isEqualTo("A course description");
         assertThat(courseNode.get("semester")).isEqualTo("WS24/25");
@@ -820,7 +819,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseWithDetails.duration()).isEqualTo(120);
-                        assertThat(exerciseWithDetails.allowedNumberOfAttempts()).isEqualTo(1);
                         assertThat(participations).as("Number of participations is correct").isEmpty();
                     }
                     case TextExercise ignored -> {
@@ -1082,7 +1080,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     case ProgrammingExercise ignored -> assertThat(exerciseForAssessmentDashboard.projectKey()).as("Project key was set").isNotNull();
                     case QuizExercise ignored -> {
                         assertThat(exerciseForAssessmentDashboard.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseForAssessmentDashboard.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     default -> {
                     }

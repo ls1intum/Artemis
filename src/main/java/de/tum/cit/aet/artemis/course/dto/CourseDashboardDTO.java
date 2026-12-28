@@ -25,7 +25,7 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
         @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration, @Nullable String courseInformationSharingMessagingCodeOfConduct,
         @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
         int maxComplaintResponseTextLimit, @Nullable Integer presentationScore, @Nullable Integer maxPoints, @Nullable Integer accuracyOfScores, boolean complaintsEnabled,
-        boolean requestMoreFeedbackEnabled, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled, boolean trainingEnabled,
+        boolean requestMoreFeedbackEnabled, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled,
         Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures, Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies,
         Set<CoursePrerequisiteDTO> prerequisites) {
 
@@ -52,7 +52,7 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
                 course.getCourseInformationSharingMessagingCodeOfConduct(), course.getMaxComplaints(), course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(),
                 course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(), course.getPresentationScore(),
                 course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), course.isTrainingEnabled(), exercises, lectures, exams, competencies, prerequisites);
+                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), exercises, lectures, exams, competencies, prerequisites);
     }
 
     private static boolean initialized(@Nullable Object association) {

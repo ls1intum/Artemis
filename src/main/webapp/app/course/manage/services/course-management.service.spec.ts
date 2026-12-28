@@ -845,7 +845,6 @@ describe('Course DTO adapter boundary', () => {
         athenaFormativeFeedbackEnabled: false,
         learningPathsEnabled: false,
         presentationAssessmentsEnabled: false,
-        trainingEnabled: false,
     };
 
     const exerciseCategoryJson = JSON.stringify({ category: 'Important', color: '#3e8acc' });

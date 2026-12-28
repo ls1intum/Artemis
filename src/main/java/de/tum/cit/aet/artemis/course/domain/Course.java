@@ -234,17 +234,6 @@ public class Course extends DomainObject {
     @Transient
     private Long numberOfStudentsTransient;
 
-    @Transient
-    private boolean trainingEnabledTransient;
-
-    public boolean isTrainingEnabled() {
-        return trainingEnabledTransient;
-    }
-
-    public void setTrainingEnabled(boolean trainingEnabled) {
-        this.trainingEnabledTransient = trainingEnabled;
-    }
-
     public String getTitle() {
         return title;
     }

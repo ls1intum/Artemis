@@ -278,7 +278,6 @@ describe('QuizExercise Service', () => {
                 description: 'BBBBBB',
                 explanation: 'BBBBBB',
                 randomizeQuestionOrder: true,
-                allowedNumberOfAttempts: 1,
                 isVisibleBeforeStart: true,
                 isPlannedToStart: true,
                 duration: 1,

@@ -13059,8 +13059,6 @@ components:
         course: {$ref: '#/components/schemas/CourseForQuizExercise'}
         type: {type: string}
         randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
         quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
         quizBatches:
@@ -19676,7 +19674,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamQuizQuestion'}
         randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
         quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
     ExamProgrammingParticipation:
@@ -19775,7 +19772,6 @@ components:
         studentParticipations:
           type: array
           items: {$ref: '#/components/schemas/StudentParticipationForConduction'}
-        allowedNumberOfAttempts: {type: integer, format: int32}
         duration: {type: integer, format: int32}
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}

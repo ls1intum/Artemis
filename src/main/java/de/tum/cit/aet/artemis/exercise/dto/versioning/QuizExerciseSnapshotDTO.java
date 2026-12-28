@@ -21,8 +21,7 @@ import de.tum.cit.aet.artemis.quiz.dto.question.ShortAnswerQuestionWithMappingDT
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record QuizExerciseSnapshotDTO(Boolean randomizeQuestionOrder, Integer allowedNumberOfAttempts, QuizMode quizMode, Integer duration,
-        List<QuizQuestionSnapshotDTO> quizQuestions) implements Serializable {
+public record QuizExerciseSnapshotDTO(Boolean randomizeQuestionOrder, QuizMode quizMode, Integer duration, List<QuizQuestionSnapshotDTO> quizQuestions) implements Serializable {
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -58,7 +57,7 @@ public record QuizExerciseSnapshotDTO(Boolean randomizeQuestionOrder, Integer al
         if (quizQuestions != null) {
             questions = exercise.getQuizQuestions().stream().map(QuizQuestionSnapshotDTO::of).collect(Collectors.toCollection(ArrayList::new));
         }
-        return new QuizExerciseSnapshotDTO(exercise.isRandomizeQuestionOrder(), exercise.getAllowedNumberOfAttempts(), exercise.getQuizMode(), exercise.getDuration(), questions);
+        return new QuizExerciseSnapshotDTO(exercise.isRandomizeQuestionOrder(), exercise.getQuizMode(), exercise.getDuration(), questions);
     }
 
 }
