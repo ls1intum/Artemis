@@ -54,7 +54,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -358,9 +358,9 @@ public class HyperionCodeGenerationExecutionService {
         }
         // The build logs of a failed build live on disk, keyed by submission; a build that failed before that store existed is still served from the table.
         try {
-            List<BuildLogEntry> buildLogEntries = buildLogEntryService.getLatestBuildLogs(programmingSubmission);
-            if (!buildLogEntries.isEmpty()) {
-                return buildLogEntries.stream().map(BuildLogEntry::getLog).collect(Collectors.joining("\n"));
+            List<BuildLogLine> buildLogLines = buildLogEntryService.getLatestBuildLogs(programmingSubmission);
+            if (!buildLogLines.isEmpty()) {
+                return buildLogLines.stream().map(BuildLogLine::log).collect(Collectors.joining("\n"));
             }
         }
         catch (RuntimeException e) {

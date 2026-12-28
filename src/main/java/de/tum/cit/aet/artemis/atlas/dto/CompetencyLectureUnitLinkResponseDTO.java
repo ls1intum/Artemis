@@ -18,11 +18,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record CompetencyLectureUnitLinkResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double weight,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean generatedByAi, @Nullable LectureUnitForCompetencyDTO lectureUnit) {
 
+    /**
+     * Converts a link together with the linked lecture unit.
+     *
+     * @param link   the link to convert
+     * @param states tells which lecture units the requesting user has completed
+     * @return the converted link, or null if there is none
+     */
     @Nullable
-    public static CompetencyLectureUnitLinkResponseDTO of(@Nullable CompetencyLectureUnitLink link) {
+    public static CompetencyLectureUnitLinkResponseDTO of(@Nullable CompetencyLectureUnitLink link, LearningObjectStatesDTO states) {
         if (link == null) {
             return null;
         }
-        return new CompetencyLectureUnitLinkResponseDTO(link.getWeight(), link.isGeneratedByAi(), LectureUnitForCompetencyDTO.of(link.getLectureUnit()));
+        return new CompetencyLectureUnitLinkResponseDTO(link.getWeight(), link.isGeneratedByAi(),
+                LectureUnitForCompetencyDTO.of(link.getLectureUnit(), states.completedLectureUnitIds()));
     }
 }

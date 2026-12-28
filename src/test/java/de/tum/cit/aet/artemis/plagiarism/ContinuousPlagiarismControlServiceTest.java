@@ -34,7 +34,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
@@ -189,7 +188,6 @@ class ContinuousPlagiarismControlServiceTest {
         verify(plagiarismPostService, times(2)).createContinuousPlagiarismControlPlagiarismCasePost(posts.capture());
         assertThat(posts.getAllValues()).hasSize(2).allSatisfy(post -> {
             assertThat(post.getAuthor()).as("the post has an author").isEqualTo(instructor);
-            assertThat(post.getAuthorRole()).as("the author is shown as an instructor").isEqualTo(UserRole.INSTRUCTOR);
             // the code of conduct is served from public/documents, a link to /content/documents answers 404, and the e-mail only keeps absolute links
             assertThat(post.getContent()).as("the post links the served code of conduct")
                     .contains("href=\"https://artemis.example.org/public/documents/student-code-of-conduct.pdf\"");

@@ -222,20 +222,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /**
-     * removes all elements from the results list, which are null.
-     * <p>
-     * This can be used to prepare a submission before sending it to the client. In some cases the submission is loaded from the database
-     * with a results list which contains undesired null values. To get rid of them this function can be used.
-     * <p>
-     * When a submission with results is fetched for a specific assessor, hibernate wants to keep the order of the results list,
-     * as it is in the ordered column in the database.
-     * To maintain the index of the result with the assessor within the results list, null elements are used as padding.
-     */
-    public void removeNullResults() {
-        this.results = this.results.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
     @NonNull
     public Set<Result> getResults() {
         return results;

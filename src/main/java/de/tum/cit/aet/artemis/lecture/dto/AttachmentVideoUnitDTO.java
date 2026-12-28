@@ -32,7 +32,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record AttachmentVideoUnitDTO(Long id, String name, ZonedDateTime releaseDate, @Size(max = 1000) String description, String videoSource,
-        Set<CompetencyLinkDTO> competencyLinks, AttachmentDTO attachment, List<SlideDTO> slides, boolean slideMetadataPending, boolean completed, boolean visibleToStudents,
+        Set<CompetencyLinkDTO> competencyLinks, AttachmentDTO attachment, List<SlideDTO> slides, boolean slideMetadataPending, boolean visibleToStudents,
         LectureReferenceDTO lecture, AttachmentUpdateIntent attachmentUpdateIntent, String loadedVideoSource,
         @JsonProperty("type") @Schema(allowableValues = "attachment") String type) implements LectureUnitDTO {
 
@@ -88,6 +88,6 @@ public record AttachmentVideoUnitDTO(Long id, String name, ZonedDateTime release
         // The PDF preview reads attachmentVideoUnit.lecture.id when saving/updating, so keep the lightweight lecture reference.
         LectureReferenceDTO lecture = LectureReferenceDTO.of(unit.getLecture());
         return new AttachmentVideoUnitDTO(unit.getId(), unit.getName(), unit.getReleaseDate(), unit.getDescription(), unit.getVideoSource(), competencyLinks, attachment, slides,
-                slideMetadataPending, unit.isCompleted(), unit.isVisibleToStudents(), lecture, intent, null, unit.getType());
+                slideMetadataPending, unit.isVisibleToStudents(), lecture, intent, null, unit.getType());
     }
 }

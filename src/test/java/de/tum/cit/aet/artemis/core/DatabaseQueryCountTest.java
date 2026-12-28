@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -142,9 +143,9 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             });
             course.setLectures(Set.of());
             course.setExams(Set.of());
-            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0);
+            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0, Map.of());
             var actual = projected.stream().filter(candidate -> candidate.getId().equals(course.getId())).findFirst().orElseThrow();
-            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0);
+            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0, Map.of());
             assertThat(response.participationResults()).singleElement().satisfies(result -> assertThat(result.score()).isEqualTo(80.0));
             assertThat(response.totalScores().studentScores().absoluteScore()).isPositive();
             assertThat(response).isEqualTo(expected);

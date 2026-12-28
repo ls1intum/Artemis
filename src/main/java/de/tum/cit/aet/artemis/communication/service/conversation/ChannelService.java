@@ -380,17 +380,16 @@ public class ChannelService {
     }
 
     /**
-     * Creates a channel for a real exam and sets the channel name of the exam
-     * accordingly.
+     * Creates a channel for an exam.
      *
      * @param exam        the exam to create the channel for
      * @param channelName the name of the channel
+     * @return the created channel, whose name is derived from the title of the exam without a given name
      */
-    public void createExamChannel(Exam exam, Optional<String> channelName) {
+    public Channel createExamChannel(Exam exam, Optional<String> channelName) {
         Channel channelToCreate = createDefaultChannel(channelName, "exam-", exam.getTitle());
         channelToCreate.setExam(exam);
-        Channel createdChannel = createChannel(exam.getCourse(), channelToCreate, Optional.of(userRepository.getUser()));
-        exam.setChannelName(createdChannel.getName());
+        return createChannel(exam.getCourse(), channelToCreate, Optional.of(userRepository.getUser()));
     }
 
     /**
@@ -465,22 +464,22 @@ public class ChannelService {
     }
 
     /**
-     * Update the channel of an exam.
-     * Looks up the existing channel by exam ID and updates its name to match
-     * the exam's current channel name.
+     * Renames the channel of an exam.
      *
-     * @param exam the exam whose channel should be updated (must have its new channel name already set)
-     * @return the updated channel, or null if the exam has no channel name or no channel exists
+     * @param exam        the exam whose channel should be updated
+     * @param channelName the new name of the channel, or null to keep the current one
+     * @return the updated channel, or null without a new name or a channel
      */
-    public Channel updateExamChannel(Exam exam) {
-        if (exam.getChannelName() == null) {
+    @Nullable
+    public Channel updateExamChannel(Exam exam, @Nullable String channelName) {
+        if (channelName == null) {
             return null;
         }
         Channel channel = channelRepository.findChannelByExamId(exam.getId());
         if (channel == null) {
             return null;
         }
-        return updateChannelName(channel, exam.getChannelName());
+        return updateChannelName(channel, channelName);
     }
 
     private Channel updateChannelName(Channel channel, String newChannelName) {

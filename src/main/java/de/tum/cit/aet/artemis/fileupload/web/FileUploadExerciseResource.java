@@ -590,7 +590,7 @@ public class FileUploadExerciseResource {
         if (forExam ? !exercise.isExamExercise() : !exercise.isCourseExercise()) {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
-        return ResponseEntity.ok(FileUploadExerciseDTO.of(enrichFileUploadExerciseForResponse(exercise)));
+        return ResponseEntity.ok(mapFileUploadExerciseForResponse(exercise));
     }
 
     /**
@@ -604,12 +604,12 @@ public class FileUploadExerciseResource {
     }
 
     /**
-     * Enriches an authorized file upload exercise with the remaining data required by the full response DTO.
+     * Maps an authorized file upload exercise together with the remaining data required by the full response DTO.
      *
      * @param exercise the authorized exercise
-     * @return the response-ready exercise
+     * @return the full response
      */
-    private FileUploadExercise enrichFileUploadExerciseForResponse(FileUploadExercise exercise) {
+    private FileUploadExerciseDTO mapFileUploadExerciseForResponse(FileUploadExercise exercise) {
         // The response reports the team assignment and the plagiarism detection configuration, which an exercise does not
         // carry by itself.
         teamAssignmentConfigRepository.attachTo(exercise);
@@ -623,13 +623,12 @@ public class FileUploadExerciseResource {
 
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
         exercise.setGradingCriteria(gradingCriteria);
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, exercise);
-        return exercise;
+        return FileUploadExerciseDTO.ofForManagement(exercise, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria));
     }
 
     private FileUploadExerciseDTO loadFileUploadExerciseDTOForResponse(Long exerciseId) {
         // Do not map the entity returned by save(): its merged instance can lose initialized lazy associations and transient channel data.
-        return FileUploadExerciseDTO.of(enrichFileUploadExerciseForResponse(loadFileUploadExercise(exerciseId)));
+        return mapFileUploadExerciseForResponse(loadFileUploadExercise(exerciseId));
     }
 
     /**

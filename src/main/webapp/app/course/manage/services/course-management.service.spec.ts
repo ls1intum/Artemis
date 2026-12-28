@@ -550,7 +550,6 @@ describe('Course Management Service', () => {
             submissionExerciseType: SubmissionExerciseType.MODELING,
             participation: {
                 id: 43,
-                submissionCount: 1,
                 exercise: { id: 44, type: ExerciseType.MODELING, title: 'Modeling exercise' },
             },
             latestResult: { score: 80 },
@@ -566,7 +565,6 @@ describe('Course Management Service', () => {
                 submissionExerciseType: SubmissionExerciseType.MODELING,
                 participation: expect.objectContaining({
                     id: 43,
-                    submissionCount: 1,
                     exercise: expect.objectContaining({ id: 44, type: ExerciseType.MODELING, title: 'Modeling exercise' }),
                 }),
                 latestResult: expect.objectContaining({ score: 80 }),

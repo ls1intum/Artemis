@@ -53,7 +53,7 @@ public record QuizExerciseDetailsDTO(@JsonUnwrapped QuizExerciseWithoutQuestions
             exerciseGroup = new ExerciseGroupWithIdAndExamDTO(group.getId(), new ExamWithIdAndCourseDTO(exam.getId(), new CourseWithIdDTO(exam.getCourse().getId())));
         }
         return new QuizExerciseDetailsDTO(QuizExerciseWithoutQuestionsDTO.of(quizExercise), questionDTOs, categories, competencyExerciseLinkDTOs, gradingCriterionDTOs,
-                quizExercise.getChannelName(), quizExercise.getTestRunParticipationsExist(), null, null, exerciseGroup);
+                quizExercise.getChannelName(), null, null, null, exerciseGroup);
     }
 
     /**
@@ -84,12 +84,13 @@ public record QuizExerciseDetailsDTO(@JsonUnwrapped QuizExerciseWithoutQuestions
      * @param isEditable         whether the quiz can still be edited
      * @param effectiveQuizEnded whether the quiz is over; for an exam quiz this is the end of the exam of all students rather than a due date
      * @param canBeEvaluated     whether the quiz can be evaluated now, so the client only offers the action when the server accepts it
+     * @param testRunsExist      whether instructors already took the quiz in a test run of the exam
      * @return the corresponding quiz exercise details
      */
-    public static QuizExerciseDetailsDTO of(QuizExercise quizExercise, Boolean isEditable, boolean effectiveQuizEnded, boolean canBeEvaluated) {
+    public static QuizExerciseDetailsDTO of(QuizExercise quizExercise, Boolean isEditable, boolean effectiveQuizEnded, boolean canBeEvaluated, boolean testRunsExist) {
         QuizExerciseDetailsDTO dto = of(quizExercise);
         return new QuizExerciseDetailsDTO(QuizExerciseWithoutQuestionsDTO.of(quizExercise, effectiveQuizEnded), dto.quizQuestions, dto.categories, dto.competencyLinks,
-                dto.gradingCriteria, dto.channelName, dto.testRunParticipationsExist, isEditable, canBeEvaluated, dto.exerciseGroup);
+                dto.gradingCriteria, dto.channelName, testRunsExist ? true : null, isEditable, canBeEvaluated, dto.exerciseGroup);
     }
 }
 

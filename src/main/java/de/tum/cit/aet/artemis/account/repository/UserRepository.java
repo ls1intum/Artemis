@@ -1165,10 +1165,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             specification = specification.and(getAllUsersWithoutCourseEnrollment());
         }
 
-        return findAll(specification, sorted).map(user -> {
-            user.setVisibleRegistrationNumber();
-            return new UserDTO(user);
-        });
+        return findAll(specification, sorted).map(UserDTO::ofWithRegistrationNumber);
     }
 
     /**

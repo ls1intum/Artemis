@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupFreePeriodSessionCountDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDTO;
 
@@ -27,17 +26,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDT
 @Lazy
 @Repository
 public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<TutorialGroupSession, Long> {
-
-    @Query("""
-            SELECT session
-            FROM TutorialGroupSession session
-            WHERE session.tutorialGroup.id = :tutorialGroupId
-                AND session.status = :status
-                AND session.start >= :now
-            ORDER BY session.start
-            """)
-    List<TutorialGroupSession> findNextSessionsOfStatus(@Param("tutorialGroupId") Long tutorialGroupId, @Param("now") ZonedDateTime now,
-            @Param("status") TutorialGroupSessionStatus status);
 
     @Query("""
             SELECT session

@@ -68,7 +68,7 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
@@ -227,7 +227,7 @@ public class ProgrammingExerciseGradingService {
             Result newResult = parsed.result();
             var latestSubmission = parsed.submission();
             final boolean buildFailed = parsed.buildFailed();
-            List<BuildLogEntry> failedBuildLogs = null;
+            List<BuildLogLine> failedBuildLogs = null;
 
             if (latestSubmission.isBuildFailed() != buildFailed) {
                 // Written directly. This is one boolean on a row that already exists, and it used to reach the database
@@ -238,17 +238,15 @@ public class ProgrammingExerciseGradingService {
 
             if (buildResult.hasLogs()) {
                 var programmingLanguage = exercise.getProgrammingLanguage();
-                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
+                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogLine(logEntry.time(), logEntry.log())).toList();
 
                 if (latestSubmission.isBuildFailed()) {
                     // Check the unfiltered logs (asynchronously, so result processing is not delayed), as the filtering below can remove dependency download errors.
-                    // Pass an immutable snapshot of the log messages, because the entries are truncated and filtered in place below while the async check runs.
-                    var buildLogMessages = buildLogs.stream().map(BuildLogEntry::getLog).toList();
+                    var buildLogMessages = buildLogs.stream().map(BuildLogLine::log).toList();
                     mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), programmingLanguage, buildLogMessages);
                     buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(buildLogs, programmingLanguage);
                     // Keep the logs until the result has been persisted below. Its database id is part of the file name, so multiple failed results of this submission can
-                    // remain available independently. The entries are deliberately not put back onto the submission: they are no longer rows, so attaching them would ask
-                    // the cascade on this association to persist entities that have no submission of their own.
+                    // remain available independently.
                     failedBuildLogs = buildLogs;
                 }
             }
@@ -361,7 +359,7 @@ public class ProgrammingExerciseGradingService {
             Result aggregatedResult = getOrCreateAggregatedResult(submission, exercise, aggregatedResultId);
             // as on the single-container path, only the logs of a failed build are kept
             if (containerFailed && buildResult.hasLogs()) {
-                var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
+                var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogLine(logEntry.time(), logEntry.log())).toList();
                 var buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(containerLogs, exercise.getProgrammingLanguage());
                 buildLogService.appendContainerBuildLogs(buildLogs, submission, aggregatedResult, containerName, buildResult.buildRunDate());
             }

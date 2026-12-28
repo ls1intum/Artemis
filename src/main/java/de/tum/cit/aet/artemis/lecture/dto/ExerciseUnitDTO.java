@@ -17,20 +17,20 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseUnitDTO(Long id, String name, ZonedDateTime releaseDate, boolean completed, boolean visibleToStudents, Set<CompetencyLinkDTO> competencyLinks,
-        ExerciseReferenceDTO exercise, @JsonProperty("type") @Schema(allowableValues = "exercise") String type) implements LectureUnitDTO {
+public record ExerciseUnitDTO(Long id, String name, ZonedDateTime releaseDate, boolean visibleToStudents, Set<CompetencyLinkDTO> competencyLinks, ExerciseReferenceDTO exercise,
+        @JsonProperty("type") @Schema(allowableValues = "exercise") String type) implements LectureUnitDTO {
 
     public ExerciseUnitDTO {
         type = "exercise";
     }
 
     public static ExerciseUnitDTO of(ExerciseUnit exerciseUnit) {
-        return new ExerciseUnitDTO(exerciseUnit.getId(), exerciseUnit.getName(), exerciseUnit.getReleaseDate(), exerciseUnit.isCompleted(), exerciseUnit.isVisibleToStudents(),
+        return new ExerciseUnitDTO(exerciseUnit.getId(), exerciseUnit.getName(), exerciseUnit.getReleaseDate(), exerciseUnit.isVisibleToStudents(),
                 exerciseUnit.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet()), ExerciseReferenceDTO.of(exerciseUnit.getExercise()),
                 exerciseUnit.getType());
     }
 
-    /** The exercise supplies the unit name and release date. Completion and links are transient on exercise units. */
+    /** The exercise supplies the unit name and release date. The competency links are those of the exercise and not part of the unit. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ListRowDTO(Long id, @Nullable Long exerciseId, @Nullable String title, @Nullable ZonedDateTime releaseDate, @Nullable ExerciseType exerciseType,
             @Nullable Long exerciseGroupId) {
@@ -47,7 +47,7 @@ public record ExerciseUnitDTO(Long id, String name, ZonedDateTime releaseDate, b
         public ExerciseUnitDTO toUnit(ZonedDateTime now) {
             var reference = exerciseId == null ? null : new ExerciseReferenceDTO(exerciseId, title, releaseDate, exerciseType);
             boolean visible = exerciseGroupId == null && (releaseDate == null || releaseDate.isBefore(now));
-            return new ExerciseUnitDTO(id, title, releaseDate, false, visible, Set.of(), reference, "exercise");
+            return new ExerciseUnitDTO(id, title, releaseDate, visible, Set.of(), reference, "exercise");
         }
     }
 

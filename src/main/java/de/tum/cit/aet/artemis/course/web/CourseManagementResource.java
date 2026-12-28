@@ -180,8 +180,8 @@ public class CourseManagementResource {
         Set<Exercise> interestingExercises = courseRepository.filterInterestingExercisesForAssessmentDashboards(course.getExercises());
         course.setExercises(interestingExercises);
 
-        var tutors = assessmentDashboardService.prepareDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
-        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, tutors));
+        var dashboard = assessmentDashboardService.loadDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
+        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, dashboard));
     }
 
     /**

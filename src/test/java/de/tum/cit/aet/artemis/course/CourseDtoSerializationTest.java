@@ -17,8 +17,10 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardExerciseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
+import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
@@ -94,7 +96,7 @@ class CourseDtoSerializationTest {
         ActiveExamForCourseDashboardDTO activeExamDTO = ActiveExamForCourseDashboardDTO.of(exam);
         StudentScoresDTO studentScores = new StudentScoresDTO(80.0, 80.0, 80.0, 80.0, 0.0);
         CourseScoresDTO courseScores = new CourseScoresDTO(100.0, 100.0, 0.0, studentScores);
-        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(CourseDashboardDTO.of(course), courseScores, null, null, null, null, null, Set.of());
+        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(CourseDashboardDTO.of(course, Map.of()), courseScores, null, null, null, null, null, Set.of());
 
         CoursesForDashboardDTO multiCourseDTO = new CoursesForDashboardDTO(Set.of(courseForDashboardDTO), Set.of(activeExamDTO));
         String json = objectMapper.writeValueAsString(multiCourseDTO);
@@ -256,7 +258,9 @@ class CourseDtoSerializationTest {
         teamExercise.setMode(ExerciseMode.TEAM);
         course.addExercises(teamExercise);
 
-        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), DashboardTutorDTO.of(1L, List.of(), List.of())));
+        var statistics = new DashboardExerciseDTO.StatisticsDTO(new DueDateStat(0, 0), null, List.of(), 0, 0, 0, 0, null, null);
+        var dashboard = new DashboardExerciseDTO(DashboardTutorDTO.of(1L, List.of(), List.of()), statistics);
+        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), dashboard));
         JsonNode exercise = objectMapper.valueToTree(dto).get("exercises").get(0);
         assertThat(exercise.get("teamMode").asBoolean()).isTrue();
     }
@@ -316,7 +320,7 @@ class CourseDtoSerializationTest {
         course.setCompetencies(null);
         course.setPrerequisites(null);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
+        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course, Map.of());
         assertThat(dashboardDTO.exercises()).isEmpty();
         assertThat(dashboardDTO.lectures()).isEmpty();
         assertThat(dashboardDTO.exams()).isEmpty();
@@ -344,7 +348,7 @@ class CourseDtoSerializationTest {
 
         assertCourseCollectionsUninitialized(course);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
+        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course, Map.of());
         assertThat(dashboardDTO.exercises()).isEmpty();
         assertThat(dashboardDTO.lectures()).isEmpty();
         assertThat(dashboardDTO.exams()).isEmpty();

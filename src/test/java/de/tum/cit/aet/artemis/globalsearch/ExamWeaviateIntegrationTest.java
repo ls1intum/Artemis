@@ -73,7 +73,7 @@ class ExamWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_indexesExamInWeaviate() throws Exception {
-        Exam exam = ExamFactory.generateExam(course, "weaviate-create-test");
+        Exam exam = ExamFactory.generateExam(course);
         exam.setTitle("Weaviate Create Test Exam");
 
         ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
@@ -96,13 +96,12 @@ class ExamWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
         // Verify the exam is initially not in Weaviate (it was created via the util, not the API)
         // Now create it via API so it gets indexed
-        Exam examForCreate = ExamFactory.generateExam(course, "weaviate-update-create");
+        Exam examForCreate = ExamFactory.generateExam(course);
         ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(examForCreate), ExamDTO.class, HttpStatus.CREATED);
         assertExamExistsInWeaviate(weaviateService, createdExam.id());
 
         // Update the exam title and dates
         examForCreate.setId(createdExam.id());
-        examForCreate.setChannelName(createdExam.channelName());
         examForCreate.setTitle("Updated Weaviate Exam Title");
         ZonedDateTime newStartDate = examForCreate.getStartDate().plusHours(1);
         examForCreate.setStartDate(newStartDate);
@@ -122,7 +121,7 @@ class ExamWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_updatesExamInWeaviate() throws Exception {
         // Create exam via API so it gets indexed
-        Exam exam = ExamFactory.generateExam(course, "weaviate-wt-test");
+        Exam exam = ExamFactory.generateExam(course);
         ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
         assertExamExistsInWeaviate(weaviateService, createdExam.id());
 

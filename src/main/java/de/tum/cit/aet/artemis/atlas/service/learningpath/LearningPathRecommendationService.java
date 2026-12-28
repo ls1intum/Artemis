@@ -31,7 +31,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.domain.profile.PreferenceScale;
@@ -125,12 +124,12 @@ public class LearningPathRecommendationService {
     /**
      * Analyzes the current progress within the learning path and generates a recommended ordering of the not yet mastered competencies.
      *
-     * @param learningPath the learning path that should be analyzed
+     * @param competencies the competencies of the learning path with the progress of its user
      * @return the state of the simulation including the recommended ordering of competencies
      */
-    public RecommendationState getRecommendedOrderOfNotMasteredCompetencies(LearningPath learningPath) {
-        RecommendationState state = generateInitialRecommendationState(learningPath, loadClusters(learningPath));
-        var pendingCompetencies = getPendingCompetencies(learningPath.getCompetencies(), state);
+    public RecommendationState getRecommendedOrderOfNotMasteredCompetencies(Set<CourseCompetency> competencies) {
+        RecommendationState state = generateInitialRecommendationState(competencies, loadClusters(competencies));
+        var pendingCompetencies = getPendingCompetencies(competencies, state);
         simulateProgression(pendingCompetencies, state);
         return state;
     }
@@ -138,18 +137,18 @@ public class LearningPathRecommendationService {
     /**
      * Analyzes the current progress within the learning path and generates a recommended ordering of all competencies. The mastered competencies are at the start of the list.
      *
-     * @param learningPath the learning path that should be analyzed
+     * @param competencies the competencies of the learning path with the progress of its user
      * @return the state of the simulation including the recommended ordering of competencies
      */
-    public RecommendationState getRecommendedOrderOfAllCompetencies(LearningPath learningPath) {
-        return getRecommendedOrderOfAllCompetencies(learningPath, loadClusters(learningPath));
+    public RecommendationState getRecommendedOrderOfAllCompetencies(Set<CourseCompetency> competencies) {
+        return getRecommendedOrderOfAllCompetencies(competencies, loadClusters(competencies));
     }
 
-    private RecommendationState getRecommendedOrderOfAllCompetencies(LearningPath learningPath, Map<Long, CompetencyCluster> clusters) {
-        RecommendationState state = generateInitialRecommendationState(learningPath, clusters);
+    private RecommendationState getRecommendedOrderOfAllCompetencies(Set<CourseCompetency> competencies, Map<Long, CompetencyCluster> clusters) {
+        RecommendationState state = generateInitialRecommendationState(competencies, clusters);
         var masteredCompetencies = state.masteredCompetencies.stream().map(state.competencyIdMap::get).collect(Collectors.toSet());
         simulateProgression(masteredCompetencies, state);
-        var pendingCompetencies = getPendingCompetencies(learningPath.getCompetencies(), state);
+        var pendingCompetencies = getPendingCompetencies(competencies, state);
         simulateProgression(pendingCompetencies, state);
         return state;
     }
@@ -185,16 +184,16 @@ public class LearningPathRecommendationService {
     /**
      * Finds the next learning object in the learning path. If a current learning object is present, the next learning object must come after it.
      *
-     * @param learningPath                 the learning path of the user that should get the recommendation
+     * @param user                         the user that should get the recommendation
+     * @param competencies                 the competencies of the learning path with the progress of its user
      * @param courseLearnerProfile         the profile the user keeps for the course, read once for the whole navigation
      * @param recommendationState          the current state of the recommendation system
      * @param competenciesForRepeatedTests the competencies that should be repeated
      * @param currentLearningObject        the current learning object or null if the first learning object should be recommended
      * @return the recommended learning object
      */
-    public LearningPathNavigationObjectDTO findLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
-            List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
-        User user = learningPath.getUser();
+    public LearningPathNavigationObjectDTO findLearningObject(User user, Set<CourseCompetency> competencies, LearningPreferencesDTO courseLearnerProfile,
+            RecommendationState recommendationState, List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
         List<Long> notMasteredCompetencies = recommendationState.recommendedOrderOfCompetencies();
 
         // We only need the completed learning objects if we look for the next learning object after a completed learning object
@@ -209,7 +208,7 @@ public class LearningPathRecommendationService {
 
         // Went back to a mastered competency -> continue from there in the order of all competencies, which the way back uses as well
         if (currentLearningObject != null && !currentLearningObject.repeatedTest() && !notMasteredCompetencies.contains(currentLearningObject.competencyId())) {
-            RecommendationState stateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath, recommendationState.clusters());
+            RecommendationState stateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(competencies, recommendationState.clusters());
             List<CourseCompetency> remainingCompetencies = stateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
                     .dropWhile(competencyId -> competencyId != currentLearningObject.competencyId()).map(recommendationState.competencyIdMap()::get).toList();
             return findLearningObjectInCompetencies(remainingCompetencies, false, currentLearningObject, getLearningObjects);
@@ -226,8 +225,8 @@ public class LearningPathRecommendationService {
             }
         }
 
-        List<CourseCompetency> competencies = notMasteredCompetencies.stream().map(recommendationState.competencyIdMap()::get).toList();
-        return findLearningObjectInCompetencies(competencies, false, currentLearningObject, getLearningObjects);
+        List<CourseCompetency> pendingCompetencies = notMasteredCompetencies.stream().map(recommendationState.competencyIdMap()::get).toList();
+        return findLearningObjectInCompetencies(pendingCompetencies, false, currentLearningObject, getLearningObjects);
     }
 
     /**
@@ -262,18 +261,18 @@ public class LearningPathRecommendationService {
     /**
      * Finds the previous learning object.
      *
-     * @param learningPath          the learning path that should be analyzed
+     * @param user                  the user of the learning path
+     * @param competencies          the competencies of the learning path with the progress of its user
      * @param courseLearnerProfile  the profile the user keeps for the course, read once for the whole navigation
      * @param recommendationState   the current state of the recommendation system
      * @param currentLearningObject the current learning object the navigation should be relative to
      * @return the previously recommended learning object
      */
-    public LearningPathNavigationObjectDTO findPreviousLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile,
+    public LearningPathNavigationObjectDTO findPreviousLearningObject(User user, Set<CourseCompetency> competencies, LearningPreferencesDTO courseLearnerProfile,
             RecommendationState recommendationState, LearningPathNavigationObjectDTO currentLearningObject) {
         if (currentLearningObject != null && !currentLearningObject.repeatedTest()) {
             CourseCompetency currentCompetency = recommendationState.competencyIdMap().get(currentLearningObject.competencyId());
-            var learnObjectsOfCurrentCompetency = getOrderOfLearningObjectsForCompetency(currentCompetency, learningPath.getUser(), courseLearnerProfile, false,
-                    recommendationState);
+            var learnObjectsOfCurrentCompetency = getOrderOfLearningObjectsForCompetency(currentCompetency, user, courseLearnerProfile, false, recommendationState);
             LearningPathNavigationObjectDTO previousLearningObject = getPreviousLearningObjectInCompetency(currentLearningObject, currentCompetency,
                     learnObjectsOfCurrentCompetency);
             if (previousLearningObject != null) {
@@ -282,7 +281,7 @@ public class LearningPathRecommendationService {
         }
 
         // Both simulations use the same graph, but each must start with the learner's actual mastery.
-        RecommendationState recommendationStateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath, recommendationState.clusters());
+        RecommendationState recommendationStateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(competencies, recommendationState.clusters());
         int indexToSearch = getCompetencyIndexOfCurrentLearningObject(recommendationState, currentLearningObject, recommendationStateWithAllCompetencies);
 
         for (int i = indexToSearch; i >= 0; i--) {
@@ -290,7 +289,7 @@ public class LearningPathRecommendationService {
                     .get(recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().get(i));
 
             boolean repeatedTests = currentLearningObject != null && currentLearningObject.repeatedTest();
-            var learningObjects = getOrderOfLearningObjectsForCompetency(competency, learningPath.getUser(), courseLearnerProfile, repeatedTests, recommendationState);
+            var learningObjects = getOrderOfLearningObjectsForCompetency(competency, user, courseLearnerProfile, repeatedTests, recommendationState);
             if (learningObjects.isEmpty()) {
                 continue;
             }
@@ -347,8 +346,8 @@ public class LearningPathRecommendationService {
         return null;
     }
 
-    private Map<Long, CompetencyCluster> loadClusters(LearningPath path) {
-        var ids = path.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toCollection(HashSet::new));
+    private Map<Long, CompetencyCluster> loadClusters(Set<CourseCompetency> competencies) {
+        var ids = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toCollection(HashSet::new));
         Set<CompetencyRelationDTO> relations = new HashSet<>();
         Set<Long> remaining = new HashSet<>(ids);
         // Usually the first batch covers the entire graph. Follow matches outside the path in batches, never revisiting a node.
@@ -370,13 +369,13 @@ public class LearningPathRecommendationService {
         return CompetencyCluster.groupByCompetency(ids, relations);
     }
 
-    private RecommendationState generateInitialRecommendationState(LearningPath learningPath, Map<Long, CompetencyCluster> clusters) {
-        Map<Long, CourseCompetency> competencyIdMap = learningPath.getCompetencies().stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity()));
+    private RecommendationState generateInitialRecommendationState(Set<CourseCompetency> competencies, Map<Long, CompetencyCluster> clusters) {
+        Map<Long, CourseCompetency> competencyIdMap = competencies.stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity()));
         Set<Long> masteredCompetencies = new HashSet<>();
         // map of non-mastered competencies to their normalized mastery score with respect to the associated threshold
         Map<Long, Double> competencyMastery = new HashMap<>();
-        learningPath.getCompetencies().forEach(competency -> {
-            // fetched learning path only contains data of the associated user
+        competencies.forEach(competency -> {
+            // the fetched competencies only contain the progress of the associated user
             final var progress = competency.getUserProgress().stream().findFirst();
             if (progress.isEmpty()) {
                 competencyMastery.put(competency.getId(), 0d);

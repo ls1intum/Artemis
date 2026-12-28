@@ -1405,7 +1405,6 @@ components:
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
         type: {type: string}
-        submissionCount: {type: integer, format: int32}
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfoDTO'}
@@ -1860,7 +1859,6 @@ components:
           maxItems: 10000
         exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         visibleToStudents: {type: boolean}
-        studentAssignedTeamIdComputed: {type: boolean}
         defaultTestCaseVisibility: {$ref: '#/components/schemas/Visibility'}
     ProgrammingExerciseStudentParticipationDTO:
       type: object
@@ -2366,7 +2364,6 @@ components:
           items: {$ref: '#/components/schemas/SlideDTO'}
           maxItems: 10000
         slideMetadataPending: {type: boolean}
-        completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReferenceDTO'}
         attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}

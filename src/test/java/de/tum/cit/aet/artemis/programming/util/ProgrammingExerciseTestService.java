@@ -81,7 +81,6 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.dto.ExamImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -1160,10 +1159,9 @@ public class ProgrammingExerciseTestService {
         Path targetProjectFolder = localVCBasePath.resolve(exerciseToBeImported.getProjectKey());
         RepositoryExportTestUtil.safeDeleteDirectory(targetProjectFolder);
         // Import the exam
-        targetExam.setChannelName("testchannel-imported");
         // The import response carries only the imported exam's id/title; re-fetch the persisted exam graph to assert it.
-        var importResult = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import", ExamImportDTO.of(targetExam, course.getId()),
-                ExamImportResultDTO.class, HttpStatus.CREATED);
+        var importResult = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import",
+                ExamFactory.createImportRequest(targetExam, course, "testchannel-imported"), ExamImportResultDTO.class, HttpStatus.CREATED);
         assertThat(importResult.incompleteExercises()).as("no exercise must be reported as incomplete").isNullOrEmpty();
         final Exam received = examTestRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(importResult.exam().id());
 

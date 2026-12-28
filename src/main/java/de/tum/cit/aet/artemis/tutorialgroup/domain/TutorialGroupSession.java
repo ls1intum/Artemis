@@ -152,15 +152,6 @@ public class TutorialGroupSession extends DomainObject {
         this.tutorialGroupFreePeriod = tutorialGroupFreePeriod;
     }
 
-    /**
-     * Hides privacy-sensitive information.
-     */
-    public void hidePrivacySensitiveInformation() {
-        if (this.tutorialGroup != null) {
-            this.tutorialGroup.hidePrivacySensitiveInformation();
-        }
-    }
-
     public Integer getAttendanceCount() {
         return attendanceCount;
     }

@@ -176,14 +176,14 @@ class ExerciseUnitIntegrationTest extends AbstractSpringIntegrationIndependentBa
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createExerciseUnit_missingExercise_shouldReturnBadRequest() throws Exception {
-        ExerciseUnitDTO exerciseUnitDTO = new ExerciseUnitDTO(null, null, null, false, false, null, null, null);
+        ExerciseUnitDTO exerciseUnitDTO = new ExerciseUnitDTO(null, null, null, false, null, null, null);
         request.postWithResponseBody("/api/lecture/lectures/" + lecture1.getId() + "/exercise-units", exerciseUnitDTO, ExerciseUnitDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createExerciseUnit_missingExerciseId_shouldReturnBadRequest() throws Exception {
-        ExerciseUnitDTO exerciseUnitDTO = new ExerciseUnitDTO(null, null, null, false, false, null, new ExerciseUnitDTO.ExerciseReferenceDTO(null, null, null, null), null);
+        ExerciseUnitDTO exerciseUnitDTO = new ExerciseUnitDTO(null, null, null, false, null, new ExerciseUnitDTO.ExerciseReferenceDTO(null, null, null, null), null);
         request.postWithResponseBody("/api/lecture/lectures/" + lecture1.getId() + "/exercise-units", exerciseUnitDTO, ExerciseUnitDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -267,7 +267,7 @@ class ExerciseUnitIntegrationTest extends AbstractSpringIntegrationIndependentBa
     }
 
     private static ExerciseUnitDTO exerciseUnitDtoWithIdFor(Long id, Exercise exercise) {
-        return new ExerciseUnitDTO(id, null, null, false, false, null, new ExerciseUnitDTO.ExerciseReferenceDTO(exercise.getId(), null, null, null), null);
+        return new ExerciseUnitDTO(id, null, null, false, null, new ExerciseUnitDTO.ExerciseReferenceDTO(exercise.getId(), null, null, null), null);
     }
 
 }

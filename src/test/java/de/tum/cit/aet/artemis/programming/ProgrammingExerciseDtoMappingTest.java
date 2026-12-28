@@ -209,9 +209,8 @@ class ProgrammingExerciseDtoMappingTest {
         exercise.setTitle("Course exercise");
         exercise.setCategories(Set.of("[\"easy\"]"));
         exercise.setCourse(course);
-        exercise.setGradingInstructionFeedbackUsed(true);
 
-        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.of(exercise);
+        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.ofForManagement(exercise, null, null, true);
 
         assertThat(dto.exerciseGroup()).isNull();
         assertThat(dto.course()).isNotNull();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -23,7 +24,7 @@ public record LectureUnitForCompetencyDTO(Long id, @Nullable LectureReferenceDTO
      * @return the DTO or null if the lecture unit is null
      */
     @Nullable
-    public static LectureUnitForCompetencyDTO of(@Nullable LectureUnit lectureUnit) {
+    public static LectureUnitForCompetencyDTO of(@Nullable LectureUnit lectureUnit, Set<Long> completedLectureUnitIds) {
         if (lectureUnit == null) {
             return null;
         }
@@ -48,6 +49,7 @@ public record LectureUnitForCompetencyDTO(Long id, @Nullable LectureReferenceDTO
         }
 
         return new LectureUnitForCompetencyDTO(lectureUnit.getId(), LectureReferenceDTO.of(lectureUnit.getLecture()), lectureUnit.getName(), lectureUnit.getReleaseDate(),
-                lectureUnit.isCompleted(), lectureUnit.isVisibleToStudents(), lectureUnit.getType(), description, source, content, attachment, videoSource);
+                completedLectureUnitIds.contains(lectureUnit.getId()), lectureUnit.isVisibleToStudents(), lectureUnit.getType(), description, source, content, attachment,
+                videoSource);
     }
 }

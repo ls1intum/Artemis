@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 
 /** Protects student diagnostics from overly broad infrastructure-log filters. */
 class BuildLogClassificationTest {
@@ -58,25 +58,25 @@ class BuildLogClassificationTest {
     @Test
     void retainsErrorInfoAndCompilationDiagnosticAndStopsAtCombinedFailureSummary() {
         var time = ZonedDateTime.parse("2026-01-01T00:00:00Z");
-        var lines = List.of(new BuildLogEntry(time, "[INFO] harmless", null), new BuildLogEntry(time, "[INFO] error: expected 5 but got 4", null),
-                new BuildLogEntry(time, "Main.java:12: cannot find symbol", null), new BuildLogEntry(time, "COMPILATION ERROR BUILD FAILURE", null),
-                new BuildLogEntry(time, "internal stack trace", null));
+        var lines = List.of(new BuildLogLine(time, "[INFO] harmless"), new BuildLogLine(time, "[INFO] error: expected 5 but got 4"),
+                new BuildLogLine(time, "Main.java:12: cannot find symbol"), new BuildLogLine(time, "COMPILATION ERROR BUILD FAILURE"),
+                new BuildLogLine(time, "internal stack trace"));
 
         var filtered = service.removeUnnecessaryLogsForProgrammingLanguage(lines, ProgrammingLanguage.JAVA);
 
-        assertThat(filtered).extracting(BuildLogEntry::getLog).containsExactly("[INFO] error: expected 5 but got 4", "Main.java:12: cannot find symbol");
+        assertThat(filtered).extracting(BuildLogLine::log).containsExactly("[INFO] error: expected 5 but got 4", "Main.java:12: cannot find symbol");
         assertThat(lines).hasSize(5);
         assertThat(filtered.getFirst()).isNotSameAs(lines.get(1));
-        assertThat(filtered).allSatisfy(entry -> assertThat(entry.getTime()).isEqualTo(time));
+        assertThat(filtered).allSatisfy(entry -> assertThat(entry.time()).isEqualTo(time));
     }
 
     @Test
     void allowsSeparatedBlankLinesAndPreservesRepeatedCCompilerOutput() {
-        var logs = List.of(new BuildLogEntry(null, "", null), new BuildLogEntry(null, "diagnostic", null));
+        var logs = List.of(new BuildLogLine(null, ""), new BuildLogLine(null, "diagnostic"));
         assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.SWIFT, logs, "")).isTrue();
         assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.SWIFT, logs, "diagnostic")).isFalse();
         assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.C, logs, "diagnostic")).isTrue();
-        assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.SWIFT, List.of(new BuildLogEntry(null, "", null)), "")).isFalse();
+        assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.SWIFT, List.of(new BuildLogLine(null, "")), "")).isFalse();
         assertThat(service.checkIfBuildLogIsNotADuplicate(ProgrammingLanguage.SWIFT, List.of(), "diagnostic")).isTrue();
     }
 }

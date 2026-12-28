@@ -24,7 +24,6 @@ export interface AttachmentVideoUnit {
     attachment?: Attachment;
     slides?: Array<Slide>;
     slideMetadataPending?: boolean;
-    completed?: boolean;
     visibleToStudents?: boolean;
     lecture?: AttachmentVideoUnitLectureReference;
     attachmentUpdateIntent?: AttachmentUpdateIntent;

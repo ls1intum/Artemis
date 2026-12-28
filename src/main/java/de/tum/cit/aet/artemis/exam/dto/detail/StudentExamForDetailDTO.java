@@ -50,16 +50,27 @@ public record StudentExamForDetailDTO(long id, Integer workingTime, Boolean star
         List<ExamExerciseForConductionDTO> exercises) {
 
     /**
-     * Converts a StudentExam into a StudentExamForDetailDTO.
+     * Converts a StudentExam into a StudentExamForDetailDTO without the registration number of the student and without submission policies.
+     *
+     * @param studentExam the student exam to convert
+     * @return the converted DTO
+     */
+    public static StudentExamForDetailDTO of(StudentExam studentExam) {
+        return of(studentExam, UserForDetailDTO.of(studentExam.getUser()), Map.of());
+    }
+
+    /**
+     * Converts a StudentExam into the StudentExamForDetailDTO of the instructor detail, which shows the registration number of the student.
      *
      * @param studentExam        the student exam to convert
-     * @param submissionPolicies the submission policies of its programming exercises by exercise id, empty when the response does not report them
-     * @return the converted DTO, or null if the student exam is null
+     * @param submissionPolicies the submission policies of its programming exercises by exercise id
+     * @return the converted DTO
      */
-    public static StudentExamForDetailDTO of(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies) {
-        if (studentExam == null) {
-            return null;
-        }
+    public static StudentExamForDetailDTO ofForInstructor(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies) {
+        return of(studentExam, UserForDetailDTO.ofWithRegistrationNumber(studentExam.getUser()), submissionPolicies);
+    }
+
+    private static StudentExamForDetailDTO of(StudentExam studentExam, UserForDetailDTO user, Map<Long, SubmissionPolicy> submissionPolicies) {
         var entitySessions = studentExam.getExamSessions();
         List<ExamSessionForDetailDTO> examSessions = (entitySessions == null || !Hibernate.isInitialized(entitySessions)) ? null
                 : entitySessions.stream().map(ExamSessionForDetailDTO::of).toList();
@@ -69,7 +80,7 @@ public record StudentExamForDetailDTO(long id, Integer workingTime, Boolean star
         List<ExamExerciseForConductionDTO> exercises = (entityExercises == null || !Hibernate.isInitialized(entityExercises)) ? null
                 : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, submissionPolicies)).toList();
         return new StudentExamForDetailDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
-                studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(),
-                UserForDetailDTO.of(studentExam.getUser()), ExamForSummaryDTO.of(studentExam.getExam()), examSessions, exercises);
+                studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(), user,
+                ExamForSummaryDTO.of(studentExam.getExam()), examSessions, exercises);
     }
 }

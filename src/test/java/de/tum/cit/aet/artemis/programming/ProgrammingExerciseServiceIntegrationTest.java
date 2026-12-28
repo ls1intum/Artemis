@@ -129,10 +129,6 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         assertThat(programmingExerciseUtilService.buildConfigOf(newlyImported).hasSequentialTestRuns())
                 .isEqualTo(programmingExerciseUtilService.buildConfigOf(programmingExercise).hasSequentialTestRuns());
         assertThat(newlyImported.isAllowOnlineEditor()).isEqualTo(programmingExercise.isAllowOnlineEditor());
-        assertThat(newlyImported.getTotalNumberOfAssessments()).isNull();
-        assertThat(newlyImported.getNumberOfComplaints()).isNull();
-        assertThat(newlyImported.getNumberOfMoreFeedbackRequests()).isNull();
-        assertThat(newlyImported.getNumberOfSubmissions()).isNull();
         // Student-facing data is not copied, so these collections are empty on the imported exercise.
         assertThat(newlyImported.getTutorParticipations()).isEmpty();
         assertThat(newlyImported.getExampleParticipations()).isEmpty();

@@ -296,7 +296,6 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setNumberOfCorrectionRoundsInExam(1);
         examB.setExamMode(ExamMode.REAL);
-        examB.setChannelName("examB");
         ExamDTO responseB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examB), ExamDTO.class, HttpStatus.CREATED);
         Exam createdExamB = examRepository.findByIdElseThrow(responseB.id());
         createdExamB.setExamMode(ExamMode.PRACTICE);

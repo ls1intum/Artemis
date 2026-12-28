@@ -118,8 +118,7 @@ public class PyrisDTOService {
      * @return the converted PyrisSubmissionDTO
      */
     public PyrisSubmissionDTO toPyrisSubmissionDTO(@NonNull ProgrammingSubmission submission, Map<String, String> uncommittedFiles) {
-        var buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission).stream()
-                .map(buildLogEntry -> new PyrisBuildLogEntryDTO(toInstant(buildLogEntry.getTime()), buildLogEntry.getLog())).toList();
+        var buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission).stream().map(line -> new PyrisBuildLogEntryDTO(toInstant(line.time()), line.log())).toList();
         var participation = (ProgrammingExerciseParticipation) submission.getParticipation();
         var committed = getFilteredRepositoryContents(participation);
         Map<String, String> committedFiles = committed.files();

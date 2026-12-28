@@ -1357,16 +1357,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(student.get("imageUrl")).isEqualTo(SCORPIO_STUDENT_IMAGE_URL);
         assertThat(student.get("bot")).isEqualTo(false);
 
-        // The exercise keeps its own response shape; only the members the entity computed on top of it are pinned here.
-        // Every exercise property the record does not carry is a @Transient that only a dashboard or statistics service
-        // fills in (numberOfSubmissions, averageRating, latestExamEndDate, ...) or a lazy relation this route never
-        // initializes, so none of them was on the entity payload of this route either.
+        // The exercise keeps its own response shape; only the values that the server calculates are pinned here.
         Map<String, Object> exercise = mapOf(participationJson, "exercise");
-        assertThat(exercise).containsKeys("id", "type", "exerciseType", "visibleToStudents", "studentAssignedTeamIdComputed", "defaultTestCaseVisibility",
-                "gradingInstructionFeedbackUsed", "course");
+        assertThat(exercise).containsKeys("id", "type", "exerciseType", "visibleToStudents", "defaultTestCaseVisibility", "course");
         assertThat(exercise.get("exerciseType")).isEqualTo("programming");
         assertThat(exercise.get("visibleToStudents")).isEqualTo(true);
-        assertThat(exercise.get("studentAssignedTeamIdComputed")).isEqualTo(false);
         assertThat(exercise.get("defaultTestCaseVisibility")).isEqualTo(Visibility.ALWAYS.name());
         assertScorpioCourseKeySet(mapOf(exercise, "course"));
     }

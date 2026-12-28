@@ -119,7 +119,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         assertSameInstant(response.assessmentDueDate(), exercise.getAssessmentDueDate());
         assertSameInstant(response.exampleSolutionPublicationDate(), exercise.getExampleSolutionPublicationDate());
         assertSameInstant(response.buildAndTestStudentSubmissionsAfterDueDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate());
-        // gradingInstructionFeedbackUsed is a transient the grading-instruction editor branches on.
+        // the grading instruction editor keeps criteria that feedback already uses
         assertThat(response.gradingInstructionFeedbackUsed()).isNotNull();
         assertThat(response.buildConfig()).isNotNull();
         assertThat(response.buildConfig().id()).isEqualTo(programmingExerciseUtilService.buildConfigOf(exercise).getId());
