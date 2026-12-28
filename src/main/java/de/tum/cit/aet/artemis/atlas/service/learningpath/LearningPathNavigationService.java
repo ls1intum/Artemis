@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService.RecommendationState;
 import de.tum.cit.aet.artemis.atlas.service.profile.CourseLearnerProfileService;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 
 /**
  * Service for navigating through a learning path.
@@ -55,8 +56,8 @@ public class LearningPathNavigationService {
         RecommendationState recommendationState = learningPathRecommendationService.getRecommendedOrderOfNotMasteredCompetencies(learningPath);
         List<CourseCompetency> competenciesForRepeatedTests = learningPathRecommendationService.determineCompetenciesForRepeatedTests(recommendationState, courseLearnerProfile);
 
-        LearningPathNavigationObjectDTO currentLearningObject = learningPathRecommendationService.findLearningObject(learningPath.getUser(), courseLearnerProfile,
-                recommendationState, competenciesForRepeatedTests, null);
+        LearningPathNavigationObjectDTO currentLearningObject = learningPathRecommendationService.findLearningObject(learningPath, courseLearnerProfile, recommendationState,
+                competenciesForRepeatedTests, null);
         return getNavigationRelativeToLearningObject(learningPath, courseLearnerProfile, recommendationState, competenciesForRepeatedTests, currentLearningObject);
     }
 
@@ -77,6 +78,9 @@ public class LearningPathNavigationService {
         List<CourseCompetency> competenciesForRepeatedTests = learningPathRecommendationService.determineCompetenciesForRepeatedTests(recommendationState, courseLearnerProfile);
 
         CourseCompetency currentCompetency = recommendationState.competencyIdMap().get(competencyId);
+        if (currentCompetency == null) {
+            throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
+        }
         LearningObject currentLearningObject = switch (learningObjectType) {
             case LECTURE -> currentCompetency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)
                     .filter(lectureUnit -> lectureUnit.getId() == learningObjectId).findAny().orElse(null);
@@ -102,7 +106,7 @@ public class LearningPathNavigationService {
             RecommendationState recommendationState, List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
         LearningPathNavigationObjectDTO previousLearningObject = learningPathRecommendationService.findPreviousLearningObject(learningPath, courseLearnerProfile,
                 recommendationState, currentLearningObject);
-        LearningPathNavigationObjectDTO nextLearningObject = learningPathRecommendationService.findLearningObject(learningPath.getUser(), courseLearnerProfile, recommendationState,
+        LearningPathNavigationObjectDTO nextLearningObject = learningPathRecommendationService.findLearningObject(learningPath, courseLearnerProfile, recommendationState,
                 competenciesForRepeatedTests, currentLearningObject);
 
         return new LearningPathNavigationDTO(previousLearningObject, currentLearningObject, nextLearningObject, learningPath.getProgress());
