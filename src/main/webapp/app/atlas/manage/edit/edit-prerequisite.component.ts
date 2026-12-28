@@ -38,19 +38,17 @@ export class EditPrerequisiteComponent extends EditCourseCompetencyComponent imp
                     this.courseId = Number(parentParams.get('courseId'));
 
                     const prerequisiteObservable = this.prerequisiteService.findById(prerequisiteId, this.courseId);
-                    const prerequisiteCourseProgressObservable = this.prerequisiteService.getCourseProgress(prerequisiteId, this.courseId);
+                    const prerequisiteCourseProgressObservable = this.courseCompetencyService.getCourseProgress(prerequisiteId, this.courseId);
                     return forkJoin([prerequisiteObservable, prerequisiteCourseProgressObservable]);
                 }),
                 finalize(() => this.isLoading.set(false)),
             )
             .subscribe({
-                next: ([prerequisiteResult, courseProgressResult]) => {
-                    if (prerequisiteResult.body) {
-                        this.prerequisite.set(prerequisiteResult.body);
-                        if (courseProgressResult.body) {
-                            this.prerequisite().courseProgress = courseProgressResult.body;
-                        }
+                next: ([prerequisite, courseProgressResult]) => {
+                    if (courseProgressResult.body) {
+                        prerequisite.courseProgress = courseProgressResult.body;
                     }
+                    this.prerequisite.set(prerequisite);
 
                     this.formData.set({
                         id: this.prerequisite().id,
