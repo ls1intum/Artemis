@@ -267,7 +267,7 @@ public class CourseCompetencyResource {
     @GetMapping("courses/{courseId}/course-competencies/{competencyId}/course-progress")
     @EnforceAtLeastEditorInCourse
     @Operation(summary = "Get the progress of the course in a course competency")
-    @ApiResponse(responseCode = "200", description = "How many students of the course have progress in the competency, how many of them mastered it, and their average score")
+    @ApiResponse(responseCode = "200", description = "How many students of the course have progress in the competency, how many of them mastered it, and the mean of the average scores of its exercises")
     @ApiResponse(responseCode = "400", description = WRONG_COURSE, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = "The course or the competency does not exist.", content = @Content)
@@ -314,7 +314,7 @@ public class CourseCompetencyResource {
     @ManualConfig
     @Operation(summary = "Search the course competencies you can import", description = """
             Returns one page of the competencies and prerequisites that match every given text. It covers the courses in which \
-            the caller is an editor or instructor, and all courses for an administrator.""")
+            the caller is an editor or instructor, and all courses for an administrator with elevated access.""")
     // Spring still binds the search object, but springdoc would leave out its generic sort column. The parameters are declared as PageUtil checks them instead.
     @Parameter(name = "page", in = ParameterIn.QUERY, required = true, description = "The page number, starting at 1", schema = @Schema(type = "integer", format = "int32", minimum = "1"))
     @Parameter(name = "pageSize", in = ParameterIn.QUERY, required = true, description = "The number of competencies per page", schema = @Schema(type = "integer", format = "int32", minimum = "1"))
@@ -458,7 +458,7 @@ public class CourseCompetencyResource {
     @EnforceAtLeastEditorInCourse
     @Operation(summary = "Generate competency suggestions from a course description", description = """
             Starts the generation with Iris. The suggestions arrive on the websocket topic \
-            /topic/iris/competencies/{courseId}. currentCompetencies lists those that exist already, so that Iris does not \
+            /user/topic/iris/competencies/{courseId}. currentCompetencies lists those that exist already, so that Iris does not \
             suggest them again.""")
     @ApiResponse(responseCode = "202", description = "The generation was started. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = "The course description is blank, or currentCompetencies contains null.", content = @Content)

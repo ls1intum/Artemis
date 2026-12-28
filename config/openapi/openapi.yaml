@@ -5524,8 +5524,8 @@ paths:
       tags: [course-competency]
       summary: Generate competency suggestions from a course description
       description: Starts the generation with Iris. The suggestions arrive on the
-        websocket topic /topic/iris/competencies/{courseId}. currentCompetencies lists
-        those that exist already, so that Iris does not suggest them again.
+        websocket topic /user/topic/iris/competencies/{courseId}. currentCompetencies
+        lists those that exist already, so that Iris does not suggest them again.
       operationId: CourseCompetency_generateCompetenciesFromCourseDescription
       parameters:
       - name: courseId
@@ -10924,7 +10924,8 @@ paths:
       responses:
         '200':
           description: How many students of the course have progress in the competency,
-            how many of them mastered it, and their average score
+            how many of them mastered it, and the mean of the average scores of its
+            exercises
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseCompetencyProgress'}
@@ -11037,7 +11038,7 @@ paths:
       summary: Search the course competencies you can import
       description: Returns one page of the competencies and prerequisites that match
         every given text. It covers the courses in which the caller is an editor or
-        instructor, and all courses for an administrator.
+        instructor, and all courses for an administrator with elevated access.
       operationId: CourseCompetency_getCompetenciesForImport
       parameters:
       - name: page

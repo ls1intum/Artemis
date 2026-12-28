@@ -47,7 +47,7 @@ export class CourseCompetencyApi {
 
     /**
      * Generate competency suggestions from a course description
-     * Starts the generation with Iris. The suggestions arrive on the websocket topic /topic/iris/competencies/{courseId}. currentCompetencies lists those that exist already, so that Iris does not suggest them again.
+     * Starts the generation with Iris. The suggestions arrive on the websocket topic /user/topic/iris/competencies/{courseId}. currentCompetencies lists those that exist already, so that Iris does not suggest them again.
      * @param courseId
      * @param competencyGenerationRequest
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
@@ -70,7 +70,7 @@ export class CourseCompetencyApi {
 
     /**
      * Search the course competencies you can import
-     * Returns one page of the competencies and prerequisites that match every given text. It covers the courses in which the caller is an editor or instructor, and all courses for an administrator.
+     * Returns one page of the competencies and prerequisites that match every given text. It covers the courses in which the caller is an editor or instructor, and all courses for an administrator with elevated access.
      * @param page The page number, starting at 1
      * @param pageSize The number of competencies per page
      * @param sortedColumn ID, TITLE, COURSE_TITLE or SEMESTER

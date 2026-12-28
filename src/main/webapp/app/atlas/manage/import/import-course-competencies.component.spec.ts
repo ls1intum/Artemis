@@ -79,6 +79,7 @@ describe('ImportCourseCompetenciesComponent', () => {
 
         componentFixture.detectChanges();
 
+        expect(getCourseCompetenciesSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(component.disabledIds()).toHaveLength(6);
         expect(component.disabledIds()).toEqual(expect.arrayContaining([1, 2, 3, 4, 11, 12]));
         expect(component.searchedCourseCompetencies().resultsOnPage).toHaveLength(3);

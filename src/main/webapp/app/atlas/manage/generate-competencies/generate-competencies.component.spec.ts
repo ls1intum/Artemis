@@ -128,6 +128,12 @@ describe('GenerateCompetenciesComponent', () => {
                 { title: 'Stored', description: undefined, taxonomy: undefined },
             ],
         });
+
+        // The server answers without a body; the suggestions follow on the websocket.
+        const subscribeSpy = TestBed.inject(WebsocketService).subscribe;
+        expect(subscribeSpy).not.toHaveBeenCalled();
+        request.flush(null, { status: 202, statusText: 'Accepted' });
+        expect(subscribeSpy).toHaveBeenCalledExactlyOnceWith('/user/topic/iris/competencies/1');
     });
 
     it('should open modal to remove competency recommendations', () => {

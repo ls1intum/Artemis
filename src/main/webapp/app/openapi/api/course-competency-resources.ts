@@ -58,7 +58,7 @@ export interface GetCompetenciesForImportParams {
 
 /**
  * Search the course competencies you can import
- * Returns one page of the competencies and prerequisites that match every given text. It covers the courses in which the caller is an editor or instructor, and all courses for an administrator.
+ * Returns one page of the competencies and prerequisites that match every given text. It covers the courses in which the caller is an editor or instructor, and all courses for an administrator with elevated access.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param params Optional signal containing query parameters
  */

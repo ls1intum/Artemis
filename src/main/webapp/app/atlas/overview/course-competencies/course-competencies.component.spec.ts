@@ -111,7 +111,7 @@ describe('CourseCompetencies', () => {
         courseCompetenciesComponent.isCollapsed = false;
         courseCompetenciesComponentFixture.detectChanges();
 
-        expect(getAllCourseCompetenciesForCourseSpy).toHaveBeenCalledOnce();
+        expect(getAllCourseCompetenciesForCourseSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(courseCompetenciesComponent.competencies()).toHaveLength(2);
     });
 });

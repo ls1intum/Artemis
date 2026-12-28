@@ -120,7 +120,7 @@ describe('CourseCompetenciesDetails', () => {
         const textUnit = fixture.debugElement.query(By.directive(TextUnitComponent));
         const exerciseUnit = fixture.debugElement.query(By.directive(ExerciseUnitComponent));
 
-        expect(findByIdSpy).toHaveBeenCalledOnce();
+        expect(findByIdSpy).toHaveBeenCalledExactlyOnceWith(10, 1);
         expect(component.competency()!.lectureUnitLinks).toHaveLength(2);
         expect(textUnit).not.toBeNull();
         expect(exerciseUnit).not.toBeNull();

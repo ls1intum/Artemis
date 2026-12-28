@@ -97,20 +97,19 @@ describe('CourseCompetencyService', () => {
             sortingOrder: SortingOrder.DESCENDING,
             sortedColumn: 'COURSE_TITLE',
             title: 'Max+1 & co',
-            description: '',
-            courseTitle: '',
-            semester: '',
+            description: 'graphs',
+            courseTitle: 'Algorithms',
+            semester: 'WS26',
         };
 
         it('maps the competencies of a page', () => {
             let result: SearchResult<CourseCompetency> | undefined;
             courseCompetencyService.getForImport(search).subscribe((page) => (result = page));
 
-            // The empty text fields are sent too.
             httpTestingController
                 .expectOne({
                     method: 'GET',
-                    url: '/api/atlas/course-competencies/for-import?page=2&pageSize=10&sortedColumn=COURSE_TITLE&sortingOrder=DESCENDING&title=Max%2B1+%26+co&description=&courseTitle=&semester=',
+                    url: '/api/atlas/course-competencies/for-import?page=2&pageSize=10&sortedColumn=COURSE_TITLE&sortingOrder=DESCENDING&title=Max%2B1+%26+co&description=graphs&courseTitle=Algorithms&semester=WS26',
                 })
                 .flush({ resultsOnPage: defaultCompetencies, numberOfPages: 3 });
 
@@ -118,11 +117,16 @@ describe('CourseCompetencyService', () => {
             expect(result?.numberOfPages).toBe(3);
         });
 
-        it('returns an empty page for a search without matches, which the server sends without resultsOnPage', () => {
+        it('sends empty text fields and returns an empty page for a search without matches, which the server sends without resultsOnPage', () => {
             let result: SearchResult<CourseCompetency> | undefined;
-            courseCompetencyService.getForImport(search).subscribe((page) => (result = page));
+            courseCompetencyService.getForImport({ ...search, title: '', description: '', courseTitle: '', semester: '' }).subscribe((page) => (result = page));
 
-            httpTestingController.expectOne({ method: 'GET' }).flush({ numberOfPages: 0 });
+            httpTestingController
+                .expectOne({
+                    method: 'GET',
+                    url: '/api/atlas/course-competencies/for-import?page=2&pageSize=10&sortedColumn=COURSE_TITLE&sortingOrder=DESCENDING&title=&description=&courseTitle=&semester=',
+                })
+                .flush({ numberOfPages: 0 });
 
             expect(result).toEqual({ resultsOnPage: [], numberOfPages: 0 });
         });
