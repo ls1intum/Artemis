@@ -168,8 +168,8 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     /**
      * Creates the record written into the exercise details file of an export or an archive. It is the response record
      * without the ids of everything nested in it: the plagiarism detection configuration, the team assignment
-     * configuration, the build configuration, the grading criteria with their instructions, the auxiliary repositories
-     * and the template and solution participations. The file is read back by another instance,
+     * configuration, the build configuration, the submission policy, the grading criteria with their instructions, the
+     * auxiliary repositories and the template and solution participations. The file is read back by another instance,
      * which creates a new exercise from it, and every one of those records is bound by a {@code toEntity()} that
      * copies the id through. An importer of any version would otherwise reach persistence with the identity of the
      * exported exercise's rows - and the creation rejects an auxiliary repository that already has an id outright.
@@ -182,12 +182,14 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * the file is handed to another instance, the import reads none of it, and student work has no business in an
      * exercise export.
      *
-     * @param exercise    the exercise to export (may be {@code null})
-     * @param buildConfig its build configuration, which is stored separately and read by the caller
+     * @param exercise         the exercise to export (may be {@code null})
+     * @param buildConfig      its build configuration, which is stored separately and read by the caller
+     * @param submissionPolicy its submission policy, which is stored separately and read by the caller, or {@code null} if it has none
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
-    public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), null, true);
+    public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy) {
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), true);
     }
 
     /**
@@ -203,11 +205,12 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     }
 
     private static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfigDto,
-            @Nullable SubmissionPolicyDTO submissionPolicy, boolean forExport) {
+            @Nullable SubmissionPolicyDTO submissionPolicyDto, boolean forExport) {
         if (exercise == null) {
             return null;
         }
         UpdateProgrammingExerciseBuildConfigDTO buildConfig = buildConfigDto;
+        SubmissionPolicyDTO submissionPolicy = submissionPolicyDto;
 
         ProgrammingExerciseCourseDTO course = ProgrammingExerciseCourseDTO.ofCourseExercise(exercise);
         ProgrammingExerciseExamGroupDTO exerciseGroup = ProgrammingExerciseExamGroupDTO.ofExamExercise(exercise);
@@ -258,6 +261,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
             teamAssignmentConfig = teamAssignmentConfig == null ? null : teamAssignmentConfig.withoutId();
             plagiarismDetectionConfig = plagiarismDetectionConfig == null ? null : plagiarismDetectionConfig.withoutId();
             buildConfig = buildConfig == null ? null : buildConfig.withoutId();
+            submissionPolicy = submissionPolicy == null ? null : submissionPolicy.withoutId();
             gradingCriteria = gradingCriteria == null ? null : gradingCriteria.stream().map(GradingCriterionDTO::withoutIds).toList();
             auxiliaryRepositories = auxiliaryRepositories == null ? null : auxiliaryRepositories.stream().map(AuxiliaryRepositoryDTO::withoutId).toList();
             templateParticipation = templateParticipation == null ? null : templateParticipation.forExport();

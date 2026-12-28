@@ -451,7 +451,7 @@ class ProgrammingExerciseDtoMappingTest {
         submissionPolicy.setActive(true);
 
         ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig, submissionPolicy);
-        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig);
+        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig, submissionPolicy);
 
         // the response keeps the ids: the client edits a stored exercise through them
         assertThat(response.teamAssignmentConfig().id()).isEqualTo(1L);
@@ -467,6 +467,7 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(exported.teamAssignmentConfig().id()).isNull();
         assertThat(exported.plagiarismDetectionConfig().id()).isNull();
         assertThat(exported.buildConfig().id()).isNull();
+        assertThat(exported.submissionPolicy().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().id()).isNull();
         assertThat(exported.auxiliaryRepositories().getFirst().id()).isNull();
@@ -477,6 +478,7 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(exported.id()).as("the exercise's own id stays, the import drops it").isEqualTo(42L);
         assertThat(exported.teamAssignmentConfig().maxTeamSize()).isEqualTo(4);
         assertThat(exported.buildConfig().buildScript()).isEqualTo("build.sh");
+        assertThat(exported.submissionPolicy()).isEqualTo(new SubmissionPolicyDTO(null, SubmissionPolicyDTO.TYPE_LOCK_REPOSITORY, 5, null, true));
         assertThat(exported.gradingCriteria().getFirst().title()).isEqualTo("criterion");
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().feedback()).isEqualTo("well done");
         assertThat(exported.auxiliaryRepositories().getFirst().name()).isEqualTo("hints");
