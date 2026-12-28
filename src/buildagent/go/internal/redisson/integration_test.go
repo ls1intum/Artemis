@@ -12,8 +12,11 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
@@ -140,7 +143,7 @@ func TestRedissonPeer(t *testing.T) {
 	fmt.Fprint(in, "x")
 	barrier("finish")
 	r := model.Result{BuildJobQueueItem: job.Finish(model.Failed, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}, Exception: &model.Failure{Status: model.Failed, Message: "Build failed"}}
-	if sent, err := p.Complete(ctx, r); err != nil || !sent {
+	if sent, err := p.Complete(ctx, r, true); err != nil || !sent {
 		t.Fatalf("missing completion: %v", err)
 	}
 	fmt.Fprint(in, "x")
@@ -196,7 +199,7 @@ func TestRequeueAndLateResult(t *testing.T) {
 		t.Fatalf("priority order: %v", order)
 	}
 	late := model.Result{BuildJobQueueItem: active.Finish(model.Successful, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}}
-	if ok, err := p.Complete(ctx, late); ok || err != nil {
+	if ok, err := p.Complete(ctx, late, true); ok || err != nil {
 		t.Fatalf("superseded attempt: %v", err)
 	}
 	if p.client.LLen(ctx, results).Val() != 0 || p.client.HLen(ctx, processing).Val() != 3 {
@@ -207,6 +210,55 @@ func TestRequeueAndLateResult(t *testing.T) {
 	}
 	if _, err := p.Claim(ctx, agent); err == nil || p.client.LLen(ctx, queue).Val() != 1 {
 		t.Fatal("bad job was lost")
+	}
+}
+
+// removeOnWrite removes all attempts right before the first script runs.
+type removeOnWrite struct {
+	once sync.Once
+	do   func()
+}
+
+func (h *removeOnWrite) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h *removeOnWrite) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (h *removeOnWrite) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == "evalsha" {
+			h.once.Do(h.do)
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestResultOfRemovedAttempt(t *testing.T) {
+	p := testStore(t)
+	ctx := t.Context()
+	_, job := sample(t)
+	payload, err := wire.Encode(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = p.client.RPush(ctx, queue, payload).Err(); err != nil {
+		t.Fatal(err)
+	}
+	active, err := p.Claim(ctx, model.NewAgent("go-agent", p.member, "Go"))
+	if err != nil || active == nil {
+		t.Fatalf("claim: %v", err)
+	}
+	result := model.Result{BuildJobQueueItem: active.Finish(model.Successful, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}}
+	admin := redis.NewClient(p.client.Options())
+	defer admin.Close()
+	p.client.AddHook(&removeOnWrite{do: func() { admin.Del(ctx, processing) }})
+	if ok, err := p.Complete(ctx, result, true); ok || !errors.Is(err, model.ErrContended) {
+		t.Fatalf("attempt removed during the write: %v %v", ok, err)
+	}
+	if ok, err := p.Complete(ctx, result, false); ok || err != nil || p.client.LLen(ctx, results).Val() != 0 {
+		t.Fatalf("recovered attempt: %v %v", ok, err)
+	}
+	if ok, err := p.Complete(ctx, result, true); !ok || err != nil || p.client.LLen(ctx, results).Val() != 1 {
+		t.Fatalf("canceled attempt: %v %v", ok, err)
 	}
 }
 

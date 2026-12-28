@@ -21,7 +21,7 @@ import (
 type DistributedDataProvider interface {
 	Subscribe(context.Context) (<-chan model.Command, error)
 	Claim(context.Context, model.Agent) (*model.Job, error)
-	Complete(context.Context, model.Result) (bool, error)
+	Complete(ctx context.Context, result model.Result, allowMissing bool) (bool, error)
 	Requeue(context.Context, model.Job) (bool, error)
 	Register(context.Context, model.Registration) error
 	Withdraw(context.Context, string) error
@@ -410,7 +410,10 @@ func (a *Agent) publish(ctx context.Context, done *completion) error {
 		done.item = &item
 	}
 	item := done.item
-	sent, err := a.store.Complete(ctx, *item)
+	// While a result waits, Core may give the job to another agent. A missing
+	// attempt then means a new build, unless Core has canceled this one.
+	allowMissing := att.pending == nil || errors.Is(context.Cause(att.ctx), context.Canceled)
+	sent, err := a.store.Complete(ctx, *item, allowMissing)
 	if err != nil {
 		return fmt.Errorf("complete job %s: %w", job.ID, err)
 	}

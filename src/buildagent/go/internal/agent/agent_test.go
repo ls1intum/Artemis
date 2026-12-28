@@ -38,7 +38,7 @@ func (l *lab) Claim(_ context.Context, agent model.Agent) (*model.Job, error) {
 		return nil, nil
 	}
 }
-func (l *lab) Complete(_ context.Context, r model.Result) (bool, error) {
+func (l *lab) Complete(_ context.Context, r model.Result, _ bool) (bool, error) {
 	l.completed <- r
 	return true, nil
 }
@@ -208,13 +208,14 @@ type lockedStore struct {
 	*lab
 	responses []error
 	observed  []model.Result
+	missing   bool
 }
 
-func (s *lockedStore) Complete(_ context.Context, item model.Result) (bool, error) {
+func (s *lockedStore) Complete(_ context.Context, item model.Result, allowMissing bool) (bool, error) {
 	s.observed = append(s.observed, item)
 	err := s.responses[0]
 	s.responses = s.responses[1:]
-	return err == nil, err
+	return err == nil && (allowMissing || !s.missing), err
 }
 
 func TestDelayedCompletionKeepsSlotAndOriginalResult(t *testing.T) {
@@ -239,6 +240,27 @@ func testDelayedCompletion(t *testing.T, reason error) {
 	first, second := store.observed[0].BuildJobQueueItem, store.observed[1].BuildJobQueueItem
 	if first.Status != second.Status || !first.JobTimingInfo.BuildCompletionDate.Equal(*second.JobTimingInfo.BuildCompletionDate) {
 		t.Fatal("terminal result was changed while waiting")
+	}
+}
+
+// Core gives the job to another agent while the result waits for the store.
+func TestDelayedCompletionOfRecoveredAttempt(t *testing.T) {
+	for _, reason := range []error{nil, errRequeue} {
+		store := &lockedStore{responses: []error{model.ErrUnavailable, nil}, missing: true}
+		a := New(config.Config{FailureLimit: 2}, store, nil)
+		ctx, cancel := context.WithCancelCause(t.Context())
+		att := &attempt{job: model.Job{ID: "recovered"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+		a.active["recovered"] = att
+		item := a.result(att, runner.Outcome{}, nil)
+		if reason != nil {
+			cancel(reason)
+		}
+		if err := a.finish(t.Context(), &completion{attempt: att, item: &item}); err != nil || att.pending == nil {
+			t.Fatal("unwritten result released a slot")
+		}
+		if err := a.finish(t.Context(), att.pending); err != nil || len(a.active) != 0 || a.details.TotalBuilds != 0 {
+			t.Fatal("published the result of a recovered attempt")
+		}
 	}
 }
 

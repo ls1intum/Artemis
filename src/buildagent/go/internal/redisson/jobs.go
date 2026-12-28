@@ -83,10 +83,13 @@ end
 return 1`)
 
 // Complete commits a result and removes only the processing attempt that
-// produced it. Core removes an attempt before publishing a cancellation, so
-// a missing field is allowed on the first write. It must not be replayed
-// after an ambiguous acknowledgement.
-func (p *Provider) Complete(ctx context.Context, result model.Result) (bool, error) {
+// produced it. Core removes an attempt before publishing a cancellation, but
+// also when it gives the job to another agent. The caller decides with
+// allowMissing whether a result without its attempt is still wanted. If the
+// attempt disappears during the write, the result stays with the caller until
+// a cancellation had time to arrive. It must not be replayed after an ambiguous
+// acknowledgement.
+func (p *Provider) Complete(ctx context.Context, result model.Result, allowMissing bool) (bool, error) {
 	job := result.BuildJobQueueItem
 	if job.CloneToken != nil {
 		return false, errors.New("finished job still has a clone token")
@@ -101,7 +104,7 @@ func (p *Provider) Complete(ctx context.Context, result model.Result) (bool, err
 		return false, err
 	}
 	keys := []string{schema, mapLock(processing, key), processing, results}
-	published := false
+	published, seen := false, false
 	err = retry(ctx, func() error {
 		cur, raw, err := readField[model.Job](ctx, p, processing, key)
 		if err != nil {
@@ -112,10 +115,15 @@ func (p *Provider) Complete(ctx context.Context, result model.Result) (bool, err
 			if !cur.SameAttempt(job) {
 				return nil
 			}
+			seen = true
 			removed, err = wire.MapEvent(job.ID, *cur, nil)
 			if err != nil {
 				return err
 			}
+		} else if !allowMissing {
+			return nil
+		} else if seen {
+			return model.ErrContended
 		}
 		err = p.commit(ctx, complete, keys, key, raw, data, event, removed)
 		published = err == nil
