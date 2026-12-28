@@ -161,6 +161,51 @@ echo '<testsuite><testcase classname="Fixture" name="student"/></testsuite>' > r
 }
 
 // The SSH port is closed while the core restarts. The job has to wait for it.
+func TestIsolationCheck(t *testing.T) {
+	ctx := t.Context()
+	docker := func(args ...string) string {
+		out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("docker %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	network := fmt.Sprintf("artemis-go-isolation-%d", time.Now().UnixNano())
+	docker("network", "create", network)
+	t.Cleanup(func() { exec.Command("docker", "network", "rm", network).Run() })
+	const image = "busybox:1.37.0"
+	start := func(alias, script string) string {
+		id := docker("run", "-d", "--network", network, "--network-alias", alias, image, "sh", "-c", script)
+		t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
+		return docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id)
+	}
+	silent := start("service", "sleep 300")
+	listening := start("service", "nc -lk -p 6379 -e true")
+	start("closed", "sleep 300")
+	r, err := New(ctx, config.Config{Git: config.Git{Path: t.TempDir()}, Docker: config.Docker{URI: docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}"), ProbeImage: image}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, c := range []struct {
+		name, host       string
+		reached, refused bool
+	}{
+		{"address with a listener", listening, true, false},
+		{"address without a listener", silent, false, true},
+		{"name with a second address that listens", "service", true, false},
+		{"name that only the build network knows", "closed", false, false},
+		{"unknown name", "unknown.invalid", false, false},
+	} {
+		if reached, refused := r.checkTarget(ctx, network, c.host, "6379"); reached != c.reached || refused != c.refused {
+			t.Errorf("%s: reached %v, refused %v", c.name, reached, refused)
+		}
+	}
+	if reached, refused := r.checkTarget(ctx, "missing-network", listening, "6379"); reached || refused {
+		t.Errorf("missing network: reached %v, refused %v", reached, refused)
+	}
+}
+
 func TestSSHPreparationIsRetried(t *testing.T) {
 	delays := cloneDelays
 	cloneDelays = []time.Duration{0, time.Millisecond, time.Millisecond}

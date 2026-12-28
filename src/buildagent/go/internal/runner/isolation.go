@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,86 +30,120 @@ func (r *Runner) checkIsolation(ctx context.Context) error {
 	} else if err != nil {
 		return err
 	}
+	type target struct{ host, port string }
+	var targets []target
+	for _, entry := range append(slices.Clone(cfg.ProbeTargets), r.c.Redis.Address) {
+		host, port, err := net.SplitHostPort(entry)
+		n, parseErr := strconv.Atoi(port)
+		if err != nil || parseErr != nil || n < 1 || n > 65535 || host == "" || strings.HasPrefix(host, "-") {
+			return fmt.Errorf("invalid isolation target %q", entry)
+		}
+		targets = append(targets, target{host, port})
+	}
 	networks := append([]string{cfg.DefaultNetwork}, cfg.AllowedNetworks...)
 	slices.Sort(networks)
-	targets := append(slices.Clone(cfg.ProbeTargets), r.c.Redis.Address)
 	for _, network := range slices.Compact(networks) {
 		if network == "none" || sharedNetwork(network) {
 			continue
 		}
-		code, err := r.probe(ctx, network, "sh", "-c", "nc -l -p 18080 -e true & sleep 1; nc -w 3 -z 127.0.0.1 18080")
-		if err != nil || code != 0 {
-			slog.Warn("inconclusive network self-test", "network", network, "exit", code, "error", err)
+		if code := r.probe(ctx, network, "nc -l -p 18080 -e true & sleep 1; nc -w 3 -z 127.0.0.1 18080"); code != 0 {
+			slog.Warn("inconclusive network self-test", "network", network, "exit", code)
 			continue
 		}
-		for _, target := range targets {
-			host, port, err := net.SplitHostPort(target)
-			n, parseErr := strconv.Atoi(port)
-			if err != nil || parseErr != nil || n < 1 || n > 65535 || host == "" || strings.HasPrefix(host, "-") {
-				return fmt.Errorf("invalid isolation target %q", target)
-			}
-			ips, _ := net.DefaultResolver.LookupIPAddr(ctx, host)
-			addresses := []string{host}
-			for _, ip := range ips {
-				if ip.IP.IsLoopback() || ip.IP.IsUnspecified() {
-					addresses = []string{"host.docker.internal"}
-					break
-				}
-				if !slices.Contains(addresses, ip.String()) {
-					addresses = append(addresses, ip.String())
-				}
-			}
-			reached, checked := false, false
-			for _, address := range addresses {
-				code, err = r.probe(ctx, network, "nc", "-w", "3", "-z", address, port)
-				if err != nil {
-					return err
-				}
-				if code == 0 {
-					reached = true
-					break
-				}
-				if code == 1 && net.ParseIP(address) != nil {
-					checked = true
-				}
-			}
-			switch {
+		for _, t := range targets {
+			address := net.JoinHostPort(t.host, t.port)
+			switch reached, refused := r.checkTarget(ctx, network, t.host, t.port); {
 			case reached:
-				slog.Error("build network can reach protected service", "network", network, "target", target)
-			case !checked:
-				slog.Warn("inconclusive network check", "network", network, "target", target)
+				slog.Error("build network can reach protected service", "network", network, "target", address)
+			case !refused:
+				slog.Warn("inconclusive network check", "network", network, "target", address)
 			default:
-				slog.Info("protected service unreachable from build network", "network", network, "target", target)
+				slog.Info("protected service unreachable from build network", "network", network, "target", address)
 			}
 		}
 	}
 	return nil
 }
 
-func (r *Runner) probe(ctx context.Context, network string, cmd ...string) (int64, error) {
+var containerName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// checkTarget tries every address of a target like BuildContainerIsolationProbe.
+// The target counts as refused only if every attempt was a clear refusal.
+func (r *Runner) checkTarget(ctx context.Context, network, host, port string) (reached, refused bool) {
+	const connect = `for address in $addresses; do nc -w 3 -z "$address" `
+	ips, _ := net.DefaultResolver.LookupIPAddr(ctx, host)
+	refused = len(ips) > 0
+	onHost := false
+	for _, ip := range ips {
+		if ip.IP.IsLoopback() || ip.IP.IsUnspecified() {
+			onHost = true
+			continue
+		}
+		code := r.probe(ctx, network, "nc -w 3 -z "+ip.String()+" "+port)
+		if code == 0 {
+			return true, false
+		}
+		refused = refused && code == 1
+	}
+	if onHost {
+		// A container reaches the host of the agent through its gateway. A
+		// refusal says nothing about the network of an agent in a container.
+		code := r.probe(ctx, network, `addresses=$(awk '/`+hostName+`/ {print $1}' /etc/hosts); [ -n "$addresses" ] || exit 3; `+connect+port+` && exit 0; done; exit 1`)
+		if code == 0 {
+			return true, false
+		}
+		refused = refused && code == 1 && !inContainer()
+	}
+	if net.ParseIP(host) == nil && host != "localhost" && containerName.MatchString(host) {
+		// The build network can resolve a name to other addresses. nc alone
+		// would try only one of them.
+		code := r.probe(ctx, network, `command -v nslookup >/dev/null || exit 5; addresses=$(nslookup `+host+` 2>/dev/null | awk '/^Name:/ {found=1} found && /^Address/ {print $NF}' | sort -u); `+
+			connect+port+` && exit 0; done; exit 1`)
+		if code == 0 {
+			return true, false
+		}
+		refused = refused && code == 1
+	}
+	return false, refused
+}
+
+const hostName = "host.docker.internal"
+
+func inContainer() bool {
+	for _, marker := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(marker); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// probe returns the exit code of a script in a container on the network, or -1
+// if it did not finish.
+func (r *Runner) probe(ctx context.Context, network, script string) int64 {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	host := &container.HostConfig{NetworkMode: container.NetworkMode(network), CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}}
-	if slices.Contains(cmd, "host.docker.internal") {
-		host.ExtraHosts = []string{"host.docker.internal:host-gateway"}
+	if strings.Contains(script, hostName) {
+		host.ExtraHosts = []string{hostName + ":host-gateway"}
 	}
 	c, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: r.c.Docker.ProbeImage, Entrypoint: []string{""}, Cmd: cmd}, HostConfig: host,
+		Config: &container.Config{Image: r.c.Docker.ProbeImage, Entrypoint: []string{""}, Cmd: []string{"sh", "-c", script}}, HostConfig: host,
 	})
-	if err != nil {
-		return -1, err
+	if err == nil {
+		defer r.remove(c.ID)
+		_, err = r.docker.ContainerStart(ctx, c.ID, client.ContainerStartOptions{})
 	}
-	defer r.remove(c.ID)
-	if _, err = r.docker.ContainerStart(ctx, c.ID, client.ContainerStartOptions{}); err != nil {
-		return -1, err
+	if err == nil {
+		wait := r.docker.ContainerWait(ctx, c.ID, client.ContainerWaitOptions{})
+		select {
+		case <-ctx.Done():
+			err = ctx.Err()
+		case err = <-wait.Error:
+		case status := <-wait.Result:
+			return status.StatusCode
+		}
 	}
-	wait := r.docker.ContainerWait(ctx, c.ID, client.ContainerWaitOptions{})
-	select {
-	case <-ctx.Done():
-		return -1, ctx.Err()
-	case err = <-wait.Error:
-		return -1, err
-	case status := <-wait.Result:
-		return status.StatusCode, nil
-	}
+	slog.Warn("network check did not finish", "network", network, "error", err)
+	return -1
 }
