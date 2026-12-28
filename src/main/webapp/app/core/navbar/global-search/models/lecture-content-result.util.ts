@@ -1,5 +1,5 @@
 import { GlobalSearchResult } from 'app/openapi/model/global-search-result';
-import { LectureSearchResult } from 'app/core/navbar/global-search/models/lecture-search-result.model';
+import { PyrisLectureSearchResult } from 'app/openapi/model/pyris-lecture-search-result';
 import { normalizeLectureSearchResultQueryParams } from 'app/core/navbar/global-search/services/lecture-search-result-normalization.util';
 
 /** Internal type string for Iris content hits. Never displayed; used only for
@@ -19,8 +19,8 @@ function serializeQueryParams(queryParams: Record<string, string | number>): str
         .join('&');
 }
 
-export function mapLectureContentResult(result: LectureSearchResult): GlobalSearchResult {
-    result = normalizeLectureSearchResultQueryParams(result);
+export function mapLectureContentResult(hit: PyrisLectureSearchResult): GlobalSearchResult {
+    const result = normalizeLectureSearchResultQueryParams(hit);
     const unit = result.lectureUnit;
     // A content hit is uniquely identified by its navigation destination: the deep-link path plus
     // its canonicalized query params. Video excerpts from one unit share a path and pageNumber -1,

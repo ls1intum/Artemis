@@ -11,6 +11,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * DTO for sending messages to Iris with optional uncommitted file changes and optional context information.
  *
@@ -24,8 +26,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *                                  there so this free-form field cannot be used to push an arbitrarily large string through the job store and back out over the WebSocket.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisMessageRequestDTO(@NonNull List<IrisMessageContentDTO> content, @Nullable Integer messageDifferentiator, @NonNull Map<String, String> uncommittedFiles,
-        @Valid @Nullable IrisPendingContextDTO pendingContext, @Nullable List<@Valid IrisMessageContextDTO> context, @Size(max = 64) @Nullable String clientId) {
+public record IrisMessageRequestDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull List<IrisMessageContentDTO> content, @Nullable Integer messageDifferentiator,
+        @NonNull Map<String, String> uncommittedFiles, @Valid @Nullable IrisPendingContextDTO pendingContext, @Nullable List<@Valid IrisMessageContextDTO> context,
+        @Size(max = 64) @Nullable String clientId) {
 
     /**
      * Compact constructor that normalizes null content and uncommittedFiles to empty collections.

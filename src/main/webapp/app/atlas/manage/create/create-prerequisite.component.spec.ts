@@ -7,7 +7,6 @@ import { of } from 'rxjs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { CourseCompetencyFormData } from 'app/atlas/manage/forms/course-competency-form.component';
@@ -82,12 +81,7 @@ describe('CreatePrerequisite', () => {
             masteryThreshold: 100,
         };
 
-        const response: HttpResponse<Prerequisite> = new HttpResponse({
-            body: {},
-            status: 201,
-        });
-
-        const createSpy = vi.spyOn(prerequisiteService, 'create').mockReturnValue(of(response));
+        const createSpy = vi.spyOn(prerequisiteService, 'create').mockReturnValue(of(new Prerequisite()));
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         createPrerequisiteComponentFixture.detectChanges();
@@ -119,6 +113,7 @@ describe('CreatePrerequisite', () => {
             title: undefined,
             description: 'Lorem Ipsum',
             optional: true,
+            masteryThreshold: 100,
         };
 
         const createSpy = vi.spyOn(prerequisiteService, 'create');

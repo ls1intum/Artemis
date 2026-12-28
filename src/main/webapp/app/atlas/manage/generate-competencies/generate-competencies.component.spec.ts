@@ -179,11 +179,7 @@ describe('GenerateCompetenciesComponent', () => {
 
         const navigateSpy = vi.spyOn(router, 'navigate');
         const openSpy = vi.spyOn(confirmationService, 'confirm');
-        const response: HttpResponse<Competency[]> = new HttpResponse({
-            body: [],
-            status: 200,
-        });
-        const createBulkSpy = vi.spyOn(competencyService, 'createBulkFromCourseDescription').mockReturnValue(of(response));
+        const createBulkSpy = vi.spyOn(competencyService, 'createBulkFromCourseDescription').mockReturnValue(of([]));
 
         //create competency recomendations that are VIEWED
         comp.competencies.push(createCompetencyFormGroup('Title', 'Description', CompetencyTaxonomy.ANALYZE, true));

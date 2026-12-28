@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
-import { HealthStatus, LearningPathHealthDTO } from 'app/atlas/shared/entities/learning-path-health.model';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
+import { HealthStatus } from 'app/openapi/model/health-status';
+import { LearningPathHealth } from 'app/openapi/model/learning-path-health';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,6 +11,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { lastValueFrom } from 'rxjs';
 
 @Component({
     selector: 'jhi-learning-paths-state',
@@ -18,7 +20,7 @@ import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-sp
     templateUrl: './learning-paths-state.component.html',
 })
 export class LearningPathsStateComponent {
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly alertService = inject(AlertService);
     private readonly router = inject(Router);
     private readonly activatedRoute = inject(ActivatedRoute);
@@ -27,21 +29,21 @@ export class LearningPathsStateComponent {
 
     private readonly baseTranslationKey = 'artemisApp.learningPathManagement.learningPathsState.type';
     readonly translationKeys: Record<HealthStatus, string> = {
-        [HealthStatus.MISSING]: `${this.baseTranslationKey}.missing`,
-        [HealthStatus.NO_COMPETENCIES]: `${this.baseTranslationKey}.noCompetencies`,
-        [HealthStatus.NO_RELATIONS]: `${this.baseTranslationKey}.noRelations`,
+        [HealthStatus.Missing]: `${this.baseTranslationKey}.missing`,
+        [HealthStatus.NoCompetencies]: `${this.baseTranslationKey}.noCompetencies`,
+        [HealthStatus.NoRelations]: `${this.baseTranslationKey}.noRelations`,
     };
 
     readonly stateBorderClasses: Record<HealthStatus, string> = {
-        [HealthStatus.MISSING]: 'border-state-warning',
-        [HealthStatus.NO_COMPETENCIES]: 'border-state-danger',
-        [HealthStatus.NO_RELATIONS]: 'border-state-warning',
+        [HealthStatus.Missing]: 'border-state-warning',
+        [HealthStatus.NoCompetencies]: 'border-state-danger',
+        [HealthStatus.NoRelations]: 'border-state-warning',
     };
 
     readonly courseId = input.required<number>();
 
     readonly isLoading = signal<boolean>(false);
-    private readonly learningPathHealth = signal<LearningPathHealthDTO | undefined>(undefined);
+    private readonly learningPathHealth = signal<LearningPathHealth | undefined>(undefined);
     readonly learningPathHealthState = computed(() => this.learningPathHealth()?.status ?? []);
 
     constructor() {
@@ -54,7 +56,7 @@ export class LearningPathsStateComponent {
     protected async loadLearningPathHealthState(courseId: number): Promise<void> {
         try {
             this.isLoading.set(true);
-            const learningPathHealthState = await this.learningPathApiService.getLearningPathHealthStatus(courseId);
+            const learningPathHealthState = await lastValueFrom(this.learningPathApi.getHealthStatusForCourse(courseId));
             this.learningPathHealth.set(learningPathHealthState);
         } catch (error) {
             onError(this.alertService, error);
@@ -65,11 +67,11 @@ export class LearningPathsStateComponent {
 
     protected async handleHealthStateAction(healthState: HealthStatus): Promise<void> {
         switch (healthState) {
-            case HealthStatus.MISSING:
+            case HealthStatus.Missing:
                 await this.generateMissingLearningPaths();
                 break;
-            case HealthStatus.NO_COMPETENCIES:
-            case HealthStatus.NO_RELATIONS:
+            case HealthStatus.NoCompetencies:
+            case HealthStatus.NoRelations:
                 await this.navigateToManageCompetencyPage();
                 break;
         }
@@ -81,7 +83,7 @@ export class LearningPathsStateComponent {
 
     private async generateMissingLearningPaths(): Promise<void> {
         try {
-            await this.learningPathApiService.generateMissingLearningPaths(this.courseId());
+            await lastValueFrom(this.learningPathApi.generateMissingLearningPathsForCourse(this.courseId()));
             this.alertService.success(`${this.baseTranslationKey}.missing.successAlert`);
             await this.loadLearningPathHealthState(this.courseId());
         } catch (error) {

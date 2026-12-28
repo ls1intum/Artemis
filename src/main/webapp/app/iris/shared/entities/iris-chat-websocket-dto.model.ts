@@ -1,5 +1,5 @@
 import { IrisRateLimitInformation } from 'app/iris/shared/entities/iris-ratelimit-info.model';
-import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
+import { IrisMessageResponse } from 'app/openapi/model/iris-message-response';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
 import { IrisActivityItem, IrisRunState, IrisStatusError } from 'app/iris/shared/entities/iris-activity.model';
 
@@ -9,7 +9,7 @@ import { IrisActivityItem, IrisRunState, IrisStatusError } from 'app/iris/shared
  */
 export interface IrisChatWebsocketDTO {
     type: IrisChatWebsocketPayloadType;
-    message?: IrisMessageResponseDTO;
+    message?: IrisMessageResponse;
     runState?: IrisRunState;
     error?: IrisStatusError;
     activities?: IrisActivityItem[];

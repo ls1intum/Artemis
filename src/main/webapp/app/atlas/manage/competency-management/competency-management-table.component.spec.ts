@@ -16,7 +16,7 @@ import {
     CourseCompetencyType,
 } from 'app/atlas/shared/entities/competency.model';
 import { of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -133,7 +133,7 @@ describe('CompetencyManagementTableComponent', () => {
 
         function openWithResult(response: CompetencyWithTailRelationDTO[]) {
             vi.spyOn(TestBed.inject(TumAetUiDialogService), 'open').mockReturnValue({ onClose: of(dialogResult) } as any);
-            const importAllSpy = vi.spyOn(competencyService, 'importAll').mockReturnValue(of(new HttpResponse({ body: response })));
+            const importAllSpy = vi.spyOn(competencyService, 'importAll').mockReturnValue(of(response));
             competencyManagementTableComponent.service = competencyService;
             competencyManagementTableComponent.openImportAllModal();
             return importAllSpy;
@@ -167,7 +167,7 @@ describe('CompetencyManagementTableComponent', () => {
     });
 
     it('should handle delete competency', () => {
-        const deleteSpy = vi.spyOn(competencyService, 'delete').mockReturnValue(of(new HttpResponse<object>({ status: 200 })));
+        const deleteSpy = vi.spyOn(competencyService, 'delete').mockReturnValue(of(undefined));
         const competencyDeletedSpy = vi.spyOn(component, 'competencyDeleted');
         const competency1 = { id: 1, type: CourseCompetencyType.COMPETENCY } as CourseCompetency;
         const competency2 = { id: 2, type: CourseCompetencyType.COMPETENCY } as CourseCompetency;

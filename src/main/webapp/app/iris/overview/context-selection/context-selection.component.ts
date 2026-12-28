@@ -10,7 +10,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { LectureForOverview } from 'app/lecture/shared/entities/lecture-for-overview.model';
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
-import { EXERCISE_TYPE_TO_CHAT_MODE } from 'app/iris/shared/entities/iris-session-context.model';
+import { EXERCISE_TYPE_TO_CHAT_MODE, IrisSessionMode } from 'app/iris/shared/entities/iris-session-context.model';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
@@ -26,7 +26,7 @@ interface ContextOption {
     label: string;
     value: string;
     faIcon: IconDefinition;
-    mode: ChatServiceMode;
+    mode: IrisSessionMode;
     entityId: number;
 }
 
@@ -36,7 +36,7 @@ interface ContextGroup {
 }
 
 /** Icon for a selected context, derived from its mode alone so the chip does not need the entity loaded. */
-function iconForMode(mode: ChatServiceMode): IconDefinition {
+function iconForMode(mode: IrisSessionMode): IconDefinition {
     if (mode === ChatServiceMode.LECTURE) {
         return faChalkboardUser;
     }
