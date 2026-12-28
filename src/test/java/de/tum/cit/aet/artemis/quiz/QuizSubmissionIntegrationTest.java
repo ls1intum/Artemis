@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topi
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,8 +24,10 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -2315,6 +2318,50 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(updates).isEqualTo(new RowUpdates(0, 1));
             assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
             await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(2));
+        }
+
+        /**
+         * The exam timeline shows a version in the view of the student, so it needs the chosen elements, but never what would have been correct.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizExamModeSave_versionContainsTheAnswersWithoutTheSolutions() throws Throwable {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            QuizSubmission submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
+            long submissionId = storedSubmission(quizExercise).getId();
+
+            saveForExam(quizExercise, livePayload(submission), submissionId, student);
+
+            await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(1));
+            String content = submissionVersionRepository.findVersionRowsBySubmissionId(submissionId).getFirst().content();
+            assertThat(content).doesNotContain("isCorrect", "correctMappings", "solutions");
+            Map<Long, JsonNode> answers = new HashMap<>();
+            jsonMapper.readTree(content).forEach(answer -> answers.put(answer.at("/quizQuestion/id").asLong(), answer));
+            assertThat(answers).hasSize(3);
+            for (SubmittedAnswer expected : submission.getSubmittedAnswers()) {
+                JsonNode answer = answers.get(expected.getQuizQuestion().getId());
+                switch (expected) {
+                    case MultipleChoiceSubmittedAnswer multipleChoice -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("multiple-choice");
+                        assertThat(answer.path("selectedOptions")).extracting(option -> option.path("id").asLong())
+                                .containsExactlyInAnyOrderElementsOf(multipleChoice.toSelectedIds());
+                    }
+                    case DragAndDropSubmittedAnswer dragAndDrop -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("drag-and-drop");
+                        assertThat(answer.path("mappings"))
+                                .extracting(mapping -> tuple(mapping.at("/dragItem/id").asLong(), mapping.at("/dragItem/text").asString(), mapping.at("/dropLocation/id").asLong()))
+                                .containsExactlyInAnyOrderElementsOf(dragAndDrop.getMappings().stream().map(mapping -> tuple(mapping.getDragItem().getId(),
+                                        Objects.requireNonNullElse(mapping.getDragItem().getText(), ""), mapping.getDropLocation().getId())).toList());
+                    }
+                    case ShortAnswerSubmittedAnswer shortAnswer -> {
+                        assertThat(answer.path("type").asString()).isEqualTo("short-answer");
+                        assertThat(answer.path("submittedTexts")).extracting(text -> tuple(text.at("/spot/id").asLong(), text.path("text").asString()))
+                                .containsExactlyInAnyOrderElementsOf(shortAnswer.getSubmittedTexts().stream().map(text -> tuple(text.getSpot().getId(), text.getText())).toList());
+                    }
+                    default -> throw new AssertionError("Unexpected answer " + expected);
+                }
+            }
         }
 
         /**
