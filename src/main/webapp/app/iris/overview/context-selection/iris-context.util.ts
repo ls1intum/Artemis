@@ -3,7 +3,7 @@ import { faChalkboardUser } from '@fortawesome/free-solid-svg-icons/faChalkboard
 import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { IrisMessageContent, isJsonContent } from 'app/iris/shared/entities/iris-content-type.model';
-import { ChatServiceMode, SessionContext } from 'app/iris/shared/entities/iris-session-context.model';
+import { ChatServiceMode, IrisSessionMode, SessionContext } from 'app/iris/shared/entities/iris-session-context.model';
 
 /** Transition values are a contract shared with the server and Pyris. */
 export type IrisContextSwitchTransition = 'added' | 'removed' | 'changed';
@@ -48,7 +48,7 @@ export function iconForEntityMode(entityMode: ChatServiceMode | undefined): Icon
     }
 }
 
-export function routeForContext(courseId: number | undefined, mode: ChatServiceMode | undefined, entityId: number | undefined): string | undefined {
+export function routeForContext(courseId: number | undefined, mode: IrisSessionMode | undefined, entityId: number | undefined): string | undefined {
     if (!courseId || !mode || !entityId) {
         return undefined;
     }

@@ -146,11 +146,7 @@ export class OnboardingGeneralSettingsComponent implements OnInit {
         newSettings.enabled = enabled;
         this.irisSettings.set(newSettings);
         this.irisSettingsService.updateCourseSettings(courseId, newSettings).subscribe({
-            next: (response) => {
-                if (response.body) {
-                    this.irisSettings.set(response.body.settings);
-                }
-            },
+            next: (saved) => this.irisSettings.set(saved.settings),
             error: (error: HttpErrorResponse) => {
                 this.irisSettings.set(currentSettings);
                 onError(this.alertService, error);

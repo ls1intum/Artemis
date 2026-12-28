@@ -9,7 +9,7 @@ import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settin
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi-translate-directive.directive';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -55,7 +55,7 @@ describe('IrisSettingsUpdateComponent', () => {
                     provide: IrisSettingsService,
                     useValue: {
                         getCourseSettingsWithRateLimit: vi.fn().mockReturnValue(of(mockResponse)),
-                        updateCourseSettings: vi.fn().mockReturnValue(of(new HttpResponse({ body: mockResponse }))),
+                        updateCourseSettings: vi.fn().mockReturnValue(of(mockResponse)),
                     },
                 },
                 provideHttpClient(),
@@ -231,7 +231,7 @@ describe('IrisSettingsUpdateComponent', () => {
         it('should save settings as admin with rate limit from form fields', async () => {
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(true);
             component.isAdmin.set(true);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             const alertSpy = vi.spyOn(alertService, 'success');
             await fixture.whenStable();
 
@@ -256,7 +256,7 @@ describe('IrisSettingsUpdateComponent', () => {
             // Course already has explicit rate limits from mockSettings
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(true);
             component.isAdmin.set(true);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             await fixture.whenStable();
 
             // Admin clears both fields to revert to application defaults
@@ -274,7 +274,7 @@ describe('IrisSettingsUpdateComponent', () => {
         it('should send rateLimit object when admin enters values', async () => {
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(true);
             component.isAdmin.set(true);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             await fixture.whenStable();
 
             // Admin enters explicit values
@@ -292,7 +292,7 @@ describe('IrisSettingsUpdateComponent', () => {
         it('should not allow non-admins to change variant', async () => {
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(false);
             component.isAdmin.set(false);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             await fixture.whenStable();
 
             // Try to change variant as non-admin
@@ -309,7 +309,7 @@ describe('IrisSettingsUpdateComponent', () => {
         it('should not allow non-admins to change rate limits', async () => {
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(false);
             component.isAdmin.set(false);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             await fixture.whenStable();
 
             // Try to change rate limits as non-admin (even though UI shouldn't show these fields)
@@ -372,7 +372,7 @@ describe('IrisSettingsUpdateComponent', () => {
     });
 
     describe('changes while a save is running', () => {
-        let response: Subject<HttpResponse<IrisCourseSettingsWithRateLimitDTO>>;
+        let response: Subject<IrisCourseSettingsWithRateLimitDTO>;
 
         beforeEach(() => {
             routeParamsSubject.next({ courseId: '1' });
@@ -386,7 +386,7 @@ describe('IrisSettingsUpdateComponent', () => {
             component.setEnabled(false);
             component.rateLimitRequests.set(200);
 
-            response.next(new HttpResponse({ body: mockResponse }));
+            response.next(mockResponse);
 
             expect(component.settings()?.enabled).toBe(false);
             expect(component.rateLimitRequests()).toBe(200);
@@ -398,7 +398,7 @@ describe('IrisSettingsUpdateComponent', () => {
             component.rateLimitRequests.set(200);
             component.saveSettings();
             component.setEnabled(false);
-            response.next(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, rateLimit: { requests: 200, timeframeHours: 24 } } } }));
+            response.next({ ...mockResponse, settings: { ...mockSettings, rateLimit: { requests: 200, timeframeHours: 24 } } });
 
             component.setEnabled(true);
 
@@ -406,7 +406,7 @@ describe('IrisSettingsUpdateComponent', () => {
         });
 
         it('should take over the saved settings when there are none', () => {
-            response.next(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, customInstructions: 'Trimmed' } } }));
+            response.next({ ...mockResponse, settings: { ...mockSettings, customInstructions: 'Trimmed' } });
 
             expect(component.settings()?.customInstructions).toBe('Trimmed');
             expect(component.isDirty()).toBe(false);
@@ -416,7 +416,7 @@ describe('IrisSettingsUpdateComponent', () => {
     describe('setEnabled', () => {
         const initComponent = async () => {
             (irisSettingsService.getCourseSettingsWithRateLimit as ReturnType<typeof vi.fn>).mockReturnValue(of(mockResponse));
-            (irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>).mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            (irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>).mockReturnValue(of(mockResponse));
             routeParamsSubject.next({ courseId: '1' });
             component.ngOnInit();
             await fixture.whenStable();
@@ -474,7 +474,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(false);
             component.isAdmin.set(false);
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
 
             component.settings.set(cloneWith(component.settings()!, { proactiveStruggleEnabled: true, legacyBuildTriggersEnabled: false }));
             component.saveSettings();
@@ -501,7 +501,7 @@ describe('IrisSettingsUpdateComponent', () => {
             component.ngOnInit();
             await fixture.whenStable();
 
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(mockResponse));
             component.settings.set(cloneWith(component.settings()!, { legacyBuildTriggersEnabled: false, enabled: true }));
 
             component.setEnabled(false);
