@@ -359,7 +359,7 @@ public class TextExerciseCreationUpdateResource {
         courseService.retrieveCourseOverExerciseGroupOrCourseId(exerciseForReevaluation);
         PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exerciseForReevaluation, ENTITY_NAME);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        int failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateTextExercise() to avoid double side effects.
         TextExercise savedExercise = textExerciseRepository.save(exerciseForReevaluation);
@@ -376,6 +376,7 @@ public class TextExerciseCreationUpdateResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
         return ResponseEntity.ok(TextExerciseResponseDTO.of(savedExercise));
     }
 

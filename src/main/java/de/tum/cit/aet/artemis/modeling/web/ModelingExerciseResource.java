@@ -592,7 +592,7 @@ public class ModelingExerciseResource {
         ModelingExercise exerciseForReevaluation = update(updateModelingExerciseDTO, existingExercise);
         PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exerciseForReevaluation, ENTITY_NAME);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        int failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateModelingExercise() to avoid double side effects.
         ModelingExercise savedExercise = modelingExerciseRepository.save(exerciseForReevaluation);
@@ -607,6 +607,8 @@ public class ModelingExerciseResource {
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
+
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
 
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can
         // resolve the non-cascaded exerciseGroup association to an uninitialized proxy.

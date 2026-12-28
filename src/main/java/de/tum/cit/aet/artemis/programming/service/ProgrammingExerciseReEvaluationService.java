@@ -122,7 +122,7 @@ public class ProgrammingExerciseReEvaluationService {
 
             programmingExerciseCreationUpdateService.prepareAndValidateTimelineForUpdate(programmingExercise, buildConfig, originalBuildAndTestOffset);
 
-            exerciseService.reEvaluateExercise(programmingExercise, deleteFeedbackAfterGradingInstructionUpdate);
+            int failedResults = exerciseService.reEvaluateExercise(programmingExercise, deleteFeedbackAfterGradingInstructionUpdate);
 
             // Call the service directly with the captured originals instead of re-entering the update path
             // (which would re-capture stale "originals" from the already-mutated L1 cache entity).
@@ -140,6 +140,8 @@ public class ProgrammingExerciseReEvaluationService {
             else {
                 exerciseVersionService.createExerciseVersion(savedExercise, user);
             }
+            ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+
             // The update leaves the submission policy as it is, and the response carries the stored one.
             // It is read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening, which a
             // retry would not repeat, as it would take the saved due date for the original one.

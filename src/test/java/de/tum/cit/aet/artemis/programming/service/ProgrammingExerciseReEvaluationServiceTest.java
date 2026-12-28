@@ -24,6 +24,7 @@ import org.mockito.InOrder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
@@ -169,5 +170,18 @@ class ProgrammingExerciseReEvaluationServiceTest {
         order.verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
         order.verify(exerciseVersionService).createExerciseVersion(exercise, user);
         order.verify(submissionPolicyRepository).findByProgrammingExerciseId(EXERCISE_ID);
+    }
+
+    @Test
+    void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
+        var user = new User();
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(1);
+        when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
+
+        assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))
+                .isInstanceOf(InternalServerErrorAlertException.class);
+
+        verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
+        verify(exerciseVersionService).createExerciseVersion(exercise, user);
     }
 }
