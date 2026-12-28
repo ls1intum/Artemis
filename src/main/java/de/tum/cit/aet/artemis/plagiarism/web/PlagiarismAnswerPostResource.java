@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -62,10 +61,9 @@ public class PlagiarismAnswerPostResource {
             throws URISyntaxException {
         log.debug("POST createAnswerPost invoked for course {} with parent post {}", courseId, request.post() == null ? null : request.post().id());
         long start = System.nanoTime();
-        AnswerPost createdAnswerPost = plagiarismAnswerPostService.createAnswerPost(courseId, request);
+        AnswerPostResponseDTO createdAnswerPost = plagiarismAnswerPostService.createAnswerPost(courseId, request);
         log.info("createAnswerPost took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.created(new URI("/api/plagiarism/courses/" + courseId + "/answer-posts/" + createdAnswerPost.getId()))
-                .body(AnswerPostResponseDTO.from(createdAnswerPost));
+        return ResponseEntity.created(new URI("/api/plagiarism/courses/" + courseId + "/answer-posts/" + createdAnswerPost.id())).body(createdAnswerPost);
     }
 
     /**
@@ -84,9 +82,9 @@ public class PlagiarismAnswerPostResource {
             @RequestBody PlagiarismAnswerPostUpdateRequestDTO request) {
         log.debug("PUT updateAnswerPost invoked for course {} on answer post {}", courseId, answerPostId);
         long start = System.nanoTime();
-        AnswerPost updatedAnswerPost = plagiarismAnswerPostService.updateAnswerPost(courseId, answerPostId, request);
+        AnswerPostResponseDTO updatedAnswerPost = plagiarismAnswerPostService.updateAnswerPost(courseId, answerPostId, request);
         log.info("updatedAnswerPost took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(AnswerPostResponseDTO.from(updatedAnswerPost));
+        return ResponseEntity.ok(updatedAnswerPost);
     }
 
     /**

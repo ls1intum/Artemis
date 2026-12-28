@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
@@ -57,12 +58,14 @@ public class ProgrammingExerciseReEvaluationService {
 
     private final ExerciseVersionService exerciseVersionService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public ProgrammingExerciseReEvaluationService(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, SubmissionPolicyRepository submissionPolicyRepository,
             ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard,
             ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService, ExerciseService exerciseService,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SlideApi> slideApi, ParticipationRepository participationRepository,
-            ExerciseVersionService exerciseVersionService) {
+            ExerciseVersionService exerciseVersionService, ExerciseConfigurationService exerciseConfigurationService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
@@ -74,6 +77,7 @@ public class ProgrammingExerciseReEvaluationService {
         this.slideApi = slideApi;
         this.participationRepository = participationRepository;
         this.exerciseVersionService = exerciseVersionService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
     }
 
     /**
@@ -118,7 +122,7 @@ public class ProgrammingExerciseReEvaluationService {
             // so does the update, for the problem statement and the name of the channel, but only after the re-evaluation has written, which must not happen for a request that is
             // refused
             programmingExerciseCreationUpdateService.validateProblemStatementLength(programmingExercise.getProblemStatement());
-            programmingExerciseCreationUpdateService.validateChannelNameOfUpdate(programmingExercise);
+            programmingExerciseCreationUpdateService.validateChannelNameOfUpdate(exerciseId, updateDTO.channelName());
             // the default branch cannot be changed
             buildConfig.setBranch(originalBranch);
 
@@ -128,8 +132,8 @@ public class ProgrammingExerciseReEvaluationService {
 
             // Call the service directly with the captured originals instead of re-entering the update path
             // (which would re-capture stale "originals" from the already-mutated L1 cache entity).
-            ProgrammingExercise savedExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(programmingExercise, buildConfig, null, originalProgress,
-                    originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset, originalProblemStatement);
+            ProgrammingExercise savedExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(programmingExercise, buildConfig, updateDTO.settings(), null,
+                    originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset, originalProblemStatement);
 
             // Apply all post-save side effects that the normal update path performs
             exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
@@ -144,12 +148,12 @@ public class ProgrammingExerciseReEvaluationService {
             }
             ExerciseService.throwIfReEvaluationIncomplete(failedResults);
 
-            // The update leaves the submission policy as it is, and the response carries the stored one.
-            // It is read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening, which a
-            // retry would not repeat, as it would take the saved due date for the original one.
+            // The update leaves the submission policy as it is, and the response carries the stored one, like the stored settings.
+            // They are read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening. A
+            // retry would not repeat them, as it would take the saved due date for the original one.
             var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId());
 
-            return ProgrammingExerciseResponseDTO.of(savedExercise, buildConfig, submissionPolicy);
+            return ProgrammingExerciseResponseDTO.of(savedExercise, buildConfig, submissionPolicy, exerciseConfigurationService.loadConfigurations(savedExercise));
         }
     }
 }

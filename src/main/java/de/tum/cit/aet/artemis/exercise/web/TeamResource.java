@@ -196,10 +196,10 @@ public class TeamResource {
 
         Team savedTeam = teamRepository.save(exercise, team);
         savedTeam.filterSensitiveInformation();
-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, null, savedTeam);
         return ResponseEntity.created(new URI("/api/teams/" + savedTeam.getId()))
-                .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, savedTeam.getId().toString())).body(TeamResponseDTO.of(savedTeam));
+                .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, savedTeam.getId().toString()))
+                .body(TeamResponseDTO.ofWithRegistrationNumbers(savedTeam));
     }
 
     /**
@@ -320,7 +320,6 @@ public class TeamResource {
         }
 
         savedTeam.filterSensitiveInformation();
-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));
         var participationsOfSavedTeam = studentParticipationRepository.findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());
         // A membership change moves the existing team results without modifying their timestamps.
         if (!participationsOfSavedTeam.isEmpty() && (!addedStudentIds.isEmpty() || keptStudentIds.size() != existingTeamCopy.getStudents().size())) {
@@ -331,7 +330,8 @@ public class TeamResource {
         }
         participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam);
-        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString())).body(TeamResponseDTO.of(savedTeam));
+        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))
+                .body(TeamResponseDTO.ofWithRegistrationNumbers(savedTeam));
     }
 
     /**
@@ -372,8 +372,7 @@ public class TeamResource {
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         List<Team> teams = teamRepository.findAllByExerciseIdWithEagerStudents(exercise, teamOwnerId);
         teams.forEach(Team::filterSensitiveInformation);
-        teams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
-        return ResponseEntity.ok().body(TeamResponseDTO.of(teams));
+        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(teams));
     }
 
     /**
@@ -487,10 +486,7 @@ public class TeamResource {
             throw new BadRequestAlertException("The exercise must be a team-based exercise.", ENTITY_NAME, "destinationExerciseNotTeamBased");
         }
 
-        // Convert DTOs to Team entities
-        List<Team> teams = teamDTOs.stream().map(TeamImportDTO::toTeam).toList();
-
-        List<Team> filledTeams = teamService.convertTeamsStudentsToUsersInDatabase(exercise.getCourseViaExerciseGroupOrCourseMember(), teams);
+        List<Team> filledTeams = teamService.convertToTeamsWithUsersInDatabase(exercise.getCourseViaExerciseGroupOrCourseMember(), teamDTOs);
 
         // Create audit event for team import action
         var logMessage = "Import teams from team list into exercise '" + exercise.getTitle() + "' (id: " + exercise.getId() + ") ";
@@ -500,12 +496,11 @@ public class TeamResource {
         // Import teams and return the teams that now belong to the destination exercise
         List<Team> destinationTeams = teamService.importTeamsFromTeamListIntoExerciseUsingStrategy(exercise, filledTeams, importStrategyType);
         destinationTeams.forEach(Team::filterSensitiveInformation);
-        destinationTeams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
 
         // Send out team assignment update via websockets
         sendTeamAssignmentUpdates(exercise, destinationTeams);
 
-        return ResponseEntity.ok().body(TeamResponseDTO.of(destinationTeams));
+        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(destinationTeams));
     }
 
     /**
@@ -553,11 +548,10 @@ public class TeamResource {
         // Import teams and return the teams that now belong to the destination exercise
         List<Team> destinationTeams = teamService.importTeamsFromSourceExerciseIntoDestinationExerciseUsingStrategy(sourceExercise, destinationExercise, importStrategyType);
         destinationTeams.forEach(Team::filterSensitiveInformation);
-        destinationTeams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
         // Send out team assignment update via websockets
         sendTeamAssignmentUpdates(destinationExercise, destinationTeams);
 
-        return ResponseEntity.ok().body(TeamResponseDTO.of(destinationTeams));
+        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(destinationTeams));
     }
 
     /**
@@ -623,9 +617,7 @@ public class TeamResource {
             participations = studentParticipationRepository.findAllByCourseIdAndTeamShortName(course.getId(), teamShortName);
         }
 
-        // Set the submission count for all participations
-        Map<Long, Integer> submissionCountMap = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
-        participations.forEach(participation -> participation.setSubmissionCount(submissionCountMap.get(participation.getId())));
+        Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
 
         // Set studentParticipations on all exercises
         List<StudentParticipation> finalParticipations = participations;
@@ -637,7 +629,7 @@ public class TeamResource {
         // Filter sensitive information
         exercises.forEach(Exercise::filterSensitiveInformation);
 
-        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises));
+        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises, submissionCounts));
     }
 
     /**

@@ -39,15 +39,9 @@ public record ProgrammingExerciseExamGroupDTO(Long id, String title, Boolean isM
      * The exam reference carried under {@code exercise.exerciseGroup.exam}.
      * <p>
      * The components are every serializable scalar of {@link Exam} plus the nested course. What the entity serialized
-     * here and this record deliberately does not carry is only:
-     * <ul>
-     * <li>the associations {@code exerciseGroups}, {@code studentExams}, {@code examUsers} and
+     * here and this record deliberately does not carry are the associations {@code exerciseGroups}, {@code studentExams}, {@code examUsers} and
      * {@code examRoomAssignments}. All four are lazy, none of them is initialized by an exercise fetch graph, and
-     * {@code exerciseGroups} would re-enter the very group this exam hangs under.</li>
-     * <li>the {@code @Transient} slots {@code numberOfExamUsers} and {@code channelName},
-     * which only the exam-management read paths fill in. No path that reaches an exercise sets them, so they were
-     * absent from the entity wire here as well.</li>
-     * </ul>
+     * {@code exerciseGroups} would re-enter the very group this exam hangs under.
      *
      * @param id                             the exam id
      * @param title                          the exam title (detail-page exam link)

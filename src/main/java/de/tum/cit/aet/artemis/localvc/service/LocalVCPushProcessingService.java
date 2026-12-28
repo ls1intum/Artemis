@@ -461,9 +461,8 @@ public class LocalVCPushProcessingService {
             throw new VersionControlException("Could not process submission for participation: " + e.getMessage(), e);
         }
 
-        // Remove unnecessary information from the new submission.
-        submission.getParticipation().setSubmissions(null);
-        programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, participation.getExercise().getId());
+        // The submissions of the participation already include the new one.
+        programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, participation.getExercise().getId(), participation.getSubmissions().size());
     }
 
     /**

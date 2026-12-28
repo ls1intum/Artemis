@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.Objects;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -82,6 +84,18 @@ public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Sche
      * @return the converted DTO, or {@code null} if the submission is {@code null}
      */
     public static ModelingSubmissionResponseDTO of(ModelingSubmission submission, boolean includeStudent) {
+        return of(submission, includeStudent, null);
+    }
+
+    /**
+     * Converts a {@link ModelingSubmission} for the assessment editor, which offers feedback suggestions depending on the Athena settings of the course.
+     *
+     * @param submission     the submission to convert (may be {@code null})
+     * @param includeStudent whether the participation owner should be included
+     * @param athenaConfig   the Athena settings of the course the exercise belongs to, or {@code null} if the response does not report them
+     * @return the converted DTO, or {@code null} if the submission is {@code null}
+     */
+    public static ModelingSubmissionResponseDTO of(ModelingSubmission submission, boolean includeStudent, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (submission == null) {
             return null;
         }
@@ -95,7 +109,7 @@ public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Sche
 
         ModelingParticipationDTO participation = null;
         if (Hibernate.isInitialized(submission.getParticipation()) && submission.getParticipation() instanceof StudentParticipation studentParticipation) {
-            participation = ModelingParticipationDTO.of(studentParticipation, includeStudent);
+            participation = ModelingParticipationDTO.of(studentParticipation, includeStudent, athenaConfig);
         }
 
         return new ModelingSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getModel(), submission.getExplanationText(),

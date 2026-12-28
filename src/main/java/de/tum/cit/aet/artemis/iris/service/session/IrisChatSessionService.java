@@ -189,8 +189,8 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
     // -------------------------------------------------------------------------
 
     @Override
-    public void sendOverWebsocket(IrisChatSession session, IrisMessage message) {
-        irisChatWebsocketService.sendMessage(session, message, null, null);
+    public void sendOverWebsocket(IrisChatSession session, IrisMessage message, @Nullable Integer messageDifferentiator) {
+        irisChatWebsocketService.sendUserMessage(session, message, messageDifferentiator);
     }
 
     @Override
@@ -581,7 +581,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         session.setMode(newMode);
         session.setEntityId(newEntityId);
         if (savedMarker != null) {
-            sendOverWebsocket(session, savedMarker);
+            irisChatWebsocketService.sendMessage(session, savedMarker, null, null);
         }
     }
 

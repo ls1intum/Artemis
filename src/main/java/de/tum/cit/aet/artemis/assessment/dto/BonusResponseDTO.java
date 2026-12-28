@@ -10,8 +10,8 @@ import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
 /**
  * DTO returned by the bonus endpoints.
  * <p>
- * Mirrors the previous {@link Bonus} entity wire shape: the weight, the (transient) bonus strategy, and the two grading
- * scales. The {@code bonusToGradingScale} never carries its grade steps (matching the previous response filtering),
+ * Mirrors the previous {@link Bonus} entity wire shape: the weight, the bonus strategy of the {@code bonusToGradingScale}, and
+ * the two grading scales. The {@code bonusToGradingScale} never carries its grade steps (matching the previous response filtering),
  * while the {@code sourceGradingScale} carries them only when requested via {@code includeSourceGradeSteps}.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -29,7 +29,7 @@ public record BonusResponseDTO(Long id, double weight, BonusStrategy bonusStrate
         GradingScaleForBonusDTO source = bonus.getSourceGradingScale() == null ? null : GradingScaleForBonusDTO.of(bonus.getSourceGradingScale(), includeSourceGradeSteps);
         GradingScaleForBonusDTO bonusTo = bonus.getBonusToGradingScale() == null ? null : GradingScaleForBonusDTO.of(bonus.getBonusToGradingScale(), false);
 
-        return new BonusResponseDTO(bonus.getId(), bonus.getWeight(), bonus.getBonusStrategy(), source, bonusTo);
+        return new BonusResponseDTO(bonus.getId(), bonus.getWeight(), bonusTo == null ? null : bonusTo.bonusStrategy(), source, bonusTo);
     }
 
     /**

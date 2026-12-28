@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -22,7 +23,7 @@ class ExerciseSnapshotDTOTest {
         var exercise = new TextExercise();
         exercise.setId(42L);
 
-        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, null);
+        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, ExerciseSettingsDTO.NONE, null);
 
         assertThat(snapshot.gradingCriteria()).isNull();
         assertThat(JsonObjectMapper.get().valueToTree(snapshot).has("gradingCriteria")).isFalse();
@@ -40,7 +41,7 @@ class ExerciseSnapshotDTOTest {
         zulu.setStructuredGradingInstructions(new HashSet<>(List.of(alphaInstruction, zuluInstruction)));
         exercise.setGradingCriteria(new HashSet<>(List.of(alpha, middle, zulu)));
 
-        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, null);
+        var snapshot = ExerciseSnapshotDTO.of(exercise, null, null, ExerciseSettingsDTO.NONE, null);
 
         assertThat(snapshot.gradingCriteria()).extracting(GradingCriterionDTO::title).containsExactly("Zulu category", "Alpha category", "Middle category");
         assertThat(snapshot.gradingCriteria().getFirst().structuredGradingInstructions()).extracting(GradingInstructionDTO::instructionDescription)

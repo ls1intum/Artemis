@@ -301,7 +301,6 @@ public class ExerciseService {
                 exercise.filterSensitiveInformation();
             }
         }
-        setAssignedTeamIds(exercises.values(), user.getId());
     }
 
     /**
@@ -335,7 +334,6 @@ public class ExerciseService {
                 exercise.filterSensitiveInformation();
             }
         }
-        setAssignedTeamIds(exercises, user.getId());
         return exercises;
     }
 
@@ -456,37 +454,29 @@ public class ExerciseService {
     }
 
     /**
-     * Resolve all team assignments together, including the computed but unassigned state.
+     * Finds the teams of a user in all given exercises with one query.
      *
-     * @param exercises exercises displayed to the user
-     * @param userId    the user viewing the exercises
+     * @param exercises the exercises shown to the user
+     * @param userId    the user who views the exercises
+     * @return the id of the user's team by exercise, without an entry for an exercise in which the user has no team
      */
-    public void setAssignedTeamIds(Collection<Exercise> exercises, long userId) {
-        var teamExercises = exercises.stream().filter(Exercise::isTeamMode).toList();
-        if (teamExercises.isEmpty()) {
-            return;
+    public Map<Long, Long> findAssignedTeamIds(Collection<? extends Exercise> exercises, long userId) {
+        var teamExerciseIds = exercises.stream().filter(Exercise::isTeamMode).map(Exercise::getId).toList();
+        if (teamExerciseIds.isEmpty()) {
+            return Map.of();
         }
-        var assignments = teamRepository.findAssignmentsForCourseOverview(teamExercises.stream().map(Exercise::getId).toList(), userId).stream()
+        return teamRepository.findAssignmentsForCourseOverview(teamExerciseIds, userId).stream()
                 .collect(Collectors.toMap(ExerciseTeamAssignmentDTO::exerciseId, ExerciseTeamAssignmentDTO::teamId));
-        for (var exercise : teamExercises) {
-            exercise.setStudentAssignedTeamId(assignments.get(exercise.getId()));
-            exercise.setStudentAssignedTeamIdComputed(true);
-        }
     }
 
     /**
-     * Checks the exercise structured grading instructions if any of them is associated with the feedback
-     * then, sets the corresponding exercise field
+     * Checks whether feedback already refers to one of the structured grading instructions of an exercise
      *
-     * @param gradingCriteria grading criteria list of exercise
-     * @param exercise        exercise to update *
+     * @param gradingCriteria the grading criteria of the exercise
+     * @return whether at least one grading instruction is in use
      */
-    public void checkExerciseIfStructuredGradingInstructionFeedbackUsed(Set<GradingCriterion> gradingCriteria, Exercise exercise) {
-        boolean hasFeedbackFromStructuredGradingInstructionUsed = feedbackRepository.hasFeedbackByExerciseGradingCriteria(gradingCriteria);
-
-        if (hasFeedbackFromStructuredGradingInstructionUsed) {
-            exercise.setGradingInstructionFeedbackUsed(true);
-        }
+    public boolean isGradingInstructionFeedbackUsed(Set<GradingCriterion> gradingCriteria) {
+        return feedbackRepository.hasFeedbackByExerciseGradingCriteria(gradingCriteria);
     }
 
     /**

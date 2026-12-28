@@ -130,8 +130,8 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
     }
 
     @Override
-    public void sendOverWebsocket(IrisTutorSuggestionSession session, IrisMessage message) {
-        irisChatWebsocketService.sendMessage(session, message, null, null);
+    public void sendOverWebsocket(IrisTutorSuggestionSession session, IrisMessage message, @Nullable Integer messageDifferentiator) {
+        irisChatWebsocketService.sendUserMessage(session, message, messageDifferentiator);
     }
 
     @Override

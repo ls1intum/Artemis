@@ -17,7 +17,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.jspecify.annotations.Nullable;
 
@@ -104,9 +103,6 @@ public class IrisMessage extends DomainObject {
     @Nullable
     @Column(name = "intermediate")
     private Boolean intermediate;
-
-    @Transient
-    private Integer messageDifferentiator; // is supposed to be only a part of the dto and helps the client application to differentiate messages it should add to the message store
 
     public IrisSession getSession() {
         return session;
@@ -228,14 +224,6 @@ public class IrisMessage extends DomainObject {
 
     public void setIntermediate(@Nullable Boolean intermediate) {
         this.intermediate = intermediate;
-    }
-
-    public Integer getMessageDifferentiator() {
-        return messageDifferentiator;
-    }
-
-    public void setMessageDifferentiator(Integer messageDifferentiator) {
-        this.messageDifferentiator = messageDifferentiator;
     }
 
     @Override

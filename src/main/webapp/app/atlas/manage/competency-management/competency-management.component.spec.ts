@@ -4,7 +4,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
-import { Competency, CompetencyWithTailRelationDTO, CourseCompetencyProgress, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { CompetencyManagementComponent } from 'app/atlas/manage/competency-management/competency-management.component';
 import { AgentChatModalComponent } from 'app/atlas/manage/agent-chat-modal/agent-chat-modal.component';
 import { ActivatedRoute, provideRouter } from '@angular/router';
@@ -20,13 +19,14 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM, MODULE_FEATURE_IRIS } from 'app/app.constants';
-import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { CompetencyManagementTableComponent } from 'app/atlas/manage/competency-management/competency-management-table.component';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
+import { CourseCompetencyProgress } from 'app/openapi/model/course-competency-progress';
+import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 import { ImportAllCourseCompetenciesModalComponent } from 'app/atlas/manage/import-all-course-competencies-modal/import-all-course-competencies-modal.component';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -39,7 +39,7 @@ import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 describe('CompetencyManagementComponent', () => {
     let fixture: ComponentFixture<CompetencyManagementComponent>;
     let component: CompetencyManagementComponent;
-    let courseCompetencyApiService: CourseCompetencyApiService;
+    let courseCompetencyApi: CourseCompetencyApi;
     let profileService: ProfileService;
     let irisSettingsService: IrisSettingsService;
     let dialogService: TumAetUiDialogService;
@@ -50,6 +50,10 @@ describe('CompetencyManagementComponent', () => {
     let getProfileInfoSpy: ReturnType<typeof vi.spyOn>;
     let getAllForCourseSpy: ReturnType<typeof vi.spyOn>;
     let getIrisSettingsSpy: ReturnType<typeof vi.spyOn>;
+
+    const courseId = 42;
+    const courseCompetencies = [competencyResponse(1, 'competency'), competencyResponse(5, 'competency'), competencyResponse(3, 'prerequisite')];
+    const courseProgress: CourseCompetencyProgress[] = [{ competencyId: 5, numberOfStudents: 8, numberOfMasteredStudents: 6, averageStudentScore: 90 }];
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -82,7 +86,7 @@ describe('CompetencyManagementComponent', () => {
                     useValue: {
                         parent: {
                             params: of({
-                                courseId: 1,
+                                courseId,
                             }),
                         },
                     },
@@ -95,7 +99,7 @@ describe('CompetencyManagementComponent', () => {
             ],
         }).compileComponents();
 
-        courseCompetencyApiService = TestBed.inject(CourseCompetencyApiService);
+        courseCompetencyApi = TestBed.inject(CourseCompetencyApi);
         irisSettingsService = TestBed.inject(IrisSettingsService);
         profileService = TestBed.inject(ProfileService);
         alertService = TestBed.inject(AlertService);
@@ -105,25 +109,8 @@ describe('CompetencyManagementComponent', () => {
         // Initialize the feature toggle service's subject before component creation
         featureToggleService.getFeatureToggles();
 
-        const competency: Competency = new Competency();
-        competency.id = 1;
-        competency.description = 'test';
-        const courseCompetencyProgress = new CourseCompetencyProgress();
-        courseCompetencyProgress.competencyId = 1;
-        courseCompetencyProgress.numberOfStudents = 8;
-        courseCompetencyProgress.numberOfMasteredStudents = 5;
-        courseCompetencyProgress.averageStudentScore = 90;
-
-        getAllForCourseSpy = vi.spyOn(courseCompetencyApiService, 'getCourseCompetenciesByCourseId').mockResolvedValue([
-            competency,
-            { id: 5, type: CourseCompetencyType.COMPETENCY } as Competency,
-            {
-                id: 3,
-                type: CourseCompetencyType.PREREQUISITE,
-            } as Prerequisite,
-        ]);
-
-        vi.spyOn(courseCompetencyApiService, 'getCourseProgressForCourse').mockResolvedValue([courseCompetencyProgress]);
+        getAllForCourseSpy = vi.spyOn(courseCompetencyApi, 'getCourseCompetenciesWithProgress').mockReturnValue(of(courseCompetencies));
+        vi.spyOn(courseCompetencyApi, 'getAllCompetenciesCourseProgress').mockReturnValue(of(courseProgress));
 
         const profileInfoResponse = {
             activeModuleFeatures: [MODULE_FEATURE_IRIS],
@@ -161,14 +148,32 @@ describe('CompetencyManagementComponent', () => {
         expect(getIrisSettingsSpy).toHaveBeenCalled();
     });
 
-    it('should load competencies and prerequisites', async () => {
+    it('should load competencies and prerequisites with the progress of the course', async () => {
+        getAllForCourseSpy.mockRestore();
+        vi.mocked(courseCompetencyApi.getAllCompetenciesCourseProgress).mockRestore();
+        const httpTesting = TestBed.inject(HttpTestingController);
+
+        fixture.detectChanges();
+        httpTesting.expectOne({ method: 'GET', url: '/api/atlas/courses/42/course-competencies' }).flush(courseCompetencies);
+        httpTesting.expectOne({ method: 'GET', url: '/api/atlas/courses/42/course-competencies/course-progress' }).flush(courseProgress);
+        await fixture.whenStable();
+
+        expect(component.competencies().map(({ id, courseProgress }) => [id, courseProgress])).toEqual([
+            [1, undefined],
+            [5, courseProgress[0]],
+        ]);
+        expect(component.prerequisites().map(({ id }) => id)).toEqual([3]);
+    });
+
+    it('should show the competencies when only their progress fails to load', async () => {
+        const errorSpy = vi.spyOn(alertService, 'error');
+        vi.mocked(courseCompetencyApi.getAllCompetenciesCourseProgress).mockReturnValue(throwError(() => new Error('Error')));
+
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(getAllForCourseSpy).toHaveBeenCalledExactlyOnceWith(1);
-
-        expect(component.competencies()).toHaveLength(2);
-        expect(component.prerequisites()).toHaveLength(1);
+        expect(component.courseCompetencies()).toHaveLength(3);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it('should set isLoading correctly', async () => {
@@ -193,7 +198,7 @@ describe('CompetencyManagementComponent', () => {
 
     it('should show alert when loading course competencies fails', async () => {
         const errorSpy = vi.spyOn(alertService, 'error');
-        getAllForCourseSpy.mockRejectedValueOnce({});
+        getAllForCourseSpy.mockReturnValueOnce(throwError(() => ({})));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -210,30 +215,29 @@ describe('CompetencyManagementComponent', () => {
         expect(openSpy).toHaveBeenCalledOnce();
     });
 
-    it('should open import modal and update values', async () => {
+    it('should import all competencies of the chosen course and add the new ones', async () => {
         localStorageService.store<boolean>('alreadyVisitedCompetencyManagement', true);
-
-        // Import competencies with new IDs (not already present in initial load)
-        const importedCompetencies: CompetencyWithTailRelationDTO[] = [
-            { competency: { id: 10, type: CourseCompetencyType.COMPETENCY }, tailRelations: [{ id: 11 }] },
-            { competency: { id: 20, type: CourseCompetencyType.COMPETENCY } },
-        ];
-
-        // Set up spies BEFORE detectChanges
-        vi.spyOn(courseCompetencyApiService, 'importAllByCourseId').mockResolvedValue(importedCompetencies);
-
+        const successSpy = vi.spyOn(alertService, 'success');
+        const courseCompetencyImportOptions = { importRelations: true, importExercises: false, importLectures: false, sourceCourseId: 7 };
+        vi.spyOn(dialogService, 'open').mockReturnValue({ onClose: of({ course: { id: 7, title: 'Source' }, courseCompetencyImportOptions }) } as any);
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const existingCompetencies = component.competencies().length;
-        expect(existingCompetencies).toBe(2); // Verify initial competencies loaded
+        const importing = component.openImportAllModal();
+        await Promise.resolve();
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/atlas/courses/42/course-competencies/import-all' });
+        expect(request.request.body).toEqual(courseCompetencyImportOptions);
+        // The server returns a competency that the course had already, and leaves out empty relations.
+        request.flush([
+            { competency: competencyResponse(5, 'competency') },
+            { competency: competencyResponse(10, 'competency'), tailRelations: [{ id: 11, tailCompetencyId: 10, headCompetencyId: 20, relationType: 'EXTENDS' }] },
+            { competency: competencyResponse(20, 'prerequisite') },
+        ]);
+        await importing;
 
-        // Test updateDataAfterImportAll directly instead of openImportAllModal
-        // This avoids the modal async complexity while still testing the core logic
-        component.updateDataAfterImportAll(importedCompetencies);
-
-        // Verify competencies were added
-        expect(component.competencies()).toHaveLength(existingCompetencies + 2);
+        expect(component.competencies().map(({ id }) => id)).toEqual([1, 5, 10]);
+        expect(component.prerequisites().map(({ id }) => id)).toEqual([3, 20]);
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.courseCompetency.importAll.success', { noOfCompetencies: 3, courseTitle: 'Source' });
     });
 
     it('should open import modal with correct options', () => {
@@ -256,7 +260,7 @@ describe('CompetencyManagementComponent', () => {
                 header: 'artemisApp.courseCompetency.importAll.title',
                 size: 'medium',
                 dismissableMask: false,
-                data: { courseId: 1 },
+                data: { courseId },
             }),
         );
     });
@@ -275,7 +279,7 @@ describe('CompetencyManagementComponent', () => {
                 showHeader: false,
                 size: 'medium',
                 dismissableMask: true,
-                data: expect.objectContaining({ courseId: 1 }),
+                data: expect.objectContaining({ courseId }),
             }),
         );
     });
@@ -323,4 +327,8 @@ describe('CompetencyManagementComponent', () => {
         (capturedData!['onCompetencyChanged'] as () => void)();
         expect(loadSpy).toHaveBeenCalledOnce();
     });
+
+    function competencyResponse(id: number, type: CourseCompetencyResponse['type']): CourseCompetencyResponse {
+        return { id, type, title: `Competency ${id}`, masteryThreshold: 100, optional: false, generatedByAi: false };
+    }
 });

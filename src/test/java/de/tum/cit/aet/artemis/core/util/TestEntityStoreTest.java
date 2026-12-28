@@ -10,9 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
-import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
+import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -26,7 +26,10 @@ class TestEntityStoreTest extends AbstractSpringIntegrationIndependentTest {
     private CourseTestRepository courseRepository;
 
     @Autowired
-    private CourseAthenaConfigRepository courseAthenaConfigRepository;
+    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
+
+    @Autowired
+    private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     @Autowired
     private ExerciseDefaultConfigurationsRepository exerciseDefaultConfigurationsRepository;
@@ -39,24 +42,12 @@ class TestEntityStoreTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
-    void newCourseKeepsTheRequestedSettings() {
-        Course course = newCourse();
-        CourseAthenaConfig requested = new CourseAthenaConfig();
-        requested.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(requested);
-
-        long courseId = testEntityStore.store(course).getId();
-
-        assertThat(courseAthenaConfigRepository.findByCourseId(courseId)).get().extracting(CourseAthenaConfig::isGradingFeedbackEnabled).isEqualTo(true);
-    }
-
-    @Test
     void newExerciseHasAllSettingsOfTheServer() {
         Course course = testEntityStore.store(newCourse());
         ProgrammingExercise exercise = testEntityStore.store(ProgrammingExerciseFactory.generateProgrammingExercise(null, null, course));
 
-        assertThat(exercise.getStoredTeamAssignmentConfig()).isNotNull();
-        assertThat(exercise.getPlagiarismDetectionConfig()).isNotNull();
+        assertThat(teamAssignmentConfigRepository.findByExerciseId(exercise.getId())).isPresent();
+        assertThat(plagiarismDetectionConfigRepository.findByExerciseId(exercise.getId())).isPresent();
         assertThat(exerciseDefaultConfigurationsRepository.hasMetisExerciseConfig(exercise.getId())).isTrue();
     }
 

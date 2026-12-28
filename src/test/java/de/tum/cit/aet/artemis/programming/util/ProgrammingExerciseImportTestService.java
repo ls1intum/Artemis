@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 
 /**
@@ -129,23 +130,23 @@ public class ProgrammingExerciseImportTestService {
         zipInputStream.close();
         assertThat(detailsJsonString).isNotNull();
 
-        ProgrammingExercise parsedExercise = objectMapper.readValue(detailsJsonString, ProgrammingExercise.class);
-        // The build configuration is a row of its own, so the exercise does not carry it: it is read off the archive separately.
-        var parsedBuildConfigDTO = objectMapper.readValue(detailsJsonString, ImportProgrammingExerciseRequestDTO.class).buildConfig();
-        var parsedBuildConfig = parsedBuildConfigDTO == null ? new ProgrammingExerciseBuildConfig() : parsedBuildConfigDTO.toEntity();
+        var exerciseDetails = objectMapper.readValue(detailsJsonString, ImportProgrammingExerciseRequestDTO.class);
+        ProgrammingExercise parsedExercise = exerciseDetails.toEntity();
+        // The build configuration is a row of its own, so the exercise does not carry it: it is taken from the details separately.
+        var parsedBuildConfig = exerciseDetails.buildConfig() == null ? new ProgrammingExerciseBuildConfig() : exerciseDetails.buildConfig().toEntity();
 
         Object additionalData = modifier.modify(parsedExercise);
 
         parsedExercise.setCourse(course);
         parsedExercise.setId(null);
-        parsedExercise.setChannelName("testchannel-pe-imported");
         parsedExercise.forceNewProjectKey();
 
         MockMultipartFile file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
 
         String query = hyperionCompetencyIds.stream().map(id -> "hyperionCompetencyId=" + id).collect(Collectors.joining("&", "?", ""));
         String path = "/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file" + (hyperionCompetencyIds.isEmpty() ? "" : query);
-        var requestBody = ImportProgrammingExerciseRequestDTO.of(parsedExercise, parsedBuildConfig);
+        var settings = ProgrammingExerciseRequestDTO.settingsOf(exerciseDetails).withChannelName("testchannel-pe-imported");
+        var requestBody = ImportProgrammingExerciseRequestDTO.of(parsedExercise, parsedBuildConfig, null, settings);
         Object requestPart = requestCustomizer == null ? requestBody : requestCustomizer.apply(objectMapper.valueToTree(requestBody));
         ProgrammingExerciseResponseDTO importedExercise = request.postWithMultipartFile(path, requestPart, "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
                 HttpStatus.OK);

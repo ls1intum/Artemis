@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingTimeDTO;
@@ -332,8 +333,8 @@ public class ParticipationResource {
                     "feedbackRequest.athenaNotEnabled");
         }
 
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (!exercise.getAllowFeedbackRequests()) {
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (!athenaConfig.formativeFeedbackEnabled()) {
             throw new BadRequestAlertException("Feedback requests are not enabled for this course", ENTITY_NAME, "feedbackRequest.notEnabled");
         }
 
@@ -358,7 +359,7 @@ public class ParticipationResource {
             throw new BadRequestAlertException("Request has already been sent", "participation", "feedbackRequestAlreadySent", true);
         }
 
-        StudentParticipation updatedParticipation = feedbackRequestService.processFeedbackRequest(exercise, participation);
+        StudentParticipation updatedParticipation = feedbackRequestService.processFeedbackRequest(exercise, athenaConfig, participation);
         return ResponseEntity.ok().body(StudentParticipationDTO.ofWithLatestResult(updatedParticipation));
     }
 

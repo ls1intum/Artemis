@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -86,7 +87,7 @@ class CompetencyImportProgrammingExerciseIntegrationTest extends AbstractProgram
         competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, source, 1));
 
         var options = new CompetencyImportOptionsDTO(Set.of(competency.getId()), Optional.empty(), false, true, false, Optional.empty(), false);
-        request.postWithResponseBody("/api/atlas/courses/" + targetCourse.getId() + "/competencies/import", options, Competency.class, HttpStatus.CREATED);
+        request.postWithResponseBody("/api/atlas/courses/" + targetCourse.getId() + "/competencies/import", options, CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
 
         var imported = programmingExerciseTestRepository.findAllByCourseId(targetCourse.getId());
         assertThat(imported).as("the exercise was imported into the target course").hasSize(1);
@@ -117,7 +118,7 @@ class CompetencyImportProgrammingExerciseIntegrationTest extends AbstractProgram
         competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, source, 1));
 
         var options = new CompetencyImportOptionsDTO(Set.of(competency.getId()), Optional.empty(), false, true, false, Optional.empty(), false);
-        request.postWithResponseBody("/api/atlas/courses/" + targetCourse.getId() + "/competencies/import", options, Competency.class, HttpStatus.CREATED);
+        request.postWithResponseBody("/api/atlas/courses/" + targetCourse.getId() + "/competencies/import", options, CourseCompetencyResponseDTO.class, HttpStatus.CREATED);
 
         var imported = programmingExerciseTestRepository.findAllByCourseId(targetCourse.getId());
         assertThat(imported).as("the exercise was imported into the target course").hasSize(1);

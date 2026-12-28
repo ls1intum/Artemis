@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.factories.ExerciseDates;
 import de.tum.cit.aet.artemis.exercise.factories.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationScheduleService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.text.api.dtos.DemoEssay;
 import de.tum.cit.aet.artemis.text.api.dtos.DemoEssay.GeneralFeedback;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
@@ -343,12 +345,11 @@ public class TextDemoService {
     }
 
     /**
-     * Builds an essay worth 10 points, like the text exercise editor of the client does, which also proposes the default plagiarism detection settings.
+     * Builds an essay worth 10 points, like the text exercise editor of the client does.
      */
     private static TextExercise buildEssay(String title, @Nullable String shortName, String problemStatement, String exampleSolution, ExerciseDates dates, Course course) {
         TextExercise essay = ExerciseFactory.populateExercise(new TextExercise(), title, shortName, problemStatement, 10.0, 0.0, dates, course);
         essay.setExampleSolution(exampleSolution);
-        essay.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig());
         return essay;
     }
 
@@ -362,7 +363,7 @@ public class TextDemoService {
 
         TextExercise createdExercise = textExerciseRepository.save(textExercise);
         // The configurations hold the key to their exercise, so their permanent rows are created right after it is stored, like the production creation path does.
-        exerciseConfigurationService.initialize(createdExercise, textExercise.getTeamAssignmentConfig(), textExercise.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initialize(createdExercise, new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(new PlagiarismDetectionConfig()), null));
         channelService.createExerciseChannel(createdExercise, Optional.empty());
         // Sends the release notification right away for a released exercise, and schedules the one about assessed submissions.
         groupNotificationScheduleService.checkNotificationsForNewExerciseAsync(createdExercise);

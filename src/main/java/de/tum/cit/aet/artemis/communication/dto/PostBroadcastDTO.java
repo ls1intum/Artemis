@@ -21,11 +21,12 @@ public record PostBroadcastDTO(PostResponseDTO post, CommunicationCrudAction act
     /**
      * Build a {@link PostBroadcastDTO} from a {@link Post} entity and a {@link CommunicationCrudAction}.
      *
-     * @param post   the post entity to project
-     * @param action which CRUD action this broadcast describes
+     * @param post    the post entity to project
+     * @param action  which CRUD action this broadcast describes
+     * @param details the author roles and the bookmarks to send with the post
      * @return the broadcast-shaped payload
      */
-    public static PostBroadcastDTO from(Post post, CommunicationCrudAction action) {
-        return new PostBroadcastDTO(PostResponseDTO.from(post), action);
+    public static PostBroadcastDTO from(Post post, CommunicationCrudAction action, PostingDetailsDTO details) {
+        return new PostBroadcastDTO(PostResponseDTO.from(post, details), action);
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism.service;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.context.annotation.Conditional;
@@ -14,6 +15,8 @@ import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
@@ -79,7 +82,6 @@ public class PlagiarismPostService extends PostingService {
         parseUserMentions(course, post.getContent());
         // set author to current user
         post.setAuthor(user);
-        setAuthorRoleForPosting(post, course);
         // set default value display priority -> NONE
         post.setDisplayPriority(DisplayPriority.NONE);
 
@@ -88,7 +90,7 @@ public class PlagiarismPostService extends PostingService {
         plagiarismCaseService.savePostForPlagiarismCaseAndNotifyStudent(savedPost.getPlagiarismCase().getId(), savedPost);
         PlagiarismCase fullCase = plagiarismCaseRepository.findByIdElseThrow(savedPost.getPlagiarismCase().getId());
         savedPost.setPlagiarismCase(fullCase);
-        return PlagiarismPostCreationResponseDTO.of(savedPost);
+        return PlagiarismPostCreationResponseDTO.of(savedPost, determineAuthorRole(user, course));
     }
 
     /**
@@ -113,7 +115,7 @@ public class PlagiarismPostService extends PostingService {
      * @param request  update payload carrying the fields the instructor may mutate
      * @return updated post that was persisted
      */
-    public Post updatePost(Long courseId, Long postId, PlagiarismPostUpdateRequestDTO request) {
+    public PostResponseDTO updatePost(Long courseId, Long postId, PlagiarismPostUpdateRequestDTO request) {
         final User user = userRepository.getUserWithAuthorities();
         final Course course = courseRepository.findByIdElseThrow(courseId);
         Post existingPost = postRepository.findPostByIdElseThrow(postId);
@@ -140,9 +142,8 @@ public class PlagiarismPostService extends PostingService {
 
         Post updatedPost = postRepository.save(existingPost);
 
-        preparePostForBroadcast(updatedPost);
-        broadcastForPost(updatedPost, CommunicationCrudAction.UPDATE, course.getId(), null);
-        return updatedPost;
+        var details = broadcastPostUpdate(updatedPost, course.getId(), user.getId());
+        return PostResponseDTO.from(updatedPost, details);
     }
 
     /**
@@ -153,7 +154,7 @@ public class PlagiarismPostService extends PostingService {
      * @param postContextFilter filter object
      * @return page of posts that belong to the plagiarism case
      */
-    public List<Post> getAllPlagiarismCasePosts(PostContextFilterDTO postContextFilter) {
+    public List<PostResponseDTO> getAllPlagiarismCasePosts(PostContextFilterDTO postContextFilter) {
         final User user = userRepository.getUserWithAuthorities();
         final Course course = courseRepository.findByIdElseThrow(postContextFilter.courseId());
         // the user has to be at least a student in the course
@@ -173,10 +174,9 @@ public class PlagiarismPostService extends PostingService {
             throw notAccessibleForUser(course, user, plagiarismCase.getId(), "The plagiarism case has not been communicated to the student yet");
         }
 
-        // protect sample solution, grading instructions, etc.
-        setAuthorRoleOfPostings(plagiarismCasePosts, course.getId());
-
-        return plagiarismCasePosts;
+        // the posts of plagiarism cases are shown without bookmarks
+        var details = PostingDetailsDTO.withoutBookmarks(findAuthorRoles(plagiarismCasePosts, course.getId()));
+        return plagiarismCasePosts.stream().map(post -> PostResponseDTO.from(post, details)).toList();
     }
 
     /**
@@ -208,8 +208,7 @@ public class PlagiarismPostService extends PostingService {
         else {
             postRepository.deleteById(postId);
         }
-        preparePostForBroadcast(post);
-        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null);
+        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, findDetails(List.of(post), user.getId(), Map.of()));
     }
 
     /**
