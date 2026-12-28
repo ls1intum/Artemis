@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked }
 import { TumAetUiDialogConfig, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { CompetencyGraphComponent } from 'app/atlas/manage/competency-graph/competency-graph.component';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
+import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getErrorMessage } from 'app/foundation/util/global.utils';
-import { CompetencyGraphDTO } from 'app/atlas/shared/entities/learning-path.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DialogTranslateHeaderComponent } from 'app/shared-ui/dynamic-dialog/dialog-translate-header.component';
+import { lastValueFrom } from 'rxjs';
 
 export interface CompetencyGraphModalData {
     learningPathId: number;
@@ -21,7 +22,7 @@ export interface CompetencyGraphModalData {
     templateUrl: './competency-graph-modal.component.html',
 })
 export class CompetencyGraphModalComponent {
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly alertService = inject(AlertService);
     private readonly dialogConfig = inject<TumAetUiDialogConfig<CompetencyGraphModalData>>(TumAetUiDialogConfig);
 
@@ -29,7 +30,7 @@ export class CompetencyGraphModalComponent {
     readonly learningPathId = signal<number>(this.dialogConfig.data!.learningPathId);
 
     readonly isLoading = signal<boolean>(false);
-    readonly competencyGraph = signal<CompetencyGraphDTO | undefined>(undefined);
+    readonly competencyGraph = signal<LearningPathCompetencyGraph | undefined>(undefined);
 
     constructor() {
         effect(() => {
@@ -41,7 +42,7 @@ export class CompetencyGraphModalComponent {
     private async loadCompetencyGraph(learningPathId: number): Promise<void> {
         try {
             this.isLoading.set(true);
-            const competencyGraph = await this.learningPathApiService.getLearningPathCompetencyGraph(learningPathId);
+            const competencyGraph = await lastValueFrom(this.learningPathApi.getLearningPathCompetencyGraph(learningPathId));
             this.competencyGraph.set(competencyGraph);
         } catch (error) {
             this.alertService.error(getErrorMessage(error));

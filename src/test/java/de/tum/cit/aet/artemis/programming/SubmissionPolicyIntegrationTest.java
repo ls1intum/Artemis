@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.programming;
 
+import static de.tum.cit.aet.artemis.core.util.RequestUtilService.deleteProgrammingExerciseParamsFalse;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -417,6 +421,53 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     // Beginning of toggleSubmissionPolicy tests
 
     @Test
+    void test_replaceFor_keepsThePolicyIfTheReplacementCannotBeStored() {
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy(), programmingExercise);
+        Long policyId = updatedExercise().getSubmissionPolicy().getId();
+        SubmissionPolicy withoutActiveState = SubmissionPolicyBuilder.submissionPenalty().active(null).limit(5).penalty(1.0).policy();
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> submissionPolicyRepository.replaceFor(programmingExercise, withoutActiveState));
+
+        assertThat(updatedExercise().getSubmissionPolicy().getId()).isEqualTo(policyId);
+    }
+
+    @Test
+    void test_createFor_neverChangesThePolicyOfAnotherExercise() {
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy(), programmingExercise);
+        Long policyId = updatedExercise().getSubmissionPolicy().getId();
+        var otherExercise = ExerciseUtilService.getFirstExerciseWithType(programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX),
+                ProgrammingExercise.class);
+
+        var created = submissionPolicyRepository.createFor(otherExercise, SubmissionPolicyBuilder.lockRepo().id(policyId).active(true).limit(3).policy());
+
+        assertThat(created.getId()).isNotEqualTo(policyId);
+        assertThat(updatedExercise().getSubmissionPolicy().getId()).isEqualTo(policyId);
+        assertThat(updatedExercise().getSubmissionPolicy().getSubmissionLimit()).isEqualTo(10);
+    }
+
+    @Test
+    void test_aPolicyBelongsToExactlyOneExercise() {
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy(), programmingExercise);
+        SubmissionPolicy withoutExercise = SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy();
+        SubmissionPolicy second = SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy();
+        second.setProgrammingExercise(programmingExercise);
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> submissionPolicyRepository.saveAndFlush(withoutExercise));
+        assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> submissionPolicyRepository.saveAndFlush(second));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void test_deletingAnExerciseDeletesItsPolicy() throws Exception {
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy(), programmingExercise);
+        Long policyId = updatedExercise().getSubmissionPolicy().getId();
+
+        request.delete("/api/programming/programming-exercises/" + programmingExerciseId, HttpStatus.ACCEPTED, deleteProgrammingExerciseParamsFalse());
+
+        await().untilAsserted(() -> assertThat(submissionPolicyRepository.findById(policyId)).isEmpty());
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void test_toggleSubmissionPolicy_forbidden_student() throws Exception {
         test_toggleSubmissionPolicy_forbidden();
@@ -661,7 +712,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     }
 
     private ProgrammingExercise updatedExercise() {
-        return programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(programmingExerciseId);
+        return programmingExerciseUtilService.findWithSubmissionPolicy(programmingExerciseId);
     }
 
     private String requestUrl() {
@@ -708,7 +759,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     }
 
     private ObjectNode updateRequestBody() {
-        ProgrammingExercise loaded = programmingExerciseRepository.findByIdWithSubmissionPolicyElseThrow(programmingExerciseId);
+        ProgrammingExercise loaded = programmingExerciseUtilService.findWithSubmissionPolicy(programmingExerciseId);
         return objectMapper.valueToTree(UpdateProgrammingExerciseDTO.of(loaded, programmingExerciseUtilService.buildConfigOf(loaded)));
     }
 

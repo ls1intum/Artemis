@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository.ManagementResult;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -307,6 +309,31 @@ public class ParticipationService {
     }
 
     /**
+     * Creates both rows for a first visit to the waiting room. Returning students and overlapping starts use
+     * the regular start flow, which restores existing submissions, answers and results.
+     *
+     * @param exercise the synchronized course quiz before its start
+     * @param student  the student joining it
+     * @return the new participation with its empty submission, or empty if either row already existed
+     */
+    public Optional<StudentParticipation> tryStartWaitingQuiz(QuizExercise exercise, User student) {
+        if (!studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false).isEmpty()) {
+            return Optional.empty();
+        }
+        var started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, student, false);
+        var participation = started.participation();
+        if (!started.createdHere() || !initializeSubmissionUnlessCreatedConcurrently(participation, exercise)) {
+            return Optional.empty();
+        }
+
+        // Both inserts have completed. Only the initialization fields still need writing.
+        participation.setInitializationState(InitializationState.INITIALIZED);
+        participation.setInitializationDate(ZonedDateTime.now());
+        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
+        return Optional.of(participation);
+    }
+
+    /**
      * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
      * <p>
      * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
@@ -317,10 +344,12 @@ public class ParticipationService {
      *
      * @param participation the participation that needs an initial submission
      * @param exercise      the exercise of the participation
+     * @return whether this call inserted the submission
      */
-    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+    private boolean initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
         try {
             submissionRepository.initializeSubmission(participation, exercise, null);
+            return true;
         }
         catch (DataIntegrityViolationException concurrentStart) {
             // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
@@ -330,6 +359,7 @@ public class ParticipationService {
             }
             // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
             submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+            return false;
         }
     }
 
@@ -770,7 +800,8 @@ public class ParticipationService {
                 // NOTE: we have to get the repository slug of the template participation here, because not all exercises (in particular old ones) follow the naming conventions
                 final var templateRepoName = uriService.getRepositorySlugFromRepositoryUri(sourceUri);
                 VersionControlService vcs = versionControlService.orElseThrow();
-                String templateBranch = templateBranchSupplier.get();
+                // old exercises may have no stored branch, their repositories use the default branch
+                String templateBranch = StringUtils.defaultIfBlank(templateBranchSupplier.get(), defaultBranch);
                 // the next action includes recovery, which means if the repository has already been copied, we simply retrieve the repository uri and do not copy it again
                 // The course decides who authors the setup commit. Without a choice the author of the template's first commit is kept.
                 PersonIdent setupCommitAuthor = courseConfigurationRepository.findInitialCommitAuthorByExerciseId(programmingExercise.getId())
@@ -1311,13 +1342,13 @@ public class ParticipationService {
                 : studentParticipationRepository.findByIdsWithLatestSubmission(ids);
 
         Set<Long> submissionIds = participations.stream().flatMap(p -> p.getSubmissions().stream()).map(Submission::getId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Result> resultBySubmissionId = Map.of();
+        Map<Long, ManagementResult> resultBySubmissionId = Map.of();
         // The assessment actions are rendered per correction round, so they need one entry per round on top of the
         // newest result the score columns are built from.
         Map<Long, List<CorrectionRoundResultDTO>> correctionRoundResultsBySubmissionId = Map.of();
         if (!submissionIds.isEmpty()) {
-            Set<Result> results = resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(submissionIds);
-            resultBySubmissionId = results.stream().collect(Collectors.toMap(result -> result.getSubmission().getId(), Function.identity()));
+            var results = resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(submissionIds);
+            resultBySubmissionId = results.stream().collect(Collectors.toMap(ManagementResult::submissionId, Function.identity()));
             correctionRoundResultsBySubmissionId = resultRepository.findCorrectionRoundResultsBySubmissionIds(submissionIds).stream()
                     .collect(Collectors.groupingBy(CorrectionRoundResultDTO::submissionId));
         }
@@ -1325,7 +1356,7 @@ public class ParticipationService {
         Map<Long, Integer> submissionCountMap = studentParticipationRepository.countSubmissionsPerParticipationByIdsAsMap(ids);
 
         Map<Long, StudentParticipation> participationById = participations.stream().collect(Collectors.toMap(DomainObject::getId, Function.identity()));
-        final Map<Long, Result> finalResultMap = resultBySubmissionId;
+        final Map<Long, ManagementResult> finalResultMap = resultBySubmissionId;
         final Map<Long, List<CorrectionRoundResultDTO>> finalCorrectionRoundResults = correctionRoundResultsBySubmissionId;
         List<ParticipationManagementDTO> dtos = ids.stream().map(participationById::get).filter(Objects::nonNull)
                 .map(p -> mapToManagementDTO(p, exercise instanceof QuizExercise, submissionCountMap, finalResultMap, finalCorrectionRoundResults)).toList();
@@ -1334,7 +1365,7 @@ public class ParticipationService {
     }
 
     private ParticipationManagementDTO mapToManagementDTO(StudentParticipation participation, boolean quizExercise, Map<Long, Integer> submissionCountMap,
-            Map<Long, Result> resultBySubmissionId, Map<Long, List<CorrectionRoundResultDTO>> correctionRoundResultsBySubmissionId) {
+            Map<Long, ManagementResult> resultBySubmissionId, Map<Long, List<CorrectionRoundResultDTO>> correctionRoundResultsBySubmissionId) {
         String participantName;
         String participantIdentifier;
         Long studentId = null;
@@ -1379,8 +1410,8 @@ public class ParticipationService {
         }
 
         // Newest completed non-Athena result of the latest submission, which the score columns describe
-        Result latestResult = submissionId != null ? resultBySubmissionId.get(submissionId) : null;
-        ZonedDateTime completionDate = latestResult != null ? latestResult.getCompletionDate() : null;
+        ManagementResult latestResult = submissionId != null ? resultBySubmissionId.get(submissionId) : null;
+        ZonedDateTime completionDate = latestResult != null ? latestResult.completionDate() : null;
         Long durationInSeconds = null;
         boolean durationUnknown = quizExercise && participation.isPracticeMode();
         if (!durationUnknown && completionDate != null && participation.getInitializationDate() != null) {
@@ -1399,12 +1430,11 @@ public class ParticipationService {
 
         return new ParticipationManagementDTO(participation.getId(), participation.getInitializationState(), participation.getInitializationDate(), submissionCount,
                 participantName, participantIdentifier, studentId, studentLogin, teamId, teamStudents, participation.isTestRun(), participation.getPresentationScore(),
-                participation.getIndividualDueDate(), buildPlanId, repositoryUri, buildFailed, lastResultIsManual, submissionId, latestResult != null ? latestResult.getId() : null,
-                latestResult != null ? latestResult.getScore() : null, latestResult != null ? latestResult.isSuccessful() : null, completionDate,
-                latestResult != null ? latestResult.getAssessmentType() : null,
-                latestResult != null && latestResult.getAssessmentNote() != null ? latestResult.getAssessmentNote().getNote() : null, durationInSeconds,
-                latestResult != null ? latestResult.getTestCaseCount() : null, latestResult != null ? latestResult.getPassedTestCaseCount() : null,
-                latestResult != null ? latestResult.getCodeIssueCount() : null, correctionRoundResults);
+                participation.getIndividualDueDate(), buildPlanId, repositoryUri, buildFailed, lastResultIsManual, submissionId, latestResult != null ? latestResult.id() : null,
+                latestResult != null ? latestResult.score() : null, latestResult != null ? latestResult.successful() : null, completionDate,
+                latestResult != null ? latestResult.assessmentType() : null, latestResult != null ? latestResult.note() : null, durationInSeconds,
+                latestResult != null ? latestResult.testCaseCount() : null, latestResult != null ? latestResult.passedTestCaseCount() : null,
+                latestResult != null ? latestResult.codeIssueCount() : null, correctionRoundResults);
     }
 
     /**

@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamLiveEventsApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -68,6 +69,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationScheduleService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.TestCasePointsService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -106,6 +108,8 @@ public class ExerciseService {
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final GradingCriterionRepository gradingCriterionRepository;
 
     private final FeedbackRepository feedbackRepository;
@@ -133,7 +137,8 @@ public class ExerciseService {
             FeedbackRepository feedbackRepository, RatingService ratingService, ExampleSubmissionRepository exampleSubmissionRepository,
             Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.exerciseRepository = exerciseRepository;
         this.resultRepository = resultRepository;
         this.authCheckService = authCheckService;
@@ -256,7 +261,7 @@ public class ExerciseService {
         final DueDateStat numberOfAutomaticAssistedAssessments = resultRepository.countNumberOfAutomaticAssistedAssessmentsForExercise(exerciseId);
         stats.setNumberOfAutomaticAssistedAssessments(numberOfAutomaticAssistedAssessments);
 
-        var counts = complaintRepository.countForExerciseDashboard(exerciseId, examMode);
+        var counts = complaintRepository.countForDashboard(Set.of(exerciseId), examMode);
         stats.setNumberOfComplaints(counts.complaints());
         stats.setNumberOfOpenComplaints(counts.complaints() - counts.answeredComplaints());
         stats.setNumberOfMoreFeedbackRequests(counts.feedbackRequests());
@@ -273,6 +278,31 @@ public class ExerciseService {
         stats.setFeedbackRequestEnabled(course.getRequestMoreFeedbackEnabled());
 
         return stats;
+    }
+
+    /**
+     * Enrich already authorized lecture exercises with the same participation rows as the dashboard.
+     * The lecture owns the exercise details and competency links, so neither needs a second fetch.
+     *
+     * @param exercises visible exercises keyed by ID
+     * @param user      lecture viewer
+     */
+    public void enrichLectureExercises(Map<Long, Exercise> exercises, User user) {
+        if (exercises.isEmpty()) {
+            return;
+        }
+        var categories = exerciseRepository.findCategoriesForCourseOverview(exercises.keySet()).stream()
+                .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
+        var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercises), exercises);
+        boolean student = !authCheckService.isAtLeastTeachingAssistantForExercise(exercises.values().iterator().next(), user);
+        for (var exercise : exercises.values()) {
+            exercise.setCategories(categories.getOrDefault(exercise.getId(), Set.of()));
+            filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), student);
+            if (student) {
+                exercise.filterSensitiveInformation();
+            }
+        }
+        setAssignedTeamIds(exercises.values(), user.getId());
     }
 
     /**
@@ -423,7 +453,11 @@ public class ExerciseService {
      * @return the exercise with its categories, submission policy and variant group
      */
     public Exercise findOneWithDetailsForStudents(Long exerciseId) {
-        return exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+        Exercise exercise = exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            submissionPolicyRepository.attachTo(programmingExercise);
+        }
+        return exercise;
     }
 
     /**

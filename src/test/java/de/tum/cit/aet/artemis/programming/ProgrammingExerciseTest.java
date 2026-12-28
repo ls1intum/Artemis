@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 
@@ -102,9 +103,16 @@ class ProgrammingExerciseTest extends AbstractProgrammingIntegrationJenkinsLocal
     void updateProblemStatement_courseExercise() throws Exception {
         final var newProblem = "a new problem statement";
         final var endpoint = "/api/programming/programming-exercises/" + programmingExerciseId + "/problem-statement";
+        LockRepositoryPolicy policy = new LockRepositoryPolicy();
+        policy.setActive(true);
+        policy.setSubmissionLimit(5);
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(policy, programmingExerciseRepository.findByIdElseThrow(programmingExerciseId));
+
         ProgrammingExercise updatedProgrammingExercise = request.patchWithResponseBody(endpoint, newProblem, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
         assertThat(updatedProgrammingExercise.getProblemStatement()).isEqualTo(newProblem);
+        assertThat(updatedProgrammingExercise.getSubmissionPolicy()).as("the client replaces its exercise with this response").isNotNull();
+        assertThat(updatedProgrammingExercise.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(5);
         verify(examLiveEventsService, never()).createAndSendProblemStatementUpdateEvent(any(), any(), any());
         verify(groupNotificationScheduleService, timeout(2000).times(1)).checkAndCreateAppropriateNotificationsWhenUpdatingExercise(any(), any(), any(), any());
 

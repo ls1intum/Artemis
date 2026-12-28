@@ -9,7 +9,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { HttpResponse } from '@angular/common/http';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
 import { By } from '@angular/platform-browser';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
@@ -83,12 +82,7 @@ describe('CreateCompetency', () => {
             masteryThreshold: 100,
         };
 
-        const response: HttpResponse<Competency> = new HttpResponse({
-            body: {},
-            status: 201,
-        });
-
-        const createSpy = vi.spyOn(competencyService, 'create').mockReturnValue(of(response));
+        const createSpy = vi.spyOn(competencyService, 'create').mockReturnValue(of(new Competency()));
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         createCompetencyComponentFixture.detectChanges();
@@ -120,6 +114,7 @@ describe('CreateCompetency', () => {
             title: undefined,
             description: 'Lorem Ipsum',
             optional: true,
+            masteryThreshold: 100,
         };
 
         const createSpy = vi.spyOn(competencyService, 'create');

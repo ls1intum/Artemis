@@ -422,9 +422,7 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         penaltyPolicy.setSubmissionLimit(7);
         penaltyPolicy.setExceedingPenalty(1.2);
         penaltyPolicy.setActive(true);
-        penaltyPolicy.setProgrammingExercise(newProgrammingExercise);
-        penaltyPolicy = submissionPolicyRepository.saveAndFlush(penaltyPolicy);
-        newProgrammingExercise.setSubmissionPolicy(penaltyPolicy);
+        submissionPolicyRepository.createFor(newProgrammingExercise, penaltyPolicy);
         programmingExerciseRepository.saveAndFlush(newProgrammingExercise);
 
         try {
@@ -483,6 +481,9 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         // like the versioning service, read the settings an exercise does not carry by itself
         exerciseUtilService.attachTeamAssignmentConfig(fetched);
         exerciseUtilService.attachPlagiarismDetectionConfig(fetched);
+        if (fetched instanceof ProgrammingExercise programmingExercise) {
+            submissionPolicyRepository.attachTo(programmingExercise);
+        }
         var channel = channelRepository.findChannelByExerciseId(fetched.getId());
         if (channel != null) {
             fetched.setChannelName(channel.getName());

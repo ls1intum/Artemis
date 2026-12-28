@@ -48,7 +48,7 @@ export class CoursePrerequisitesModalComponent {
             )
             .subscribe({
                 next: (prerequisites) => {
-                    this.prerequisites.set(prerequisites.body ?? []);
+                    this.prerequisites.set(prerequisites);
                 },
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });

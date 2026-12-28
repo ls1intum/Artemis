@@ -212,10 +212,7 @@ public class ChannelResource extends ConversationManagementResource {
 
     private ResponseEntity<ChannelDTO> linkedChannel(long courseId, Long exerciseId, Long lectureId) {
         checkCommunicationEnabledElseThrow(courseRepository.findInformationSharingConfiguration(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId)));
-        var viewer = userRepository.getUserWithAuthorities();
-        if (!authorizationCheckService.isAtLeastStudentInCourse(courseId, viewer)) {
-            throw new AccessForbiddenException();
-        }
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
         var channel = channelRepository.findLinkedChannel(exerciseId, lectureId, ZonedDateTime.now());
         if (channel == null) {
             return ResponseEntity.ok(null);
@@ -223,10 +220,10 @@ public class ChannelResource extends ConversationManagementResource {
         if (channel.courseId() != courseId) {
             throw new BadRequestAlertException("The courseId in the path does not match the courseId in the channel", CHANNEL_ENTITY_NAME, "courseIdMismatch");
         }
-        if (!channel.visible() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, viewer)) {
+        if (!channel.visible() && !viewer.staff()) {
             throw new AccessForbiddenException("This channel is not visible to students yet");
         }
-        var result = conversationDTOService.convertChannelsToDTOs(viewer, courseId, List.of(new ChannelDTO(channel.details()))).stream().findFirst();
+        var result = conversationDTOService.convertChannelsToDTOs(viewer.userId(), viewer.instructor(), courseId, List.of(new ChannelDTO(channel.details()))).stream().findFirst();
         if (result.isPresent() && !result.get().getIsMember()) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this channel, but you could join it.", "channel", "noAccessButCouldJoin",
                     true);

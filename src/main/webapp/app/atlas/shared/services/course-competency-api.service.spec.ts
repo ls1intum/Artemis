@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
-import { CompetencyRelation, CompetencyRelationType, CourseCompetencyImportOptionsDTO, UpdateCourseCompetencyRelationDTO } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetencyImportOptionsDTO, UpdateCourseCompetencyRelationDTO } from 'app/atlas/shared/entities/competency.model';
 
 describe('CourseCompetencyApiService', () => {
     let httpClient: HttpTestingController;
@@ -55,7 +55,7 @@ describe('CourseCompetencyApiService', () => {
     });
 
     it('should create course competency relation', async () => {
-        const relation = <CompetencyRelation>{
+        const relation = <CompetencyRelationDTO>{
             tailCompetencyId: 1,
             headCompetencyId: 2,
         };

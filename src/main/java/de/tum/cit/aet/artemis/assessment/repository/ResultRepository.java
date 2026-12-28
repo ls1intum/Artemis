@@ -502,8 +502,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
      * Every such submission counts exactly once, no matter whether it was submitted in time or late, whether its result is rated and how many results it has
      * (e.g. after a complaint response). A participation can contain several submitted submissions, which are counted separately.
-     * This matches how {@code SubmissionRepository#countAllByExerciseIdsSubmittedBeforeDueDate} and {@code SubmissionRepository#countAllByExerciseIdsSubmittedAfterDueDate}
-     * count the submissions of the same exercises.
+     * This matches how {@code SubmissionRepository#countCourseSubmissions} counts the submissions of the same exercises.
      *
      * @param exerciseIds set of exercise IDs
      * @return the number of assessed submissions for the given exercise IDs, ignoring test runs
@@ -1071,6 +1070,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findByIdWithEagerFeedbacks(resultId), resultId);
     }
 
+    record ManagementResult(long submissionId, long id, Double score, Boolean successful, ZonedDateTime completionDate, AssessmentType assessmentType, String note,
+            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+    }
+
     /**
      * Finds the latest completed results for the given submission IDs, including the assessment note. Results still being built or assessed have no completion date yet.
      *
@@ -1078,9 +1081,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return a set of latest completed results with assessment notes
      */
     @Query("""
-            SELECT r
+            SELECT r.submission.id, r.id, r.score, r.successful, r.completionDate, r.assessmentType, note.note, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM Result r
-                LEFT JOIN FETCH r.assessmentNote
+                LEFT JOIN r.assessmentNote note
             WHERE r.submission.id IN :submissionIds
                 AND r.id = (
                     SELECT MAX(r2.id)
@@ -1089,5 +1092,5 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     AND r2.completionDate IS NOT NULL AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                )
             """)
-    Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
+    Set<ManagementResult> findLatestResultsWithAssessmentNoteBySubmissionIds(Set<Long> submissionIds);
 }

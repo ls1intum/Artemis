@@ -13,6 +13,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Request body sent by the Angular client to {@code POST api/iris/search-answer}.
  * Contains the user's search query, the maximum number of sources to retrieve, and a
@@ -22,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * candidates the same way they scope the palette's own visible results.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record GlobalSearchAskRequestDTO(@NotBlank String query, @Min(1) @Max(5) int limit, @NotNull UUID runId,
+public record GlobalSearchAskRequestDTO(@NotBlank String query, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(1) @Max(5) int limit, @NotNull UUID runId,
         @Nullable @Size(max = GlobalSearchLectureRequestDTO.MAX_COURSE_ID_FILTERS) List<@NotNull Long> courseIds,
         @Nullable @Size(max = GlobalSearchLectureRequestDTO.MAX_COURSE_ID_FILTERS) List<@NotNull Long> excludeCourseIds) {
 

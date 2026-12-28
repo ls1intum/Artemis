@@ -259,7 +259,8 @@ class CourseHomeCommunicationIntegrationTest extends AbstractSpringIntegrationIn
         var published = baseline.plusMinutes(1);
         assertThat(answers.verifyIfUnverified(reply.getId(), userUtilService.getUserByLogin(PREFIX + "instructor1"), published, null)).isTrue();
 
-        var beforePublication = home.load(course.getId(), student, published.minusSeconds(1).toInstant(), baseline.minusDays(7).toInstant());
+        var beforePublication = home.load(course.getId(), student, published.minusSeconds(1).toInstant(), baseline.minusDays(7).toInstant(),
+                course.getCourseInformationSharingConfiguration());
         assertThat(beforePublication.questions().items().getFirst().totalReplies()).isZero();
         assertThat(load().questions().items()).singleElement().satisfies(item -> {
             assertThat(item.state()).isEqualTo(CourseHomeQuestionState.ANSWERED);
@@ -301,12 +302,12 @@ class CourseHomeCommunicationIntegrationTest extends AbstractSpringIntegrationIn
         old.setFaqState(FaqState.ACCEPTED);
         faqs.saveAndFlush(old);
         var acceptedAt = faqs.findById(old.getId()).orElseThrow().getLastModifiedDate();
-        var result = home.load(course.getId(), student, acceptedAt, baseline.minusDays(7).toInstant());
+        var result = home.load(course.getId(), student, acceptedAt, baseline.minusDays(7).toInstant(), course.getCourseInformationSharingConfiguration());
         assertThat(result.faqs()).extracting(i -> i.target().id()).containsExactly(old.getId());
     }
 
     private de.tum.cit.aet.artemis.communication.dto.CourseHomeCommunicationDTO load() {
-        return home.load(course.getId(), student, Instant.now(), baseline.minusDays(7).toInstant());
+        return home.load(course.getId(), student, Instant.now(), baseline.minusDays(7).toInstant(), course.getCourseInformationSharingConfiguration());
     }
 
     private Channel channel(String name, boolean publicChannel, boolean courseWide, boolean announcement) {

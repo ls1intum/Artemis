@@ -3,30 +3,21 @@ import { CompetencyGraphComponent } from 'app/atlas/manage/competency-graph/comp
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { CompetencyGraphDTO, CompetencyGraphEdgeDTO, CompetencyGraphNodeDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
+import { RelationType } from 'app/openapi/model/relation-type';
 import { SizeUpdate } from 'app/atlas/manage/competency-node/competency-node.component';
 
 describe('CompetencyGraphComponent', () => {
     let component: CompetencyGraphComponent;
     let fixture: ComponentFixture<CompetencyGraphComponent>;
 
-    const competencyGraph = <CompetencyGraphDTO>{
+    const competencyGraph: LearningPathCompetencyGraph = {
         nodes: [
-            {
-                id: '1',
-                label: 'Node 1',
-            } as CompetencyGraphNodeDTO,
-            {
-                id: '2',
-                label: 'Node 2',
-            } as CompetencyGraphNodeDTO,
+            { id: '1', label: 'Node 1', value: 12, valueType: CompetencyNodeValueType.MasteryProgress },
+            { id: '2', label: 'Node 2', value: 0, valueType: CompetencyNodeValueType.MasteryProgress },
         ],
-        edges: [
-            {
-                source: '1',
-                target: '2',
-            } as CompetencyGraphEdgeDTO,
-        ],
+        edges: [{ id: '7', source: '1', target: '2', relationType: RelationType.Extends }],
     };
 
     beforeEach(async () => {
@@ -56,12 +47,18 @@ describe('CompetencyGraphComponent', () => {
     });
 
     it('should have nodes and edges', async () => {
-        const edgesWithUniqueIds = competencyGraph.edges!.map((edge) => ({ ...edge, id: `edge-${edge.id}` }));
-
         fixture.detectChanges();
 
         expect(component.nodes()).toEqual(competencyGraph.nodes);
-        expect(component.edges()).toEqual(edgesWithUniqueIds);
+        expect(component.edges()).toEqual([{ id: 'edge-7', source: '1', target: '2', relationType: RelationType.Extends }]);
+    });
+
+    it('should show that no graph is available when the server omits the empty lists', () => {
+        fixture.componentRef.setInput('competencyGraph', {});
+
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.learningPathManagement.noGraphAvailable"]')).not.toBeNull();
     });
 
     it('should handle empty nodes array gracefully', () => {
