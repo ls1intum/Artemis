@@ -194,7 +194,7 @@ public class LearningPathRecommendationService {
      */
     public LearningPathNavigationObjectDTO findLearningObject(User user, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
             List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
-        Long firstCompetencyId = recommendationState.recommendedOrderOfCompetencies().getFirst();
+        List<Long> notMasteredCompetencies = recommendationState.recommendedOrderOfCompetencies();
 
         // We only need the completed learning objects if we look for the next learning object after a completed learning object
         Function<CourseCompetency, List<RecommendedObject>> getLearningObjects;
@@ -207,17 +207,17 @@ public class LearningPathRecommendationService {
         }
 
         // Finished learning path or finished last competency -> try to find a competency for repetition
-        if (firstCompetencyId == null) {
+        if (notMasteredCompetencies.isEmpty()) {
             return findLearningObjectInCompetencies(competenciesForRepeatedTests, true, currentLearningObject, getLearningObjects);
         }
-        else if (recommendationState.competencyMastery().get(firstCompetencyId) == 0) {
+        else if (recommendationState.competencyMastery().get(notMasteredCompetencies.getFirst()) == 0) {
             var learningObject = findLearningObjectInCompetencies(competenciesForRepeatedTests, true, currentLearningObject, getLearningObjects);
             if (learningObject != null) {
                 return learningObject;
             }
         }
 
-        List<CourseCompetency> competencies = recommendationState.recommendedOrderOfCompetencies().stream().map(recommendationState.competencyIdMap()::get).toList();
+        List<CourseCompetency> competencies = notMasteredCompetencies.stream().map(recommendationState.competencyIdMap()::get).toList();
         return findLearningObjectInCompetencies(competencies, false, currentLearningObject, getLearningObjects);
     }
 
@@ -304,6 +304,10 @@ public class LearningPathRecommendationService {
     private int getCompetencyIndexOfCurrentLearningObject(RecommendationState recommendationState, LearningPathNavigationObjectDTO currentLearningObject,
             RecommendationState recommendationStateWithAllCompetencies) {
         if (currentLearningObject == null || currentLearningObject.repeatedTest()) {
+            // Finished learning path -> the last competency comes before the current position
+            if (recommendationState.recommendedOrderOfCompetencies().isEmpty()) {
+                return recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().size() - 1;
+            }
             Optional<CourseCompetency> firstNonMasteredCompetency = recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
                     .map(recommendationState.competencyIdMap::get)
                     .filter(competency -> recommendationState.competencyMastery().get(competency.getId()) >= competency.getMasteryThreshold()).findFirst();
