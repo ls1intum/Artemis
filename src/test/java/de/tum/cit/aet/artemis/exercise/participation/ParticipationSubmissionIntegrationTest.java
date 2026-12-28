@@ -10,7 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -39,7 +39,7 @@ class ParticipationSubmissionIntegrationTest extends AbstractSpringIntegrationIn
     private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     private TextExercise textExercise;
 
@@ -95,20 +95,19 @@ class ParticipationSubmissionIntegrationTest extends AbstractSpringIntegrationIn
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void deleteExampleSubmissionWithoutParticipation_notFound() throws Exception {
+    void deleteSubmissionOfExample_notFound() throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise, true));
         Submission submission = participationUtilService.addResultToSubmission(example.getSubmission(), null, textExercise.getId());
         Long submissionId = submission.getId();
         Long resultId = submission.getLatestResult().getId();
-        assertThat(submission.getParticipation()).isNull();
 
         request.delete("/api/exercise/submissions/" + submissionId, HttpStatus.NOT_FOUND);
 
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(textExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         Submission storedSubmission = submissionRepository.findWithEagerResultsAndAssessorById(submissionId).orElseThrow();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation().getId()).as("the example keeps its submission").isEqualTo(example.getId());
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
         assertThat(storedSubmission.getResults()).extracting(result -> result.getId()).containsExactly(resultId);
         assertThat(resultRepository.findById(resultId).orElseThrow().getSubmission().getId()).isEqualTo(submissionId);

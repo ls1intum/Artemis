@@ -69,7 +69,6 @@ export class CourseExamsComponent implements SidebarView {
 
     private examsSubscription?: Subscription;
     private studentExamPracticeExamInitialFetchSubscription?: Subscription;
-    private realExamWorkingTimeSubscription?: Subscription;
 
     /** The exams of the course visible to the user, loaded by this tab rather than shipped with the course. */
     readonly exams = signal<ExamForOverview[] | undefined>(undefined);
@@ -82,7 +81,6 @@ export class CourseExamsComponent implements SidebarView {
     );
 
     protected readonly realExamsOfCourse = computed(() => this.visibleExams().filter((exam) => isRealExam(exam)));
-    protected readonly realExamWorkingTimeByExamId = signal<Map<number, number>>(new Map());
 
     protected readonly practiceExamsOfCourse = computed(() => this.visibleExams().filter((exam) => !isRealExam(exam)));
 
@@ -126,7 +124,6 @@ export class CourseExamsComponent implements SidebarView {
     private activateCourse(courseId: number): void {
         this.examParticipationService.testStudentExams.set([]);
         this.testStudentExamsLoaded.set(false);
-        this.realExamWorkingTimeByExamId.set(new Map());
 
         this.exams.set(undefined);
 
@@ -168,13 +165,6 @@ export class CourseExamsComponent implements SidebarView {
                     this.navigateToExam();
                 },
             });
-
-        // load real exam working times for the current student as a student may have an adjusted working time
-        this.realExamWorkingTimeSubscription?.unsubscribe();
-        this.realExamWorkingTimeSubscription = this.examParticipationService
-            .getRealExamSidebarData(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((studentExams) => this.realExamWorkingTimeByExamId.set(new Map(studentExams.map((studentExam) => [studentExam.id ?? 0, studentExam.workingTime ?? 0]))));
     }
 
     private navigateToExam() {
@@ -230,12 +220,11 @@ export class CourseExamsComponent implements SidebarView {
         return 0;
     }
 
-    protected groupExamsByRealOrTestOrAttempt(realExams: Exam[], practiceExams: Exam[], practiceExamAttemptsMap: Map<number, StudentExamOrDTO[]>): AccordionGroups {
+    protected groupExamsByRealOrTestOrAttempt(realExams: ExamForOverview[], practiceExams: Exam[], practiceExamAttemptsMap: Map<number, StudentExamOrDTO[]>): AccordionGroups {
         const groupedExamGroups = deepClone(DEFAULT_UNIT_GROUPS);
 
-        const realExamWorkingTimeByExamId = this.realExamWorkingTimeByExamId();
         for (const realExam of realExams) {
-            const examCardItem = this.courseOverviewService.mapExamToSidebarCardElement(realExam, { workingTime: realExamWorkingTimeByExamId.get(realExam.id!) });
+            const examCardItem = this.courseOverviewService.mapExamToSidebarCardElement(realExam, { workingTime: realExam.personalWorkingTime });
             groupedExamGroups['real'].entityData.push(examCardItem);
         }
 
@@ -275,7 +264,7 @@ export class CourseExamsComponent implements SidebarView {
             return undefined;
         }
 
-        const sortedRealExams: Exam[] = [...this.realExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
+        const sortedRealExams = [...this.realExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
         const sortedPracticeExams: Exam[] = [...this.practiceExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
 
         const practiceExamAttempts = this.examParticipationService.testStudentExams();

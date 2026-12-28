@@ -4,9 +4,6 @@ import { Observable } from 'rxjs';
 import {
     CompetencyContributionCardDTO,
     CompetencyExerciseLink,
-    CompetencyRelation,
-    CompetencyRelationDTO,
-    CompetencyWithTailRelationDTO,
     CourseCompetency,
     CourseCompetencyProgress,
     CourseCompetencyType,
@@ -20,12 +17,13 @@ import { AccountService } from 'app/core/auth/account.service';
 import { CompetencyRecommendation } from 'app/atlas/manage/generate-competencies/generate-competencies.component';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 type EntityArrayResponseType = HttpResponse<CourseCompetency[]>;
-type EntityResponseDTOType = HttpResponse<CourseCompetencyResponseDTO>;
-type EntityArrayResponseDTOType = HttpResponse<CourseCompetencyResponseDTO[]>;
+type EntityResponseDTOType = HttpResponse<CourseCompetencyResponse>;
+type EntityArrayResponseDTOType = HttpResponse<CourseCompetencyResponse[]>;
 
 @Service()
 export class CourseCompetencyService {
@@ -37,7 +35,7 @@ export class CourseCompetencyService {
 
     getForImport(pageable: CompetencyPageableSearch) {
         const params = this.createCompetencySearchHttpParams(pageable);
-        return this.httpClient.get<SearchResult<CourseCompetencyResponseDTO>>(`${this.resourceURL}/course-competencies/for-import`, { params, observe: 'response' }).pipe(
+        return this.httpClient.get<SearchResult<CourseCompetencyResponse>>(`${this.resourceURL}/course-competencies/for-import`, { params, observe: 'response' }).pipe(
             map((resp) => {
                 const body = resp.body;
                 if (!body) {
@@ -73,7 +71,7 @@ export class CourseCompetencyService {
 
     getAllForCourse(courseId: number, filtered = false): Observable<EntityArrayResponseType> {
         return this.httpClient
-            .get<CourseCompetencyResponseDTO[]>(`${this.resourceURL}/courses/${courseId}/course-competencies${filtered ? '?filter=true' : ''}`, { observe: 'response' })
+            .get<CourseCompetencyResponse[]>(`${this.resourceURL}/courses/${courseId}/course-competencies${filtered ? '?filter=true' : ''}`, { observe: 'response' })
             .pipe(
                 map((res: EntityArrayResponseDTOType) => {
                     const competencies = res.body?.map((dto) => this.toCourseCompetency(dto)) ?? [];
@@ -93,7 +91,7 @@ export class CourseCompetencyService {
     }
 
     findById(competencyId: number, courseId: number) {
-        return this.httpClient.get<CourseCompetencyResponseDTO>(`${this.resourceURL}/courses/${courseId}/course-competencies/${competencyId}`, { observe: 'response' }).pipe(
+        return this.httpClient.get<CourseCompetencyResponse>(`${this.resourceURL}/courses/${courseId}/course-competencies/${competencyId}`, { observe: 'response' }).pipe(
             map((res: EntityResponseDTOType) => {
                 const competency = res.body ? this.toCourseCompetency(res.body) : undefined;
                 this.postProcessCompetency(competency);
@@ -126,51 +124,6 @@ export class CourseCompetencyService {
         });
     }
 
-    importAll(courseId: number, sourceCourseId: number, importRelations: boolean) {
-        return this.httpClient
-            .post<CompetencyWithTailRelationResponseDTO[]>(
-                `${this.resourceURL}/courses/${courseId}/course-competencies/import-all`,
-                {
-                    sourceCourseId: sourceCourseId,
-                    importRelations: importRelations,
-                    importExercises: false,
-                    importLectures: false,
-                },
-                { observe: 'response' },
-            )
-            .pipe(
-                map((res) => {
-                    const body: CompetencyWithTailRelationDTO[] | undefined = res.body?.map((entry) => {
-                        const competency = entry.competency ? this.postProcessCompetency(this.toCourseCompetency(entry.competency)) : undefined;
-                        return {
-                            competency: competency,
-                            tailRelations: entry.tailRelations,
-                        };
-                    });
-                    return new HttpResponse({ body, headers: res.headers, status: res.status, url: res.url ?? undefined });
-                }),
-            );
-    }
-
-    createCompetencyRelation(relation: CompetencyRelation, courseId: number) {
-        const relationDTO: CompetencyRelationDTO = { tailCompetencyId: relation.tailCompetency?.id, headCompetencyId: relation.headCompetency?.id, relationType: relation.type };
-        return this.httpClient.post<CompetencyRelationDTO>(`${this.resourceURL}/courses/${courseId}/course-competencies/relations`, relationDTO, {
-            observe: 'response',
-        });
-    }
-
-    getCompetencyRelations(courseId: number) {
-        return this.httpClient.get<CompetencyRelationDTO[]>(`${this.resourceURL}/courses/${courseId}/course-competencies/relations`, {
-            observe: 'response',
-        });
-    }
-
-    removeCompetencyRelation(competencyRelationId: number, courseId: number) {
-        return this.httpClient.delete(`${this.resourceURL}/courses/${courseId}/course-competencies/relations/${competencyRelationId}`, {
-            observe: 'response',
-        });
-    }
-
     /**
      * Retrieves the competency contributions for the given exercise.
      *
@@ -191,7 +144,7 @@ export class CourseCompetencyService {
         return this.httpClient.get<CompetencyContributionCardDTO[]>(`${this.resourceURL}/lecture-units/${lectureUnitId}/contributions`, { observe: 'response' });
     }
 
-    protected postProcessCompetency(competency: CourseCompetency | undefined): CourseCompetency | undefined {
+    postProcessCompetency(competency: CourseCompetency | undefined): CourseCompetency | undefined {
         if (!competency) {
             return competency;
         }
@@ -209,7 +162,6 @@ export class CourseCompetencyService {
     private convertExerciseLinksFromServer(exerciseLinks: CompetencyExerciseLink[] | undefined, course?: Course) {
         exerciseLinks?.forEach((exerciseLink) => {
             exerciseLink.exercise = ExerciseService.convertExerciseDatesFromServer(exerciseLink.exercise);
-            ExerciseService.parseExerciseCategories(exerciseLink.exercise);
             if (exerciseLink.exercise) {
                 if (course && !exerciseLink.exercise.course) {
                     exerciseLink.exercise.course = course;
@@ -219,21 +171,11 @@ export class CourseCompetencyService {
         });
     }
 
-    /**
-     * Helper methods for date conversion from server and client
-     */
-    protected convertArrayResponseDatesFromServer(res: EntityArrayResponseType): EntityArrayResponseType {
-        if (res.body) {
-            res.body.forEach((competency: CourseCompetency) => (competency.softDueDate = convertDateFromServer(competency.softDueDate)));
-        }
-        return res;
-    }
-
-    protected sendTitlesToEntityTitleService(competency: CourseCompetency | undefined | null) {
+    sendTitlesToEntityTitleService(competency: CourseCompetency | undefined | null) {
         this.entityTitleService.setTitle(EntityType.COMPETENCY, [competency?.id], competency?.title);
     }
 
-    private toCourseCompetency(dto: CourseCompetencyResponseDTO): CourseCompetency {
+    private toCourseCompetency(dto: CourseCompetencyResponse): CourseCompetency {
         if (dto.type === CourseCompetencyType.PREREQUISITE) {
             return toPrerequisite(dto);
         }

@@ -63,9 +63,10 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             const releaseDate = dayjs().add(1, 'day').startOf('minute');
             const dueDate = releaseDate.add(1, 'day');
             await programmingExerciseCreation.setTitle(title);
-            // The simple mode derives the short name from the title and hides its field, so the footer names the next field that is visible.
-            await expect(page.getByTestId('form-footer-hint')).toContainText('Package Name');
-            await programmingExerciseCreation.setPackageName('de.test');
+            // The simple mode derives the short name and the package name from the title, so the footer names the points as the next empty field.
+            const packageName = `de.tum.cit.aet.${course.shortName.toLowerCase()}.${title.replace(/[^0-9a-z]/gi, '').toLowerCase()}`;
+            await expect(programmingExerciseCreation.getPackageName()).toHaveValue(packageName);
+            await expect(page.getByTestId('form-footer-hint')).toContainText('Points');
             await programmingExerciseCreation.setReleaseDate(releaseDate);
             await programmingExerciseCreation.setDueDate(dueDate);
             await programmingExerciseCreation.setPoints(10);
@@ -76,7 +77,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             createdExerciseId = exercise.id;
             expect(exercise.title).toBe(title);
             expect(exercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
-            expect(exercise.packageName).toBe('de.test');
+            expect(exercise.packageName).toBe(packageName);
             expect(exercise.maxPoints).toBe(10);
             expect(dayjs(exercise.releaseDate).isSame(releaseDate)).toBe(true);
             expect(dayjs(exercise.dueDate).isSame(dueDate)).toBe(true);

@@ -444,8 +444,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         buildConfig.setBuildPlanConfiguration(validPhases.toBuildPlanConfiguration());
         newExercise.setProblemStatement("a".repeat(100_001));
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -462,8 +462,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(phase), "ghcr.io/example-image").toBuildPlanConfiguration());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         assertThat(programmingExerciseRepository.count()).isEqualTo(exerciseCountBeforeRequest);
     }
@@ -474,7 +474,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise.setProblemStatement("a".repeat(100_001));
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -532,8 +532,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         buildConfig.setBuildTimeWindow(window);
 
         if (validWindow) {
-            request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                    HttpStatus.OK);
+            request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                    ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
             var stored = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId()).getBuildTimeWindow();
             assertThat(stored).isNotNull();
             assertThat(stored.start().toInstant()).isEqualTo(window.start().toInstant());
@@ -556,8 +556,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(oversizedPhase), "ubuntu:latest").toBuildPlanConfiguration());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -580,8 +580,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
         newExercise.setPlagiarismDetectionConfig(config);
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -638,7 +638,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
 
         programmingExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
         request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         ProgrammingExercise reloaded = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
@@ -674,7 +674,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
 
         programmingExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         ProgrammingExercise reloaded = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
@@ -852,9 +852,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         ZonedDateTime expectedBuildAndTestDate = originalBuildAndTestDate.plusHours(2);
 
         var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant()).as("buildAndTestStudentSubmissionsAfterDueDate should be shifted by the same offset")
@@ -892,8 +892,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         Path auxiliaryRepositoryPath = auxiliaryRepositoryUri.getLocalRepositoryPath(localVCBasePath);
         assertThat(auxiliaryRepositoryPath).doesNotExist();
 
-        request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
         assertThat(auxiliaryRepositoryPath).doesNotExist();
@@ -930,9 +930,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
 
         var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant())
@@ -972,9 +972,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
                 programmingExercise.getDueDate(), programmingExercise.getAssessmentType(), programmingExercise.getAssessmentDueDate(),
                 programmingExercise.getExampleSolutionPublicationDate(), null);
 
-        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises/timeline", updateDTO, ProgrammingExercise.class, HttpStatus.OK);
+        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises/timeline", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant())
@@ -1315,10 +1315,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     private void assertStoredPolicy(long policyId, int submissionLimit) {
         // scope the row count to this exercise: the submission_policy table is shared with every other test in the run
         assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(programmingExercise.getId()))).extracting(entry -> entry.getId()).containsExactly(policyId);
-        var exerciseFromDb = programmingExerciseUtilService.findWithSubmissionPolicy(programmingExercise.getId());
-        assertThat(exerciseFromDb.getSubmissionPolicy().getId()).isEqualTo(policyId);
-        assertThat(exerciseFromDb.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(submissionLimit);
-        assertThat(exerciseFromDb.getSubmissionPolicy().isActive()).isTrue();
+        var policyFromDb = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
+        assertThat(policyFromDb.getId()).isEqualTo(policyId);
+        assertThat(policyFromDb.getSubmissionLimit()).isEqualTo(submissionLimit);
+        assertThat(policyFromDb.isActive()).isTrue();
     }
 
     /**
@@ -1549,8 +1549,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
 
         assertThatDb(() -> request.putWithResponseBody("/api/programming/programming-exercises", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK))
-                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version
-                .hasBeenCalledAtMostTimes(51);
+                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version, and the two that load the template
+                // and the solution when the exercise is saved
+                .hasBeenCalledAtMostTimes(53);
     }
 
     /**
@@ -1650,7 +1651,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         requestTimelineShiftAlongsideUnownedChange();
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertTimelinePinnedToGroup();
     }
@@ -1666,7 +1668,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         requestTimelineShiftAlongsideUnownedChange();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertTimelinePinnedToGroup();
     }
@@ -1688,7 +1691,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         assertThat(auxiliaryRepositoryPath).doesNotExist();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
@@ -1705,7 +1708,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise = programmingExerciseRepository.findWithAuxiliaryRepositoriesById(programmingExercise.getId()).orElseThrow();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).extracting(AuxiliaryRepository::getName).containsExactly("auxrepo");
     }

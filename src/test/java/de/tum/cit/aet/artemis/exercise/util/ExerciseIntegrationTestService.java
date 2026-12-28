@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Comparator;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -17,8 +18,10 @@ import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 
 /**
  * Service responsible for util methods / shared code that is helpful or common for testing all exercise types
@@ -38,39 +41,39 @@ public class ExerciseIntegrationTestService {
         var search = pageableSearchUtilService.configureSearch(searchTerm);
 
         // no filter explicitly set -> should default to all filters active and show both exercises
-        final var resultWithoutFiltersSet = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, pageableSearchUtilService.searchMapping(search));
-        assertThat(resultWithoutFiltersSet.getResultsOnPage()).hasSize(2);
+        final var resultWithoutFiltersSet = search(apiPath, pageableSearchUtilService.searchMapping(search));
+        assertThat(resultWithoutFiltersSet).hasSize(2);
 
         // both filter explicitly set -> should show both exercises
         final MultiValueMap<String, String> courseAndExamFilterParams = pageableSearchUtilService.searchMapping(search);
         courseAndExamFilterParams.add("isCourseFilter", "true");
         courseAndExamFilterParams.add("isExamFilter", "true");
-        final var resultWithCourseAndExamFiltersActive = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, courseAndExamFilterParams);
-        assertThat(resultWithCourseAndExamFiltersActive.getResultsOnPage()).hasSize(2);
+        final var resultWithCourseAndExamFiltersActive = search(apiPath, courseAndExamFilterParams);
+        assertThat(resultWithCourseAndExamFiltersActive).hasSize(2);
 
         // both filter explicitly deactivated -> should show no exercises
         final MultiValueMap<String, String> allFiltersInactiveParams = pageableSearchUtilService.searchMapping(search);
         allFiltersInactiveParams.add("isCourseFilter", "false");
         allFiltersInactiveParams.add("isExamFilter", "false");
-        final var resultWithNoFiltersActive = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, allFiltersInactiveParams);
-        assertThat(resultWithNoFiltersActive.getResultsOnPage()).isEmpty();
+        final var resultWithNoFiltersActive = search(apiPath, allFiltersInactiveParams);
+        assertThat(resultWithNoFiltersActive).isEmpty();
 
         // only course filter set -> should show only the exercise course
         final MultiValueMap<String, String> courseFilterParams = pageableSearchUtilService.searchMapping(search);
         courseFilterParams.add("isCourseFilter", "true");
         courseFilterParams.add("isExamFilter", "false");
-        final var resultWithOnlyCoursesFilterActive = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, courseFilterParams);
-        assertThat(resultWithOnlyCoursesFilterActive.getResultsOnPage()).hasSize(1);
-        String courseFilterExerciseTitle = resultWithOnlyCoursesFilterActive.getResultsOnPage().getFirst().getTitle();
+        final var resultWithOnlyCoursesFilterActive = search(apiPath, courseFilterParams);
+        assertThat(resultWithOnlyCoursesFilterActive).hasSize(1);
+        String courseFilterExerciseTitle = resultWithOnlyCoursesFilterActive.getFirst().title();
         assertThat(courseFilterExerciseTitle).isEqualTo(searchTerm);
 
         // only exam filter set -> should show only the exercise course
         final MultiValueMap<String, String> examFilterParams = pageableSearchUtilService.searchMapping(search);
         examFilterParams.add("isCourseFilter", "false");
         examFilterParams.add("isExamFilter", "true");
-        final var resultWithOnlyExamFilterActive = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, examFilterParams);
-        assertThat(resultWithOnlyExamFilterActive.getResultsOnPage()).hasSize(1);
-        String examFilterExerciseTitle = resultWithOnlyExamFilterActive.getResultsOnPage().getFirst().getTitle();
+        final var resultWithOnlyExamFilterActive = search(apiPath, examFilterParams);
+        assertThat(resultWithOnlyExamFilterActive).hasSize(1);
+        String examFilterExerciseTitle = resultWithOnlyExamFilterActive.getFirst().title();
         assertThat(examFilterExerciseTitle).isEqualTo(searchTerm + "-Morpork");
 
         var columnNameMap = PageUtil.ColumnMapping.EXERCISE.getColumnNameMap();
@@ -92,26 +95,57 @@ public class ExerciseIntegrationTestService {
                     params.add("isExamFilter", "false");
                 }
 
-                var result = request.getSearchResult(apiPath, HttpStatus.OK, Exercise.class, params);
+                var result = search(apiPath, params);
 
                 var exerciseComparator = getExpectedComparator(sort);
                 if (order == SortingOrder.DESCENDING) {
                     exerciseComparator = exerciseComparator.reversed();
                 }
-                assertThat(result.getResultsOnPage()).as("Sorting by " + sort + " " + order).isSortedAccordingTo(exerciseComparator);
+                assertThat(result).as("Sorting by " + sort + " " + order).isSortedAccordingTo(exerciseComparator);
             }
         }
     }
 
-    private Comparator<Exercise> getExpectedComparator(String sort) {
+    private List<FoundExercise> search(String apiPath, MultiValueMap<String, String> params) throws Exception {
+        return switch (apiPath) {
+            case "/api/modeling/modeling-exercises" ->
+                request.getSearchResult(apiPath, HttpStatus.OK, ModelingExerciseListItemDTO.class, params).getResultsOnPage().stream().map(FoundExercise::of).toList();
+            case "/api/programming/programming-exercises" ->
+                request.getSearchResult(apiPath, HttpStatus.OK, ProgrammingExerciseListItemDTO.class, params).getResultsOnPage().stream().map(FoundExercise::of).toList();
+            case "/api/quiz/quiz-exercises" ->
+                request.getSearchResult(apiPath, HttpStatus.OK, QuizExerciseForSearchDTO.class, params).getResultsOnPage().stream().map(FoundExercise::of).toList();
+            default -> throw new IllegalStateException("Unexpected value: " + apiPath);
+        };
+    }
+
+    private Comparator<FoundExercise> getExpectedComparator(String sort) {
         return switch (sort) {
-            case "ID" -> Comparator.comparing(exercise -> exercise.getId());
-            case "TITLE" -> Comparator.comparing(exercise -> exercise.getTitle());
-            case "COURSE_TITLE" -> Comparator.comparing(exercise -> exercise.getCourseViaExerciseGroupOrCourseMember().getTitle());
-            case "EXAM_TITLE" -> Comparator.comparing(exercise -> exercise.getExerciseGroup().getExam().getTitle());
-            case "PROGRAMMING_LANGUAGE" -> Comparator.comparing(exercise -> ((ProgrammingExercise) exercise).getProgrammingLanguage());
+            case "ID" -> Comparator.comparing(FoundExercise::id);
+            case "TITLE" -> Comparator.comparing(FoundExercise::title);
+            case "COURSE_TITLE" -> Comparator.comparing(FoundExercise::courseTitle);
+            case "EXAM_TITLE" -> Comparator.comparing(FoundExercise::examTitle);
+            case "PROGRAMMING_LANGUAGE" -> Comparator.comparing(FoundExercise::programmingLanguage);
             default -> throw new IllegalStateException("Unexpected value: " + sort);
         };
     }
 
+    /** The values of a found exercise that the search can sort by. */
+    private record FoundExercise(Long id, String title, @Nullable String courseTitle, @Nullable String examTitle, @Nullable ProgrammingLanguage programmingLanguage) {
+
+        private static FoundExercise of(ModelingExerciseListItemDTO exercise) {
+            return new FoundExercise(exercise.id(), exercise.title(), exercise.course().title(), exercise.examTitle(), null);
+        }
+
+        private static FoundExercise of(ProgrammingExerciseListItemDTO exercise) {
+            String courseTitle = exercise.course() == null ? null : exercise.course().title();
+            String examTitle = exercise.exerciseGroup() == null ? null : exercise.exerciseGroup().exam().title();
+            return new FoundExercise(exercise.id(), exercise.title(), courseTitle, examTitle, exercise.programmingLanguage());
+        }
+
+        private static FoundExercise of(QuizExerciseForSearchDTO exercise) {
+            String courseTitle = exercise.course() == null ? null : exercise.course().title();
+            String examTitle = exercise.exerciseGroup() == null ? null : exercise.exerciseGroup().exam().title();
+            return new FoundExercise(exercise.id(), exercise.title(), courseTitle, examTitle, null);
+        }
+    }
 }

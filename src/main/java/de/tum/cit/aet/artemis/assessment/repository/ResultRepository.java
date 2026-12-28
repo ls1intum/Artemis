@@ -502,8 +502,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
      * Every such submission counts exactly once, no matter whether it was submitted in time or late, whether its result is rated and how many results it has
      * (e.g. after a complaint response). A participation can contain several submitted submissions, which are counted separately.
-     * This matches how {@code SubmissionRepository#countAllByExerciseIdsSubmittedBeforeDueDate} and {@code SubmissionRepository#countAllByExerciseIdsSubmittedAfterDueDate}
-     * count the submissions of the same exercises.
+     * This matches how {@code SubmissionRepository#countCourseSubmissions} counts the submissions of the same exercises.
      *
      * @param exerciseIds set of exercise IDs
      * @return the number of assessed submissions for the given exercise IDs, ignoring test runs
@@ -515,6 +514,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.participation p
                 JOIN p.exercise e
             WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
+                AND TYPE(p) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL
@@ -596,7 +596,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     @Query("""
             SELECT COUNT(DISTINCT p)
-            FROM Participation p
+            FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE p.exercise.id = :exerciseId
@@ -610,7 +610,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     @Query("""
             SELECT COUNT(DISTINCT p)
-            FROM Participation p
+            FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE p.exercise.id = :exerciseId
@@ -846,6 +846,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId = :exerciseId
+                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseId(@Param("exerciseId") long exerciseId);
@@ -872,6 +873,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId IN :exerciseIds
+                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);

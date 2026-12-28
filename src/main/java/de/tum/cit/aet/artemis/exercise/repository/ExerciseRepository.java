@@ -181,7 +181,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
-    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
     @EntityGraph(attributePaths = "exerciseVariantGroup")
     Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
 
@@ -252,10 +251,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND (e.dueDate >= :now OR e.dueDate IS NULL)
@@ -271,10 +267,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
             GROUP BY TYPE(e)
@@ -290,10 +283,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.dueDate >= :minDate
@@ -312,10 +302,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
@@ -368,10 +355,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.releaseDate >= :minDate
@@ -390,10 +374,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
@@ -554,12 +535,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @Query("""
             SELECT DISTINCT e
             FROM Exercise e
-                LEFT JOIN FETCH e.exampleSubmissions examplesub
-                LEFT JOIN FETCH examplesub.submission exsub
+                LEFT JOIN FETCH e.exampleParticipations examplesub
+                LEFT JOIN FETCH examplesub.submissions exsub
                 LEFT JOIN FETCH exsub.results
             WHERE e.id = :exerciseId
             """)
-    Optional<Exercise> findByIdWithEagerExampleSubmissions(@Param("exerciseId") Long exerciseId);
+    Optional<Exercise> findByIdWithEagerExampleParticipations(@Param("exerciseId") Long exerciseId);
 
     @Query("""
             SELECT DISTINCT e
@@ -696,8 +677,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
         return getValueElseThrow(findByIdWithEagerParticipations(exerciseId), exerciseId);
     }
 
-    default Exercise findByIdWithEagerExampleSubmissionsElseThrow(Long exerciseId) {
-        return getValueElseThrow(findByIdWithEagerExampleSubmissions(exerciseId), exerciseId);
+    default Exercise findByIdWithEagerExampleParticipationsElseThrow(Long exerciseId) {
+        return getValueElseThrow(findByIdWithEagerExampleParticipations(exerciseId), exerciseId);
     }
 
     /**
@@ -945,7 +926,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                 ),
                 (SELECT COUNT(cm) FROM Complaint cm WHERE cm.exerciseId = :exerciseId),
                 (SELECT COUNT(pc) FROM PlagiarismComparison pc WHERE pc.plagiarismResult.exercise.id = :exerciseId),
-                (SELECT COUNT(es) FROM ExampleSubmission es WHERE es.exercise.id = :exerciseId),
+                (SELECT COUNT(es) FROM ExampleParticipation es WHERE es.exercise.id = :exerciseId),
                 (SELECT COUNT(b) FROM BuildJob b WHERE b.exerciseId = :exerciseId),
                 (SELECT COUNT(post) FROM Post post WHERE post.conversation.id = c.id),
                 (SELECT COUNT(a) FROM AnswerPost a JOIN a.post p WHERE p.conversation.id = c.id),

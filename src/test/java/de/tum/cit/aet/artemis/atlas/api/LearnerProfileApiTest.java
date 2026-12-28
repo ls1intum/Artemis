@@ -74,13 +74,6 @@ class LearnerProfileApiTest {
     }
 
     @Test
-    void createCourseLearnerProfiles_shouldDelegateToService() {
-        Course course = new Course();
-        learnerProfileApi.createCourseLearnerProfiles(course, java.util.Set.of());
-        verify(courseLearnerProfileService).createCourseLearnerProfiles(course, java.util.Set.of());
-    }
-
-    @Test
     void deleteCourseLearnerProfile_shouldDelegateToService() {
         Course course = new Course();
         User user = new User();

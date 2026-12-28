@@ -2,13 +2,13 @@ import dayjs from 'dayjs/esm';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { IrisAssistantMessage, IrisSender, IrisUserMessage } from 'app/iris/shared/entities/iris-message.model';
 import { IrisMessageContentType, IrisTextMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
-import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
+import { IrisMessageResponse } from 'app/openapi/model/iris-message-response';
 import { IrisSession } from 'app/iris/shared/entities/iris-session.model';
 import { IrisChatWebsocketDTO, IrisChatWebsocketPayloadType } from 'app/iris/shared/entities/iris-chat-websocket-dto.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { HttpResponse } from '@angular/common/http';
 import { ChatServiceMode } from 'app/iris/overview/services/iris-chat.service';
-import { IrisActivityKind, IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { PyrisActivityKind } from 'app/openapi/model/pyris-activity-kind';
 
 const map = new Map<string, any>();
 map.set('model', 'gpt-4');
@@ -42,14 +42,14 @@ export const mockClientMessage = {
 } as IrisUserMessage;
 
 // Wire-format message DTOs for WebSocket payloads (mirrors server IrisMessageResponseDTO)
-const mockServerMessageDTO: IrisMessageResponseDTO = {
+const mockServerMessageDTO: IrisMessageResponse = {
     sender: IrisSender.LLM,
     id: 4,
     content: [{ type: 'text', textContent: 'Hello, world!' }],
     sentAt: dayjs().toISOString(),
 };
 
-const mockClientMessageDTO: IrisMessageResponseDTO = {
+const mockClientMessageDTO: IrisMessageResponse = {
     id: 2,
     sender: IrisSender.USER,
     content: [{ type: 'text', textContent: 'Hello, world!' }],
@@ -74,7 +74,7 @@ export const mockWebsocketStatusMessage = {
     activities: [
         {
             id: 'act-1',
-            kind: IrisActivityKind.TOOL,
+            kind: PyrisActivityKind.Tool,
             name: 'lecture_content_retrieval',
             state: IrisActivityState.RUNNING,
         },
@@ -82,31 +82,30 @@ export const mockWebsocketStatusMessage = {
     activitySeq: 1,
 } as IrisChatWebsocketDTO;
 
-export const mockConversation = {
+export const mockConversation: IrisSession = {
     id: 1,
-    messages: [mockClientMessage, mockServerMessage],
+    messages: [
+        { ...mockClientMessageDTO, sentAt: mockClientMessage.sentAt?.toISOString() },
+        { ...mockServerMessageDTO, id: mockServerMessage.id, sentAt: mockServerMessage.sentAt.toISOString() },
+    ],
     mode: ChatServiceMode.COURSE,
     entityId: 1,
     userId: 1,
-    creationDate: new Date(),
-} as IrisSession;
+    creationDate: new Date().toISOString(),
+};
 
-export const mockConversationWithNoMessages = {
+export const mockConversationWithNoMessages: IrisSession = {
     id: 1,
     messages: [],
     mode: ChatServiceMode.COURSE,
     entityId: 1,
     userId: 1,
-    creationDate: new Date(),
-} as IrisSession;
+    creationDate: new Date().toISOString(),
+};
 
-export const mockServerSessionHttpResponse = {
-    body: mockConversation,
-} as HttpResponse<IrisSession>;
+export const mockServerSessionHttpResponse: IrisSession = mockConversation;
 
-export const mockServerSessionHttpResponseWithEmptyConversation = {
-    body: { ...mockConversationWithNoMessages, id: 123 },
-} as HttpResponse<IrisSession>;
+export const mockServerSessionHttpResponseWithEmptyConversation: IrisSession = { ...mockConversationWithNoMessages, id: 123 };
 
 /**
  * Mocks a user message with the given content.
@@ -126,13 +125,6 @@ export function mockUserMessageWithContent(content: string): IrisUserMessage {
  * @param id - the id of the conversation
  * @param empty - if true, the conversation will have no messages, defaults to false
  */
-export function mockServerSessionHttpResponseWithId(id: number, empty: boolean = false): HttpResponse<IrisSession> {
-    if (empty) {
-        return {
-            body: { ...mockConversationWithNoMessages, id },
-        } as HttpResponse<IrisSession>;
-    }
-    return {
-        body: { ...mockConversation, id },
-    } as HttpResponse<IrisSession>;
+export function mockServerSessionHttpResponseWithId(id: number, empty: boolean = false): IrisSession {
+    return { ...(empty ? mockConversationWithNoMessages : mockConversation), id };
 }

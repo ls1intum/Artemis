@@ -41,11 +41,6 @@ describe('CleanupOperationModalComponent', () => {
     let dataCleanupService: DataCleanupService;
 
     const mockOrphanCounts: OrphanCleanupCountDTO = {
-        orphanFeedbackForOrphanResults: 5,
-        orphanLongFeedbackTextForOrphanResults: 3,
-        orphanTextBlockForOrphanResults: 7,
-        orphanRating: 10,
-        orphanResultsWithoutParticipation: 15,
         orphanFeedbackMessage: 3,
     };
 
@@ -565,7 +560,7 @@ describe('CleanupOperationModalComponent', () => {
             fixture.detectChanges();
 
             const keys = component.cleanupKeys();
-            expect(keys).toContain('orphanRating');
+            expect(keys).toContain('orphanFeedbackMessage');
         });
 
         it('should return hasAffectedEntities true when there are entries to delete', () => {
@@ -578,11 +573,6 @@ describe('CleanupOperationModalComponent', () => {
 
         it('should return hasAffectedEntities false when all counts are zero', () => {
             const zeroCounts: OrphanCleanupCountDTO = {
-                orphanFeedbackForOrphanResults: 0,
-                orphanLongFeedbackTextForOrphanResults: 0,
-                orphanTextBlockForOrphanResults: 0,
-                orphanRating: 0,
-                orphanResultsWithoutParticipation: 0,
                 orphanFeedbackMessage: 0,
             };
             vi.spyOn(dataCleanupService, 'countOrphans').mockReturnValue(of(new HttpResponse({ body: zeroCounts })));

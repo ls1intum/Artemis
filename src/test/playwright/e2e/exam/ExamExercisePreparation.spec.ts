@@ -30,7 +30,12 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
     }
 
     async function openStatusPopover(page: Page) {
-        await page.getByRole('button', { name: 'Individual exams status', exact: true }).click();
+        const button = page.getByRole('button', { name: 'Individual exams status', exact: true });
+        // The tooltip opens shortly after the mouse reaches the button, and the click removes it. A click before that lets it open on top of the popover,
+        // where it takes the Escape that should close the popover.
+        await button.hover();
+        await expect(page.getByRole('tooltip')).toBeVisible();
+        await button.click();
         return page.getByRole('dialog', { name: 'Individual exams status' });
     }
 
@@ -61,6 +66,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         let popover = await openStatusPopover(page);
         await expect(popover).toContainText('Not all exercises are prepared for all individual exams');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
 
         // The instructor prepares the exercises; the server counts the individual exams it has finished and ends with all of them.
         await page.getByRole('button', { name: 'Individual exams', exact: true }).click();
@@ -92,6 +98,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         await expect(popover).toContainText('All exercises are prepared for all individual exams');
         await expect(popover).toContainText('3 / 3');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
 
         // Late registration generates and prepares the new student's exam automatically.
         await login(admin);
@@ -125,6 +132,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         await expect(popover).toContainText('All exercises are prepared for all individual exams');
         await expect(popover).toContainText('4 / 4');
         await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
         await page.getByRole('button', { name: 'Individual exams', exact: true }).click();
         await expect(page.getByTestId('exam-students-menu-entry').filter({ hasText: 'Generate missing individual exams' })).toHaveAttribute('aria-disabled', 'true');
     });

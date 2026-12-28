@@ -189,7 +189,7 @@ export function toPlagiarismCaseVerdictResponse(response: PlagiarismCaseVerdictR
         verdict: toPlagiarismVerdict(response.verdict),
         verdictMessage: response.verdictMessage,
         verdictPointDeduction: response.verdictPointDeduction,
-        verdictBy: toPlagiarismCaseUser(response.verdictBy),
+        verdictBy: toOptionalPlagiarismCaseUser(response.verdictBy),
         verdictDate: response.verdictDate,
     };
 }

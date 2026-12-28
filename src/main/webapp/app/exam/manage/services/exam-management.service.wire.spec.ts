@@ -107,7 +107,6 @@ const examExercises = () => [
             { id: 103, type: 'short-answer' },
         ],
         randomizeQuestionOrder: true,
-        allowedNumberOfAttempts: 2,
         quizMode: 'SYNCHRONIZED',
         duration: 600,
     },

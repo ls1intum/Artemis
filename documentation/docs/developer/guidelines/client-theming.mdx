@@ -86,7 +86,7 @@ recognizable across course lists, exam exercise groups, details, dialogs, and ot
 | Authoring, configuration, and changes requiring attention         | `warn` (yellow)            | Edit, Edit in Editor, Grading, Edit Build Plan, Iris Settings, Create Variant, Edit Selected, Evaluate and Re-evaluate Quiz, Show Quiz Now |
 | Analytics and assessment                                          | `info` (blue)              | Statistics, Assessment Dashboard                                                                                                           |
 | Data transfer                                                     | `secondary` (neutral gray) | Import, Export, Export Results, Download Repository, Download Example Solution                                                             |
-| Preview, reference material, and positive execution or activation | `success` (green)          | Quiz Preview, Quiz Solution, Example Submissions, Start Quiz, Start Batch, Activate Submission Policy                                      |
+| Preview, reference material, and positive execution or activation | `success` (green)          | Quiz Preview, Quiz Solution, Assessment Training, Start Quiz, Start Batch, Activate Submission Policy                                      |
 | Destructive, interrupting, or consequential bulk operation        | `danger` (red)             | Delete, reset participations, discard work, End Quiz Now, Re-evaluate All, Trigger All student builds                                      |
 | Supporting utilities and overflow controls                        | `secondary` (neutral gray) | More actions, deselect, ordinary Cancel/Close/Refresh; repository history, access log, Code                                                |
 
@@ -129,7 +129,7 @@ into More actions does not require a colored button inside the menu.
 
 The course list's `ExerciseActionsComponent` and the exam list's `ExamExerciseRowButtonsComponent`
 define matching colors for Participations/Teams, Edit/Edit in Editor/Create Variant, quiz
-Statistics/Preview/Solution/Re-evaluate, Example Submissions, and Delete. The programming details,
+Statistics/Preview/Solution/Re-evaluate, Assessment Training, and Delete. The programming details,
 `NonProgrammingExerciseDetailCommonActionsComponent`, and `QuizExerciseManageButtonsComponent`
 retain these categories. `QuizExerciseLifecycleButtonsComponent` is shared by the course list and
 quiz details, keeping Start green, Show Now yellow, and End Now red in both locations.

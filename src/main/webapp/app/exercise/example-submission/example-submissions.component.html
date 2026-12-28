@@ -21,6 +21,9 @@
                         <fa-icon [icon]="faPlus" />
                         <span class="hidden md:inline" jhiTranslate="artemisApp.modelingExercise.createExampleSubmission" id="create-example-submission"></span>
                     </a>
+                }
+                <!-- The search shows the names of students, which only instructors may see. -->
+                @if (exercise().course!.isAtLeastInstructor) {
                     <button
                         [attr.aria-label]="'artemisApp.exampleSubmission.useAsExampleSubmission' | artemisTranslate"
                         type="button"
@@ -75,7 +78,7 @@
                             </td>
                             <td>
                                 <a [routerLink]="getLinkToExampleSubmission(exampleSubmission.id!)">
-                                    {{ 'artemisApp.exampleSubmission.exampleSubmission' | artemisTranslate }} {{ i + 1 }}
+                                    {{ exampleSubmission.title || ('artemisApp.exampleSubmission.exampleSubmission' | artemisTranslate) + ' ' + (i + 1) }}
                                 </a>
                             </td>
                             <td>
@@ -113,7 +116,7 @@
                                         size="small"
                                         [renderButtonStyle]="false"
                                         jhiDeleteButton
-                                        [entityTitle]="('artemisApp.exampleSubmission.exampleSubmission' | artemisTranslate) + ' ' + (i + 1)"
+                                        [entityTitle]="exampleSubmission.title || ('artemisApp.exampleSubmission.exampleSubmission' | artemisTranslate) + ' ' + (i + 1)"
                                         (delete)="deleteExampleSubmission(i)"
                                         data-testid="delete-example-submission-button"
                                     >

@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 
 /**
  * Request body of {@code POST programming-exercises/setup}.
@@ -112,6 +113,19 @@ public record CreateProgrammingExerciseDTO(@Nullable Long id, String title, Stri
      * @return the request body
      */
     public static CreateProgrammingExerciseDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig) {
+        return of(exercise, buildConfig, null);
+    }
+
+    /**
+     * Like {@link #of(ProgrammingExercise, ProgrammingExerciseBuildConfig)}, with a submission policy for the new
+     * exercise, which is a row of its own as well.
+     *
+     * @param exercise         the exercise to create
+     * @param buildConfig      the build configuration the request carries
+     * @param submissionPolicy the submission policy the request carries, or {@code null} for none
+     * @return the request body
+     */
+    public static CreateProgrammingExerciseDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy) {
         // Every collection below is lazy: a detached exercise carries an uninitialized handle the request must not read.
         List<GradingCriterionDTO> gradingCriteria = Hibernate.isInitialized(exercise.getGradingCriteria()) ? GradingCriterionDTO.ofAll(exercise.getGradingCriteria()) : null;
         Set<CompetencyLinkDTO> competencyLinks = Hibernate.isInitialized(exercise.getCompetencyLinks())
@@ -120,21 +134,21 @@ public record CreateProgrammingExerciseDTO(@Nullable Long id, String title, Stri
         List<AuxiliaryRepositoryDTO> auxiliaryRepositories = Hibernate.isInitialized(exercise.getAuxiliaryRepositories())
                 ? exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList()
                 : null;
-        var submissionPolicy = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
         var plagiarismDetectionConfigEntity = exercise.getPlagiarismDetectionConfig();
         var plagiarismDetectionConfig = plagiarismDetectionConfigEntity != null && Hibernate.isInitialized(plagiarismDetectionConfigEntity)
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
                 : null;
         var course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : null;
         return new CreateProgrammingExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getChannelName(), exercise.getPackageName(),
-                exercise.getProblemStatement(), exercise.getGradingInstructions(), exercise.getCategories(), exercise.getDifficulty(), exercise.getMode(),
+                exercise.getProblemStatement(), exercise.getGradingInstructions(), categories, exercise.getDifficulty(), exercise.getMode(),
                 TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig()), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(),
                 exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getAllowComplaintsForAutomaticAssessments(),
                 exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
                 exercise.isAllowOnlineIde(), exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(),
                 exercise.isReleaseTestsWithExampleSolution(), exercise.getProgrammingLanguage(), exercise.getProjectType(), UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig),
-                gradingCriteria, competencyLinks, auxiliaryRepositories, submissionPolicy, plagiarismDetectionConfig,
+                gradingCriteria, competencyLinks, auxiliaryRepositories, SubmissionPolicyDTO.of(submissionPolicy), plagiarismDetectionConfig,
                 exercise.isCourseExercise() && course != null ? new CourseRefDTO(course.getId(), null, null, null) : null,
                 exercise.getExerciseGroup() == null ? null : new ExerciseGroupIdDTO(exercise.getExerciseGroup().getId()));
     }

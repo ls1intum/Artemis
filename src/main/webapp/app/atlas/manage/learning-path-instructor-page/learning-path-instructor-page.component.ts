@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { lastValueFrom, map } from 'rxjs';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -31,7 +31,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 })
 export class LearningPathInstructorPageComponent {
     private readonly activatedRoute = inject(ActivatedRoute);
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly alertService = inject(AlertService);
     private readonly courseManagementService = inject(CourseManagementService);
 
@@ -67,7 +67,7 @@ export class LearningPathInstructorPageComponent {
     async enableLearningPaths(): Promise<void> {
         try {
             this.isLoading.set(true);
-            await this.learningPathApiService.enableLearningPaths(this.courseId());
+            await lastValueFrom(this.learningPathApi.enableLearningPathsForCourse(this.courseId()));
             this.course.update((course) => cloneWith(course!, { learningPathsEnabled: true }));
         } catch (error) {
             onError(this.alertService, error);

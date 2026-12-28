@@ -11,9 +11,6 @@ import jakarta.persistence.UniqueConstraint;
 
 import org.springframework.data.annotation.CreatedDate;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -27,12 +24,9 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @ReactionConstraints
 @Table(name = "reaction", uniqueConstraints = { @UniqueConstraint(columnNames = { "emoji_id", "user_id", "post_id" }),
         @UniqueConstraint(columnNames = { "emoji_id", "user_id", "answer_post_id" }) })
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Reaction extends DomainObject {
 
     @ManyToOne
-    // Avoid to leak too much information, only the name (for display) and the id (for comparison) is needed)
-    @JsonIncludeProperties({ "id", "name" })
     @JoinColumn(nullable = false)
     private User user;
 
@@ -47,12 +41,10 @@ public class Reaction extends DomainObject {
     private String emojiId;
 
     @ManyToOne
-    @JsonIncludeProperties({ "id" })
     @Parent(enforcedBy = "CHECK_REACTION_POST_OR_ANSWER")
     private Post post;
 
     @ManyToOne
-    @JsonIncludeProperties({ "id" })
     @Parent(enforcedBy = "CHECK_REACTION_POST_OR_ANSWER")
     private AnswerPost answerPost;
 

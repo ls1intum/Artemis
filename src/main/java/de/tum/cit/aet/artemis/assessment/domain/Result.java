@@ -37,10 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -61,7 +57,6 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 @Entity
 @Table(name = "result")
 @EntityListeners(AuditingEntityListener.class)
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Result extends DomainObject implements Comparable<Result> {
 
     @Column(name = "completion_date")
@@ -71,7 +66,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     private Boolean successful;
 
     // A multi-container build can earn full points even when a container times out. Keep the verdict after build jobs expire.
-    @JsonIgnore
     @Column(name = "build_container_failed", nullable = false)
     private boolean buildContainerFailed;
 
@@ -95,7 +89,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     private Boolean rated;
 
     @ManyToOne
-    @JsonIgnoreProperties({ "results" })
     @JoinColumn(nullable = false)
     @Parent
     private Submission submission;
@@ -105,12 +98,7 @@ public class Result extends DomainObject implements Comparable<Result> {
     // avoids the @OrderColumn null-index race (Hibernate "Illegal null value for list index" under
     // concurrent multi-node assessment writes) and avoids the MultipleBagFetchException that an unordered
     // List would trigger together with the assessmentNote bag.
-    // HashSet is intentional — Hibernate7Module's REPLACE_PERSISTENT_COLLECTIONS only swaps the standard
-    // PersistentSet (HashSet-backed) for uninitialized collections; using LinkedHashSet would keep the
-    // persistent wrapper around and fail with LazyInitializationException once the Hibernate session
-    // closes (open-in-view is disabled). Insertion order is not meaningful here anyway.
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "result", allowSetters = true)
     private Set<Feedback> feedbacks = new HashSet<>();
 
     /**
@@ -119,7 +107,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      * for programming-exercise results. See {@link TestCaseFeedback}.
      */
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnore
     private Set<TestCaseFeedback> testCaseFeedbacks = new HashSet<>();
 
     /**
@@ -127,7 +114,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      * structured table. Only populated for programming-exercise results. See {@link ScaFeedback}.
      */
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnore
     private Set<ScaFeedback> scaFeedbacks = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -173,7 +159,6 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     @LastModifiedDate
     @Column(name = "last_modified_date")
-    @JsonIgnore
     private Instant lastModifiedDate;
 
     @Column(name = "exercise_id", nullable = false)
@@ -431,7 +416,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return the live {@link Set} of test-case feedback; mutations are persisted by the Hibernate session
      */
-    @JsonIgnore
     public Set<TestCaseFeedback> getTestCaseFeedbacks() {
         return testCaseFeedbacks;
     }
@@ -478,7 +462,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return the live {@link Set} of SCA feedback; mutations are persisted by the Hibernate session
      */
-    @JsonIgnore
     public Set<ScaFeedback> getScaFeedbacks() {
         return scaFeedbacks;
     }
@@ -686,7 +669,7 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     /**
      * Checks the initialization status of the assessment note before returning. Only a single element is returned instead of the list,
-     * because it is modelled that way on the client-side. Jackson therefore needs a single object for the (de-)serialization.
+     * because the client also knows only one note.
      *
      * @return Null, if the field is uninitialized or the encapsulating arraylist is empty, or else, the assessment note.
      */
@@ -768,7 +751,7 @@ public class Result extends DomainObject implements Comparable<Result> {
      * Removes test-case feedback that should not be passed to the student from the (initialized) typed
      * collections: visibility is derived from the test case. Also strips test names when the exercise
      * hides them. Like {@link #filterSensitiveFeedbacks(boolean, Exercise)}, this must only be called on
-     * detached entities right before serialization — on an attached entity {@code orphanRemoval} would
+     * detached entities right before a response is built from them — on an attached entity {@code orphanRemoval} would
      * delete the filtered rows.
      *
      * @param removeHiddenFeedback true if feedback with visibility 'after due date' should also be removed
@@ -837,7 +820,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is an automatic result without a completion date
      */
-    @JsonIgnore
     public boolean isBuildInProgress() {
         return AssessmentType.AUTOMATIC == assessmentType && completionDate == null;
     }
@@ -847,7 +829,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is a manual result
      */
-    @JsonIgnore
     public boolean isManual() {
         return AssessmentType.MANUAL == assessmentType || AssessmentType.SEMI_AUTOMATIC == assessmentType;
     }
@@ -857,7 +838,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is an automatic result
      */
-    @JsonIgnore
     public boolean isAutomatic() {
         return AssessmentType.AUTOMATIC == assessmentType;
     }
@@ -867,7 +847,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is an automatic AI Athena result
      */
-    @JsonIgnore
     public boolean isAthenaBased() {
         return AssessmentType.AUTOMATIC_ATHENA == assessmentType;
     }
@@ -976,7 +955,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if there is a completion date, false otherwise
      */
-    @JsonIgnore
     public boolean isAssessmentComplete() {
         return completionDate != null;
     }

@@ -305,10 +305,10 @@ describe('QuizParticipationComponent - live mode', () => {
     });
 
     it('updates a waiting batch from websocket channels and displays its result', () => {
+        const waitingQuiz = { ...quizExercise, quizMode: QuizMode.BATCHED, quizQuestions: [], quizBatches: [{ id: 9, started: false }], quizStarted: false };
+        participationSpy.mockReturnValueOnce(of(asGeneratedParticipation({ exercise: waitingQuiz })));
         fixture.detectChanges();
-        component.waitingForQuizStart.set(true);
-        component.quizBatch.set({ id: 9, started: false });
-        component.subscribeToWebsocketChannels();
+        expect(component.waitingForQuizStart()).toBe(true);
         const websocket = TestBed.inject(WebsocketService) as WebsocketService & Pick<MockWebsocketService, 'emit'>;
         const started = { ...quizExercise, quizMode: QuizMode.BATCHED, quizBatches: [{ id: 9, started: true, startTime: now }], quizStarted: true };
         websocket.emit('/topic/courses/1/quizExercises/9', started);

@@ -45,7 +45,8 @@ render them for the same PR; do not commit videos rendered with other fonts.
    PR instead of padding it.
 4. Keep captions short, in English, and limited to what the documentation page states. Use **client** and
    **server**.
-5. The scenes add up to exactly 60 seconds; they overlap by 0.6 s.
+5. Each scene starts where the previous one ends, and the last one ends at exactly 60 seconds. The renderer adds the
+   0.6 s overlap for the transitions; do not include it in `start` and `end`.
 6. Embed the video in the module's documentation page like the programming exercise pages do (import and
    `<video>` below the introduction, under "Overview" where the page has one). Keep each video near 5 MB. A job that builds the documentation checks out with `lfs: true`; otherwise it sees
    pointer files instead of videos.
@@ -56,5 +57,6 @@ render them for the same PR; do not commit videos rendered with other fonts.
   the body, milestone and labels.
 - A PR that needs the renderer before it is in `develop` stacks on the renderer's branch; switch its base to
   `develop` once that branch is merged.
-- Screenshots in the PR description are not needed; the videos are the evidence. State what was and was not
+- Screenshots in the PR description are not needed for a trailer; the videos are the evidence. A PR that also changes
+  the user interface still needs its screenshots. State what was and was not
   checked, for example whether the videos were played in a browser.

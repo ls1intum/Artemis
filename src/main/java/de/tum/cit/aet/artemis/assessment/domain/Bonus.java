@@ -7,9 +7,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -18,7 +15,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "bonus")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Bonus extends DomainObject {
 
     /**
@@ -33,7 +29,6 @@ public class Bonus extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "bonus_to_grading_scale_id", referencedColumnName = "id")
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Parent
     private GradingScale bonusToGradingScale;
 

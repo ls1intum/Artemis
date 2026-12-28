@@ -34,10 +34,10 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
-import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.domain.profile.PreferenceScale;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -161,7 +161,7 @@ public class LearningPathRecommendationService {
      * @param courseLearnerProfile the course learner profile of the user
      * @return the competencies that should be repeated
      */
-    public List<CourseCompetency> determineCompetenciesForRepeatedTests(RecommendationState recommendationState, CourseLearnerProfile courseLearnerProfile) {
+    public List<CourseCompetency> determineCompetenciesForRepeatedTests(RecommendationState recommendationState, LearningPreferencesDTO courseLearnerProfile) {
         return recommendationState.competencyIdMap.values().stream().filter(competency -> {
             Optional<CompetencyProgress> progress = competency.getUserProgress().stream().findAny();
             if (progress.isEmpty()) {
@@ -171,7 +171,7 @@ public class LearningPathRecommendationService {
             int repetitionThresholdDays;
             if (competency.getSoftDueDate() != null) {
                 int daysSinceSoftDueDate = (int) ((ZonedDateTime.now().toEpochSecond() - competency.getSoftDueDate().toEpochSecond()) / (24 * 60 * 60));
-                repetitionThresholdDays = Math.max(MIN_DAYS_BETWEEN_REPETITION, daysSinceSoftDueDate / (courseLearnerProfile.getTimeInvestment() + 1));
+                repetitionThresholdDays = Math.max(MIN_DAYS_BETWEEN_REPETITION, daysSinceSoftDueDate / (courseLearnerProfile.timeInvestment() + 1));
             }
             else {
                 repetitionThresholdDays = MIN_DAYS_BETWEEN_REPETITION;
@@ -185,16 +185,17 @@ public class LearningPathRecommendationService {
     /**
      * Finds the next learning object in the learning path. If a current learning object is present, the next learning object must come after it.
      *
-     * @param user                         the user that should get the recommendation
+     * @param learningPath                 the learning path of the user that should get the recommendation
      * @param courseLearnerProfile         the profile the user keeps for the course, read once for the whole navigation
      * @param recommendationState          the current state of the recommendation system
      * @param competenciesForRepeatedTests the competencies that should be repeated
      * @param currentLearningObject        the current learning object or null if the first learning object should be recommended
      * @return the recommended learning object
      */
-    public LearningPathNavigationObjectDTO findLearningObject(User user, CourseLearnerProfile courseLearnerProfile, RecommendationState recommendationState,
+    public LearningPathNavigationObjectDTO findLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile, RecommendationState recommendationState,
             List<CourseCompetency> competenciesForRepeatedTests, LearningPathNavigationObjectDTO currentLearningObject) {
-        Long firstCompetencyId = recommendationState.recommendedOrderOfCompetencies().getFirst();
+        User user = learningPath.getUser();
+        List<Long> notMasteredCompetencies = recommendationState.recommendedOrderOfCompetencies();
 
         // We only need the completed learning objects if we look for the next learning object after a completed learning object
         Function<CourseCompetency, List<RecommendedObject>> getLearningObjects;
@@ -206,18 +207,26 @@ public class LearningPathRecommendationService {
                     recommendationState);
         }
 
+        // Went back to a mastered competency -> continue from there in the order of all competencies, which the way back uses as well
+        if (currentLearningObject != null && !currentLearningObject.repeatedTest() && !notMasteredCompetencies.contains(currentLearningObject.competencyId())) {
+            RecommendationState stateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath, recommendationState.clusters());
+            List<CourseCompetency> remainingCompetencies = stateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
+                    .dropWhile(competencyId -> competencyId != currentLearningObject.competencyId()).map(recommendationState.competencyIdMap()::get).toList();
+            return findLearningObjectInCompetencies(remainingCompetencies, false, currentLearningObject, getLearningObjects);
+        }
+
         // Finished learning path or finished last competency -> try to find a competency for repetition
-        if (firstCompetencyId == null) {
+        if (notMasteredCompetencies.isEmpty()) {
             return findLearningObjectInCompetencies(competenciesForRepeatedTests, true, currentLearningObject, getLearningObjects);
         }
-        else if (recommendationState.competencyMastery().get(firstCompetencyId) == 0) {
+        else if (recommendationState.competencyMastery().get(notMasteredCompetencies.getFirst()) == 0) {
             var learningObject = findLearningObjectInCompetencies(competenciesForRepeatedTests, true, currentLearningObject, getLearningObjects);
             if (learningObject != null) {
                 return learningObject;
             }
         }
 
-        List<CourseCompetency> competencies = recommendationState.recommendedOrderOfCompetencies().stream().map(recommendationState.competencyIdMap()::get).toList();
+        List<CourseCompetency> competencies = notMasteredCompetencies.stream().map(recommendationState.competencyIdMap()::get).toList();
         return findLearningObjectInCompetencies(competencies, false, currentLearningObject, getLearningObjects);
     }
 
@@ -259,8 +268,8 @@ public class LearningPathRecommendationService {
      * @param currentLearningObject the current learning object the navigation should be relative to
      * @return the previously recommended learning object
      */
-    public LearningPathNavigationObjectDTO findPreviousLearningObject(LearningPath learningPath, CourseLearnerProfile courseLearnerProfile, RecommendationState recommendationState,
-            LearningPathNavigationObjectDTO currentLearningObject) {
+    public LearningPathNavigationObjectDTO findPreviousLearningObject(LearningPath learningPath, LearningPreferencesDTO courseLearnerProfile,
+            RecommendationState recommendationState, LearningPathNavigationObjectDTO currentLearningObject) {
         if (currentLearningObject != null && !currentLearningObject.repeatedTest()) {
             CourseCompetency currentCompetency = recommendationState.competencyIdMap().get(currentLearningObject.competencyId());
             var learnObjectsOfCurrentCompetency = getOrderOfLearningObjectsForCompetency(currentCompetency, learningPath.getUser(), courseLearnerProfile, false,
@@ -304,6 +313,10 @@ public class LearningPathRecommendationService {
     private int getCompetencyIndexOfCurrentLearningObject(RecommendationState recommendationState, LearningPathNavigationObjectDTO currentLearningObject,
             RecommendationState recommendationStateWithAllCompetencies) {
         if (currentLearningObject == null || currentLearningObject.repeatedTest()) {
+            // Finished learning path -> the last competency comes before the current position
+            if (recommendationState.recommendedOrderOfCompetencies().isEmpty()) {
+                return recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().size() - 1;
+            }
             Optional<CourseCompetency> firstNonMasteredCompetency = recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().stream()
                     .map(recommendationState.competencyIdMap::get)
                     .filter(competency -> recommendationState.competencyMastery().get(competency.getId()) >= competency.getMasteryThreshold()).findFirst();
@@ -551,7 +564,7 @@ public class LearningPathRecommendationService {
      * @param repeatedTests        whether the learning object is meant as a repeated test
      * @return the recommended ordering of learning objects
      */
-    private List<RecommendedObject> getRecommendedOrderOfLearningObjects(User user, CourseLearnerProfile courseLearnerProfile, CourseCompetency competency,
+    private List<RecommendedObject> getRecommendedOrderOfLearningObjects(User user, LearningPreferencesDTO courseLearnerProfile, CourseCompetency competency,
             RecommendationState state, boolean repeatedTests) {
         final var combinedPriorConfidence = computeCombinedPriorConfidence(competency, state);
         return getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, combinedPriorConfidence, repeatedTests, () -> exerciseProgress(competency, user, state))
@@ -570,7 +583,7 @@ public class LearningPathRecommendationService {
      * @param progressSupplier        only read scores when pending exercises are needed
      * @return the recommended ordering of learning objects
      */
-    List<LearningObject> getRecommendedOrderOfLearningObjects(User user, CourseLearnerProfile courseLearnerProfile, CourseCompetency competency, double combinedPriorConfidence,
+    List<LearningObject> getRecommendedOrderOfLearningObjects(User user, LearningPreferencesDTO courseLearnerProfile, CourseCompetency competency, double combinedPriorConfidence,
             boolean repeatedTests, Supplier<ExerciseProgress> progressSupplier) {
         var pendingLectureUnits = competency.getLectureUnitLinks().stream().sorted(Comparator.comparingDouble(CompetencyLectureUnitLink::getWeight).reversed())
                 .map(CompetencyLectureUnitLink::getLectureUnit).filter(lectureUnit -> !lectureUnit.isCompletedFor(user)).toList();
@@ -587,11 +600,11 @@ public class LearningPathRecommendationService {
         var progress = progressSupplier.get();
         var numberOfRequiredExercisePointsToMaster = calculateNumberOfExercisePointsRequiredToMaster(progress.points(), competency, weightedConfidence);
         if (repeatedTests) {
-            numberOfRequiredExercisePointsToMaster *= 1 + courseLearnerProfile.getRepetitionIntensity() / 10.0;
+            numberOfRequiredExercisePointsToMaster *= 1 + courseLearnerProfile.repetitionIntensity() / 10.0;
         }
 
         final var pendingExercises = competency.getExerciseLinks().stream().filter(link -> !progress.completedIds().contains(link.getExercise().getId()))
-                .sorted(getExerciseOrderComparator(courseLearnerProfile.getAimForGradeOrBonus())).map(CompetencyExerciseLink::getExercise).toList();
+                .sorted(getExerciseOrderComparator(courseLearnerProfile.aimForGradeOrBonus())).map(CompetencyExerciseLink::getExercise).toList();
 
         final var pendingExercisePoints = pendingExercises.stream().mapToDouble(BaseExercise::getMaxPoints).sum();
 
@@ -626,7 +639,7 @@ public class LearningPathRecommendationService {
      * @param difficultyMap                        a map from difficulty level to a set of corresponding exercises
      */
     private void distributeExercisesByDistribution(List<LearningObject> recommendedOrder, double[] recommendedExercisePointDistribution,
-            Map<DifficultyLevel, List<Exercise>> difficultyMap, CourseLearnerProfile courseLearnerProfile) {
+            Map<DifficultyLevel, List<Exercise>> difficultyMap, LearningPreferencesDTO courseLearnerProfile) {
         final var easyExercises = new ArrayList<Exercise>();
         final var mediumExercises = new ArrayList<Exercise>();
         final var hardExercises = new ArrayList<Exercise>();
@@ -670,13 +683,13 @@ public class LearningPathRecommendationService {
      * - Removes the same exercises from {@code exercisesByDifficulty[difficulty]}
      */
     private static double selectExercisesWithDifficulty(Map<DifficultyLevel, List<Exercise>> exercisesByDifficulty, DifficultyLevel difficulty,
-            double targetPointsForThisDifficulty, List<Exercise> selectedExercises, CourseLearnerProfile learnerProfile) {
+            double targetPointsForThisDifficulty, List<Exercise> selectedExercises, LearningPreferencesDTO learnerProfile) {
 
         // Always operate on the list for the requested difficulty (may be empty).
         final List<Exercise> availableAtThisDifficulty = exercisesByDifficulty.getOrDefault(difficulty, List.of());
 
         // Convert stored int to enum (falls back to MEDIUM if an unknown value appears).
-        final PreferenceScale preference = toPreferenceScale(learnerProfile.getAimForGradeOrBonus());
+        final PreferenceScale preference = toPreferenceScale(learnerProfile.aimForGradeOrBonus());
 
         // Running remainder of points we still aim to schedule for this difficulty.
         double remainingPointsToSchedule = targetPointsForThisDifficulty;
@@ -889,8 +902,8 @@ public class LearningPathRecommendationService {
      * @param competency the competency whose course the profile belongs to
      * @return the profile that shapes the recommendation
      */
-    private CourseLearnerProfile courseLearnerProfileOf(User user, CourseCompetency competency) {
-        return courseLearnerProfileRepository.findByUserIdAndCourseId(user.getId(), competency.getCourse().getId()).orElseGet(CourseLearnerProfile::new);
+    private LearningPreferencesDTO courseLearnerProfileOf(User user, CourseCompetency competency) {
+        return courseLearnerProfileRepository.findPreferences(user.getId(), competency.getCourse().getId()).orElseGet(() -> new LearningPreferencesDTO(0, 0, 0));
     }
 
     /**
@@ -898,7 +911,7 @@ public class LearningPathRecommendationService {
      * direct prerequisites contribute and that missing confidence defaults to zero. A prerequisite outside this path
      * still needs a database read because its progress was not part of the snapshot.
      */
-    List<RecommendedObject> getOrderOfLearningObjectsForCompetency(CourseCompetency competency, User user, CourseLearnerProfile courseLearnerProfile, boolean repeatedTests,
+    List<RecommendedObject> getOrderOfLearningObjectsForCompetency(CourseCompetency competency, User user, LearningPreferencesDTO courseLearnerProfile, boolean repeatedTests,
             RecommendationState state) {
         var priors = state.clusters.get(competency.getId()).directPriorsOf(competency.getId());
         double confidence = state.competencyIdMap.keySet().containsAll(priors)
@@ -920,7 +933,7 @@ public class LearningPathRecommendationService {
         return competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
     }
 
-    private List<RecommendedObject> orderLearningObjects(CourseCompetency competency, User user, CourseLearnerProfile courseLearnerProfile, boolean repeatedTests,
+    private List<RecommendedObject> orderLearningObjects(CourseCompetency competency, User user, LearningPreferencesDTO courseLearnerProfile, boolean repeatedTests,
             double combinedPriorConfidence, ExerciseProgress progress) {
         double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, competency.getUserProgress().stream().findFirst());
         Set<LectureUnit> lectureUnits = lectureUnitsOf(competency);

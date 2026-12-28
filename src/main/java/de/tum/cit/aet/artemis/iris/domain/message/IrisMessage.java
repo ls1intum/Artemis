@@ -21,10 +21,6 @@ import jakarta.persistence.Transient;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.core.util.ArtemisApp;
@@ -37,12 +33,10 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
  */
 @Entity
 @Table(name = "iris_message")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisMessage extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "session_id")
-    @JsonIgnore
     @Parent
     private IrisSession session;
 
@@ -236,12 +230,10 @@ public class IrisMessage extends DomainObject {
         this.intermediate = intermediate;
     }
 
-    @JsonProperty
     public Integer getMessageDifferentiator() {
         return messageDifferentiator;
     }
 
-    @JsonProperty
     public void setMessageDifferentiator(Integer messageDifferentiator) {
         this.messageDifferentiator = messageDifferentiator;
     }

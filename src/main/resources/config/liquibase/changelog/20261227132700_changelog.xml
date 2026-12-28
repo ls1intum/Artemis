@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Every participation names its exercise. Until now the template and the solution participation did not: the exercise pointed at them instead, so a
+        participation without an exercise could not be told from a lost one.
+
+        Participations that belong to no exercise cannot be reached in the application. They are deleted with everything that depends on them, so that the
+        exercise can be required afterwards.
+
+        All nodes must be stopped. Restoring a WAR that uses the columns of the exercise requires the pre-upgrade database backup.
+    -->
+    <changeSet id="20261227132700-01-template-and-solution-participations-name-their-exercise" author="krusche">
+        <sql>
+            UPDATE participation
+            SET exercise_id = (SELECT e.id FROM exercise e WHERE e.template_participation_id = participation.id)
+            WHERE discriminator = 'TPEP' AND exercise_id IS NULL;
+
+            UPDATE participation
+            SET exercise_id = (SELECT e.id FROM exercise e WHERE e.solution_participation_id = participation.id)
+            WHERE discriminator = 'SPEP' AND exercise_id IS NULL;
+        </sql>
+    </changeSet>
+
+    <!-- The rows that depend on a deleted participation are deleted from the leaves up. Tables whose foreign key cascades or is set to null are not listed. -->
+    <changeSet id="20261227132700-02-delete-participations-without-exercise" author="krusche">
+        <sql>
+            DELETE FROM complaint_response WHERE complaint_id IN (
+                SELECT c.id FROM complaint c JOIN result r ON r.id = c.result_id JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM complaint WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM result_rating WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM assessment_note WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM test_case_feedback WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM sca_feedback WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM feedback WHERE result_id IN (
+                SELECT r.id FROM result r JOIN submission s ON s.id = r.submission_id JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL
+            );
+            DELETE FROM result WHERE submission_id IN (SELECT s.id FROM submission s JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL);
+            DELETE FROM text_block WHERE submission_id IN (SELECT s.id FROM submission s JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL);
+            DELETE FROM submitted_answer WHERE submission_id IN (SELECT s.id FROM submission s JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL);
+            DELETE FROM build_log_entry WHERE programming_submission_id IN (SELECT s.id FROM submission s JOIN participation p ON p.id = s.participation_id WHERE p.exercise_id IS NULL);
+            DELETE FROM submission WHERE participation_id IN (SELECT p.id FROM participation p WHERE p.exercise_id IS NULL);
+            DELETE FROM student_git_token WHERE participation_id IN (SELECT p.id FROM participation p WHERE p.exercise_id IS NULL);
+            DELETE FROM participation WHERE exercise_id IS NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261227132700-03-require-exercise-of-participation" author="krusche">
+        <addNotNullConstraint tableName="participation" columnName="exercise_id" columnDataType="bigint"/>
+    </changeSet>
+
+    <!-- MySQL has no partial indexes. There, only the application makes sure that an exercise has at most one participation of each kind. -->
+    <changeSet id="20261227132700-04-one-template-and-one-solution-participation-per-exercise" author="krusche" dbms="postgresql">
+        <sql>
+            CREATE UNIQUE INDEX uk_participation_template_solution_exercise ON participation (exercise_id, discriminator) WHERE discriminator IN ('TPEP', 'SPEP')
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261227132700-05-exercises-stop-pointing-at-their-participations" author="krusche">
+        <dropForeignKeyConstraint baseTableName="exercise" constraintName="FK91br4p8i0d3owf75pqxpnc3o0"/>
+        <dropForeignKeyConstraint baseTableName="exercise" constraintName="FK4ldf9949g6c5n7a79sr6rkt5n"/>
+        <dropColumn tableName="exercise" columnName="template_participation_id"/>
+        <dropColumn tableName="exercise" columnName="solution_participation_id"/>
+    </changeSet>
+</databaseChangeLog>

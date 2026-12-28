@@ -70,6 +70,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -492,10 +493,11 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                ProgrammingExercise createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
-                        CreateProgrammingExerciseDTO.of(exercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExercise.class, HttpStatus.CREATED);
+                var createdExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                        CreateProgrammingExerciseDTO.of(exercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class,
+                        HttpStatus.CREATED);
                 log.info("Successfully created exercise on attempt {}/{}", attempt, maxAttempts);
-                return createdExercise;
+                return programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(createdExercise.id());
             }
             catch (Exception e) {
                 lastException = e;

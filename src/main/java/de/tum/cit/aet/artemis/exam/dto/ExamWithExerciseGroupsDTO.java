@@ -119,8 +119,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * re-posts the selected groups to {@code import-exercise-group} — where the exercises deserialize back into the polymorphic
      * {@code Exercise} hierarchy (and their quiz-question / programming-participation stubs), so the {@code type} discriminators
      * this shape carries are load-bearing for that echo. For quiz exercises the posted skeleton is also the source
-     * {@code QuizExerciseImportService#copyQuizExerciseBasis} reads {@code randomizeQuestionOrder}, {@code allowedNumberOfAttempts},
-     * {@code quizMode} and {@code duration} from, so {@link ExamExerciseDTO} carries those four scalars purely for this echo — no
+     * {@code QuizExerciseImportService#copyQuizExerciseBasis} reads {@code randomizeQuestionOrder}, {@code quizMode} and
+     * {@code duration} from, so {@link ExamExerciseDTO} carries those three scalars purely for this echo — no
      * screen renders them, but their absence would silently reset a customized quiz's configuration on import;</li>
      * <li>the create-exam-from-import editor resolves this response ({@code ExamResolve} with {@code forImport}) into
      * {@code exam-update.component} — the same component and therefore the same field set as the normal edit route, which already
@@ -203,7 +203,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * @param quizQuestions              the id+type quiz-question stubs (quiz exercises, detailed only; length is read, type kept so client echoes round-trip)
      * @param randomizeQuestionOrder     whether the question order is randomized (quiz exercises, detailed only); present purely so the
      *                                       group-import echo carries it — see "Why the quiz-config scalars are present" below
-     * @param allowedNumberOfAttempts    the number of allowed attempts (quiz exercises, detailed only); import-echo only, see below
      * @param quizMode                   the quiz participation mode (quiz exercises, detailed only); import-echo only, see below
      * @param duration                   the quiz duration in seconds (quiz exercises, detailed only); import-echo only, see below
      */
@@ -213,16 +212,16 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             @Nullable Boolean testRunParticipationsExist, @Nullable Long numberOfParticipations, @Nullable String shortName, @Nullable String projectKey,
             @Nullable Boolean allowOfflineIde, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOnlineIde,
             @Nullable ExamProgrammingParticipationDTO templateParticipation, @Nullable ExamProgrammingParticipationDTO solutionParticipation, @Nullable DiagramType diagramType,
-            @Nullable String filePattern, @Nullable List<ExamQuizQuestionDTO> quizQuestions, @Nullable Boolean randomizeQuestionOrder, @Nullable Integer allowedNumberOfAttempts,
-            @Nullable QuizMode quizMode, @Nullable Integer duration) {
+            @Nullable String filePattern, @Nullable List<ExamQuizQuestionDTO> quizQuestions, @Nullable Boolean randomizeQuestionOrder, @Nullable QuizMode quizMode,
+            @Nullable Integer duration) {
 
         /*
          * Why the quiz-config scalars are present: the exercise-group import modal re-posts this exact exercise object to
          * import-exercise-group, where it deserializes back into a QuizExercise skeleton and is passed as the
          * `importedExercise` argument of QuizExerciseImportService#importQuizExercise. copyQuizExerciseBasis reads
-         * randomizeQuestionOrder, allowedNumberOfAttempts, quizMode and duration off exactly that skeleton to build the
-         * persisted copy. Without them here, a customized (e.g. batched, multi-attempt) quiz would silently import with
-         * default/null configuration. These four fields are therefore load-bearing for the import echo even though no
+         * randomizeQuestionOrder, quizMode and duration off exactly that skeleton to build the
+         * persisted copy. Without them here, a customized (e.g. batched) quiz would silently import with
+         * default/null configuration. These three fields are therefore load-bearing for the import echo even though no
          * screen renders them directly; do not remove them without checking copyQuizExerciseBasis still doesn't need them.
          */
         static ExamExerciseDTO of(Exercise exercise, boolean withDetails) {
@@ -236,7 +235,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             ExamProgrammingParticipationDTO solutionParticipation = null;
             List<ExamQuizQuestionDTO> quizQuestions = null;
             Boolean randomizeQuestionOrder = null;
-            Integer allowedNumberOfAttempts = null;
             QuizMode quizMode = null;
             Integer duration = null;
 
@@ -247,8 +245,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                     allowOnlineEditor = programmingExercise.isAllowOnlineEditor();
                     allowOnlineIde = programmingExercise.isAllowOnlineIde();
                     if (withDetails) {
-                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getTemplateParticipation());
-                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getSolutionParticipation());
+                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedTemplateParticipation());
+                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedSolutionParticipation());
                     }
                 }
                 case ModelingExercise modelingExercise -> diagramType = modelingExercise.getDiagramType();
@@ -261,7 +259,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                         }
                         // Scalars the group-import echo needs (see class-level comment above); every quiz column, no entity graph.
                         randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();
-                        allowedNumberOfAttempts = quizExercise.getAllowedNumberOfAttempts();
                         quizMode = quizExercise.getQuizMode();
                         duration = quizExercise.getDuration();
                     }
@@ -274,7 +271,7 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return new ExamExerciseDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(), exercise.getMaxPoints(), exercise.getBonusPoints(),
                     exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType(), exercise.isTeamMode(), exercise.getTestRunParticipationsExist(),
                     exercise.getNumberOfParticipations(), exercise.getShortName(), projectKey, allowOfflineIde, allowOnlineEditor, allowOnlineIde, templateParticipation,
-                    solutionParticipation, diagramType, filePattern, quizQuestions, randomizeQuestionOrder, allowedNumberOfAttempts, quizMode, duration);
+                    solutionParticipation, diagramType, filePattern, quizQuestions, randomizeQuestionOrder, quizMode, duration);
         }
     }
 
@@ -285,15 +282,9 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * fed the {@code numberOfResultsOf{Template,Solution}Participation} signals, which are computed but never rendered on
      * this screen, so dropping it changes nothing observable.
      * <p>
-     * Like {@link ExamQuizQuestionDTO}, the stub deliberately carries the {@code type} discriminator because the client
-     * echoes this graph back on the write paths (create-test-run POST and exercise-groups-order PUT). On the wire
-     * {@link de.tum.cit.aet.artemis.exercise.domain.participation.Participation} is
-     * {@code @JsonTypeInfo(use = NAME, property = "type")}; the {@code templateParticipation} / {@code solutionParticipation}
-     * fields deserialize into the concrete {@code Template}/{@code Solution} participation types, so a stub without
-     * {@code type} fails polymorphic deserialization with a 400. {@code type} emits exactly the entity's
-     * {@code @JsonSubTypes} names ({@code "template"} / {@code "solution"}) so those echoes round-trip.
+     * The names of the types are the ones of all other responses with participations.
      *
-     * @param type        the polymorphic discriminator matching {@code Participation}'s {@code @JsonSubTypes} name
+     * @param type        the type of the participation: {@code "template"} or {@code "solution"}
      * @param buildPlanId the CI build-plan id of the participation
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -307,10 +298,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return null;
         }
 
-        /**
-         * Maps a concrete programming participation to the wire name declared in {@code Participation}'s
-         * {@code @JsonSubTypes}, so an echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(ProgrammingExerciseParticipation participation) {
             return switch (participation) {
                 case TemplateProgrammingExerciseParticipation ignored -> "template";
@@ -322,17 +309,10 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
 
     /**
      * Slim quiz-question stub carrying id + polymorphic type discriminator. The exercise-group quiz cell reads only
-     * {@code quizQuestions.length}, so no further question fields are serialized. The stub deliberately carries the
-     * {@code type} discriminator (not just the id) because the client echoes this graph back on write paths — the
-     * create-test-run POST ({@link de.tum.cit.aet.artemis.exam.web.StudentExamResource#createTestRun} takes a
-     * {@code StudentExam} whose exercises are these DTO objects) and the exercise-groups-order PUT
-     * ({@link de.tum.cit.aet.artemis.exam.web.ExamResource#updateOrderOfExerciseGroups} takes the echoed
-     * {@code ExerciseGroup}s). On the wire {@link QuizQuestion} is {@code @JsonTypeInfo(use = NAME, property = "type")};
-     * an id-only stub without {@code type} fails polymorphic deserialization with a 400. {@code type} therefore emits
-     * exactly the entity's {@code @JsonSubTypes} names so those echoes round-trip.
+     * {@code quizQuestions.length}, so no further question fields are serialized.
      *
      * @param id   the id of the quiz question
-     * @param type the polymorphic discriminator matching {@link QuizQuestion}'s {@code @JsonSubTypes} name
+     * @param type the type of the quiz question, as in all other responses with quiz questions
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamQuizQuestionDTO(long id, String type) {
@@ -341,10 +321,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return new ExamQuizQuestionDTO(question.getId(), typeOf(question));
         }
 
-        /**
-         * Maps a concrete quiz question to the wire name declared in {@link QuizQuestion}'s {@code @JsonSubTypes}, so an
-         * echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(QuizQuestion question) {
             return switch (question) {
                 case MultipleChoiceQuestion ignored -> "multiple-choice";

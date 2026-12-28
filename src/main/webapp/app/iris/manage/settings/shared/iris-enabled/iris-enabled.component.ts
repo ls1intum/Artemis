@@ -67,11 +67,7 @@ export class IrisEnabledComponent implements OnInit {
 
         // Save to server
         this.irisSettingsService.updateCourseSettings(courseId, newSettings).subscribe({
-            next: (response) => {
-                if (response.body) {
-                    this.settings.set(response.body.settings);
-                }
-            },
+            next: (saved) => this.settings.set(saved.settings),
             error: (error: HttpErrorResponse) => {
                 this.settings.set(currentSettings);
                 onError(this.alertService, error);

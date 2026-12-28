@@ -39,7 +39,7 @@ export interface CourseCompetencyFormData {
     softDueDate?: dayjs.Dayjs;
     taxonomy?: CompetencyTaxonomy;
     optional?: boolean;
-    masteryThreshold?: number;
+    masteryThreshold: number;
 }
 
 @Component({

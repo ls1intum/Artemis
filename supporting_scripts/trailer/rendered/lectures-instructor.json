@@ -1,0 +1,13 @@
+{
+    "video": "documentation/docs/instructor/lectures/assets/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/lectures/assets/lecture-series/LectureSeriesCreation.png": "e8aeef52e2ba533a3870918be3a89a0a815319e6065d8474a9cb061b6566af1a",
+        "documentation/docs/instructor/lectures/assets/lectures/create-exercise-unit.png": "d4824cc68b9dabf565f5c018b3ef5cd024520646a161c740ce922aaaeb9fea0a",
+        "documentation/docs/instructor/lectures/assets/lectures/create-lecture.png": "6dbd9fb4f82e19fd5e62260b3ac70fe6da2309f884542dbdf4aad9c0b0173c7e",
+        "documentation/docs/instructor/lectures/assets/lectures/import-lecture.png": "8af6887497fb5f0df9440462e112ade21e3e04bd31d8573823d987bfcc5e59ec",
+        "documentation/docs/instructor/lectures/assets/lectures/pdf-upload-target.png": "8aab1f2d07f1cd5eec6b684c484101feeae248462cd769d6f77081db76feb5e7",
+        "documentation/docs/instructor/lectures/assets/lectures/processed-lecture-units.png": "3f04479c6ed06d4ec1f43940af59edb635d26b34806f5a8f12e21b71657c9544",
+        "documentation/docs/instructor/lectures/assets/lectures/replace-file-in-place.png": "b27bb99e6d970972abf50904271d490c668a07a6e77e0d92953e856d3b4583f4",
+        "documentation/docs/instructor/lectures/assets/lectures/units-management.png": "bf90cfbbe99a7a4c0839f4e6fbe7669eb709bba9d913fc4eb97349732fc23826"
+    }
+}

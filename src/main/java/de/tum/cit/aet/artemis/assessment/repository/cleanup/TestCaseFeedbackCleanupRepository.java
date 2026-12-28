@@ -16,7 +16,7 @@ import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
- * Spring Data JPA repository for cleaning up old and orphaned test-case feedback entries.
+ * Spring Data JPA repository for cleaning up old test-case feedback entries.
  * Mirrors {@link FeedbackCleanupRepository} for the typed automatic feedback of programming exercises.
  * THE FOLLOWING METHODS ARE USED FOR CLEANUP PURPOSES AND SHOULD NOT BE USED IN OTHER CASES
  */
@@ -24,42 +24,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<TestCaseFeedback, Long> {
-
-    /**
-     * Deletes {@link TestCaseFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of deleted entities
-     */
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM TestCaseFeedback f
-            WHERE f.result IN (
-                SELECT r
-                FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
-                WHERE s IS NULL
-                   OR p IS NULL
-            )
-            """)
-    int deleteTestCaseFeedbackForOrphanResults();
-
-    /**
-     * Counts {@link TestCaseFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of entities that would be deleted
-     */
-    @Query("""
-            SELECT COUNT(f)
-            FROM TestCaseFeedback f
-                LEFT JOIN f.result r
-                LEFT JOIN r.submission s
-                LEFT JOIN s.participation p
-            WHERE s IS NULL
-                OR p IS NULL
-            """)
-    int countTestCaseFeedbackForOrphanResults();
 
     /**
      * Deletes {@link TestCaseFeedback} entries of rated results that are not the latest rated result of their

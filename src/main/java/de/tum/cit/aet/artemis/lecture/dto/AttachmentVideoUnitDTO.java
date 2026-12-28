@@ -33,7 +33,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record AttachmentVideoUnitDTO(Long id, String name, ZonedDateTime releaseDate, @Size(max = 1000) String description, String videoSource,
         Set<CompetencyLinkDTO> competencyLinks, AttachmentDTO attachment, List<SlideDTO> slides, boolean slideMetadataPending, boolean completed, boolean visibleToStudents,
-        LectureReferenceDTO lecture, AttachmentUpdateIntent attachmentUpdateIntent, String loadedVideoSource, @JsonProperty("type") String type) implements LectureUnitDTO {
+        LectureReferenceDTO lecture, AttachmentUpdateIntent attachmentUpdateIntent, String loadedVideoSource,
+        @JsonProperty("type") @Schema(allowableValues = "attachment") String type) implements LectureUnitDTO {
 
     public AttachmentVideoUnitDTO {
         type = "attachment";

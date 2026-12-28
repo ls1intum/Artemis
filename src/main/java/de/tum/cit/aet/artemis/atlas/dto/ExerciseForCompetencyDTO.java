@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.atlas.dto;
 import java.time.ZonedDateTime;
 import java.util.Set;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -15,13 +16,15 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExerciseForCompetencyDTO(long id, String title, String shortName, ExerciseType type, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate,
         @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable Double maxPoints, @Nullable Double bonusPoints,
         @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable IncludedInOverallScore includedInOverallScore, @Nullable ExerciseMode mode,
-        @Nullable Set<String> categories, boolean teamMode, @Nullable Long studentAssignedTeamId, boolean studentAssignedTeamIdComputed, @Nullable Boolean allowOnlineEditor,
-        @Nullable Boolean allowOfflineIde, @Nullable Boolean quizStarted, @Nullable Boolean quizEnded) {
+        @Nullable Set<String> categories, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Nullable Long studentAssignedTeamId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean studentAssignedTeamIdComputed, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
+        @Nullable Boolean quizStarted, @Nullable Boolean quizEnded) {
 
     /**
      * Maps an exercise to a competency exercise DTO.
@@ -48,9 +51,10 @@ public record ExerciseForCompetencyDTO(long id, String title, String shortName, 
             quizEnded = quizExercise.isQuizEnded();
         }
 
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : Set.of();
         return new ExerciseForCompetencyDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getExerciseType(), exercise.getReleaseDate(),
                 exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getAssessmentType(),
-                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), exercise.getCategories(), exercise.isTeamMode(),
-                exercise.getStudentAssignedTeamId(), exercise.isStudentAssignedTeamIdComputed(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
+                exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getMode(), categories, exercise.isTeamMode(), exercise.getStudentAssignedTeamId(),
+                exercise.isStudentAssignedTeamIdComputed(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded);
     }
 }

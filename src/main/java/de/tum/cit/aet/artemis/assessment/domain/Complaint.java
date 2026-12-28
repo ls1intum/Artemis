@@ -15,10 +15,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -30,7 +26,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
  */
 @Entity
 @Table(name = "complaint")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Complaint extends DomainObject {
 
     @Column(name = "complaint_text", columnDefinition = "TEXT")
@@ -48,7 +43,6 @@ public class Complaint extends DomainObject {
     private ComplaintType complaintType = ComplaintType.COMPLAINT;      // default value
 
     @OneToOne(mappedBy = "complaint")
-    @JsonIgnoreProperties(value = "complaint", allowGetters = true)
     private ComplaintResponse complaintResponse;
 
     @OneToOne
@@ -152,7 +146,6 @@ public class Complaint extends DomainObject {
         return team;
     }
 
-    @JsonIgnore
     public Participant getParticipant() {
         return Optional.ofNullable((Participant) student).orElse(team);
     }
