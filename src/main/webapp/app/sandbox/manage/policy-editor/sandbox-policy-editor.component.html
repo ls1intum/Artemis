@@ -1,114 +1,7 @@
 @let prefix = 'artemisApp.sandbox.editor.';
 <div class="flex flex-col gap-4" data-testid="sandbox-policy-editor">
-    <tumaet-ui-panel toggleable [(collapsed)]="sectionCollapsed" [toggleAriaLabel]="prefix + 'section.title' | artemisTranslate" data-testid="sandbox-policies-section">
-        <div tumAetUiPanelHeader class="flex flex-col items-start gap-1">
-            <span class="text-lg font-semibold" [jhiTranslate]="prefix + 'section.title'"></span>
-            <span class="text-muted-color text-sm font-normal" [jhiTranslate]="prefix + 'section.description'"></span>
-        </div>
-        <div class="flex flex-col gap-4" [attr.inert]="isSaving() ? '' : null">
-            @if (loading() && !loaded()) {
-                <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-policies-loading">
-                    <tumaet-ui-progress-spinner />
-                    <span [jhiTranslate]="prefix + 'loading'"></span>
-                </div>
-            } @else {
-                @if (loadFailed()) {
-                    <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-policies-load-error">
-                        <span class="flex w-full flex-wrap items-center gap-3">
-                            <span class="min-w-0 flex-1 text-sm" [jhiTranslate]="prefix + 'loadError'"></span>
-                            <button type="button" tumAetUiButton severity="secondary" variant="outlined" size="small" (click)="retryLoad()" data-testid="sandbox-policies-retry">
-                                <fa-icon [icon]="faRotateRight" />
-                                <span [jhiTranslate]="prefix + 'retry'"></span>
-                            </button>
-                        </span>
-                    </tumaet-ui-message>
-                }
-                <!-- Policies that were shown stay mounted, locked, while a read fails and Retry runs, so an open dialog keeps what was entered in it -->
-                @if (!loadFailed() || loaded()) {
-                    @for (policy of policies(); track policy.id) {
-                        <jhi-sandbox-policy-panel
-                            [policy]="policy"
-                            [summary]="summaries().get(policy.id) ?? noChanges"
-                            [policyPath]="paths().get(policy.id) ?? ''"
-                            [structure]="structure()"
-                            [structureFailed]="structureFailed()"
-                            [otherTests]="otherTestsByPolicy().get(policy.id) ?? noOtherTests"
-                            [disabled]="editingDisabled()"
-                            (policyChange)="onPolicyChange($event)"
-                            (deleteRequested)="askDeletePolicy(policy)"
-                            (viewYaml)="openYaml(policy)"
-                            (structureRequested)="requestStructure()"
-                        />
-                    } @empty {
-                        <tumaet-ui-empty-state
-                            variant="plain"
-                            [title]="prefix + 'section.emptyTitle' | artemisTranslate"
-                            [description]="prefix + 'section.emptyDescription' | artemisTranslate"
-                            data-testid="sandbox-policies-empty"
-                        />
-                    }
-                    <div>
-                        <button
-                            type="button"
-                            tumAetUiButton
-                            severity="secondary"
-                            variant="outlined"
-                            [disabled]="editingDisabled()"
-                            (click)="addPolicy()"
-                            data-testid="sandbox-policies-add"
-                        >
-                            <fa-icon [icon]="faPlus" />
-                            <span [jhiTranslate]="prefix + 'section.addPolicy'"></span>
-                        </button>
-                    </div>
-                    @if (totalChanges()) {
-                        <tumaet-ui-message severity="warn" data-testid="sandbox-policies-save-bar">
-                            <span class="flex flex-col gap-2">
-                                <span class="flex w-full flex-wrap items-center gap-3">
-                                    <span class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
-                                        <tumaet-ui-tag severity="warn" size="sm" [value]="unsavedCountKey() | artemisTranslate: { count: totalChanges() }" />
-                                        <span class="text-sm">{{ changeText() }}. {{ prefix + 'saveBar.notEnforced' | artemisTranslate }}</span>
-                                    </span>
-                                    <span class="flex flex-wrap items-center gap-2">
-                                        <button
-                                            type="button"
-                                            tumAetUiButton
-                                            severity="danger"
-                                            variant="outlined"
-                                            [disabled]="editingDisabled()"
-                                            (click)="discardOpen.set(true)"
-                                            data-testid="sandbox-policies-discard"
-                                        >
-                                            {{ prefix + 'saveBar.discard' | artemisTranslate }}
-                                        </button>
-                                        <button type="button" tumAetUiButton [disabled]="editingDisabled() || loading()" (click)="openReview()" data-testid="sandbox-policies-save">
-                                            {{ prefix + 'saveBar.review' | artemisTranslate }}
-                                        </button>
-                                    </span>
-                                </span>
-                                @for (problem of problems(); track problem) {
-                                    <span class="text-sm" data-testid="sandbox-policies-problem">{{ problem }}</span>
-                                }
-                            </span>
-                        </tumaet-ui-message>
-                    } @else {
-                        <div
-                            class="flex flex-wrap items-center justify-between gap-3 border-0 border-t border-solid border-(--tumaet-ui-border-color) pt-3"
-                            data-testid="sandbox-policies-save-bar-idle"
-                        >
-                            <!-- Discard and Save appear only once there is something to save. -->
-                            <span class="text-muted-color flex flex-wrap items-center gap-2 text-sm">
-                                <fa-icon [icon]="faCircleCheck" />
-                                <span [jhiTranslate]="canSave() ? prefix + 'saveBar.nothing' : prefix + 'saveBar.editorsOnly'"></span>
-                            </span>
-                        </div>
-                    }
-                }
-            }
-        </div>
-    </tumaet-ui-panel>
-
-    <div class="flex flex-col gap-3" aria-live="polite" data-testid="sandbox-policies-banners">
+    <!-- Without a message, the negative margin takes back the gap of the empty box, which stays so that screen readers notice a new message. -->
+    <div class="flex flex-col gap-3 not-has-[*]:-mb-4" aria-live="polite" data-testid="sandbox-policies-banners">
         @if (banner(); as current) {
             @switch (current.kind) {
                 @case ('saving') {
@@ -125,7 +18,7 @@
                 @case ('saved') {
                     <tumaet-ui-message severity="success" [icon]="faCircleCheck" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-saved">
                         <span class="font-semibold block" [jhiTranslate]="prefix + 'banner.saved'"></span>
-                        <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        <span>{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
                     </tumaet-ui-message>
                 }
                 @case ('conflict') {
@@ -133,7 +26,7 @@
                         <span class="flex w-full flex-wrap items-center gap-3">
                             <span class="min-w-0 flex-1">
                                 <span class="block font-semibold" [jhiTranslate]="prefix + 'banner.conflict'"></span>
-                                <span class="text-sm">
+                                <span>
                                     @if (current.authorName && current.hash) {
                                         {{ prefix + 'banner.conflictText' | artemisTranslate: { author: current.authorName, hash: current.hash } }}
                                     } @else {
@@ -141,7 +34,7 @@
                                     }
                                 </span>
                                 @if (current.reloadFailed) {
-                                    <span class="block text-sm" [jhiTranslate]="prefix + 'banner.reloadFailed'" data-testid="sandbox-banner-reload-failed"></span>
+                                    <span class="block" [jhiTranslate]="prefix + 'banner.reloadFailed'" data-testid="sandbox-banner-reload-failed"></span>
                                 }
                             </span>
                             <button
@@ -149,7 +42,6 @@
                                 tumAetUiButton
                                 severity="secondary"
                                 variant="outlined"
-                                size="small"
                                 [disabled]="editingDisabled()"
                                 (click)="reload()"
                                 data-testid="sandbox-banner-reload"
@@ -164,14 +56,13 @@
                         <span class="flex w-full flex-wrap items-center gap-3">
                             <span class="min-w-0 flex-1">
                                 <span class="font-semibold block" [jhiTranslate]="prefix + (current.action === 'resume' ? 'banner.processingFailed' : 'banner.failed')"></span>
-                                <span class="text-sm">{{ current.message }}</span>
+                                <span>{{ current.message }}</span>
                             </span>
                             <button
                                 type="button"
                                 tumAetUiButton
                                 severity="secondary"
                                 variant="outlined"
-                                size="small"
                                 [disabled]="editingDisabled()"
                                 (click)="current.action === 'resume' ? resumeProcessing() : openReview()"
                                 data-testid="sandbox-banner-retry"
@@ -183,7 +74,7 @@
                 }
                 @case ('info') {
                     <tumaet-ui-message severity="info" [icon]="faCircleInfo" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-info">
-                        <span class="text-sm">{{ current.text }}</span>
+                        <span>{{ current.text }}</span>
                     </tumaet-ui-message>
                 }
                 @default {}
@@ -195,7 +86,7 @@
                     <span class="min-w-0 flex-1">
                         <span class="font-semibold block" [jhiTranslate]="prefix + 'banner.readOnly'"></span>
                         @for (policy of readOnlyPolicies(); track policy.id) {
-                            <span class="block text-sm">
+                            <span class="block">
                                 {{
                                     prefix + 'policy.readOnlyReason.' + (policy.file?.readOnlyReason ?? 'UNSUPPORTED_CONTENT')
                                         | artemisTranslate: { path: policy.file?.policyPath ?? '', line: policy.file?.errorLine ?? '' }
@@ -204,7 +95,7 @@
                         }
                     </span>
                     @if (repositoryLink(); as link) {
-                        <a tumAetUiButton severity="secondary" variant="outlined" size="small" [routerLink]="link" target="_blank" data-testid="sandbox-banner-open-repository">
+                        <a tumAetUiButton severity="secondary" variant="outlined" [routerLink]="link" target="_blank" data-testid="sandbox-banner-open-repository">
                             <span [jhiTranslate]="prefix + 'banner.openRepository'"></span>
                             <fa-icon [icon]="faArrowUpRightFromSquare" />
                         </a>
@@ -213,6 +104,129 @@
             </tumaet-ui-message>
         }
     </div>
+
+    @if (loading() && !loaded()) {
+        <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-policies-loading">
+            <tumaet-ui-progress-spinner />
+            <span [jhiTranslate]="prefix + 'loading'"></span>
+        </div>
+    } @else if (loadFailed()) {
+        <tumaet-ui-message severity="error" [icon]="faCircleXmark" class="[&_.tumaet-ui-message-text]:flex-1" data-testid="sandbox-policies-load-error">
+            <span class="flex w-full flex-wrap items-center gap-3">
+                <span class="min-w-0 flex-1" [jhiTranslate]="prefix + 'loadError'"></span>
+                <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="retryLoad()" data-testid="sandbox-policies-retry">
+                    <fa-icon [icon]="faRotateRight" />
+                    <span [jhiTranslate]="prefix + 'retry'"></span>
+                </button>
+            </span>
+        </tumaet-ui-message>
+    }
+
+    <!-- Policies that were shown stay mounted, locked, while a read fails and Retry runs, so an open dialog keeps what was entered in it. -->
+    @if (loaded()) {
+        @if (totalChanges()) {
+            <tumaet-ui-message severity="warn" class="[&_.tumaet-ui-message-text]:flex-1" [attr.inert]="isSaving() ? '' : null" data-testid="sandbox-policies-save-bar">
+                <span class="flex w-full flex-wrap items-center gap-3">
+                    <span class="flex min-w-0 flex-1 basis-80 flex-col">
+                        <span class="font-semibold">{{ unsavedCountKey() | artemisTranslate: { count: totalChanges() } }}</span>
+                        <span>{{ changeText() }}. {{ prefix + 'saveBar.notEnforced' | artemisTranslate }}</span>
+                        @for (problem of problems(); track problem) {
+                            <span class="text-state-danger" data-testid="sandbox-policies-problem">{{ problem }}</span>
+                        }
+                    </span>
+                    <span class="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            severity="danger"
+                            variant="outlined"
+                            [disabled]="editingDisabled()"
+                            (click)="discardOpen.set(true)"
+                            data-testid="sandbox-policies-discard"
+                        >
+                            {{ prefix + 'saveBar.discard' | artemisTranslate }}
+                        </button>
+                        <button type="button" tumAetUiButton [disabled]="editingDisabled()" (click)="openReview()" data-testid="sandbox-policies-save">
+                            {{ prefix + 'saveBar.review' | artemisTranslate }}
+                        </button>
+                    </span>
+                </span>
+            </tumaet-ui-message>
+        }
+
+        <!-- The columns follow the width of the page and not of the window, because the page is narrower next to the sidebar of an exam. -->
+        <div class="@container" [attr.inert]="isSaving() ? '' : null">
+            <div class="grid items-start gap-4 @3xl:grid-cols-[17rem_minmax(0,1fr)]">
+                <div class="flex flex-col gap-3 rounded-md border border-(--tumaet-ui-border-color) p-3">
+                    @if (policies().length) {
+                        <ul class="m-0 flex list-none flex-col gap-1 p-0" [attr.aria-label]="prefix + 'section.title' | artemisTranslate" data-testid="sandbox-policies-list">
+                            @for (entry of policyEntries(); track entry.id) {
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border-0 bg-transparent p-2 text-start hover:bg-(--tumaet-ui-hover-background) aria-[current=true]:bg-(--primary-bg)"
+                                        [attr.aria-current]="entry.id === selectedPolicy()?.id"
+                                        (click)="selectedPolicyId.set(entry.id)"
+                                        data-testid="sandbox-policies-entry"
+                                    >
+                                        <span class="flex w-full flex-wrap items-center gap-2">
+                                            <span class="min-w-0 font-semibold wrap-anywhere">{{ entry.name || (prefix + 'policy.unnamed' | artemisTranslate) }}</span>
+                                            @if (entry.unsaved) {
+                                                <tumaet-ui-tag
+                                                    severity="warn"
+                                                    size="sm"
+                                                    [value]="prefix + 'uncommitted' | artemisTranslate"
+                                                    data-testid="sandbox-policies-unsaved"
+                                                />
+                                            }
+                                            @if (entry.readOnly) {
+                                                <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'policy.readOnly' | artemisTranslate" />
+                                            }
+                                        </span>
+                                        <span class="text-muted-color">
+                                            {{ countKey(prefix + 'section.testClasses', entry.testClasses) | artemisTranslate: { count: entry.testClasses } }}
+                                            @if (!entry.readOnly) {
+                                                · {{ countKey(prefix + 'section.accesses', entry.accesses) | artemisTranslate: { count: entry.accesses } }}
+                                            }
+                                        </span>
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <button type="button" tumAetUiButton variant="outlined" [disabled]="editingDisabled()" (click)="addPolicy()" data-testid="sandbox-policies-add">
+                        <fa-icon [icon]="faPlus" />
+                        <span [jhiTranslate]="prefix + 'section.addPolicy'"></span>
+                    </button>
+                </div>
+
+                @if (selectedPolicy(); as policy) {
+                    <jhi-sandbox-policy-panel
+                        [policy]="policy"
+                        [summary]="summaries().get(policy.id) ?? noChanges"
+                        [policyPath]="paths().get(policy.id) ?? ''"
+                        [structure]="structure()"
+                        [structureFailed]="structureFailed()"
+                        [otherTests]="otherTestsByPolicy().get(policy.id) ?? noOtherTests"
+                        [disabled]="editingDisabled()"
+                        [commitHash]="shortBaseCommit()"
+                        [unsavedYaml]="yamlUnsaved()"
+                        [unsavedYamlFailed]="yamlUnsavedFailed()"
+                        (policyChange)="onPolicyChange($event)"
+                        (deleteRequested)="askDeletePolicy(policy)"
+                        (unsavedYamlRequested)="renderYamlUnsaved()"
+                        (structureRequested)="requestStructure()"
+                    />
+                } @else {
+                    <tumaet-ui-empty-state
+                        [title]="prefix + 'section.emptyTitle' | artemisTranslate"
+                        [description]="prefix + 'section.emptyDescription' | artemisTranslate"
+                        data-testid="sandbox-policies-empty"
+                    />
+                }
+            </div>
+        </div>
+    }
 </div>
 <jhi-sandbox-review-dialog
     [(visible)]="reviewOpen"
@@ -227,18 +241,6 @@
     (saveRequested)="saveReviewed($event)"
     (assignmentsRetry)="requestStructure()"
 />
-@if (yamlPolicy(); as policy) {
-    <jhi-sandbox-yaml-dialog
-        [(visible)]="yamlOpen"
-        [policyPath]="paths().get(policy.id) ?? policy.file?.policyPath ?? ''"
-        [label]="policy.name"
-        [committedContent]="policy.file?.content"
-        [unsavedContent]="yamlUnsaved()"
-        [unsavedFailed]="yamlUnsavedFailed()"
-        [commitHash]="shortBaseCommit()"
-        (unsavedRequested)="renderYamlUnsaved()"
-    />
-}
 <jhi-sandbox-confirm-dialog
     [(visible)]="discardOpen"
     [header]="discardHeader"

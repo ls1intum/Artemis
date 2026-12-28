@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsisVertical';
@@ -8,7 +7,6 @@ import { faTrashCan } from '@fortawesome/free-regular-svg-icons/faTrashCan';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
-import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -60,11 +58,6 @@ interface GrantedTag {
     templateUrl: './sandbox-resource-access.component.html',
     host: { class: 'block' },
     imports: [
-        TumAetUiTabsComponent,
-        TumAetUiTabListComponent,
-        TumAetUiTabComponent,
-        TumAetUiTabPanelComponent,
-        NgTemplateOutlet,
         TumAetUiTableDirective,
         TumAetUiTagComponent,
         TumAetUiButtonDirective,
@@ -97,7 +90,7 @@ export class SandboxResourceAccessComponent {
 
     readonly documentChange = output<PolicyDocument>();
 
-    readonly activeTab = signal<ResourceKind>('files');
+    readonly activeKind = signal<ResourceKind>('files');
     readonly dialogOpen = signal(false);
     readonly editingRow = signal<ResourceRow | undefined>(undefined);
     readonly confirmOpen = signal(false);
@@ -108,8 +101,8 @@ export class SandboxResourceAccessComponent {
         () => Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, sourcedRows<ResourceKind>(kind, this.base(), this.document())])) as Record<ResourceKind, SourcedRow[]>,
     );
 
-    /** The number of rows each tab shows, without the deleted ones, and whether the category has unsaved changes. */
-    readonly tabCounts = computed(
+    /** The number of rows each category shows, without the deleted ones, and whether the category has unsaved changes. */
+    readonly kindCounts = computed(
         () =>
             Object.fromEntries(
                 RESOURCE_KINDS.map((kind) => [
@@ -119,11 +112,11 @@ export class SandboxResourceAccessComponent {
             ) as Record<ResourceKind, { rows: number; changed: boolean }>,
     );
 
-    readonly activeRows = computed(() => this.rowsByKind()[this.activeTab()]);
+    readonly activeRows = computed(() => this.rowsByKind()[this.activeKind()]);
 
     /** The rows of the active category as the table shows them: the text of each column and the granted actions. */
     readonly activeRowViews = computed(() => {
-        const kind = this.activeTab();
+        const kind = this.activeKind();
         return this.activeRows().map((row) => cloneWith(row, { cells: this.cellsOf(kind, row.row), tags: this.grantedTags(kind, row.row) }));
     });
 
@@ -209,12 +202,6 @@ export class SandboxResourceAccessComponent {
         }
     }
 
-    protected onTabChange(value: string | number | undefined): void {
-        if (RESOURCE_KINDS.includes(value as ResourceKind)) {
-            this.activeTab.set(value as ResourceKind);
-        }
-    }
-
     protected openAdd(): void {
         this.editingRow.set(undefined);
         this.dialogOpen.set(true);
@@ -236,7 +223,7 @@ export class SandboxResourceAccessComponent {
         if (this.disabled()) {
             return;
         }
-        const kind = this.activeTab();
+        const kind = this.activeKind();
         const current = rowsOf(this.document(), kind) as ResourceRow[];
         const edited = this.editingRow();
         let updated: ResourceRow[];
@@ -254,7 +241,7 @@ export class SandboxResourceAccessComponent {
         if (!row || this.disabled()) {
             return;
         }
-        const kind = this.activeTab();
+        const kind = this.activeKind();
         const remaining = (rowsOf(this.document(), kind) as ResourceRow[]).filter((entry) => rowKey(kind, entry) !== row.key);
         this.documentChange.emit(withRows(this.document(), kind, remaining));
         this.deleting.set(undefined);
@@ -262,7 +249,7 @@ export class SandboxResourceAccessComponent {
 
     /** Restores a deleted committed row at its committed position. */
     protected undoDelete(row: SourcedRow): void {
-        const kind = this.activeTab();
+        const kind = this.activeKind();
         const order = (rowsOf(this.base(), kind) as ResourceRow[]).map((entry) => rowKey(kind, entry));
         const restored = [...(rowsOf(this.document(), kind) as ResourceRow[]), row.row];
         const position = (entry: ResourceRow) => {
@@ -277,12 +264,12 @@ export class SandboxResourceAccessComponent {
     // Lower-casing the title noun would also lower-case German nouns, so each language names the noun for a sentence itself.
     readonly deleteQuestion = computed<SandboxTranslatable>(() => ({
         key: `${PREFIX}.delete.question`,
-        params: { noun: this.noun('nounInSentence'), tab: this.translateService.instant(`${PREFIX}.tab.${this.activeTab()}`) },
+        params: { noun: this.noun('nounInSentence') },
     }));
     readonly deleteNote: SandboxTranslatable = { key: `${PREFIX}.delete.note` };
 
     private noun(form: 'noun' | 'nounInSentence'): string {
-        return this.translateService.instant(`artemisApp.sandbox.editor.row.${this.activeTab()}.${form}`);
+        return this.translateService.instant(`artemisApp.sandbox.editor.row.${this.activeKind()}.${form}`);
     }
 
     /** What the deletion dialog names: the fields of the row and its granted actions. */
@@ -291,7 +278,7 @@ export class SandboxResourceAccessComponent {
         if (!row) {
             return [];
         }
-        const kind = this.activeTab();
+        const kind = this.activeKind();
         const column = `${PREFIX}.column`;
         const granted = this.grantedTags(kind, row.row)
             .map((tag) => this.translateService.instant(tag.labelKey) as string)
@@ -334,6 +321,6 @@ export class SandboxResourceAccessComponent {
         if (!row) {
             return undefined;
         }
-        return { key: `${PREFIX}.delete.warning.${this.activeTab()}`, params: { target: row.key } };
+        return { key: `${PREFIX}.delete.warning.${this.activeKind()}`, params: { target: row.key } };
     });
 }
