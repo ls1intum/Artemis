@@ -294,7 +294,7 @@ public class ExerciseService {
         var categories = exerciseRepository.findCategoriesForCourseOverview(exercises.keySet()).stream()
                 .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
         var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercises), exercises);
-        boolean student = !authCheckService.isAtLeastTeachingAssistantInCourse(exercises.values().iterator().next().getCourseViaExerciseGroupOrCourseMember(), user);
+        boolean student = !authCheckService.isAtLeastTeachingAssistantForExercise(exercises.values().iterator().next(), user);
         for (var exercise : exercises.values()) {
             exercise.setCategories(categories.getOrDefault(exercise.getId(), Set.of()));
             filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), student);
