@@ -67,7 +67,7 @@ export class FaqUpdateComponent implements OnInit {
     // faq is deeply template-bound through [(ngModel)] and populated asynchronously from the route resolver, so it
     // is backed by a signal to schedule change detection under zoneless. The getter/setter facade keeps the existing
     // synchronous reads/writes ([(ngModel)] bindings, this.faq = ... assignments) unchanged.
-    private readonly _faq = signal<Faq>(undefined!);
+    private readonly _faq = signal<Faq>(new Faq());
     get faq(): Faq {
         return this._faq();
     }

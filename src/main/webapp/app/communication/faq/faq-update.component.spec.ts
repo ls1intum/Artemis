@@ -12,6 +12,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaqUpdateComponent } from 'app/communication/faq/faq-update.component';
 import { FaqService } from 'app/communication/faq/faq.service';
+import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { Faq } from 'app/communication/shared/entities/faq.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -296,6 +297,16 @@ describe('FaqUpdateComponent', () => {
         expect((titleView.rootNodes[0] as HTMLElement).textContent).toContain(title);
         expect(faqUpdateComponentFixture.nativeElement.querySelector('#save-entity').textContent).toContain(button);
         titleView.destroy();
+    });
+
+    it('should let the title bar render the title before the form is initialized', () => {
+        activatedRoute.parent!.data = of({ course: { id: 1 }, faq: { id: 6 } });
+        // Angular checks the views in the order of their creation, and on the course page the title bar comes first.
+        const titleBarFixture = TestBed.createComponent(CourseTitleBarComponent);
+        TestBed.createComponent(FaqUpdateComponent);
+        titleBarFixture.detectChanges();
+
+        expect(titleBarFixture.nativeElement.querySelector('h5').textContent).toContain('artemisApp.faq.home.editLabel');
     });
 
     it('should follow the question while the user types', () => {
