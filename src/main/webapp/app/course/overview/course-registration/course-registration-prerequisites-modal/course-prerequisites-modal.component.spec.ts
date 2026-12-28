@@ -7,7 +7,7 @@ import { By } from '@angular/platform-browser';
 import { CoursePrerequisitesModalComponent } from 'app/course/overview/course-registration/course-registration-prerequisites-modal/course-prerequisites-modal.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
-import { HttpResponse } from '@angular/common/http';
+import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { CompetencyCardComponent } from 'app/atlas/overview/competency-card/competency-card.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -34,9 +34,7 @@ describe('CoursePrerequisitesModal', () => {
     });
 
     it('should load prerequisites and display a card for each of them', () => {
-        const getAllPrerequisitesForCourseSpy = vi
-            .spyOn(prerequisiteService, 'getAllForCourse')
-            .mockReturnValue(of(new HttpResponse({ body: [{ id: 1 }, { id: 2 }], status: 200 })));
+        const getAllPrerequisitesForCourseSpy = vi.spyOn(prerequisiteService, 'getAllForCourse').mockReturnValue(of([new Prerequisite(), new Prerequisite()]));
 
         coursePrerequisitesModalComponent.visible.set(true);
         coursePrerequisitesModalComponentFixture.detectChanges();

@@ -2,7 +2,8 @@ import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { LearningPathNavComponent } from 'app/atlas/overview/learning-path-student-nav/learning-path-student-nav.component';
-import { LearningObjectType, LearningPathNavigationDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningObjectType } from 'app/openapi/model/learning-object-type';
+import { LearningPathNavigation } from 'app/openapi/model/learning-path-navigation';
 import { LearningPathNavOverviewComponent } from 'app/atlas/overview/learning-path-nav-overview/learning-path-nav-overview.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
@@ -16,11 +17,11 @@ describe('LearningPathStudentNavComponent', () => {
     let learningPathNavigationService: LearningPathNavigationService;
     let learningPathNavigationSpy: ReturnType<typeof vi.spyOn>;
 
-    const navigationDto: LearningPathNavigationDTO = {
+    const navigationDto: LearningPathNavigation = {
         predecessorLearningObject: {
             id: 1,
             name: 'Exercise 1',
-            type: LearningObjectType.EXERCISE,
+            type: LearningObjectType.Exercise,
             completed: true,
             competencyId: 1,
             repeatedTest: false,
@@ -29,7 +30,7 @@ describe('LearningPathStudentNavComponent', () => {
         currentLearningObject: {
             id: 2,
             name: 'Lecture 2',
-            type: LearningObjectType.LECTURE,
+            type: LearningObjectType.Lecture,
             completed: false,
             competencyId: 2,
             repeatedTest: false,
@@ -38,7 +39,7 @@ describe('LearningPathStudentNavComponent', () => {
         successorLearningObject: {
             id: 3,
             name: 'Exercise 3',
-            type: LearningObjectType.EXERCISE,
+            type: LearningObjectType.Exercise,
             completed: false,
             competencyId: 2,
             repeatedTest: false,
