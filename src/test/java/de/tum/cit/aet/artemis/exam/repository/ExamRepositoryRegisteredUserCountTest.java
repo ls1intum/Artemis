@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -23,10 +24,7 @@ class ExamRepositoryRegisteredUserCountTest {
         // The list query saw both exams; deletion before the aggregate query removes only the first count row.
         when(repository.countExamUsersByExamIds(List.of(17L, 18L))).thenReturn(List.of(new long[] { 18L, 4L }));
 
-        repository.setNumberOfExamUsersForExams(List.of(deletedExam, remainingExam));
-
-        assertThat(deletedExam.getNumberOfExamUsers()).isZero();
-        assertThat(remainingExam.getNumberOfExamUsers()).isEqualTo(4L);
+        assertThat(repository.countExamUsersByExam(List.of(deletedExam, remainingExam))).containsOnly(entry(17L, 0L), entry(18L, 4L));
     }
 
     @Test
@@ -36,8 +34,6 @@ class ExamRepositoryRegisteredUserCountTest {
         exam.setId(17L);
         when(repository.countExamUsersByExamIds(List.of(17L))).thenReturn(List.of(new long[] { 17L, 7L }));
 
-        repository.setNumberOfExamUsersForExams(List.of(exam));
-
-        assertThat(exam.getNumberOfExamUsers()).isEqualTo(7L);
+        assertThat(repository.countExamUsersByExam(List.of(exam))).containsOnly(entry(17L, 7L));
     }
 }

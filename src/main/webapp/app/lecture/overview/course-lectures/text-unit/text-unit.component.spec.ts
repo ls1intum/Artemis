@@ -3,14 +3,11 @@ import { TextUnitComponent } from 'app/lecture/overview/course-lectures/text-uni
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { CompetencyContributionComponent } from 'app/atlas/shared/competency-contribution/competency-contribution.component';
-import { CompetencyContributionCardDTO } from 'app/atlas/shared/entities/competency.model';
-import { of } from 'rxjs';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
 
@@ -42,13 +39,9 @@ describe('TextUnitComponent', () => {
                     useClass: MockTranslateService,
                 },
                 { provide: ActivatedRoute, useFactory: () => routeStub },
-                MockProvider(CourseCompetencyService),
                 MockProvider(ProfileService),
             ],
         }).compileComponents();
-
-        const competencyService = TestBed.inject(CourseCompetencyService);
-        vi.spyOn(competencyService, 'getCompetencyContributionsForLectureUnit').mockReturnValue(of({} as HttpResponse<CompetencyContributionCardDTO[]>));
 
         router = TestBed.inject(Router);
 

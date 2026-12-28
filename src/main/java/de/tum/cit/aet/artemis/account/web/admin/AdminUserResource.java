@@ -318,10 +318,7 @@ public class AdminUserResource {
     @GetMapping("users/{login:" + Constants.LOGIN_REGEX + "}")
     public ResponseEntity<UserDTO> getUser(@PathVariable String login) {
         log.debug("REST request to get User : {}", login);
-        return ResponseUtil.wrapOrNotFound(userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(login).map(user -> {
-            user.setVisibleRegistrationNumber();
-            return new UserDTO(user);
-        }));
+        return ResponseUtil.wrapOrNotFound(userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(login).map(UserDTO::ofWithRegistrationNumber));
     }
 
     /**

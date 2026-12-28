@@ -1,8 +1,6 @@
 package de.tum.cit.aet.artemis.assessment.domain;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.FEEDBACK_DETAIL_TEXT_DATABASE_MAX_LENGTH;
-import static de.tum.cit.aet.artemis.core.config.Constants.FEEDBACK_DETAIL_TEXT_SOFT_MAX_LENGTH;
-import static de.tum.cit.aet.artemis.core.config.Constants.FEEDBACK_PREVIEW_TEXT_MAX_LENGTH;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -19,18 +17,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Size;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.assessment.config.FeedbackConfiguration;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 
 /**
  * A Feedback.
@@ -49,10 +44,6 @@ public class Feedback extends DomainObject {
     public static final String STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER = "SCAFeedbackIdentifier:";
 
     public static final String SUBMISSION_POLICY_FEEDBACK_IDENTIFIER = "SubPolFeedbackIdentifier:";
-
-    private static final String DETAIL_TEXT_TRIMMED_MARKER = " [...]";
-
-    private static final String LONG_FEEDBACK_TRUNCATION_MARKER = "\n\n[Feedback truncated: exceeded maximum length]";
 
     @Size(max = 500)
     @Column(name = "text", length = 500)
@@ -74,15 +65,6 @@ public class Feedback extends DomainObject {
     @Size(max = MAX_REFERENCE_LENGTH)
     @Column(name = "reference", length = MAX_REFERENCE_LENGTH)
     private String reference;
-
-    /**
-     * Reference to the test case, TRANSIENT: persisted automatic test feedback lives in the
-     * {@link TestCaseFeedback} table (which owns the test_case_id column). This field only carries the
-     * test case on synthesized legacy views for the client (see ProgrammingFeedbackSynthesizerService)
-     * and on in-memory feedback during grading-related computations.
-     */
-    @Transient
-    private ProgrammingExerciseTestCase testCaseTransient;
 
     /**
      * Absolute score for the assessed element (e.g. +0.5, -1.0, +2.0, etc.)
@@ -157,66 +139,24 @@ public class Feedback extends DomainObject {
      * In case the feedback is shorter than {@link Constants#FEEDBACK_DETAIL_TEXT_SOFT_MAX_LENGTH},
      * the feedback is stored directly in the detail text.
      * Otherwise, an associated {@link LongFeedbackText} is attached that holds the full feedback.
-     * In this case the actual detail text stored in this feedback only contains a short preview.
+     * In this case the actual detail text stored in this feedback only contains a short preview, see {@link FeedbackDetailText}.
      * <p>
      * If you do <emph>not</emph> want a long feedback to be created, use {@link #setDetailTextTruncated(String)} instead.
      *
      * @param detailText the new detail text for the feedback, can be null
      */
     public void setDetailText(@Nullable final String detailText) {
-        if (detailText == null || detailText.length() <= FEEDBACK_DETAIL_TEXT_SOFT_MAX_LENGTH) {
-            this.detailText = detailText;
-            setHasLongFeedbackText(false);
-            this.longFeedbackText.clear();
-        }
-        else {
-            final LongFeedbackText longFeedback = buildLongFeedback(detailText);
-
-            this.detailText = trimDetailText(detailText);
-            setHasLongFeedbackText(true);
+        final FeedbackDetailText split = FeedbackDetailText.of(detailText);
+        this.detailText = split.detailText();
+        setHasLongFeedbackText(split.isLong());
+        if (split.isLong()) {
+            final LongFeedbackText longFeedback = new LongFeedbackText();
+            longFeedback.setText(split.longText());
             setLongFeedback(longFeedback);
         }
-    }
-
-    private String trimDetailText(final String detailText) {
-        final int maxLength = FEEDBACK_PREVIEW_TEXT_MAX_LENGTH - DETAIL_TEXT_TRIMMED_MARKER.length();
-        return StringUtils.truncate(detailText, maxLength) + DETAIL_TEXT_TRIMMED_MARKER;
-    }
-
-    /**
-     * Creates a {@link LongFeedbackText} entity for storing feedback produced by a single test case.
-     * <p>
-     * In normal operation, feedback text is short (typically well below 1&nbsp;000 characters).
-     * Very large feedback texts are almost always the result of faulty or misconfigured test cases
-     * (e.g. infinite loops, excessive logging, repeated stack traces) and do not provide additional
-     * educational value to students.
-     * <p>
-     * To protect the database from excessive storage usage, the feedback text is truncated to
-     * the configured maximum length (default: 20,000). If truncation occurs, a marker is appended to make this
-     * behavior explicit and observable.
-     *
-     * @param detailText the raw feedback text produced by a single test case; may be {@code null}
-     * @return a {@link LongFeedbackText} entity containing the (possibly truncated) feedback text
-     */
-    private LongFeedbackText buildLongFeedback(final String detailText) {
-        final LongFeedbackText longFeedback = new LongFeedbackText();
-
-        if (detailText == null) {
-            return longFeedback;
+        else {
+            this.longFeedbackText.clear();
         }
-
-        final int maxFeedbackLength = FeedbackConfiguration.getMaxFeedbackLengthStatic();
-
-        if (detailText.length() <= maxFeedbackLength) {
-            longFeedback.setText(detailText);
-            return longFeedback;
-        }
-
-        final int maxTextLength = maxFeedbackLength - LONG_FEEDBACK_TRUNCATION_MARKER.length();
-
-        longFeedback.setText(detailText.substring(0, Math.max(0, maxTextLength)) + LONG_FEEDBACK_TRUNCATION_MARKER);
-
-        return longFeedback;
     }
 
     public boolean getHasLongFeedbackText() {
@@ -276,19 +216,6 @@ public class Feedback extends DomainObject {
 
     public void setReference(String reference) {
         this.reference = reference;
-    }
-
-    public ProgrammingExerciseTestCase getTestCase() {
-        return testCaseTransient;
-    }
-
-    public void setTestCase(ProgrammingExerciseTestCase testCase) {
-        this.testCaseTransient = testCase;
-    }
-
-    public Feedback testCase(ProgrammingExerciseTestCase testCase) {
-        setTestCase(testCase);
-        return this;
     }
 
     public FeedbackSeverity getSeverity() {
@@ -412,33 +339,6 @@ public class Feedback extends DomainObject {
     }
 
     /**
-     * Checks whether the feedback was created by static code analysis
-     *
-     * @return true if it is static code analysis feedback else false
-     */
-    public boolean isStaticCodeAnalysisFeedback() {
-        return this.text != null && this.text.startsWith(STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER) && this.type == FeedbackType.AUTOMATIC;
-    }
-
-    /**
-     * Checks whether the feedback was created by a submission policy
-     *
-     * @return true if it is submission policy feedback else false
-     */
-    public boolean isSubmissionPolicyFeedback() {
-        return this.text != null && this.text.startsWith(SUBMISSION_POLICY_FEEDBACK_IDENTIFIER) && this.type == FeedbackType.AUTOMATIC;
-    }
-
-    /**
-     * Checks whether the feedback was created by an automatic test
-     *
-     * @return true if it is a test feedback else false
-     */
-    public boolean isTestFeedback() {
-        return this.type == FeedbackType.AUTOMATIC && !isStaticCodeAnalysisFeedback() && !isSubmissionPolicyFeedback();
-    }
-
-    /**
      * Checks whether the feedback was given manually by a tutor.
      * (This includes feedback that is automatically created by Athena and approved by tutors.)
      *
@@ -446,32 +346,6 @@ public class Feedback extends DomainObject {
      */
     public boolean isManualFeedback() {
         return this.type == FeedbackType.MANUAL || this.type == FeedbackType.MANUAL_UNREFERENCED;
-    }
-
-    /**
-     * Whether this is a read-only view synthesized from a result's typed automatic feedback rather than a row of the
-     * feedback table. Such views exist only to keep the JSON shape the client expects; they carry a negative
-     * (synthetic) id encoding the typed row id and its table, which is what tells them apart from persisted feedback. They
-     * must never be persisted, and never counted next to the typed rows they were derived from.
-     *
-     * @return true if this feedback is a synthesized view of a typed automatic feedback row
-     * @see de.tum.cit.aet.artemis.core.config.Constants#SYNTHETIC_FEEDBACK_ID_STRIDE
-     */
-    public boolean isSynthesizedView() {
-        return getId() != null && getId() < 0;
-    }
-
-    /**
-     * Returns the Artemis static code analysis category to which this feedback belongs. The method returns an empty
-     * String, if the feedback is not static code analysis feedback.
-     *
-     * @return The Artemis static code analysis category to which this feedback belongs
-     */
-    public String getStaticCodeAnalysisCategory() {
-        if (isStaticCodeAnalysisFeedback()) {
-            return this.getText().substring(Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER.length());
-        }
-        return "";
     }
 
     /**

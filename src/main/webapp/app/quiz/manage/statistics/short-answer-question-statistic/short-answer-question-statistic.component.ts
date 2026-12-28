@@ -1,4 +1,4 @@
-import { QuestionStatisticsChartComponent } from '../question-statistics-chart/question-statistics-chart.component';
+import { QuestionStatisticRow, QuestionStatisticsChartComponent } from '../question-statistics-chart/question-statistics-chart.component';
 import { Component, inject, signal } from '@angular/core';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
@@ -7,7 +7,7 @@ import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-quest
 import { ShortAnswerQuestionStatistic } from 'app/quiz/shared/entities/short-answer-question-statistic.model';
 import { ShortAnswerSolution } from 'app/quiz/shared/entities/short-answer-solution.model';
 import { QuizQuestionStatisticResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
-import { QuestionStatisticComponent, blueColor, greenColor } from 'app/quiz/manage/statistics/question-statistic.component';
+import { QuestionStatisticComponent } from 'app/quiz/manage/statistics/question-statistic.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { QuizStatisticsFooterComponent } from '../quiz-statistics-footer/quiz-statistics-footer.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -28,6 +28,7 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
     lettersForSolutions: number[] = [];
 
     sampleSolutions: ShortAnswerSolution[] = [];
+    readonly rows = signal<QuestionStatisticRow[]>([]);
 
     loadQuiz(quiz: QuizQuestionStatisticResponse, refresh: boolean) {
         const updatedQuestion = super.loadQuizCommon(quiz);
@@ -35,14 +36,14 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
             return;
         }
 
-        // load Layout only at the opening (not if the websocket refreshed the data)
+        // render the text only at the opening (not if the websocket refreshed the data)
         if (!refresh) {
             this.generateShortAnswerStructure();
             this.generateLettersForSolutions();
-            this.loadLayout();
         }
-        this.loadData();
         this.sampleSolutions = this.shortAnswerQuestionUtil.getSampleSolutions(this.question);
+        this.loadLayout();
+        this.loadData();
     }
 
     generateShortAnswerStructure() {
@@ -66,25 +67,14 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
     }
 
     /**
-     * build the Chart-Layout based on the Json-entity (questionStatistic)
+     * build the rows, one for each spot
      */
     loadLayout() {
-        this.resetLabelsColors();
-
-        // set label and background color based on the spots
-        this.question.spots!.forEach((_spot, i) => {
-            this.labels.push(this.getLetter(i) + '.');
-            this.solutionLabels.push(this.getLetter(i) + '.');
-            this.backgroundColors.push(blueColor);
-            this.backgroundSolutionColors.push(greenColor);
-        });
-
-        this.addLastBarLayout(this.question.spots!.length);
-        this.loadInvalidLayout(this.question.spots!);
+        this.rows.set(this.question.spots!.map((spot, i) => ({ letter: this.getLetter(i), solution: this.sampleSolutions[i]?.text, invalid: spot.invalid })));
     }
 
     /**
-     * load the Data from the Json-entity to the chart: myChart
+     * load the Data from the Json-entity
      */
     loadData() {
         this.resetData();
@@ -97,6 +87,6 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
             })!;
             this.addData(spotCounter.ratedCounter!, spotCounter.unRatedCounter!);
         });
-        this.updateData();
+        this.loadDataInDiagram();
     }
 }

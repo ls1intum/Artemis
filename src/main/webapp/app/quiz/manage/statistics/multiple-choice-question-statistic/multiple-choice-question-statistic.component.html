@@ -1,89 +1,71 @@
 @if (quizExercise()) {
     <div>
         <div class="grid grid-cols-12 gap-x-6">
-            <div class="col-span-12 md:col-span-8 md:col-start-3 text-center">
-                <h3>{{ quizExercise().title }}</h3>
-                <div class="grid grid-cols-12 gap-x-6">
-                    @if (question) {
-                        <div class="col-span-12 md:col-span-4 text-left">
-                            <h3>
-                                {{ question.title }}
-                                @if (question.invalid) {
-                                    <span class="invalid-question" jhiTranslate="artemisApp.showStatistic.invalid"></span>
-                                }
-                            </h3>
-                            <div class="markdown-preview" [jhiMarkdown]="question.text"></div>
-                            @if (question.answerOptions) {
-                                <ol type="A">
-                                    @for (answer of question.answerOptions; track answer.id) {
-                                        <li>
-                                            <span class="flex" [jhiMarkdown]="answer.text"></span>&nbsp;
-                                            @if (answer.invalid) {
-                                                <span class="invalid-question" jhiTranslate="artemisApp.showStatistic.invalid"></span>
-                                            }
-                                        </li>
-                                    }
-                                </ol>
+            <div class="col-span-12 md:col-span-8 md:col-start-3">
+                <h3 class="text-center">{{ quizExercise().title }}</h3>
+                @if (question) {
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h3>
+                            {{ question.title }}
+                            @if (question.invalid) {
+                                <span class="text-state-danger" jhiTranslate="artemisApp.showStatistic.invalid"></span>
                             }
-                        </div>
-                    }
-                    <div class="col-span-12 md:col-span-8 text-center">
-                        <p>&nbsp;</p>
-                        <div class="grid grid-cols-12 gap-x-6">
-                            <div class="col-span-12 md:col-span-7 text-left">
-                                <p id="text" class="chart-title-text">
-                                    @if (rated) {
-                                        <span jhiTranslate="artemisApp.showStatistic.questionStatistic.titleRated"></span>
-                                    }
-                                    @if (!rated) {
-                                        <span jhiTranslate="artemisApp.showStatistic.questionStatistic.titleUnrated"></span>
-                                    }
-                                </p>
-                            </div>
-                            <div class="col-span-12 md:col-span-5 text-right">
-                                <p class="chart-title-text">
-                                    <span>{{ participants }} </span><span jhiTranslate="artemisApp.showStatistic.participants"></span>
-                                </p>
-                            </div>
-                        </div>
-                        <div class="quiz-statistic-chart" style="height: 350px">
-                            <tumaet-ui-bar-chart
-                                [labels]="chartData().labels"
-                                [series]="chartData().series"
-                                [config]="chartConfig()"
-                                [ariaLabel]="
-                                    (rated ? 'artemisApp.showStatistic.questionStatistic.titleRated' : 'artemisApp.showStatistic.questionStatistic.titleUnrated') | artemisTranslate
-                                "
-                            />
-                        </div>
-                        <div class="text-center button-row">
-                            <button (click)="switchSolution()" type="button" tumAetUiButton>
-                                @if (showSolution) {
-                                    <fa-icon [icon]="faCheckCircle" />
-                                }
-                                @if (!showSolution) {
-                                    <fa-icon [icon]="faTimesCircle" />
-                                }
-                                @if (showSolution) {
-                                    <span jhiTranslate="artemisApp.showStatistic.hideSolution"></span>
-                                }
-                                @if (!showSolution) {
-                                    <span jhiTranslate="artemisApp.showStatistic.showSolution"></span>
-                                }
-                            </button>
-                            <button (click)="switchRated()" type="button" tumAetUiButton>
-                                <fa-icon [icon]="faSync" />
-                                @if (rated) {
-                                    <span jhiTranslate="artemisApp.showStatistic.switchToUnrated"></span>
-                                }
-                                @if (!rated) {
-                                    <span jhiTranslate="artemisApp.showStatistic.switchToRated"></span>
-                                }
-                            </button>
-                        </div>
-                        <p>&nbsp;</p>
+                        </h3>
+                        <span class="text-right" data-testid="quiz-statistic-participants"
+                            ><span
+                                [jhiTranslate]="rated ? 'artemisApp.showStatistic.questionStatistic.titleRated' : 'artemisApp.showStatistic.questionStatistic.titleUnrated'"
+                            ></span
+                            >, {{ participants }} <span jhiTranslate="artemisApp.showStatistic.participants"></span
+                        ></span>
                     </div>
-                </div>
+                    <div class="markdown-preview" [jhiMarkdown]="question.text"></div>
+                    <ol class="m-0 list-none p-0">
+                        @for (answer of question.answerOptions; track answer; let i = $index) {
+                            <li class="border-border grid grid-cols-1 items-center gap-x-6 gap-y-1 border-t py-2 md:grid-cols-2">
+                                <div class="flex min-w-0 gap-2">
+                                    <strong>{{ getLetter(i) }}</strong>
+                                    <span class="min-w-0 grow [&_p]:m-0" [jhiMarkdown]="answer.text"></span>
+                                    @if (answer.invalid) {
+                                        <span class="text-state-danger" jhiTranslate="artemisApp.showStatistic.invalid"></span>
+                                    } @else if (showSolution) {
+                                        <fa-icon
+                                            role="img"
+                                            [class]="answer.isCorrect ? 'text-state-success' : 'text-state-danger'"
+                                            [icon]="answer.isCorrect ? faCheckCircle : faTimesCircle"
+                                            [attr.aria-label]="
+                                                (answer.isCorrect ? 'artemisApp.showStatistic.questionStatistic.correct' : 'artemisApp.showStatistic.questionStatistic.incorrect')
+                                                    | artemisTranslate
+                                            "
+                                        />
+                                    }
+                                </div>
+                                <jhi-quiz-statistic-bar [value]="data[i]" [participants]="participants" [state]="barState(answer)" />
+                            </li>
+                        }
+                    </ol>
+                    @if (showSolution) {
+                        <p class="mt-2" jhiTranslate="artemisApp.showStatistic.questionStatistic.correctOverall" [translateValues]="{ share: correctShare }"></p>
+                    }
+                    <div class="mt-3 flex flex-wrap justify-center gap-2">
+                        <button (click)="switchSolution()" type="button" tumAetUiButton>
+                            <fa-icon [icon]="showSolution ? faCheckCircle : faTimesCircle" />
+                            @if (showSolution) {
+                                <span jhiTranslate="artemisApp.showStatistic.hideSolution"></span>
+                            } @else {
+                                <span jhiTranslate="artemisApp.showStatistic.showSolution"></span>
+                            }
+                        </button>
+                        <button (click)="switchRated()" type="button" tumAetUiButton>
+                            <fa-icon [icon]="faSync" />
+                            @if (rated) {
+                                <span jhiTranslate="artemisApp.showStatistic.switchToUnrated"></span>
+                            } @else {
+                                <span jhiTranslate="artemisApp.showStatistic.switchToRated"></span>
+                            }
+                        </button>
+                    </div>
+                    <p>&nbsp;</p>
+                }
             </div>
         </div>
         <jhi-quiz-statistics-footer />

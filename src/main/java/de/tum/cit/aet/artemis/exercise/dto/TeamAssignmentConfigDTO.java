@@ -36,16 +36,4 @@ public record TeamAssignmentConfigDTO(Long id, Integer minTeamSize, Integer maxT
     public TeamAssignmentConfigDTO withoutId() {
         return new TeamAssignmentConfigDTO(null, minTeamSize, maxTeamSize);
     }
-
-    /**
-     * Builds a transient {@link TeamAssignmentConfig} entity from this DTO (min/max team size only).
-     *
-     * @return the transient entity
-     */
-    public TeamAssignmentConfig toEntity() {
-        TeamAssignmentConfig config = new TeamAssignmentConfig();
-        config.setMinTeamSize(minTeamSize);
-        config.setMaxTeamSize(maxTeamSize);
-        return config;
-    }
 }

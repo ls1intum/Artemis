@@ -75,6 +75,7 @@ import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
@@ -478,9 +479,10 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .satisfies(sql -> assertThat(sql).doesNotContain(" join post ", ".content", ".password"));
         assertThat(page.getContent()).allSatisfy(row -> {
             var post = row.post();
-            var projected = PostResponseDTO.from(post, row.reactions());
+            var details = PostingDetailsDTO.withoutBookmarks(Map.of());
+            var projected = PostResponseDTO.from(post, row.reactions(), details);
             post.setReactions(conversationMessageRepository.findReplyParentElseThrow(post.getId()).getReactions());
-            assertThat(projected).isEqualTo(PostResponseDTO.from(post));
+            assertThat(projected).isEqualTo(PostResponseDTO.from(post, details));
             assertThat(row.reactions()).singleElement().satisfies(reaction -> {
                 assertThat(reaction.user().id()).isEqualTo(student1.getId());
                 assertThat(reaction.user().name()).isEqualTo(student1.getName());

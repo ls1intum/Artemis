@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261228155032-01-drop-allowed-number-of-attempts" author="krusche">
+        <comment>The number of allowed attempts of a quiz was always 1, and nothing ever compared the attempts of a student with it.</comment>
+        <dropColumn tableName="exercise" columnName="allowed_number_of_attempts"/>
+        <rollback>
+            <addColumn tableName="exercise">
+                <column name="allowed_number_of_attempts" type="int"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

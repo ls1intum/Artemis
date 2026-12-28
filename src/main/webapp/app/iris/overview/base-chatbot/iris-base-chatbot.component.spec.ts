@@ -3645,5 +3645,14 @@ describe('IrisBaseChatbotComponent', () => {
             const comp = createComponentWithRunState(IrisRunState.FAILED);
             expect(comp.shouldShowStatusBar()).toBe(true);
         });
+
+        it('shows a failed run in an embedded chat without messages', () => {
+            fixture.componentRef.setInput('isEmbeddedChat', true);
+            chatService.messages.next([]);
+            chatService.runInfo.next({ runId: 'run-1', state: IrisRunState.FAILED });
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelectorAll('jhi-chat-status-bar')).toHaveLength(1);
+        });
     });
 });

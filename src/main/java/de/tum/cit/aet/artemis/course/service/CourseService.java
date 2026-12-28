@@ -229,7 +229,6 @@ public class CourseService {
         }).collect(Collectors.toSet());
 
         var visibleExercises = courses.stream().flatMap(course -> course.getExercises().stream()).toList();
-        exerciseService.setAssignedTeamIds(visibleExercises, user.getId());
         visibleExercises.stream().filter(QuizExercise.class::isInstance).forEach(Exercise::filterSensitiveInformation);
 
         if (log.isDebugEnabled()) {

@@ -13,6 +13,7 @@ import { faPlusMinus } from '@fortawesome/free-solid-svg-icons/faPlusMinus';
 import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
 import { StandardizedCompetency } from 'app/atlas/shared/entities/standardized-competency.model';
 import { GraphNodeDimension } from 'app/atlas/shared/dag-graph/dag-graph.model';
+import { CourseCompetencyProgress } from 'app/openapi/model/course-competency-progress';
 
 /**
  * The available competency types (based on Bloom's Taxonomy)
@@ -76,10 +77,6 @@ export abstract class BaseCompetency implements BaseEntity {
     title?: string;
     description?: string;
     taxonomy?: CompetencyTaxonomy;
-}
-
-export interface UpdateCourseCompetencyRelationDTO {
-    newRelationType: CompetencyRelationType;
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
@@ -163,24 +160,6 @@ export interface CompetencyProgress {
     confidenceReason?: ConfidenceReason;
 }
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction. */
-export class CourseCompetencyProgress {
-    competencyId?: number;
-    numberOfStudents?: number;
-    numberOfMasteredStudents?: number;
-    averageStudentScore?: number;
-}
-
-export interface CourseCompetencyImportOptionsDTO {
-    competencyIds: number[];
-    sourceCourseId?: number;
-    importRelations: boolean;
-    importExercises: boolean;
-    importLectures: boolean;
-    referenceDate?: dayjs.Dayjs;
-    isReleaseDate?: boolean;
-}
-
 export interface CompetencyRelationDTO extends BaseEntity {
     id?: number;
     tailCompetencyId?: number;
@@ -255,11 +234,4 @@ export function compareSoftDueDate(a: CourseCompetency, b: CourseCompetency): nu
         return 1;
     }
     return 0;
-}
-
-export interface CompetencyContributionCardDTO {
-    competencyId: number;
-    title: string;
-    weight: number;
-    mastery?: number;
 }

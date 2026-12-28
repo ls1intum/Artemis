@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
+import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -51,7 +52,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
@@ -71,6 +74,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
@@ -119,6 +123,8 @@ public class CourseOverviewResource {
 
     private final CourseOverviewExerciseService courseOverviewExerciseService;
 
+    private final ExerciseService exerciseService;
+
     private final Optional<LtiApi> ltiApi;
 
     private final Optional<TutorialGroupApi> tutorialGroupApi;
@@ -130,8 +136,9 @@ public class CourseOverviewResource {
     public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
             EnrollmentService enrollmentService, CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi,
             ComplaintRepository complaintRepository, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
-            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService, Optional<LtiApi> ltiApi,
-            Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
+            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService,
+            ExerciseService exerciseService, Optional<LtiApi> ltiApi, Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository,
+            CourseConfigurationRepository courseConfigurationRepository) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authCheckService = authCheckService;
@@ -144,6 +151,7 @@ public class CourseOverviewResource {
         this.courseAvailableTabsService = courseAvailableTabsService;
         this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
         this.courseOverviewExerciseService = courseOverviewExerciseService;
+        this.exerciseService = exerciseService;
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
@@ -290,6 +298,7 @@ public class CourseOverviewResource {
         }
         Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
                 : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
+        Map<Long, Long> assignedTeamIds = exerciseService.findAssignedTeamIds(courses.stream().flatMap(course -> course.getExercises().stream()).toList(), user.getId());
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
         for (Course course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
@@ -297,7 +306,7 @@ public class CourseOverviewResource {
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
             CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
-                    unseenCounts.getOrDefault(course.getId(), 0L));
+                    unseenCounts.getOrDefault(course.getId(), 0L), assignedTeamIds);
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
@@ -375,13 +384,16 @@ public class CourseOverviewResource {
         // Each configuration owns its course key and is read only by the projection that needs it.
         OnlineCourseConfiguration onlineConfiguration = null;
         TutorialGroupsConfiguration tutorialConfiguration = null;
-        boolean presentationAssessmentsEnabled = false;
+        CourseConfiguration courseConfiguration = null;
+        CourseAthenaConfigDTO athenaConfig = null;
+        Boolean presentationAssessmentsEnabled = null;
+        CourseMemberCountsDTO memberCounts = null;
         Boolean hasTeachingMaterial = null;
         if (projection == CourseProjection.INSTRUCTOR) {
             hasTeachingMaterial = courseRepository.hasTeachingMaterial(courseId);
-            courseAthenaConfigRepository.attachTo(course);
-            courseConfigurationRepository.attachTo(course);
-            presentationAssessmentsEnabled = course.getPresentationAssessmentsEnabled();
+            athenaConfig = courseAthenaConfigRepository.findConfigOrDisabled(courseId);
+            courseConfiguration = courseConfigurationRepository.findByCourseId(courseId).orElse(null);
+            presentationAssessmentsEnabled = courseConfiguration != null && courseConfiguration.isPresentationAssessmentsEnabled();
             onlineConfiguration = ltiApi.flatMap(api -> api.findOnlineCourseConfiguration(courseId)).orElse(null);
         }
         else if (projection == CourseProjection.TUTOR) {
@@ -389,9 +401,10 @@ public class CourseOverviewResource {
         }
         if (projection != CourseProjection.STUDENT) {
             tutorialConfiguration = tutorialGroupApi.flatMap(api -> api.findConfigurationByCourseId(courseId)).orElse(null);
-            userRepository.setUserCountsForCourse(course);
+            memberCounts = userRepository.countMembersByCourseId(courseId);
         }
-        return CourseManagementDTO.of(course, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled, hasTeachingMaterial);
+        return CourseManagementDTO.of(course, courseConfiguration, athenaConfig, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled, memberCounts,
+                hasTeachingMaterial);
     }
 
     @UsageInteraction(FeatureInteraction.AUTOMATIC)

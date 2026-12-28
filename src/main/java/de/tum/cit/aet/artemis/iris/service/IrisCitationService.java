@@ -181,15 +181,16 @@ public class IrisCitationService {
     /**
      * Resolves citations from the messages, fetching the history only when the caller has not loaded it.
      *
-     * @param session the session to enrich with citation info
+     * @param session the session whose messages may contain citations
+     * @return the metadata of the cited lecture units, empty if there are none
      */
-    public void enrichSessionWithCitationInfo(IrisSession session) {
+    public List<IrisCitationMetaDTO> resolveCitationInfoFromSession(IrisSession session) {
         List<IrisMessage> messages = session.messagesIfLoaded();
         if (messages == null) {
             IrisSession sessionWithContents = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
             messages = sessionWithContents.getMessages();
         }
-        session.setCitationInfo(resolveCitationInfoFromMessages(messages));
+        return resolveCitationInfoFromMessages(messages);
     }
 
     private String stampSingleCitation(MatchResult match, Map<Long, LectureUnitIngestedVersionsDTO> ingestedVersions) {

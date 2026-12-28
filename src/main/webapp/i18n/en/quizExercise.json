@@ -148,7 +148,6 @@
             "options": "Options",
             "explanation": "Explanation",
             "randomizeQuestionOrder": "Present Questions in Random Order",
-            "allowedNumberOfAttempts": "Allowed Number Of Attempts",
             "isVisibleBeforeStart": "Is Visible Before Start",
             "isOpenForPractice": "Is Open For Practice",
             "isPlannedToStart": "Is Planned To Start",
@@ -213,9 +212,7 @@
                 "waitForStart": "Please wait.<br><br>This page will refresh automatically, when the quiz starts.",
                 "timeUntilPlannedStart": "Time until planned start:",
                 "enterPassword": "Enter the password to join the quiz:",
-                "startNow": "Start your quiz run now",
-                "noMoreAttempts": "You have already used all your allowed attempts at this quiz.",
-                "alreadyAttempted": "You have already participated in this quiz."
+                "startNow": "Start your quiz run now"
             },
             "isSaving": "Saving answers...",
             "lastSaved": "Saved",

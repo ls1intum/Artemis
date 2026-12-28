@@ -121,7 +121,7 @@ public class ProgrammingExerciseUpdateMappingService {
             programmingExerciseValidationService.checkProgrammingExerciseForError(updatedProgrammingExercise, buildConfig);
         }
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updatedProgrammingExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
         // Validate immutable fields haven't changed
         if (!Objects.equals(original.shortName(), updateDTO.shortName())) {
@@ -307,9 +307,6 @@ public class ProgrammingExerciseUpdateMappingService {
         // Update build config
         updateBuildConfig(dto.buildConfig(), buildConfig);
 
-        // Update plagiarism detection config
-        PlagiarismDetectionConfigHelper.applyToExercise(exercise, dto.plagiarismDetectionConfig());
-
         // Update grading criteria
         updateGradingCriteria(dto, exercise);
 
@@ -342,7 +339,6 @@ public class ProgrammingExerciseUpdateMappingService {
         if (dto.buildPlanConfiguration() != null) {
             buildConfig.setBuildPlanConfiguration(dto.buildPlanConfiguration());
         }
-        buildConfig.setBuildScript(null);
         buildConfig.setCheckoutSolutionRepository(dto.checkoutSolutionRepository());
         buildConfig.setTestCheckoutPath(dto.testCheckoutPath());
         buildConfig.setAssignmentCheckoutPath(dto.assignmentCheckoutPath());

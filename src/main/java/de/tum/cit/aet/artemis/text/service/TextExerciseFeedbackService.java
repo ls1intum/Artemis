@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.web.ResultWebsocketService;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
 import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
@@ -68,9 +69,11 @@ public class TextExerciseFeedbackService {
      *
      * @param participation the student participation associated with the exercise
      * @param textExercise  the text exercise
+     * @param athenaConfig  the Athena settings of the course the exam belongs to
      * @param submission    the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, TextExercise textExercise, Submission submission) {
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, TextExercise textExercise, CourseAthenaConfigDTO athenaConfig,
+            Submission submission) {
         if (this.athenaFeedbackApi.isEmpty()) {
             return;
         }
@@ -89,7 +92,7 @@ public class TextExerciseFeedbackService {
         // Capture the user on the calling (request) thread — SecurityContext is not propagated into the async executor.
         User requestingUser = userRepository.getUser();
         try {
-            scheduleFeedback(textSubmission, participation, textExercise, requestingUser);
+            scheduleFeedback(textSubmission, participation, textExercise, athenaConfig, requestingUser);
         }
         catch (BadRequestAlertException duplicateOrLimit) {
             log.debug("Skipping duplicate or rate-limited practice-exam feedback for submission {}", submission.getId());
@@ -102,9 +105,10 @@ public class TextExerciseFeedbackService {
      *
      * @param participation the student participation associated with the exercise.
      * @param textExercise  the text exercise object.
+     * @param athenaConfig  the Athena settings of the course the exercise belongs to
      * @return StudentParticipation updated text exercise for an AI assessment
      */
-    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, TextExercise textExercise) {
+    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, TextExercise textExercise, CourseAthenaConfigDTO athenaConfig) {
         if (this.athenaFeedbackApi.isPresent()) {
             AthenaFeedbackApi api = athenaFeedbackApi.get();
             api.checkRateLimitOrThrow(participation);
@@ -122,13 +126,14 @@ public class TextExerciseFeedbackService {
             }
 
             User requestingUser = userRepository.getUser();
-            scheduleFeedback(textSubmission, participation, textExercise, requestingUser);
+            scheduleFeedback(textSubmission, participation, textExercise, athenaConfig, requestingUser);
         }
         return participation;
     }
 
-    private void scheduleFeedback(TextSubmission submission, StudentParticipation participation, TextExercise exercise, User requestingUser) {
-        athenaFeedbackScheduler.schedule(submission, participation, pending -> generateAutomaticNonGradedFeedback(submission, participation, exercise, requestingUser, pending));
+    private void scheduleFeedback(TextSubmission submission, StudentParticipation participation, TextExercise exercise, CourseAthenaConfigDTO athenaConfig, User requestingUser) {
+        athenaFeedbackScheduler.schedule(submission, participation,
+                pending -> generateAutomaticNonGradedFeedback(submission, participation, exercise, athenaConfig, requestingUser, pending));
     }
 
     /**
@@ -138,18 +143,19 @@ public class TextExerciseFeedbackService {
      * @param textSubmission  the text submission associated with the student participation.
      * @param participation   the student participation associated with the exercise.
      * @param textExercise    the text exercise object.
+     * @param athenaConfig    the Athena settings of the course the exercise belongs to
      * @param requestingUser  the user that requested the feedback generation
      * @param automaticResult the durable reservation owned by this worker
      */
-    private void generateAutomaticNonGradedFeedback(TextSubmission textSubmission, StudentParticipation participation, TextExercise textExercise, User requestingUser,
-            Result automaticResult) {
+    private void generateAutomaticNonGradedFeedback(TextSubmission textSubmission, StudentParticipation participation, TextExercise textExercise,
+            CourseAthenaConfigDTO athenaConfig, User requestingUser, Result automaticResult) {
         log.debug("Using athena to generate (text exercise) feedback request: {}", textExercise.getId());
 
         try {
             log.debug("Submission id: {}", textSubmission.getId());
 
             AthenaFeedbackApi api = athenaFeedbackApi.orElseThrow(() -> new ApiProfileNotPresentException(AthenaFeedbackApi.class, MODULE_FEATURE_ATHENA));
-            var athenaResponse = api.getTextFeedbackSuggestions(textExercise, textSubmission, false, requestingUser);
+            var athenaResponse = api.getTextFeedbackSuggestions(textExercise, athenaConfig, textSubmission, false, requestingUser);
 
             Set<TextBlock> textBlocks = new HashSet<>();
             List<Feedback> feedbacks = new ArrayList<>();

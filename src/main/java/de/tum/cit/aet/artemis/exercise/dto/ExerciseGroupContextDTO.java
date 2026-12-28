@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -74,16 +75,17 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
         /**
          * Maps an exam to the context the exercise pages read.
          *
-         * @param exam the exam, with its eager course loaded
+         * @param exam         the exam, with its eager course loaded
+         * @param athenaConfig the Athena settings of the exam's course, or {@code null} if the response does not report them
          * @return the exam context
          */
-        public static ExamContextDTO of(Exam exam) {
+        public static ExamContextDTO of(Exam exam, @Nullable CourseAthenaConfigDTO athenaConfig) {
             return new ExamContextDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.isExamWithAttendanceCheck(), exam.getNumberOfCorrectionRoundsInExam(),
                     exam.getNumberOfExercisesInExam(), exam.getVisibleDate(), exam.getStartDate(), exam.getEndDate(), exam.getPublishResultsDate(),
                     exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getExamSummaryPublicationDate(), exam.getExampleSolutionPublicationDate(),
                     exam.getGracePeriod(), exam.getWorkingTime(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(), exam.getStartText(), exam.getEndText(),
                     exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(), exam.getExamArchivePath(),
-                    ExerciseCourseDTO.of(exam.getCourse()));
+                    ExerciseCourseDTO.of(exam.getCourse(), athenaConfig));
         }
     }
 
@@ -91,13 +93,14 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
      * Maps an exercise group to the context the exercise pages read.
      *
      * @param exerciseGroup the exercise group, with its eager exam loaded, may be {@code null} for a course exercise
+     * @param athenaConfig  the Athena settings of the exam's course, or {@code null} if the response does not report them
      * @return the exercise group context, or {@code null} for a course exercise
      */
-    public static @Nullable ExerciseGroupContextDTO of(@Nullable ExerciseGroup exerciseGroup) {
+    public static @Nullable ExerciseGroupContextDTO of(@Nullable ExerciseGroup exerciseGroup, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (exerciseGroup == null) {
             return null;
         }
-        ExamContextDTO exam = exerciseGroup.getExam() == null ? null : ExamContextDTO.of(exerciseGroup.getExam());
+        ExamContextDTO exam = exerciseGroup.getExam() == null ? null : ExamContextDTO.of(exerciseGroup.getExam(), athenaConfig);
         return new ExerciseGroupContextDTO(exerciseGroup.getId(), exerciseGroup.getTitle(), exerciseGroup.getIsMandatory(), exam);
     }
 }

@@ -99,7 +99,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
-    void testSetExamProperties() {
+    void testCountUsersAndParticipations() {
         StudentParticipation studentParticipation = new StudentParticipation();
         studentParticipation.setTestRun(true);
         QuizExercise exercise = new QuizExercise();
@@ -109,20 +109,19 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
         exerciseInExerciseGroup1 = exerciseRepository.save(exercise);
         studentParticipationRepository.save(studentParticipation);
 
-        examService.setExamProperties(exam1);
+        var counts = examService.countUsersAndParticipations(exam1);
 
-        assertThat(exercise.getTestRunParticipationsExist()).isTrue();
-        assertThat(exercise.getNumberOfParticipations()).isZero();
+        assertThat(counts.quizExercisesWithTestRun()).containsExactly(exercise.getId());
+        assertThat(counts.participations()).containsEntry(exercise.getId(), 0L);
 
         var graded = new StudentParticipation();
         graded.setExercise(exercise);
         studentParticipationRepository.save(graded);
         exercise.setStudentParticipations(Set.of(studentParticipation, graded));
-        examService.setExamProperties(exam1);
-        assertThat(exercise.getNumberOfParticipations()).isOne();
-        assertThat(exercise.getTestRunParticipationsExist()).isTrue();
-        assertThat(exam1.getNumberOfExamUsers()).isNotNull();
-        assertThat(exam1.getNumberOfExamUsers()).isZero();
+        counts = examService.countUsersAndParticipations(exam1);
+        assertThat(counts.participations()).containsEntry(exercise.getId(), 1L);
+        assertThat(counts.quizExercisesWithTestRun()).containsExactly(exercise.getId());
+        assertThat(counts.examUsers()).isZero();
     }
 
     @Test
@@ -314,8 +313,6 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
         exam.setEndDate(ZonedDateTime.now().plusDays(2));
         exam.setNumberOfCorrectionRoundsInExam(1);
         exam.setModuleNumber("IN0001");
-        exam.setNumberOfExamUsers(10L);
-        assertThat(exam.getNumberOfExamUsers()).isEqualTo(10);
         assertThat(exam.getModuleNumber()).isEqualTo("IN0001");
         return exam;
     }

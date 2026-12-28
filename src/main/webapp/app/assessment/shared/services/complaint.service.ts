@@ -317,7 +317,7 @@ export class ComplaintService {
     }
 
     /**
-     * Converts a feedback of a complaint's result like every other feedback from the server, including the test case it names.
+     * Converts a feedback of a complaint's result like every other feedback from the server.
      */
     private convertFeedbackFromServer(feedback: ComplaintFeedback): Feedback {
         return convertFeedbackFromServer({
@@ -330,7 +330,6 @@ export class ComplaintService {
             positive: feedback.positive,
             type: feedback.type && feedbackTypeByResponse[feedback.type],
             visibility: feedback.visibility && visibilityByResponse[feedback.visibility],
-            testCaseName: feedback.testCaseName,
             gradingInstruction: feedback.gradingInstruction,
         });
     }

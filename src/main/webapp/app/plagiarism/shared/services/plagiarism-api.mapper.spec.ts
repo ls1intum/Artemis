@@ -85,7 +85,7 @@ describe('Plagiarism API mapper', () => {
         const plagiarismCase = toPlagiarismCaseFromDetail({
             id: 1,
             exercise: { id: 3, title: 'Exam text', type: 'text', examId: 4, examTitle: 'Exam', dueDate: '2026-11-01T10:00:00Z' },
-            student: { id: 7, login: 'student', name: 'Student', visibleRegistrationNumber: '123' },
+            student: { id: 7, login: 'student', name: 'Student' },
             post: { id: 9, creationDate: '2026-11-02T10:00:00Z' },
             verdict: 'WARNING',
             verdictMessage: 'Do not do this again',
@@ -97,9 +97,9 @@ describe('Plagiarism API mapper', () => {
         });
 
         expect(plagiarismCase.exercise).toEqual(expect.objectContaining({ id: 3, examId: 4, examTitle: 'Exam', dueDate: '2026-11-01T10:00:00Z' }));
-        expect(plagiarismCase.student).toEqual({ id: 7, login: 'student', name: 'Student', visibleRegistrationNumber: '123' });
+        expect(plagiarismCase.student).toEqual({ id: 7, login: 'student', name: 'Student' });
         expect(plagiarismCase.post).toEqual({ id: 9, creationDate: '2026-11-02T10:00:00Z' });
-        expect(plagiarismCase.verdictBy).toEqual({ id: 8, login: undefined, name: undefined, visibleRegistrationNumber: undefined });
+        expect(plagiarismCase.verdictBy).toEqual({ id: 8, login: undefined, name: undefined });
         expect(plagiarismCase.verdictMessage).toBe('Do not do this again');
         expect(plagiarismCase.plagiarismSubmissions).toEqual([{ id: 11, submissionId: 21, studentLogin: undefined, size: 30, score: 75, plagiarismComparison: undefined }]);
     });
@@ -116,7 +116,7 @@ describe('Plagiarism API mapper', () => {
             verdict: PlagiarismVerdict.POINT_DEDUCTION,
             verdictMessage: undefined,
             verdictPointDeduction: 30,
-            verdictBy: { id: 8, login: undefined, name: 'Instructor', visibleRegistrationNumber: undefined },
+            verdictBy: { id: 8, login: undefined, name: 'Instructor' },
             verdictDate: '2026-11-03T10:00:00Z',
         });
     });

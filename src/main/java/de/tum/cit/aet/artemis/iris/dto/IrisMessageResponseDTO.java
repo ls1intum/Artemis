@@ -28,12 +28,23 @@ public record IrisMessageResponseDTO(@Nullable Long id, @Nullable ZonedDateTime 
      * @return the corresponding response DTO
      */
     public static IrisMessageResponseDTO of(IrisMessage message) {
+        return of(message, null);
+    }
+
+    /**
+     * Creates a response DTO for a message that the client just sent.
+     *
+     * @param message               the message entity to convert
+     * @param messageDifferentiator the value from the request with which the client recognizes its own message
+     * @return the corresponding response DTO
+     */
+    public static IrisMessageResponseDTO of(IrisMessage message, @Nullable Integer messageDifferentiator) {
         var content = message.getContent();
         List<IrisMessageContentResponseDTO> contentDTOs = content == null ? List.of() : content.stream().map(IrisMessageContentResponseDTO::of).toList();
         var activities = message.getToolActivity();
         var finalResult = Boolean.TRUE.equals(message.getIntermediate()) ? Boolean.FALSE : null;
         return new IrisMessageResponseDTO(message.getId(), message.getSentAt(), message.getHelpful(), message.getSender(), message.getOrigin(), message.getProactiveOutcome(),
-                message.getProactiveEpisodeId(), contentDTOs, activities == null || activities.isEmpty() ? null : activities, message.getMessageDifferentiator(), finalResult);
+                message.getProactiveEpisodeId(), contentDTOs, activities == null || activities.isEmpty() ? null : activities, messageDifferentiator, finalResult);
     }
 
     /**

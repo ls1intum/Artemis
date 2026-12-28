@@ -89,10 +89,13 @@ public class ExerciseEditorSyncService {
      * @param exerciseVersionId the id of the newly created exercise version
      * @param author            the author of the new version
      * @param changedFields     the changed metadata fields compared to the previous version
+     * @param clientSessionId   (optional) the session of the client that saved this version, so that client can filter the
+     *                              alert out again. Passed in for the same reason as in {@link #broadcastNewCommitAlert}.
      */
-    public void broadcastNewExerciseVersionAlert(@NonNull Long exerciseId, @NonNull Long exerciseVersionId, @NonNull User author, @NonNull Set<String> changedFields) {
+    public void broadcastNewExerciseVersionAlert(@NonNull Long exerciseId, @NonNull Long exerciseVersionId, @NonNull User author, @NonNull Set<String> changedFields,
+            @Nullable String clientSessionId) {
         ExerciseNewVersionAlertDTO payload = new ExerciseNewVersionAlertDTO(ExerciseEditorSyncEventType.NEW_EXERCISE_VERSION_ALERT, ExerciseEditorSyncTarget.EXERCISE_METADATA,
-                exerciseVersionId, new UserPublicInfoDTO(author), changedFields, getClientSessionId(), Instant.now().toEpochMilli());
+                exerciseVersionId, new UserPublicInfoDTO(author), changedFields, clientSessionId, Instant.now().toEpochMilli());
         websocketMessagingService.sendMessage(EDITOR_SYNCHRONIZATION.at(exerciseId), payload).exceptionally(exception -> {
             log.warn("Cannot send new exercise version alert for exercise {}", exerciseId, exception);
             return null;

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +57,6 @@ class FileUploadApiTest extends AbstractSpringIntegrationIndependentTest {
         // compare the imported exercise with itself.
         FileUploadExercise newExercise = new FileUploadExercise();
         newExercise.setCourse(targetCourse);
-        newExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
         newExercise.setTitle(sourceExercise.getTitle());
         newExercise.setMaxPoints(sourceExercise.getMaxPoints());
         newExercise.setBonusPoints(sourceExercise.getBonusPoints());

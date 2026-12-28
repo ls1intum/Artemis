@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository;
@@ -159,10 +160,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
     void testCreateTextExerciseIgnoresVariantGroupInBody(boolean intoSourceCourse) throws Exception {
         TextExercise member = groupedTextExercise();
         TextExercise newExercise = TextExerciseFactory.generateTextExercise(RELEASE, DUE, ASSESSMENT_DUE, target(intoSourceCourse));
-        newExercise.setChannelName("text-variant-create");
 
-        var created = request.postWithResponseBody("/api/text/text-exercises", withVariantGroup(UpdateTextExerciseDTO.of(newExercise)), TextExerciseResponseDTO.class,
-                HttpStatus.CREATED);
+        var created = request.postWithResponseBody("/api/text/text-exercises", withVariantGroup(UpdateTextExerciseDTO.of(newExercise, channelNamed("text-variant-create"))),
+                TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(created.id());
         assertGroupMembers(group, member);
@@ -191,10 +191,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         // The exercise the import dialog posts back: the loaded source with the target course and the edited values.
         source.setCourse(target(intoSourceCourse));
         source.setTitle("Imported text variant");
-        source.setChannelName("text-variant-import");
 
-        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateTextExerciseDTO.of(source)),
-                TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId,
+                withVariantGroup(UpdateTextExerciseDTO.of(source, channelNamed("text-variant-import"))), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());
         assertGroupMemberIds(group, sourceId);
@@ -206,10 +205,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
     void testCreateModelingExerciseIgnoresVariantGroupInBody(boolean intoSourceCourse) throws Exception {
         TextExercise member = groupedTextExercise();
         ModelingExercise newExercise = ModelingExerciseFactory.generateModelingExercise(RELEASE, DUE, ASSESSMENT_DUE, DiagramType.ClassDiagram, target(intoSourceCourse));
-        newExercise.setChannelName("modeling-variant-create");
 
-        var created = request.postWithResponseBody("/api/modeling/modeling-exercises", withVariantGroup(UpdateModelingExerciseDTO.of(newExercise)),
-                ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var created = request.postWithResponseBody("/api/modeling/modeling-exercises",
+                withVariantGroup(UpdateModelingExerciseDTO.of(newExercise, channelNamed("modeling-variant-create"))), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(created.id());
         assertGroupMembers(group, member);
@@ -224,10 +222,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         long sourceId = source.getId();
         source.setCourse(target(intoSourceCourse));
         source.setTitle("Imported modeling variant");
-        source.setChannelName("modeling-variant-import");
 
-        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateModelingExerciseDTO.of(source)),
-                ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId,
+                withVariantGroup(UpdateModelingExerciseDTO.of(source, channelNamed("modeling-variant-import"))), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());
         assertGroupMemberIds(group, sourceId);
@@ -239,10 +236,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
     void testCreateFileUploadExerciseIgnoresVariantGroupInBody(boolean intoSourceCourse) throws Exception {
         TextExercise member = groupedTextExercise();
         FileUploadExercise newExercise = FileUploadExerciseFactory.generateFileUploadExercise(RELEASE, DUE, ASSESSMENT_DUE, "pdf", target(intoSourceCourse));
-        newExercise.setChannelName("upload-variant-create");
 
-        var created = request.postWithResponseBody("/api/fileupload/file-upload-exercises", withVariantGroup(fileUploadInput(newExercise, target(intoSourceCourse))),
-                FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        var created = request.postWithResponseBody("/api/fileupload/file-upload-exercises",
+                withVariantGroup(fileUploadInput(newExercise, "upload-variant-create", target(intoSourceCourse))), FileUploadExerciseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(created.id());
         assertGroupMembers(group, member);
@@ -255,10 +251,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         FileUploadExercise source = fileUploadExerciseUtilService.addFileUploadExercise(course, RELEASE, null, DUE, ASSESSMENT_DUE);
         assign(source, group);
         source.setTitle("Imported upload variant");
-        source.setChannelName("upload-variant-import");
 
         var imported = request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + source.getId(),
-                withVariantGroup(fileUploadInput(source, target(intoSourceCourse))), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+                withVariantGroup(fileUploadInput(source, "upload-variant-import", target(intoSourceCourse))), FileUploadExerciseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());
         assertGroupMemberIds(group, source.getId());
@@ -275,10 +270,9 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         TextExercise member = groupedTextExercise();
         Course target = target(intoSourceCourse);
         QuizExercise newQuiz = quizWithOneQuestion(target, QuizMode.SYNCHRONIZED);
-        newQuiz.setChannelName("quiz-variant-create");
 
-        var created = request.postWithMultipartFiles("/api/quiz/courses/" + target.getId() + "/quiz-exercises", withVariantGroup(QuizExerciseCreateDTO.of(newQuiz)), "exercise",
-                null, QuizExerciseDetailsDTO.class, HttpStatus.CREATED);
+        var created = request.postWithMultipartFiles("/api/quiz/courses/" + target.getId() + "/quiz-exercises",
+                withVariantGroup(QuizExerciseCreateDTO.of(newQuiz, "quiz-variant-create")), "exercise", null, QuizExerciseDetailsDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(created.quizExercise().id());
         assertGroupMembers(group, member);
@@ -440,9 +434,13 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         request.restoreSecurityContext();
     }
 
-    private static FileUploadExerciseInputDTO fileUploadInput(FileUploadExercise exercise, Course target) {
-        return new FileUploadExerciseInputDTO(null, exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(), Set.of(),
-                exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getMode(), null,
+    private static ExerciseSettingsDTO channelNamed(String channelName) {
+        return ExerciseSettingsDTO.NONE.withChannelName(channelName);
+    }
+
+    private static FileUploadExerciseInputDTO fileUploadInput(FileUploadExercise exercise, String channelName, Course target) {
+        return new FileUploadExerciseInputDTO(null, exercise.getTitle(), channelName, exercise.getShortName(), exercise.getProblemStatement(), Set.of(), exercise.getDifficulty(),
+                exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getMode(), null,
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                 exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), exercise.getFilePattern(), target.getId(), null, null, null, null);

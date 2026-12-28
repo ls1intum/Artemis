@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -224,9 +225,10 @@ public abstract class ExerciseWithSubmissionsExportService {
      * record its REST endpoints return, so the exported JSON keeps the field names the import and the clients read.
      *
      * @param exercise the exercise that is exported
+     * @param settings its team assignment and plagiarism detection settings, which are stored outside the exercise
      * @return the entity-free exercise details
      */
-    protected abstract Record exerciseDetailsForExport(Exercise exercise);
+    protected abstract Record exerciseDetailsForExport(Exercise exercise, ExerciseSettingsDTO settings);
 
     /**
      * Exports the exercise details as json file.
@@ -242,9 +244,8 @@ public abstract class ExerciseWithSubmissionsExportService {
         var exerciseDetailsExportPath = exportDir.resolve(cleanExerciseDetailsFileName);
         // The exported details report the team assignment and the plagiarism detection configuration, which an exercise does
         // not carry by itself.
-        teamAssignmentConfigRepository.attachTo(exercise);
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-        pathsToBeZipped.add(FileUtil.writeObjectToJsonFile(exerciseDetailsForExport(exercise), this.objectMapper, exerciseDetailsExportPath));
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exercise), plagiarismDetectionConfigRepository.loadFor(exercise.getId()), null);
+        pathsToBeZipped.add(FileUtil.writeObjectToJsonFile(exerciseDetailsForExport(exercise, settings), this.objectMapper, exerciseDetailsExportPath));
     }
 
     protected Path exportExerciseWithSubmissions(Exercise exercise, SubmissionExportOptionsDTO optionsDTO, Path exportDir, List<String> exportErrors,

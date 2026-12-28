@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -14,12 +15,14 @@ import tools.jackson.databind.annotation.JsonSerialize;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
@@ -82,18 +85,18 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
     /**
      * Converts a {@link Result} into a {@link ProgrammingParticipationLatestResultDTO}.
      *
-     * @param result the result to convert (may be {@code null})
+     * @param result   the result to convert (may be {@code null})
+     * @param feedback the feedback items that the viewer may see, {@code null} when they are not loaded
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
-    public static ProgrammingParticipationLatestResultDTO of(Result result) {
+    public static ProgrammingParticipationLatestResultDTO of(Result result, @Nullable List<FeedbackItemDTO> feedback) {
         if (result == null) {
             return null;
         }
         // Hibernate.isInitialized(null) is true, so every guard needs its own null check.
         var submissionEntity = result.getSubmission();
         SubmissionRefDTO submissionDTO = submissionEntity != null && Hibernate.isInitialized(submissionEntity) ? SubmissionRefDTO.of(submissionEntity) : null;
-        var feedbacks = result.getFeedbacks();
-        List<FeedbackRefDTO> feedbackDTOs = feedbacks != null && Hibernate.isInitialized(feedbacks) ? feedbacks.stream().map(FeedbackRefDTO::of).toList() : null;
+        List<FeedbackRefDTO> feedbackDTOs = feedback == null ? null : feedback.stream().map(FeedbackRefDTO::of).toList();
         var assessorEntity = result.getAssessor();
         UserNameDTO assessor = assessorEntity != null && Hibernate.isInitialized(assessorEntity) ? UserNameDTO.of(assessorEntity) : null;
         AssessmentNoteDTO assessmentNote = AssessmentNoteDTO.of(result.getAssessmentNote());
@@ -149,18 +152,14 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
             implements Serializable {
 
         /**
-         * Converts a {@link Feedback} into a {@link FeedbackRefDTO}.
+         * Converts a feedback item into a {@link FeedbackRefDTO}.
          *
-         * @param feedback the feedback to convert
+         * @param item the feedback item to convert
          * @return the converted DTO
          */
-        public static FeedbackRefDTO of(Feedback feedback) {
-            var testCase = feedback.getTestCase();
-            var gradingInstruction = feedback.getGradingInstruction();
-            return new FeedbackRefDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                    feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(),
-                    testCase != null && Hibernate.isInitialized(testCase) ? TestCaseRefDTO.of(testCase) : null,
-                    gradingInstruction != null && Hibernate.isInitialized(gradingInstruction) ? GradingInstructionRefDTO.of(gradingInstruction) : null);
+        public static FeedbackRefDTO of(FeedbackItemDTO item) {
+            return new FeedbackRefDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(), item.type(),
+                    item.visibility(), TestCaseRefDTO.of(item.testCase()), GradingInstructionRefDTO.of(item.gradingInstruction()));
         }
     }
 
@@ -169,9 +168,8 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * <p>
      * This is deliberately not {@link ResultDTO.TestCaseDTO}, which carries only {@code id} and {@code testName}:
      * except for the tasks and the exercise, this route has always contained every property of
-     * {@link ProgrammingExerciseTestCase}. {@code testName} is nulled by
-     * {@code Result.createFilteredFeedbacks} when the exercise hides test names from students, which is a value
-     * change rather than a key change and therefore reproduced by mapping whatever the filtered entity holds.
+     * {@link ProgrammingExerciseTestCase}. {@code testName} is empty when the exercise hides test names from
+     * students, see {@link FeedbackItemDTO#filterForStudents}.
      *
      * @param id              the test case id
      * @param testName        the name of the test case; {@code null} when hidden from students
@@ -187,17 +185,17 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
             ProgrammingExerciseTestCaseType type) implements Serializable {
 
         /**
-         * Converts a {@link ProgrammingExerciseTestCase} into a {@link TestCaseRefDTO}.
+         * Converts the test case of a feedback item into a {@link TestCaseRefDTO}.
          *
          * @param testCase the test case to convert (may be {@code null})
          * @return the converted DTO, or {@code null} if the input was {@code null}
          */
-        public static TestCaseRefDTO of(ProgrammingExerciseTestCase testCase) {
+        public static TestCaseRefDTO of(FeedbackDTO.@Nullable TestCaseDTO testCase) {
             if (testCase == null) {
                 return null;
             }
-            return new TestCaseRefDTO(testCase.getId(), testCase.getTestName(), testCase.getWeight(), testCase.isActive(), testCase.getVisibility(), testCase.getBonusMultiplier(),
-                    testCase.getBonusPoints(), testCase.getType());
+            return new TestCaseRefDTO(testCase.id(), testCase.testName(), testCase.weight(), testCase.active(), testCase.visibility(), testCase.bonusMultiplier(),
+                    testCase.bonusPoints(), testCase.type());
         }
     }
 
@@ -220,17 +218,17 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
     public record GradingInstructionRefDTO(Long id, double credits, String gradingScale, String instructionDescription, String feedback, int usageCount) implements Serializable {
 
         /**
-         * Converts a {@link GradingInstruction} into a {@link GradingInstructionRefDTO}.
+         * Converts the grading instruction of a feedback item into a {@link GradingInstructionRefDTO}.
          *
          * @param gradingInstruction the grading instruction to convert (may be {@code null})
          * @return the converted DTO, or {@code null} if the input was {@code null}
          */
-        public static GradingInstructionRefDTO of(GradingInstruction gradingInstruction) {
+        public static GradingInstructionRefDTO of(@Nullable GradingInstructionDTO gradingInstruction) {
             if (gradingInstruction == null) {
                 return null;
             }
-            return new GradingInstructionRefDTO(gradingInstruction.getId(), gradingInstruction.getCredits(), gradingInstruction.getGradingScale(),
-                    gradingInstruction.getInstructionDescription(), gradingInstruction.getFeedback(), gradingInstruction.getUsageCount());
+            return new GradingInstructionRefDTO(gradingInstruction.id(), gradingInstruction.credits(), gradingInstruction.gradingScale(),
+                    gradingInstruction.instructionDescription(), gradingInstruction.feedback(), gradingInstruction.usageCount());
         }
     }
 
@@ -313,7 +311,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * <p>
      * Two entity properties are deliberately absent, because the entity payload did not carry them either:
      * {@code submissions} is a lazy collection that this route never initializes (and re-emitting it would repeat the
-     * submission subtree), and {@code submissionCount} is a transient that only the participation dashboards set.
+     * submission subtree), and the number of submissions is only reported by the participation dashboards.
      *
      * @param id                           the participation id
      * @param type                         the constant discriminator, e.g. {@code "programming"}
@@ -416,27 +414,25 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * ({@code ltiCreated}, {@code resetDate}, {@code selectedLLMUsage} and its timestamp)
      * moved off the entity into their own tables (#13546) and left the wire with them.
      *
-     * @param id                        the user id
-     * @param login                     the login
-     * @param name                      the display name, i.e. first and last name
-     * @param firstName                 the first name
-     * @param lastName                  the last name
-     * @param email                     the email address
-     * @param imageUrl                  the profile picture URL
-     * @param langKey                   the preferred language
-     * @param activated                 whether the account is activated
-     * @param deleted                   whether the account is soft-deleted
-     * @param internal                  whether the account is managed by Artemis rather than by an external system
-     * @param testUser                  whether this is a test user
-     * @param bot                       whether this is the Iris bot account
-     * @param participantIdentifier     the login, under the name the participant interface uses
-     * @param visibleRegistrationNumber the registration number, when a caller was allowed to unmask it
-     * @param createdDate               when the account was created
+     * @param id                    the user id
+     * @param login                 the login
+     * @param name                  the display name, i.e. first and last name
+     * @param firstName             the first name
+     * @param lastName              the last name
+     * @param email                 the email address
+     * @param imageUrl              the profile picture URL
+     * @param langKey               the preferred language
+     * @param activated             whether the account is activated
+     * @param deleted               whether the account is soft-deleted
+     * @param internal              whether the account is managed by Artemis rather than by an external system
+     * @param testUser              whether this is a test user
+     * @param bot                   whether this is the Iris bot account
+     * @param participantIdentifier the login, under the name the participant interface uses
+     * @param createdDate           when the account was created
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ParticipantRefDTO(Long id, String login, String name, String firstName, String lastName, String email, String imageUrl, String langKey, boolean activated,
-            boolean deleted, boolean internal, boolean testUser, boolean bot, String participantIdentifier, String visibleRegistrationNumber, Instant createdDate)
-            implements Serializable {
+            boolean deleted, boolean internal, boolean testUser, boolean bot, String participantIdentifier, Instant createdDate) implements Serializable {
 
         /**
          * Converts a {@link User} into a {@link ParticipantRefDTO}.
@@ -450,7 +446,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
             }
             return new ParticipantRefDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), user.getEmail(), user.getImageUrl(),
                     user.getLangKey(), user.getActivated(), user.isDeleted(), user.isInternal(), user.isTestUser(), user.isBot(), user.getParticipantIdentifier(),
-                    user.getVisibleRegistrationNumber(), user.getCreatedDate());
+                    user.getCreatedDate());
         }
     }
 

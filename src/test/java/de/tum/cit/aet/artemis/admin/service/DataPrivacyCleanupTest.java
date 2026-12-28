@@ -186,8 +186,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         StudentParticipation heldParticipation = participationUtilService.createAndSaveParticipationForExercise(heldCourse.getExercises().iterator().next(),
                 TEST_PREFIX + "student1");
         attachConfig(heldCourse, now.minusDays(40), null);
-        heldCourse.getCourseConfiguration().setDataRetentionHold(true);
-        courseUtilService.saveWithConfigurations(heldCourse);
+        courseConfigurationRepository.updateDataRetentionHold(heldCourse.getId(), true);
 
         // The count preview and the actual selection must agree (both derive from findCoursesDueForReset).
         List<Course> dueForReset = courseDataRetentionService.findCoursesDueForReset();
@@ -341,8 +340,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         CourseConfiguration configuration = new CourseConfiguration();
         configuration.setCourse(course);
         configuration.setGradeRelevant(false);
-        course.setCourseConfiguration(configuration);
-        course = courseUtilService.saveWithConfigurations(course);
+        course = courseUtilService.saveWithConfiguration(course, configuration);
         long courseId = course.getId();
         // so getInstructors() finds an eligible instructor: enrollment is a course role
         userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), course, CourseRole.INSTRUCTOR);
@@ -511,14 +509,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         course.setStartDate(endDate.minusMonths(3));
         course.setEndDate(endDate);
         course.setTestCourse(testCourse);
-        if (gradeRelevant != null || warnedDate != null) {
-            CourseConfiguration configuration = new CourseConfiguration();
-            configuration.setCourse(course);
-            configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
-            configuration.setResetWarningSentDate(warnedDate);
-            course.setCourseConfiguration(configuration);
-        }
-        return courseUtilService.saveWithConfigurations(course);
+        CourseConfiguration configuration = new CourseConfiguration();
+        configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
+        configuration.setResetWarningSentDate(warnedDate);
+        return courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     /**
@@ -536,9 +530,8 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         configuration.setGradeRelevant(false);
         configuration.setResetWarningSentDate(warnedDate);
         configuration.setStudentDataResetDate(resetDate);
-        course.setCourseConfiguration(configuration);
         course.setEndDate(endDate);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     private User notEnrolledUser(String login, Instant lastLoginDate) {

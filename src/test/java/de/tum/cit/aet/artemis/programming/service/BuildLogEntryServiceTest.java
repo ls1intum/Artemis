@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 
 class BuildLogEntryServiceTest extends AbstractProgrammingIntegrationIndependentTest {
 
@@ -342,16 +342,16 @@ class BuildLogEntryServiceTest extends AbstractProgrammingIntegrationIndependent
         assertThat(result).isEmpty();
     }
 
-    private List<BuildLogEntry> convertToBuildLogs(String... content) {
+    private List<BuildLogLine> convertToBuildLogs(String... content) {
         return convertToBuildLogs(Arrays.stream(content));
     }
 
-    private List<BuildLogEntry> convertToBuildLogs(String content) {
+    private List<BuildLogLine> convertToBuildLogs(String content) {
         return convertToBuildLogs(content.lines().map(String::strip));
     }
 
-    private List<BuildLogEntry> convertToBuildLogs(Stream<String> content) {
-        return content.map(text -> new BuildLogEntry(ZonedDateTime.now(), text)).collect(Collectors.toCollection(ArrayList::new));
+    private List<BuildLogLine> convertToBuildLogs(Stream<String> content) {
+        return content.map(text -> new BuildLogLine(ZonedDateTime.now(), text)).collect(Collectors.toCollection(ArrayList::new));
     }
 
 }

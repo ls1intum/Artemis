@@ -19,10 +19,10 @@ public record CompetencyExerciseLinkResponseDTO(@Schema(requiredMode = Schema.Re
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean generatedByAi, @Nullable ExerciseForCompetencyDTO exercise) {
 
     @Nullable
-    public static CompetencyExerciseLinkResponseDTO of(@Nullable CompetencyExerciseLink link) {
+    public static CompetencyExerciseLinkResponseDTO of(@Nullable CompetencyExerciseLink link, LearningObjectStatesDTO states) {
         if (link == null) {
             return null;
         }
-        return new CompetencyExerciseLinkResponseDTO(link.getWeight(), link.isGeneratedByAi(), ExerciseForCompetencyDTO.of(link.getExercise()));
+        return new CompetencyExerciseLinkResponseDTO(link.getWeight(), link.isGeneratedByAi(), ExerciseForCompetencyDTO.of(link.getExercise(), states.assignedTeamIds()));
     }
 }

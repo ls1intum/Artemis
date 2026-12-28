@@ -335,7 +335,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     void getCurrent_invokesCitationService() throws Exception {
         request.postWithResponseBody(currentUrl(IrisChatMode.COURSE_CHAT, course.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.OK);
 
-        verify(irisCitationService).enrichSessionWithCitationInfo(any());
+        verify(irisCitationService).resolveCitationInfoFromSession(any());
     }
 
     @Test
@@ -357,7 +357,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     void createSession_doesNotInvokeCitationService() throws Exception {
         request.postWithResponseBody(createUrl(course.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.CREATED);
 
-        verify(irisCitationService, never()).enrichSessionWithCitationInfo(any());
+        verify(irisCitationService, never()).resolveCitationInfoFromSession(any());
     }
 
     // =========================================================================

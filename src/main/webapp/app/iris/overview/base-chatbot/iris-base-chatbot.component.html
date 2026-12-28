@@ -485,6 +485,8 @@
                         <div class="stream-exchange-spacer" aria-hidden="true" [style.height.px]="exchangeSpacerPx()"></div>
                     </div>
                 </div>
+            } @else if (shouldShowStatusBar()) {
+                <jhi-chat-status-bar [runInfo]="runInfo()" />
             }
             @if (!messages()?.length && !liveAssistantDraft() && !isEmbeddedChat()) {
                 <div class="empty-chat-message">

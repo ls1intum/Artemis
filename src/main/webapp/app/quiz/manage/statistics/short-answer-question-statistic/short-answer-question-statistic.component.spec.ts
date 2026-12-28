@@ -142,17 +142,22 @@ describe('QuizExercise Short Answer Question Statistic Component', () => {
     });
 
     describe('loadLayout', () => {
-        it('should call functions from loadLayout', () => {
-            const resetLabelsSpy = vi.spyOn(comp, 'resetLabelsColors');
-            const addLastBarSpy = vi.spyOn(comp, 'addLastBarLayout');
-            const loadInvalidLayoutSpy = vi.spyOn(comp, 'loadInvalidLayout');
+        it('should build a row with the sample solution for each spot', () => {
+            comp.question = {
+                id: 1,
+                spots: [
+                    { id: 1, invalid: false },
+                    { id: 2, invalid: true },
+                ],
+            } as ShortAnswerQuestion;
+            comp.sampleSolutions = [{ id: 1, text: 'Observer' } as ShortAnswerSolution];
 
-            comp.ngOnInit();
             comp.loadLayout();
 
-            expect(resetLabelsSpy).toHaveBeenCalledTimes(2);
-            expect(addLastBarSpy).toHaveBeenCalledTimes(2);
-            expect(loadInvalidLayoutSpy).toHaveBeenCalledTimes(2);
+            expect(comp.rows()).toEqual([
+                { letter: 'A', solution: 'Observer', invalid: false },
+                { letter: 'B', solution: undefined, invalid: true },
+            ]);
         });
     });
 
@@ -160,27 +165,14 @@ describe('QuizExercise Short Answer Question Statistic Component', () => {
         it('should call functions from loadData', () => {
             const resetDataSpy = vi.spyOn(comp, 'resetData');
             const addDataSpy = vi.spyOn(comp, 'addData');
-            const updateDataSpy = vi.spyOn(comp, 'updateData');
+            const loadDataInDiagramSpy = vi.spyOn(comp, 'loadDataInDiagram');
 
             comp.ngOnInit();
             comp.loadData();
 
             expect(resetDataSpy).toHaveBeenCalledTimes(2);
             expect(addDataSpy).toHaveBeenCalledTimes(2);
-            expect(updateDataSpy).toHaveBeenCalledTimes(2);
-        });
-    });
-
-    describe('switchSolution', () => {
-        it('should call functions and set values from switchSolution', () => {
-            const loadDataInDiagramSpy = vi.spyOn(comp, 'loadDataInDiagram');
-
-            comp.ngOnInit();
-            comp.showSolution = true;
-            comp.switchSolution();
-
             expect(loadDataInDiagramSpy).toHaveBeenCalledTimes(2);
-            expect(comp.showSolution).toBe(false);
         });
     });
 
