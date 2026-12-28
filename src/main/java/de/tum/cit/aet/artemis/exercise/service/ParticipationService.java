@@ -308,6 +308,31 @@ public class ParticipationService {
     }
 
     /**
+     * Creates both rows for a first visit to the waiting room. Returning students and overlapping starts use
+     * the regular start flow, which restores existing submissions, answers and results.
+     *
+     * @param exercise the synchronized course quiz before its start
+     * @param student  the student joining it
+     * @return the new participation with its empty submission, or empty if either row already existed
+     */
+    public Optional<StudentParticipation> tryStartWaitingQuiz(QuizExercise exercise, User student) {
+        if (!studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false).isEmpty()) {
+            return Optional.empty();
+        }
+        var started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, student, false);
+        var participation = started.participation();
+        if (!started.createdHere() || !initializeSubmissionUnlessCreatedConcurrently(participation, exercise)) {
+            return Optional.empty();
+        }
+
+        // Both inserts have completed. Only the initialization fields still need writing.
+        participation.setInitializationState(InitializationState.INITIALIZED);
+        participation.setInitializationDate(ZonedDateTime.now());
+        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
+        return Optional.of(participation);
+    }
+
+    /**
      * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
      * <p>
      * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
@@ -318,10 +343,12 @@ public class ParticipationService {
      *
      * @param participation the participation that needs an initial submission
      * @param exercise      the exercise of the participation
+     * @return whether this call inserted the submission
      */
-    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+    private boolean initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
         try {
             submissionRepository.initializeSubmission(participation, exercise, null);
+            return true;
         }
         catch (DataIntegrityViolationException concurrentStart) {
             // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
@@ -331,6 +358,7 @@ public class ParticipationService {
             }
             // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
             submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+            return false;
         }
     }
 
