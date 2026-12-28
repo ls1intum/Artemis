@@ -1,0 +1,147 @@
+@let prefix = 'artemisApp.sandbox.editor.policy.';
+@let id = idPrefix();
+<tumaet-ui-panel
+    toggleable
+    [(collapsed)]="collapsed"
+    [toggleAriaLabel]="(collapsed() ? prefix + 'expand' : prefix + 'collapse') | artemisTranslate: { policy: policy().name }"
+    data-testid="sandbox-policy-panel"
+>
+    <div tumAetUiPanelHeader class="flex w-full flex-wrap items-center justify-between gap-3">
+        <span class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
+            <span class="font-mono" data-testid="sandbox-policy-file">{{ fileName() || (prefix + 'unnamed' | artemisTranslate) }}</span>
+            @if (summary().isNew) {
+                <tumaet-ui-tag severity="warn" size="sm" [tumAetUiTooltip]="prefix + 'newHelp' | artemisTranslate" tabindex="0" data-testid="sandbox-policy-new">
+                    <span [jhiTranslate]="prefix + 'new'"></span>
+                </tumaet-ui-tag>
+            } @else if (summary().total) {
+                <tumaet-ui-tag
+                    severity="warn"
+                    size="sm"
+                    [tumAetUiTooltip]="changesHelpKeys().policy | artemisTranslate: { count: summary().total }"
+                    tabindex="0"
+                    data-testid="sandbox-policy-changes"
+                    [value]="'artemisApp.sandbox.editor.uncommittedCount' | artemisTranslate: { count: summary().total }"
+                />
+            }
+            @if (readOnly()) {
+                <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'readOnly' | artemisTranslate" data-testid="sandbox-policy-read-only" />
+            }
+        </span>
+        <span class="inline-flex flex-wrap items-center gap-2">
+            <button
+                type="button"
+                tumAetUiButton
+                severity="danger"
+                variant="text"
+                size="small"
+                [disabled]="disabled()"
+                [attr.aria-label]="prefix + 'deleteLabel' | artemisTranslate: { policy: policy().name }"
+                [tumAetUiTooltip]="prefix + 'delete' | artemisTranslate"
+                (click)="deleteRequested.emit()"
+                data-testid="sandbox-policy-delete"
+            >
+                <fa-icon [icon]="faTrashCan" />
+            </button>
+        </span>
+    </div>
+
+    <div class="flex flex-col gap-4">
+        @if (working(); as document) {
+            <div class="flex flex-col gap-2">
+                <span class="inline-flex min-h-6 items-center gap-1">
+                    <label class="text-sm font-semibold" [for]="id + 'Name'">{{ prefix + 'name' | artemisTranslate }}</label>
+                    <jhi-sandbox-help [text]="prefix + 'nameHelp' | artemisTranslate" />
+                </span>
+                <input
+                    [id]="id + 'Name'"
+                    [tumAetUiInputId]="id + 'Name'"
+                    tumAetUiInput
+                    [placeholder]="prefix + 'namePlaceholder' | artemisTranslate"
+                    [ngModel]="policy().name"
+                    [ngModelOptions]="{ standalone: true }"
+                    (ngModelChange)="onNameChange($event)"
+                    [disabled]="disabled()"
+                    data-testid="sandbox-policy-name"
+                />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-(--tumaet-ui-border-color) px-3 py-2 text-sm" data-testid="sandbox-policy-supervised">
+                <span class="inline-flex min-h-6 items-center gap-1">
+                    <span class="text-sm font-semibold" [jhiTranslate]="prefix + 'supervised'"></span>
+                    <jhi-sandbox-help [text]="prefix + 'supervisedHelp' | artemisTranslate" />
+                </span>
+                <span class="flex flex-wrap gap-x-4 gap-y-1 text-muted-color">
+                    <span>
+                        {{ prefix + 'package' | artemisTranslate }} <span class="font-mono">{{ document.supervisedPackage ?? '–' }}</span>
+                    </span>
+                    <span>
+                        {{ prefix + 'mainClass' | artemisTranslate }} <span class="font-mono">{{ document.mainClass ?? (prefix + 'none' | artemisTranslate) }}</span>
+                    </span>
+                    <span> {{ prefix + 'policyVersion' | artemisTranslate }} <span class="font-mono">1</span> </span>
+                </span>
+            </div>
+
+            <tumaet-ui-panel
+                toggleable
+                [collapsed]="boxCollapsed().resources"
+                (collapsedChange)="setBoxCollapsed('resources', $event)"
+                [toggleAriaLabel]="prefix + 'box.resources' | artemisTranslate"
+                data-testid="sandbox-policy-resources"
+            >
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    <span [jhiTranslate]="prefix + 'box.resources'"></span>
+                    @if (summary().restrictions) {
+                        <tumaet-ui-tag
+                            severity="warn"
+                            size="sm"
+                            [tumAetUiTooltip]="changesHelpKeys().resources | artemisTranslate: { count: summary().restrictions }"
+                            tabindex="0"
+                            [value]="'artemisApp.sandbox.editor.uncommittedCount' | artemisTranslate: { count: summary().restrictions }"
+                        />
+                    }
+                </span>
+                <jhi-sandbox-resource-access [document]="document" [base]="policy().base" [disabled]="disabled()" (documentChange)="onDocumentChange($event)" />
+            </tumaet-ui-panel>
+
+            <tumaet-ui-panel
+                toggleable
+                [collapsed]="boxCollapsed().tests"
+                (collapsedChange)="setBoxCollapsed('tests', $event)"
+                [toggleAriaLabel]="prefix + 'box.tests' | artemisTranslate"
+                data-testid="sandbox-policy-tests"
+            >
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    <span [jhiTranslate]="prefix + 'box.tests'"></span>
+                    @if (summary().testCases + summary().testClasses) {
+                        <tumaet-ui-tag
+                            severity="warn"
+                            size="sm"
+                            [tumAetUiTooltip]="changesHelpKeys().tests | artemisTranslate: { count: summary().testCases + summary().testClasses }"
+                            tabindex="0"
+                            [value]="'artemisApp.sandbox.editor.uncommittedCount' | artemisTranslate: { count: summary().testCases + summary().testClasses }"
+                        />
+                    }
+                </span>
+                <jhi-sandbox-test-cases
+                    [policy]="policy()"
+                    [policyFile]="fileName()"
+                    [otherTests]="otherTests()"
+                    [structure]="structure()"
+                    [structureFailed]="structureFailed()"
+                    [disabled]="disabled()"
+                    (assignmentChange)="onAssignmentChange($event)"
+                    (structureRequested)="structureRequested.emit()"
+                />
+            </tumaet-ui-panel>
+        } @else {
+            <tumaet-ui-message severity="secondary" [icon]="faLock" data-testid="sandbox-policy-read-only-reason">
+                <span class="text-sm">
+                    {{
+                        prefix + 'readOnlyReason.' + (policy().file?.readOnlyReason ?? 'UNSUPPORTED_CONTENT')
+                            | artemisTranslate: { path: policy().file?.policyPath ?? '', line: policy().file?.errorLine ?? '' }
+                    }}
+                </span>
+            </tumaet-ui-message>
+        }
+    </div>
+</tumaet-ui-panel>

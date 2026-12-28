@@ -7,6 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * A change of the security policies that the policy editor saves in one commit of the tests repository.
  *
@@ -35,6 +37,7 @@ public record SandboxPolicyChangeDTO(@Nullable String baseCommitHash, @Nullable 
      * @param assignedTests      the tests that use the policy: a test class for all of its test cases, or {@code Class#method} for a single test case
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxPolicyChangeEntryDTO")
     public record PolicyChangeDTO(@Nullable String previousPolicyPath, SandboxPolicyDocumentDTO document, List<String> assignedTests) {
 
         /**
