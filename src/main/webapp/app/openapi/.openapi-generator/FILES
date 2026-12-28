@@ -32,6 +32,8 @@ api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
 api/complaint-response-api.ts
+api/course-competency-api.ts
+api/course-competency-resources.ts
 api/course-notification-api.ts
 api/course-notification-resources.ts
 api/exam-api.ts
@@ -259,8 +261,10 @@ model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
 model/compatibility-verdict.ts
+model/competency-contribution.ts
 model/competency-exercise-link-response.ts
 model/competency-exercise-link.ts
+model/competency-generation-request.ts
 model/competency-graph-edge.ts
 model/competency-graph-node.ts
 model/competency-import-options.ts
@@ -272,6 +276,7 @@ model/competency-node-value-type.ts
 model/competency-progress-confidence-reason.ts
 model/competency-progress-for-learning-path.ts
 model/competency-progress.ts
+model/competency-recommendation.ts
 model/competency-relation.ts
 model/competency-taxonomy.ts
 model/competency-with-tail-relation.ts
@@ -295,6 +300,7 @@ model/consistency-issue.ts
 model/conversation-user.ts
 model/costs.ts
 model/course-browser-data.ts
+model/course-competency-progress.ts
 model/course-competency-request.ts
 model/course-competency-response.ts
 model/course-competency.ts
@@ -936,6 +942,7 @@ model/score-page-dto-student-result-dto-exam-score-summary.ts
 model/score-page-request.ts
 model/score.ts
 model/scoring-type.ts
+model/search-result-page-dto-course-competency-response.ts
 model/search-result-page-dto-exam-for-import-list.ts
 model/search-result-page-dto-feedback-detail.ts
 model/search-result-page-dto-file-upload-exercise.ts
@@ -1095,6 +1102,7 @@ model/tutorial-group-unassigned-payload.ts
 model/type.ts
 model/unsupported-reason-type.ts
 model/upcoming-exam.ts
+model/update-course-competency-relation.ts
 model/update-file-upload-exercise.ts
 model/update-global-notification-setting.ts
 model/update-modeling-exercise.ts

@@ -173,8 +173,8 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
                         this.competenciesFailed.set(false);
                         subscriptions.add(
                             this.competencyService.getAllForCourse(courseId).subscribe({
-                                next: (response) => {
-                                    this.competencies.set((response.body ?? []).filter((competency) => competency.type === CourseCompetencyType.COMPETENCY));
+                                next: (competencies) => {
+                                    this.competencies.set(competencies.filter((competency) => competency.type === CourseCompetencyType.COMPETENCY));
                                     this.competenciesLoading.set(false);
                                 },
                                 error: () => {
