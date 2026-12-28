@@ -16,7 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -24,7 +24,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 class ExerciseServiceReEvaluationTest {
 
     @Mock
-    private ResultRepository resultRepository;
+    private ResultTestRepository resultRepository;
 
     @Mock
     private FeedbackRepository feedbackRepository;
