@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -169,7 +170,7 @@ public class StudentExamConductionResource {
         }
 
         boolean newlyStarted = !Boolean.TRUE.equals(studentExam.isStarted());
-        var response = prepareStudentExamForConduction(request, studentExam, audience);
+        var response = prepareStudentExamForConduction(request, studentExam, audience, null);
 
         // Preparation commits the started state through the repository before observers refresh their counts.
         if (newlyStarted && !studentExam.isTestRun()) {
@@ -204,9 +205,6 @@ public class StudentExamConductionResource {
 
         // 1st: load the testRun with all associated exercises
         StudentExam testRun = studentExamRepository.findWithExercisesById(testRunId).orElseThrow(() -> new EntityNotFoundException("StudentExam", testRunId));
-        // the conduction response reports whether the student may request AI feedback, and the query above no longer
-        // drags the configuration along with every course it touches
-        courseAthenaConfigRepository.attachTo(testRun.getExam().getCourse());
 
         if (!currentUser.equals(testRun.getUser())) {
             throw new ConflictException("Current user is not the user of the test run", "StudentExam", "userMismatch");
@@ -218,7 +216,9 @@ public class StudentExamConductionResource {
 
         studentExamAccessService.validateExamRequestParametersElseThrow(testRun, examId, courseId);
         studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, true, false);
-        var response = prepareStudentExamForConduction(request, testRun, ExamReadAudience.INSTRUCTOR);
+        // the response reports whether the owner of the test run may request AI feedback
+        boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(testRun.getExam().getCourse().getId()).formativeFeedbackEnabled();
+        var response = prepareStudentExamForConduction(request, testRun, ExamReadAudience.INSTRUCTOR, athenaFormativeFeedbackEnabled);
 
         log.info("getTestRunForConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, testRun.getExercises().size(), currentUser.getLogin());
         return ResponseEntity.ok(response);
@@ -230,12 +230,14 @@ public class StudentExamConductionResource {
      * Starts an exam session for the request
      * Filters out unnecessary attributes.
      *
-     * @param request     the http request for the conduction
-     * @param currentUser the current user
-     * @param studentExam the student exam to be prepared
+     * @param request                        the http request for the conduction
+     * @param studentExam                    the student exam to be prepared
+     * @param audience                       who reads the exam
+     * @param athenaFormativeFeedbackEnabled whether Athena formative feedback is enabled in the course of the exam, or null if the response does not report it
      * @return the response with the prepared student exam and the started session
      */
-    private StudentExamForConductionDTO prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience) {
+    private StudentExamForConductionDTO prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience,
+            @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
         // In case the studentExam is not yet started, a new participation with a specific initialization date should be created - isStarted uses Boolean
         // Test runs are already prepared when they are created.
@@ -284,7 +286,7 @@ public class StudentExamConductionResource {
         // The session is created last, so that a failed request does not leave one behind.
         var submissionPolicies = submissionPolicyRepository.findAllByExerciseId(programmingExercises);
         var examSession = createNewExamSession(request, studentExam);
-        return StudentExamForConductionDTO.of(studentExam, submissionPolicies, examSession);
+        return StudentExamForConductionDTO.of(studentExam, submissionPolicies, athenaFormativeFeedbackEnabled, examSession);
     }
 
     /**

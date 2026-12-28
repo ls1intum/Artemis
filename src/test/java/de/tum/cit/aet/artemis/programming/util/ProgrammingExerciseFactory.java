@@ -234,7 +234,6 @@ public class ProgrammingExerciseFactory {
      */
     public static ProgrammingExerciseBuildConfig generateBuildConfig(String buildPlanConfiguration) {
         var buildConfig = new ProgrammingExerciseBuildConfig();
-        buildConfig.setBuildScript(null);
         buildConfig.setBuildPlanConfiguration(buildPlanConfiguration);
         buildConfig.setBranch(DEFAULT_BRANCH);
         return buildConfig;
@@ -299,7 +298,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setExampleSolutionPublicationDate(null);
         toBeImported.setBuildAndTestStudentSubmissionsAfterDueDate(template.getBuildAndTestStudentSubmissionsAfterDueDate());
         toBeImported.generateAndSetProjectKey();
-        toBeImported.setPlagiarismDetectionConfig(template.getPlagiarismDetectionConfig());
         toBeImported.setGradingCriteria(template.getGradingCriteria());
         return toBeImported;
     }

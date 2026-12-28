@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -499,13 +500,15 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * For exam exercises we should also remove the test run participations as these should not be graded by the tutors.
      *
      * @param programmingExercise the exercise for which we want to retrieve a submission without manual result
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param skipAssessmentQueue flag to determine if the submission should be retrieved from the assessment queue
      * @param correctionRound     - the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
      * @return the id of a programming submission eligible for assessment or an empty Optional if no submission without manual result could be found
      */
-    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
-        return getAthenaSubmissionToAssess(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
+    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, CourseAthenaConfigDTO athenaConfig, boolean skipAssessmentQueue, boolean examMode,
+            int correctionRound) {
+        return getAthenaSubmissionToAssess(programmingExercise, athenaConfig, skipAssessmentQueue, examMode, correctionRound,
                 programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById).map(ProgrammingSubmission::getId)
                 .or(() -> getRandomAssessableSubmissionId(programmingExercise, examMode, correctionRound));
     }

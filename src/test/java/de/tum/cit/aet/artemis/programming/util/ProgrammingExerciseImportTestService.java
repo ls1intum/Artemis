@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 
 /**
@@ -138,14 +139,14 @@ public class ProgrammingExerciseImportTestService {
 
         parsedExercise.setCourse(course);
         parsedExercise.setId(null);
-        parsedExercise.setChannelName("testchannel-pe-imported");
         parsedExercise.forceNewProjectKey();
 
         MockMultipartFile file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
 
         String query = hyperionCompetencyIds.stream().map(id -> "hyperionCompetencyId=" + id).collect(Collectors.joining("&", "?", ""));
         String path = "/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file" + (hyperionCompetencyIds.isEmpty() ? "" : query);
-        var requestBody = ImportProgrammingExerciseRequestDTO.of(parsedExercise, parsedBuildConfig);
+        var settings = ProgrammingExerciseRequestDTO.settingsOf(exerciseDetails).withChannelName("testchannel-pe-imported");
+        var requestBody = ImportProgrammingExerciseRequestDTO.of(parsedExercise, parsedBuildConfig, null, settings);
         Object requestPart = requestCustomizer == null ? requestBody : requestCustomizer.apply(objectMapper.valueToTree(requestBody));
         ProgrammingExerciseResponseDTO importedExercise = request.postWithMultipartFile(path, requestPart, "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
                 HttpStatus.OK);

@@ -427,9 +427,8 @@ public class StudentExamService {
             }
         }
 
-        // This response feeds the exam result summary, which offers the AI feedback request on a test run. The course's Athena
-        // configuration is lazy, so without reading it here the DTO reports the formative switch as off and the button stays hidden.
-        courseAthenaConfigRepository.attachTo(studentExam.getExam().getCourse());
+        // This response feeds the exam result summary, which offers the AI feedback request on a test run.
+        boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId()).formativeFeedbackEnabled();
         Set<ExamGradeScoreDTO> examGrades;
         if (studentExam.isTestRun()) {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(examId, studentExam.getUser().getId());
@@ -437,7 +436,8 @@ public class StudentExamService {
         else {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
         }
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, submissions, StudentExamForDetailDTO.ofForInstructor(studentExam, submissionPolicies));
+        var studentExamDetails = StudentExamForDetailDTO.ofForInstructor(studentExam, submissionPolicies, athenaFormativeFeedbackEnabled);
+        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, submissions, studentExamDetails);
     }
 
     /**

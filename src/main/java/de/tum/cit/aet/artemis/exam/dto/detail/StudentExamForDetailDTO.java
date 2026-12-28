@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -56,21 +57,23 @@ public record StudentExamForDetailDTO(long id, Integer workingTime, Boolean star
      * @return the converted DTO
      */
     public static StudentExamForDetailDTO of(StudentExam studentExam) {
-        return of(studentExam, UserForDetailDTO.of(studentExam.getUser()), Map.of());
+        return of(studentExam, UserForDetailDTO.of(studentExam.getUser()), Map.of(), null);
     }
 
     /**
      * Converts a StudentExam into the StudentExamForDetailDTO of the instructor detail, which shows the registration number of the student.
      *
-     * @param studentExam        the student exam to convert
-     * @param submissionPolicies the submission policies of its programming exercises by exercise id
+     * @param studentExam                    the student exam to convert
+     * @param submissionPolicies             the submission policies of its programming exercises by exercise id
+     * @param athenaFormativeFeedbackEnabled whether Athena formative feedback is enabled in the course of the exam
      * @return the converted DTO
      */
-    public static StudentExamForDetailDTO ofForInstructor(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies) {
-        return of(studentExam, UserForDetailDTO.ofWithRegistrationNumber(studentExam.getUser()), submissionPolicies);
+    public static StudentExamForDetailDTO ofForInstructor(StudentExam studentExam, Map<Long, SubmissionPolicy> submissionPolicies, boolean athenaFormativeFeedbackEnabled) {
+        return of(studentExam, UserForDetailDTO.ofWithRegistrationNumber(studentExam.getUser()), submissionPolicies, athenaFormativeFeedbackEnabled);
     }
 
-    private static StudentExamForDetailDTO of(StudentExam studentExam, UserForDetailDTO user, Map<Long, SubmissionPolicy> submissionPolicies) {
+    private static StudentExamForDetailDTO of(StudentExam studentExam, UserForDetailDTO user, Map<Long, SubmissionPolicy> submissionPolicies,
+            @Nullable Boolean athenaFormativeFeedbackEnabled) {
         var entitySessions = studentExam.getExamSessions();
         List<ExamSessionForDetailDTO> examSessions = (entitySessions == null || !Hibernate.isInitialized(entitySessions)) ? null
                 : entitySessions.stream().map(ExamSessionForDetailDTO::of).toList();
@@ -78,9 +81,10 @@ public record StudentExamForDetailDTO(long id, Integer workingTime, Boolean star
         boolean includeQuizSolutions = studentExam.shouldRevealQuizSolutions();
         var entityExercises = studentExam.getExercises();
         List<ExamExerciseForConductionDTO> exercises = (entityExercises == null || !Hibernate.isInitialized(entityExercises)) ? null
-                : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, submissionPolicies)).toList();
+                : entityExercises.stream().filter(Objects::nonNull)
+                        .map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, submissionPolicies, athenaFormativeFeedbackEnabled)).toList();
         return new StudentExamForDetailDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
                 studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(), user,
-                ExamForSummaryDTO.of(studentExam.getExam()), examSessions, exercises);
+                ExamForSummaryDTO.of(studentExam.getExam(), athenaFormativeFeedbackEnabled), examSessions, exercises);
     }
 }

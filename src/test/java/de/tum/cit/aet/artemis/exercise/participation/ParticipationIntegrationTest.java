@@ -1251,8 +1251,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1294,8 +1293,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1323,8 +1321,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1396,8 +1393,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var textAthenaConfig = new CourseAthenaConfig();
         textAthenaConfig.setCourse(textCourse);
         textAthenaConfig.setFormativeFeedbackEnabled(true);
-        textCourse.setAthenaConfig(textAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(textCourse);
+        this.courseUtilService.saveWithAthenaConfig(textCourse, textAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
@@ -1445,8 +1441,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise = exerciseRepository.save(teamExercise);
 
@@ -1492,8 +1487,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, teamExercise);
@@ -1538,8 +1532,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var modelingAthenaConfig = new CourseAthenaConfig();
         modelingAthenaConfig.setCourse(modelingCourse);
         modelingAthenaConfig.setFormativeFeedbackEnabled(true);
-        modelingCourse.setAthenaConfig(modelingAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(modelingCourse);
+        this.courseUtilService.saveWithAthenaConfig(modelingCourse, modelingAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling");
 
@@ -1585,8 +1578,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamAthenaConfig = new CourseAthenaConfig();
         teamAthenaConfig.setCourse(teamCourse);
         teamAthenaConfig.setFormativeFeedbackEnabled(true);
-        teamCourse.setAthenaConfig(teamAthenaConfig);
-        courseUtilService.saveWithConfigurations(teamCourse);
+        courseUtilService.saveWithAthenaConfig(teamCourse, teamAthenaConfig);
 
         teamExercise = exerciseRepository.save(teamExercise);
 
@@ -1626,8 +1618,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        this.courseUtilService.saveWithConfigurations(course);
+        this.courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
@@ -1665,8 +1656,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var textAthenaConfig = new CourseAthenaConfig();
         textAthenaConfig.setCourse(textCourse);
         textAthenaConfig.setFormativeFeedbackEnabled(true);
-        textCourse.setAthenaConfig(textAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(textCourse);
+        this.courseUtilService.saveWithAthenaConfig(textCourse, textAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsWithFailure("text");
 
@@ -1703,8 +1693,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var modelingAthenaConfig = new CourseAthenaConfig();
         modelingAthenaConfig.setCourse(modelingCourse);
         modelingAthenaConfig.setFormativeFeedbackEnabled(true);
-        modelingCourse.setAthenaConfig(modelingAthenaConfig);
-        this.courseUtilService.saveWithConfigurations(modelingCourse);
+        this.courseUtilService.saveWithAthenaConfig(modelingCourse, modelingAthenaConfig);
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsWithFailure("modeling");
 
@@ -2661,8 +2650,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         programmingExercise.setDueDate(ZonedDateTime.now().plusDays(100));
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
@@ -2802,8 +2790,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         textExercise.setDueDate(ZonedDateTime.now().minusHours(1));
         exerciseRepository.save(textExercise);
@@ -2882,8 +2869,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var exerciseAthenaConfig = new CourseAthenaConfig();
         exerciseAthenaConfig.setCourse(exerciseCourse);
         exerciseAthenaConfig.setFormativeFeedbackEnabled(true);
-        exerciseCourse.setAthenaConfig(exerciseAthenaConfig);
-        courseUtilService.saveWithConfigurations(exerciseCourse);
+        courseUtilService.saveWithAthenaConfig(exerciseCourse, exerciseAthenaConfig);
     }
 
     /**

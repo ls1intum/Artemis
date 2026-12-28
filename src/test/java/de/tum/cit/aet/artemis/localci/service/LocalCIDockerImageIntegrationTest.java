@@ -308,7 +308,6 @@ class LocalCIDockerImageIntegrationTest extends AbstractProgrammingIntegrationLo
         programmingExercise.setProjectType(projectType);
         programmingExercise.setStaticCodeAnalysisEnabled(false);
         var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setBuildScript(null);
         var phases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(programmingExercise, buildConfig);
         var dockerImage = buildPhasesTemplateService.getDefaultDockerImageFor(programmingExercise);
         var buildPlanPhasesDTO = new BuildPlanPhasesDTO(phases, dockerImage);

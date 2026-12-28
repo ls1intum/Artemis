@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.athena.dto.ProgrammingFeedbackDTO;
 import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -61,6 +62,8 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     private static final long EXERCISE_ID = 7L;
 
     private static final long PARTICIPATION_ID = 10L;
+
+    private static final CourseAthenaConfigDTO ATHENA_CONFIG = new CourseAthenaConfigDTO(false, true, 0, 0);
 
     @Mock
     private AthenaFeedbackApi athenaFeedbackApi;
@@ -121,7 +124,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // Callers are expected to ensure Athena is enabled before calling; if it isn't, this is a misconfiguration, not a case to fall back on.
         var service = serviceWithAthena(Optional.empty());
 
-        assertThatExceptionOfType(ApiProfileNotPresentException.class).isThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise));
+        assertThatExceptionOfType(ApiProfileNotPresentException.class).isThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG));
     }
 
     @Test
@@ -131,7 +134,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         org.mockito.Mockito.doThrow(new BadRequestAlertException("too many requests", "participation", "rateLimitExceeded")).when(athenaFeedbackApi)
                 .checkRateLimitOrThrow(participation);
 
-        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.handleNonGradedFeedbackRequest(participation, exercise, ATHENA_CONFIG));
 
         // The limit has to stop the request before any generation is started.
         verify(submissionService, never()).saveNewEmptyResult(any());
@@ -155,7 +158,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // Generation takes minutes; without this the student sees nothing at all and assumes the request was lost.
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List.of());
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List.of());
         var firstPublished = new java.util.concurrent.atomic.AtomicReference<ZonedDateTime>();
         org.mockito.Mockito.doAnswer(invocation -> {
             if (firstPublished.get() == null) {
@@ -168,7 +171,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         }).when(programmingMessagingService).notifyUserAboutNewResult(any(), any());
         ZonedDateTime publishedAt = ZonedDateTime.now();
 
-        service.generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        service.generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         ZonedDateTime completionDateWhenFirstPublished = firstPublished.get();
         assertThat(automaticResult.getAssessmentType()).isEqualTo(AssessmentType.AUTOMATIC_ATHENA);
@@ -183,7 +186,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void completionBroadcastIncludesPersistedFeedbackIdsForLongSuggestions() throws Exception {
         var placeholder = withAnEmptyResultForTheLatestSubmission();
         var description = "Long suggestion ".repeat(200);
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", description, 1, null, 6.0)));
 
         // Merging an existing result assigns generated IDs to the managed copy, not the placeholder.
@@ -195,7 +198,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         saved.addFeedback(persisted);
         when(resultService.storeFeedbackInResult(eq(placeholder), any(), eq(true))).thenReturn(saved);
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         ArgumentCaptor<Result> messages = ArgumentCaptor.captor();
         verify(programmingMessagingService, org.mockito.Mockito.times(2)).notifyUserAboutNewResult(messages.capture(), eq(participation));
@@ -212,7 +215,8 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         participation.setSubmissions(Set.of());
         when(programmingExerciseParticipationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
 
-        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.generateAutomaticNonGradedFeedback(participation, exercise, requestingUser));
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> service.generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser));
     }
 
     private static ProgrammingFeedbackDTO suggestion(String filePath, String description, Integer lineStart, Integer lineEnd, double credits) {
@@ -224,7 +228,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     }
 
     private List<Feedback> generatedFeedbacks(ProgrammingExerciseCodeReviewFeedbackService service) throws Exception {
-        service.generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        service.generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
         ArgumentCaptor<List<Feedback>> feedbacks = ArgumentCaptor.captor();
         verify(resultService).storeFeedbackInResult(any(), feedbacks.capture(), anyBoolean());
         return feedbacks.getValue();
@@ -236,7 +240,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // and what the feedback panel shows as a code excerpt, so the title is free to be Athena's own.
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("Extract a helper method", "src/Main.java", "extract this", 10, 20, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -251,7 +255,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_forASuggestionAboutASingleLine_referencesThatLine() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("Rename this variable", "src/Main.java", "rename this", 10, null, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -264,7 +268,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_forASuggestionWithoutATitle_namesTheFileAndLine() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("  ", "src/Main.java", "extract this", 10, 20, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -278,7 +282,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_forASuggestionAboutTheFirstLine_referencesThatLine() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("", "src/Main.java", "add a package declaration", 0, null, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -291,7 +295,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_withAnOverlongTitle_fitsTheFeedbackTextColumn() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("x".repeat(600), "src/Main.java", "extract this", 10, null, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -303,7 +307,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_forASuggestionAboutAWholeFile_namesOnlyTheFile() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "split this class", null, null, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -317,7 +321,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // Such a suggestion would render as an empty feedback card the student cannot act on.
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List
                 .of(suggestion(null, "no file", 1, null, 0.0), suggestion("src/Main.java", null, 1, null, 0.0), suggestion("src/Main.java", "the only usable one", 1, null, 0.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -350,7 +354,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         var low = new ProgrammingFeedbackDTO(1L, EXERCISE_ID, 50L, "low", "low", 5, null, "src/Main.java", 1, 1, FeedbackSeverity.LOW);
         var high = new ProgrammingFeedbackDTO(2L, EXERCISE_ID, 50L, "high", "high", 0, null, "src/Main.java", 1, 1, FeedbackSeverity.HIGH);
         var medium = new ProgrammingFeedbackDTO(3L, EXERCISE_ID, 50L, "medium", "medium", -5, null, "src/Main.java", 1, 1, FeedbackSeverity.MEDIUM);
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "unclassified", 1, 1, -10), low, high, medium));
 
         var feedbacks = generatedFeedbacks(service);
@@ -366,10 +370,10 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_marksTheResultSuccessfulOnceTheSuggestionsAreStored() throws Exception {
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "extract this", 1, null, 0.0)));
 
-        service.generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        service.generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.isSuccessful()).isTrue();
         assertThat(automaticResult.getCompletionDate()).isCloseTo(ZonedDateTime.now(), org.assertj.core.api.Assertions.within(1, ChronoUnit.MINUTES));
@@ -380,10 +384,10 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // The placeholder result is already visible; leaving it as it is would show the student a request that never ends.
         var service = serviceWithAthena(Optional.of(athenaFeedbackApi));
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenThrow(new IllegalStateException("Athena is unreachable"));
 
-        service.generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        service.generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.isSuccessful()).isFalse();
         assertThat(automaticResult.getCompletionDate()).isCloseTo(ZonedDateTime.now(), org.assertj.core.api.Assertions.within(1, ChronoUnit.MINUTES));
@@ -394,14 +398,14 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     @Test
     void generatingFeedback_whenStorageFails_clearsTheCalculatedScore() throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "feedback", 1, null, 6.0)));
         org.mockito.Mockito.doAnswer(invocation -> {
             assertThat(automaticResult.getScore()).isEqualTo(60.0);
             throw new IllegalStateException("Feedback storage failed");
         }).when(resultService).storeFeedbackInResult(eq(automaticResult), any(), eq(true));
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isNull();
         assertThat(automaticResult.isSuccessful()).isFalse();
@@ -412,12 +416,12 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     @Test
     void generatingFeedback_whenCompletionNotificationFails_preservesTheStoredScore() throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "feedback", 1, null, 6.0)));
         org.mockito.Mockito.doNothing().doThrow(new IllegalStateException("Websocket delivery failed")).when(programmingMessagingService).notifyUserAboutNewResult(automaticResult,
                 participation);
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isEqualTo(60.0);
         assertThat(automaticResult.isSuccessful()).isTrue();
@@ -436,7 +440,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         previousResult.setScore(80.0);
         submission.setResults(Set.of(previousResult));
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(
                 List.of(suggestion(null, "no file", 1, null, 1.0), suggestion("src/Main.java", null, 1, null, 2.0), suggestion("src/Main.java", "visible", 1, null, 3.0)));
 
         var feedbacks = generatedFeedbacks(service);
@@ -454,10 +458,10 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_preservesZeroAndRoundsWithoutReweighting(double credits, double maxPoints, double expectedScore) throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
         exercise.setMaxPoints(maxPoints);
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "feedback", 1, null, credits)));
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isEqualTo(expectedScore);
         assertThat(automaticResult.isSuccessful()).isTrue();
@@ -467,10 +471,10 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     @ValueSource(doubles = { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.MAX_VALUE })
     void generatingFeedback_withInvalidCreditsHasNoScore(double credits) throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion(null, "hidden invalid credits", 1, null, credits), suggestion("src/Main.java", "valid", 1, null, 2.0)));
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isNull();
         assertThat(automaticResult.isSuccessful()).isTrue();
@@ -482,10 +486,10 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     void generatingFeedback_withInvalidMaxPointsHasNoScore(Double maxPoints) throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
         exercise.setMaxPoints(maxPoints);
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser)))
                 .thenReturn(List.of(suggestion("src/Main.java", "feedback", 1, null, 6.0)));
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isNull();
         assertThat(automaticResult.isSuccessful()).isTrue();
@@ -494,9 +498,9 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
     @Test
     void generatingFeedback_withAnEmptyResponseHasNoScore() throws Exception {
         var automaticResult = withAnEmptyResultForTheLatestSubmission();
-        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List.of());
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(ATHENA_CONFIG), eq(submission), anyBoolean(), eq(requestingUser))).thenReturn(List.of());
 
-        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, ATHENA_CONFIG, requestingUser);
 
         assertThat(automaticResult.getScore()).isNull();
         assertThat(automaticResult.isSuccessful()).isTrue();

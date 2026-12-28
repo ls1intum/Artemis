@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
@@ -261,9 +262,8 @@ class ChannelNotificationVisibilityIntegrationTest extends AbstractConversationT
 
     private void updateVisibilityDate(Channel channel, ZonedDateTime date) throws Exception {
         if (channel.getExercise() instanceof TextExercise exercise) {
-            exercise.setChannelName(channel.getName());
             exercise.setReleaseDate(date);
-            request.put("/api/text/text-exercises", UpdateTextExerciseDTO.of(exercise), HttpStatus.OK);
+            request.put("/api/text/text-exercises", UpdateTextExerciseDTO.of(exercise, ExerciseSettingsDTO.NONE.withChannelName(channel.getName())), HttpStatus.OK);
         }
         else {
             var exam = channel.getExam();

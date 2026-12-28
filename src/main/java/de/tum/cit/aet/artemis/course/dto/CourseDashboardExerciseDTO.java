@@ -32,9 +32,9 @@ public record CourseDashboardExerciseDTO(@JsonUnwrapped ExerciseOverviewDTO over
         ModelingExercise modelingExercise = exercise instanceof ModelingExercise modeling ? modeling : null;
         var questions = exercise instanceof QuizExercise quizExercise ? quizExercise.quizQuestionsIfLoaded() : null;
         List<QuizQuestionWithSolutionDTO> quizQuestions = questions == null ? null : questions.stream().map(QuizQuestionWithSolutionDTO::of).toList();
-        return new CourseDashboardExerciseDTO(ExerciseOverviewDTO.of(exercise, assignedTeamId), exercise.getProblemStatement(), exercise.getGradingInstructions(), exampleSolution,
-                modelingExercise == null ? null : modelingExercise.getExampleSolutionModel(), modelingExercise == null ? null : modelingExercise.getExampleSolutionExplanation(),
-                exercise.getExampleSolutionPublicationDate(), quizQuestions);
+        return new CourseDashboardExerciseDTO(ExerciseOverviewDTO.of(exercise, null, assignedTeamId), exercise.getProblemStatement(), exercise.getGradingInstructions(),
+                exampleSolution, modelingExercise == null ? null : modelingExercise.getExampleSolutionModel(),
+                modelingExercise == null ? null : modelingExercise.getExampleSolutionExplanation(), exercise.getExampleSolutionPublicationDate(), quizQuestions);
     }
 
     public Long id() {

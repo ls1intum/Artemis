@@ -506,7 +506,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     /**
      * The exercise-by-id route is reachable with a SCORPIO tool token from a client that cannot be audited in this
-     * tree, so the nested course keeps every property.
+     * tree, so the nested course keeps every property that is stored with the course. Its settings are stored on their own and are not part of it.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
@@ -542,8 +542,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                 "unenrollmentEndDate", "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "accuracyOfScores", "maxComplaints", "maxTeamComplaints",
                 "maxComplaintTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled", "requestMoreFeedbackEnabled",
                 "maxRequestMoreFeedbackTimeDays", "presentationScore", "maxPoints", "timeZone", "color", "courseIcon", "enrollmentEnabled", "enrollmentConfirmationMessage",
-                "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "presentationAssessmentsEnabled", "gradeRelevant", "dataRetentionHold", "autoOrchestratorEnabled",
-                "courseArchivePath", "athenaGradingFeedbackEnabled", "athenaFormativeFeedbackEnabled", "courseInformationSharingConfiguration",
+                "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "courseArchivePath", "courseInformationSharingConfiguration",
                 "courseInformationSharingMessagingCodeOfConduct");
         assertThat(courseNode.get("description")).isEqualTo("A course description");
         assertThat(courseNode.get("semester")).isEqualTo("WS24/25");

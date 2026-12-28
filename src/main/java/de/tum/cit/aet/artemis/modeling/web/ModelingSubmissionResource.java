@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
@@ -325,11 +326,11 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
             modelingSubmission.removeNotNeededResults(correctionRound, resultId);
         }
 
-        // the assessment editor gates feedback suggestions on the course's Athena setting, which the reloads above drop
-        courseAthenaConfigRepository.attachToCourseOf(modelingSubmission.getParticipation().getExercise());
+        // the assessment editor gates feedback suggestions on the course's Athena setting
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(modelingExercise);
         // Tutors must not see the student behind a submission (double-blind); instructors may.
         boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(modelingExercise, user);
-        return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(modelingSubmission, includeStudent));
+        return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(modelingSubmission, includeStudent, athenaConfig));
     }
 
     /**
@@ -366,6 +367,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
         var submission = modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(lockSubmission, correctionRound, modelingExercise, isExamMode).orElse(null);
 
+        CourseAthenaConfigDTO athenaConfig = null;
         if (submission != null) {
             // needed to show the grading criteria in the assessment view
             Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
@@ -373,12 +375,12 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
             // Make sure the exercise is connected to the participation in the json response
             submission.getParticipation().setExercise(modelingExercise);
             this.modelingSubmissionService.hideDetails(submission, user);
-            courseAthenaConfigRepository.attachToCourseOf(modelingExercise);
+            athenaConfig = courseAthenaConfigRepository.findConfigForExercise(modelingExercise);
         }
 
         // Tutors must not see the student behind a submission (double-blind); instructors may.
         boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(modelingExercise, user);
-        return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(submission, includeStudent));
+        return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(submission, includeStudent, athenaConfig));
     }
 
     /**

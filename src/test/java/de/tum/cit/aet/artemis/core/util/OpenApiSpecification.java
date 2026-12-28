@@ -92,7 +92,9 @@ public final class OpenApiSpecification {
                 || !MediaType.parseMediaType(response.getContentType()).isCompatibleWith(MediaType.APPLICATION_JSON)) {
             return;
         }
-        String endpoint = "/paths/" + pattern.toString().replace("~", "~0").replace("/", "~1") + "/" + result.getRequest().getMethod().toLowerCase(Locale.ROOT);
+        // Spring keeps the regular expression of a path variable in the pattern, the specification only has the name of the variable.
+        String path = pattern.toString().replaceAll("\\{(\\w+):[^{}]*}", "{$1}");
+        String endpoint = "/paths/" + path.replace("~", "~0").replace("/", "~1") + "/" + result.getRequest().getMethod().toLowerCase(Locale.ROOT);
         String body = response.getContentAsString(StandardCharsets.UTF_8);
         String schemaPointer = responseSchema(endpoint, response.getStatus());
         if (schemaPointer == null || body.isBlank()) {

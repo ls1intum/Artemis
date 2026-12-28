@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -190,26 +191,17 @@ public class TextExerciseResource {
         if (forExam ? !textExercise.isExamExercise() : !textExercise.isCourseExercise()) {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
-        if (withPlagiarismDetectionConfig) {
-            plagiarismDetectionConfigRepository.attachTo(textExercise);
-        }
-
-        if (textExercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(textExercise.getId());
-            if (channelName != null) {
-                textExercise.setChannelName(channelName);
-            }
-        }
-
-        // The response reports the team assignment configuration, which an exercise does not carry by itself.
-        teamAssignmentConfigRepository.attachTo(textExercise);
+        // The response reports these settings, which an exercise does not carry by itself.
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(textExercise),
+                withPlagiarismDetectionConfig ? plagiarismDetectionConfigRepository.loadFor(exerciseId) : null,
+                textExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exerciseId) : null);
 
         Set<ExampleParticipation> exampleParticipations = this.exampleParticipationRepository.findAllWithResultByExerciseId(exerciseId);
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         textExercise.setGradingCriteria(gradingCriteria);
         textExercise.setExampleParticipations(exampleParticipations);
 
-        return ResponseEntity.ok().body(TextExerciseResponseDTO.ofForManagement(textExercise, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria)));
+        return ResponseEntity.ok().body(TextExerciseResponseDTO.ofForManagement(textExercise, settings, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria)));
     }
 
     /**

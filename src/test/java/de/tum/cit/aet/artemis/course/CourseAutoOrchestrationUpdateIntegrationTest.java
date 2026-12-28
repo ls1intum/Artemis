@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.course;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.regex.Pattern;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseConfigurationResponseDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
@@ -27,15 +30,17 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
 /**
  * Verifies that the per-course Atlas auto-orchestration configuration survives the course create and update flows.
  * <p>
- * The settings live on the {@link CourseConfiguration}, which is reached through a lazy {@code Course} association, so
- * the update path only behaves correctly if that association is attached before {@code CourseUpdateDTO.applyTo} runs:
- * otherwise {@code orphanRemoval} replaces the persisted row, and the admin-only change detection compares the submitted
- * values against defaults and rejects unrelated instructor edits. Storing them on the (unconditional) course
+ * The settings live on the {@link CourseConfiguration}, which holds the key to its course and is read through its own
+ * repository. The update path only behaves correctly if it applies the request to that stored row: otherwise the admin-only
+ * change detection compares the submitted values against defaults and rejects unrelated instructor edits. Storing them on the (unconditional) course
  * configuration rather than an Atlas-owned entity is what makes this work with the Atlas module disabled as well.
  */
 class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String TEST_PREFIX = "courseautoorch";
+
+    // a word boundary, because online_course_configuration is another table that contains the name
+    private static final Pattern COURSE_CONFIGURATION_TABLE = Pattern.compile("\\bcourse_configuration\\b");
 
     @Autowired
     private CourseConfigurationRepository courseConfigurationRepository;
@@ -74,21 +79,20 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         configuration.setAutoOrchestratorEnabled(true);
         configuration.setDebounceWindowSecondsOverride(debounceWindowSecondsOverride);
         configuration.setCourse(managed);
-        managed.setCourseConfiguration(configuration);
-        courseUtilService.saveWithConfigurations(managed);
+        courseUtilService.saveWithConfiguration(managed, configuration);
         return courseConfigurationRepository.findByCourseId(course.getId()).orElseThrow().getId();
     }
 
     /**
-     * Applies the auto-orchestration settings to the course the way the client does, i.e. as the flat properties the
-     * update / create DTO records read off the submitted JSON.
+     * Creates the requested auto-orchestration settings, which the update / create DTO records submit as flat properties
+     * the way the client does.
      */
-    private static void setAutoOrchestration(Course target, boolean enabled, Integer debounceWindowSecondsOverride, Integer maxDailyOrchestrationOverride) {
-        var configuration = target.getCourseConfiguration() != null ? target.getCourseConfiguration() : new CourseConfiguration();
+    private static CourseConfiguration autoOrchestration(boolean enabled, Integer debounceWindowSecondsOverride, Integer maxDailyOrchestrationOverride) {
+        var configuration = new CourseConfiguration();
         configuration.setAutoOrchestratorEnabled(enabled);
         configuration.setDebounceWindowSecondsOverride(debounceWindowSecondsOverride);
         configuration.setMaxDailyOrchestrationOverride(maxDailyOrchestrationOverride);
-        target.setCourseConfiguration(configuration);
+        return configuration;
     }
 
     @Test
@@ -97,8 +101,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         // A fresh course already owns disabled default settings.
         assertThat(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId()).orElseThrow().autoOrchestratorEnabled()).isFalse();
 
-        setAutoOrchestration(course, true, null, null);
-        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course));
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course, autoOrchestration(true, null, null)));
 
         var persisted = courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId());
         assertThat(persisted).isPresent();
@@ -111,8 +114,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         long originalConfigId = persistConfiguration(120);
 
         // Update a single field through the endpoint (change the debounce override, keep it enabled).
-        setAutoOrchestration(course, true, 300, null);
-        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course));
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course, autoOrchestration(true, 300, null)));
 
         // The load path must mutate the existing row in place; a broken path would create a new row and orphan the old
         // one (which the insertion-only test above would not catch).
@@ -128,9 +130,7 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         // An instructor cannot enable auto-orchestration on the course's default settings.
         assertThat(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId()).orElseThrow().autoOrchestratorEnabled()).isFalse();
 
-        setAutoOrchestration(course, true, null, null);
-
-        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course), HttpStatus.BAD_REQUEST);
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course, autoOrchestration(true, null, null)), HttpStatus.BAD_REQUEST);
 
         // The setting is admin-only, so no configuration row may be created by the rejected instructor request.
         assertThat(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(course.getId()).orElseThrow().autoOrchestratorEnabled()).isFalse();
@@ -166,16 +166,18 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
 
         // The update flow reads the settings through this query on the always-active course configuration repository.
         // Asserting it here pins the module-independent load: routing it through the Atlas-conditional
-        // CourseAutoOrchestrationApi would silently yield empty when Atlas is disabled, and applyTo would then replace
-        // the persisted row.
+        // CourseAutoOrchestrationApi would silently yield empty when Atlas is disabled, and the update would then compare
+        // against the defaults instead of the persisted row.
         var loaded = courseConfigurationRepository.findByCourseId(course.getId());
         assertThat(loaded).isPresent();
         assertThat(loaded.get().getId()).isEqualTo(originalConfigId);
         assertThat(loaded.get().isAutoOrchestratorEnabled()).isTrue();
 
-        // The shared update graph must stay clear of the association: it is already at the query-quality over-fetch
+        // The shared update graph must stay clear of the configuration: it is already at the query-quality over-fetch
         // budget, so adding a sixth eager path there would fail the Query Quality gate.
-        assertThat(courseRepository.findByIdForUpdateElseThrow(course.getId()).getCourseConfiguration()).isNull();
+        queryInterceptor.startQueryCount();
+        courseRepository.findByIdForUpdateElseThrow(course.getId());
+        assertThat(queryInterceptor.getStatements()).isNotEmpty().noneMatch(sql -> COURSE_CONFIGURATION_TABLE.matcher(sql).find());
     }
 
     @Test
@@ -184,9 +186,11 @@ class CourseAutoOrchestrationUpdateIntegrationTest extends AbstractSpringIntegra
         Course newCourse = courseUtilService.createCourse();
         newCourse.setId(null);
         newCourse.setShortName("autoorchcreate");
-        setAutoOrchestration(newCourse, true, 600, 5);
+        CourseCreateDTO create = CourseRequestUtilService.toCourseCreateDTO(newCourse, autoOrchestration(true, 600, 5));
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(create));
 
-        MvcResult result = request.performMvcRequest(courseRequestUtilService.buildCreateCourse(newCourse)).andExpect(status().isCreated()).andReturn();
+        MvcResult result = request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.POST, "/api/admin/courses").file(coursePart)).andExpect(status().isCreated())
+                .andReturn();
         DomainObjectDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), DomainObjectDTO.class);
 
         var persisted = courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(created.id()).orElseThrow();

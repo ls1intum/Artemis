@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -59,10 +60,11 @@ public class FileUploadExerciseImportService extends ExerciseImportService {
      *
      * @param newExercise    the exercise to build; already carries the destination (course / exercise group) and any overrides
      * @param sourceExercise the source exercise whose content is copied
+     * @param settings       the settings the import request carried; a missing configuration is taken from the source
      * @return The newly created exercise
      */
     @NonNull
-    public FileUploadExercise importFileUploadExercise(final FileUploadExercise newExercise, final FileUploadExercise sourceExercise) {
+    public FileUploadExercise importFileUploadExercise(final FileUploadExercise newExercise, final FileUploadExercise sourceExercise, ExerciseSettingsDTO settings) {
         log.debug("Creating a new file upload exercise based on exercise {}", sourceExercise);
         copyFileUploadExerciseBasis(newExercise, sourceExercise);
 
@@ -72,19 +74,14 @@ public class FileUploadExerciseImportService extends ExerciseImportService {
         // otherwise the freshly added competency links keep their unset embedded id on the returned graph.
         FileUploadExercise savedExercise = fileUploadExerciseRepository.save(newExercise);
         // The permanent configuration rows are created right after the exercise exists, before anything else can fail.
-        initializeConfigurations(savedExercise, newExercise);
+        exerciseConfigurationService.initializeImport(savedExercise, sourceExercise, settings);
         if (!competencyLinks.isEmpty()) {
-            FileUploadExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
             savedExercise = fileUploadExerciseRepository.save(savedExercise);
-            exerciseConfigurationService.carryOver(firstSave, savedExercise);
         }
         final FileUploadExercise persistedExercise = savedExercise;
-        // The channel name is transient, so a merged copy does not carry it. Restore it so the serialized import response
-        // reports the channel the caller asked for.
-        persistedExercise.setChannelName(newExercise.getChannelName());
 
-        channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(persistedExercise.getChannelName()));
+        channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(settings.channelName()));
 
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(persistedExercise));
 

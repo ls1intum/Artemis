@@ -19,14 +19,12 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ProgrammingExerciseSnapshotDTO;
-import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationVariantPreparation.SourceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationCapabilityService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -43,9 +41,7 @@ public class GenerationVariantDraftService {
 
     private final ProgrammingExerciseBuildConfigRepository buildConfigs;
 
-    private final TeamAssignmentConfigRepository teamConfigs;
-
-    private final PlagiarismDetectionConfigRepository plagiarismConfigs;
+    private final ExerciseConfigurationService configurations;
 
     private final ProgrammingExerciseImportService imports;
 
@@ -58,14 +54,13 @@ public class GenerationVariantDraftService {
     private final String defaultBranch;
 
     public GenerationVariantDraftService(ProgrammingExerciseRepository exercises, ProgrammingExerciseBuildConfigRepository buildConfigs, ProgrammingExerciseImportService imports,
-            GenerationCapabilityService capabilities, TeamAssignmentConfigRepository teamConfigs, PlagiarismDetectionConfigRepository plagiarismConfigs, GitService git,
-            JsonMapper mapper, @Value("${artemis.version-control.default-branch:main}") String defaultBranch) {
+            GenerationCapabilityService capabilities, ExerciseConfigurationService configurations, GitService git, JsonMapper mapper,
+            @Value("${artemis.version-control.default-branch:main}") String defaultBranch) {
         this.exercises = exercises;
         this.buildConfigs = buildConfigs;
         this.imports = imports;
         this.capabilities = capabilities;
-        this.teamConfigs = teamConfigs;
-        this.plagiarismConfigs = plagiarismConfigs;
+        this.configurations = configurations;
         this.git = git;
         this.mapper = mapper;
         this.defaultBranch = defaultBranch;
@@ -105,7 +100,7 @@ public class GenerationVariantDraftService {
         }
         var commits = new ProgrammingExerciseSnapshotDTO.CommitHashesDTO(heads.get(RepositoryType.TEMPLATE), heads.get(RepositoryType.SOLUTION), heads.get(RepositoryType.TESTS),
                 Map.of());
-        var metadata = ExerciseSnapshotDTO.of(source, config, null, commits);
+        var metadata = ExerciseSnapshotDTO.of(source, config, null, configurations.loadConfigurations(source), commits);
         var frozen = mapper.readValue(mapper.writeValueAsString(metadata), ExerciseSnapshotDTO.class);
         Long groupId = source.getExerciseGroup() == null ? null : source.getExerciseGroup().getId();
         return new SourceSnapshot(heads, frozen, source.getCourseViaExerciseGroupOrCourseMember().getId(), groupId);
@@ -127,7 +122,8 @@ public class GenerationVariantDraftService {
         ProgrammingExercise source = loadSource(sourceId);
         capabilities.requireSupportedConfiguration(source);
         ProgrammingExercise destination = skeleton(source, request);
-        ProgrammingExercise prepared = imports.prepareImport(source, buildConfigs.getProgrammingExerciseBuildConfigElseThrow(sourceId), destination, null, null);
+        ProgrammingExercise prepared = imports.prepareImport(source, buildConfigs.getProgrammingExerciseBuildConfigElseThrow(sourceId), destination, null, null,
+                configurations.loadConfigurations(source));
         return reserve.apply(prepared);
     }
 
@@ -144,10 +140,7 @@ public class GenerationVariantDraftService {
     }
 
     private ProgrammingExercise loadSource(long sourceId) {
-        ProgrammingExercise source = exercises.findForAuthoringImportById(sourceId).orElseThrow(() -> new EntityNotFoundException("Programming Exercise", sourceId));
-        teamConfigs.attachTo(source);
-        plagiarismConfigs.attachTo(source);
-        return source;
+        return exercises.findForAuthoringImportById(sourceId).orElseThrow(() -> new EntityNotFoundException("Programming Exercise", sourceId));
     }
 
     private ProgrammingExercise skeleton(ProgrammingExercise source, VariantGenerationRequestDTO request) {
@@ -162,10 +155,6 @@ public class GenerationVariantDraftService {
         draft.setMaxPoints(source.getMaxPoints());
         draft.setBonusPoints(source.getBonusPoints());
         draft.setMode(source.getMode());
-        draft.setTeamAssignmentConfig(source.getTeamAssignmentConfig());
-        if (source.getPlagiarismDetectionConfig() != null) {
-            draft.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig(source.getPlagiarismDetectionConfig()));
-        }
         draft.setDifficulty(request.targetDifficulty() != null ? request.targetDifficulty() : source.getDifficulty());
         return draft;
     }

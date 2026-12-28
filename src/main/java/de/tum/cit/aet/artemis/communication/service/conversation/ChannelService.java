@@ -234,15 +234,15 @@ public class ChannelService {
      * other
      * work of the update. Nothing is changed. A name is not checked while the exercise has no channel or the name stays the same, as the update does not check it then either.
      *
-     * @param exercise the exercise with the new channel name, which has to be the one that is saved
+     * @param exerciseId     the id of the exercise
+     * @param newChannelName the requested name of its channel, or null to keep the current one
      * @throws BadRequestAlertException if the channel would not accept the name
      */
-    public void validateExerciseChannelUpdate(Exercise exercise) {
-        String newChannelName = exercise.getChannelName();
+    public void validateExerciseChannelUpdate(long exerciseId, @Nullable String newChannelName) {
         if (newChannelName == null) {
             return;
         }
-        Channel channel = channelRepository.findChannelByExerciseId(exercise.getId());
+        Channel channel = channelRepository.findChannelByExerciseId(exerciseId);
         if (channel != null && !newChannelName.equals(channel.getName())) {
             validateChannelNamePattern(newChannelName);
         }
@@ -363,8 +363,7 @@ public class ChannelService {
     }
 
     /**
-     * Creates a channel for a course exercise and sets the channel name of the
-     * exercise accordingly.
+     * Creates a channel for a course exercise.
      *
      * @param exercise    the exercise to create the channel for
      * @param channelName the name of the channel
@@ -410,21 +409,22 @@ public class ChannelService {
     }
 
     /**
-     * Update the channel of an exercise
+     * Renames the channel of an exercise.
      *
-     * @param originalExercise the original exercise
-     * @param updatedExercise  the updated exercise
-     * @return the updated channel
+     * @param exerciseId  the id of the exercise whose channel should be updated
+     * @param channelName the new name of the channel, or null to keep the current one
+     * @return the updated channel, or null without a new name or a channel
      */
-    public Channel updateExerciseChannel(Exercise originalExercise, Exercise updatedExercise) {
-        if (updatedExercise.getChannelName() == null) {
+    @Nullable
+    public Channel updateExerciseChannel(long exerciseId, @Nullable String channelName) {
+        if (channelName == null) {
             return null;
         }
-        Channel channel = channelRepository.findChannelByExerciseId(originalExercise.getId());
+        Channel channel = channelRepository.findChannelByExerciseId(exerciseId);
         if (channel == null) {
             return null;
         }
-        return updateChannelName(channel, updatedExercise.getChannelName());
+        return updateChannelName(channel, channelName);
     }
 
     /**

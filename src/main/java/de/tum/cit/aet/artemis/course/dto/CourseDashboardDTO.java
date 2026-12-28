@@ -26,9 +26,8 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
         @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration, @Nullable String courseInformationSharingMessagingCodeOfConduct,
         @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
         int maxComplaintResponseTextLimit, @Nullable Integer presentationScore, @Nullable Integer maxPoints, @Nullable Integer accuracyOfScores, boolean complaintsEnabled,
-        boolean requestMoreFeedbackEnabled, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled,
-        Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures, Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies,
-        Set<CoursePrerequisiteDTO> prerequisites) {
+        boolean requestMoreFeedbackEnabled, boolean learningPathsEnabled, Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures,
+        Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies, Set<CoursePrerequisiteDTO> prerequisites) {
 
     /** Maps the course only after the resource has applied all student visibility filters, with the teams of the student by exercise. */
     public static CourseDashboardDTO of(Course course, Map<Long, Long> assignedTeamIds) {
@@ -52,8 +51,8 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
                 course.getUnenrollmentEndDate(), course.getEnrollmentConfirmationMessage(), course.isOnlineCourse(), course.getCourseInformationSharingConfiguration(),
                 course.getCourseInformationSharingMessagingCodeOfConduct(), course.getMaxComplaints(), course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(),
                 course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(), course.getPresentationScore(),
-                course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), exercises, lectures, exams, competencies, prerequisites);
+                course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.getLearningPathsEnabled(),
+                exercises, lectures, exams, competencies, prerequisites);
     }
 
     private static boolean initialized(@Nullable Object association) {

@@ -17,5 +17,4 @@ export interface OnlineCourse {
     startDate?: string;
     endDate?: string;
     description?: string;
-    numberOfStudents?: number;
 }

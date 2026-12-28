@@ -43,7 +43,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
  * @param includedInOverallScore                     how the exercise counts, needed by the statistics charts
  * @param categories                                 the exercise categories, filterable on the card
  * @param presentationScoreEnabled                   whether presentation points apply, needed by the statistics charts
- * @param allowFeedbackRequests                      whether the student may request automatic feedback from the exercise card
+ * @param allowFeedbackRequests                      whether the student may request automatic feedback from the exercise card, null if the endpoint does not report it
  * @param allowOnlineEditor                          whether a programming exercise can be opened in the online editor
  * @param allowOfflineIde                            whether a programming exercise can be cloned and worked on locally
  * @param staticCodeAnalysisEnabled                  whether a programming exercise reports static code analysis issues, which gates the code-issue counter
@@ -67,7 +67,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExerciseOverviewDTO(ExerciseType type, Long id, String title, Double maxPoints, Double bonusPoints, ZonedDateTime releaseDate, ZonedDateTime startDate,
         ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, AssessmentType assessmentType, DifficultyLevel difficulty, ExerciseMode mode, boolean teamMode,
-        IncludedInOverallScore includedInOverallScore, Set<String> categories, Boolean presentationScoreEnabled, boolean allowFeedbackRequests, Boolean allowOnlineEditor,
+        IncludedInOverallScore includedInOverallScore, Set<String> categories, Boolean presentationScoreEnabled, @Nullable Boolean allowFeedbackRequests, Boolean allowOnlineEditor,
         Boolean allowOfflineIde, Boolean staticCodeAnalysisEnabled, Boolean allowOnlineIde, ProgrammingLanguage programmingLanguage,
         ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, Boolean showTestNamesToStudents, Integer maxStaticCodeAnalysisPenalty, Boolean quizEnded,
         Set<QuizBatchOverviewDTO> quizBatches, Long studentAssignedTeamId, boolean studentAssignedTeamIdComputed, ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
@@ -76,11 +76,12 @@ public record ExerciseOverviewDTO(ExerciseType type, Long id, String title, Doub
     /**
      * Projects an exercise, together with the user's participations, for the course overview.
      *
-     * @param exercise       the exercise to project
-     * @param assignedTeamId the team of the user in a team exercise, or null without a team
+     * @param exercise              the exercise to project
+     * @param allowFeedbackRequests whether the course allows students to request automatic feedback, or null if the response does not report it
+     * @param assignedTeamId        the team of the user in a team exercise, or null without a team
      * @return the projected exercise
      */
-    public static ExerciseOverviewDTO of(Exercise exercise, @Nullable Long assignedTeamId) {
+    public static ExerciseOverviewDTO of(Exercise exercise, @Nullable Boolean allowFeedbackRequests, @Nullable Long assignedTeamId) {
         ProgrammingExercise programmingExercise = exercise instanceof ProgrammingExercise programming ? programming : null;
         QuizExercise quizExercise = exercise instanceof QuizExercise quiz ? quiz : null;
         Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : Set.of();
@@ -91,9 +92,8 @@ public record ExerciseOverviewDTO(ExerciseType type, Long id, String title, Doub
                 && quizExercise.getQuizBatches().stream().anyMatch(batch -> batch.isStarted()) ? Set.of(QuizBatchOverviewDTO.STARTED) : Set.of();
         return new ExerciseOverviewDTO(exercise.getExerciseType(), exercise.getId(), exercise.getTitle(), exercise.getMaxPoints(), exercise.getBonusPoints(),
                 exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getAssessmentType(), exercise.getDifficulty(),
-                exercise.getMode(), exercise.isTeamMode(), exercise.getIncludedInOverallScore(), categories, exercise.getPresentationScoreEnabled(),
-                exercise.getAllowFeedbackRequests(), programmingExercise == null ? null : programmingExercise.isAllowOnlineEditor(),
-                programmingExercise == null ? null : programmingExercise.isAllowOfflineIde(),
+                exercise.getMode(), exercise.isTeamMode(), exercise.getIncludedInOverallScore(), categories, exercise.getPresentationScoreEnabled(), allowFeedbackRequests,
+                programmingExercise == null ? null : programmingExercise.isAllowOnlineEditor(), programmingExercise == null ? null : programmingExercise.isAllowOfflineIde(),
                 programmingExercise == null ? null : programmingExercise.isStaticCodeAnalysisEnabled(), programmingExercise == null ? null : programmingExercise.isAllowOnlineIde(),
                 programmingExercise == null ? null : programmingExercise.getProgrammingLanguage(),
                 programmingExercise == null ? null : programmingExercise.getBuildAndTestStudentSubmissionsAfterDueDate(),

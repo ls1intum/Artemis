@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -42,10 +43,11 @@ public record StudentExamForSummaryDTO(long id, Integer workingTime, Boolean sta
     /**
      * Converts a (masked, summary-prepared) StudentExam into a StudentExamForSummaryDTO.
      *
-     * @param studentExam the student exam to convert
+     * @param studentExam                    the student exam to convert
+     * @param athenaFormativeFeedbackEnabled whether Athena formative feedback is enabled in the course of the exam, or null if the page does not offer AI feedback
      * @return the converted DTO, or null if the student exam is null
      */
-    public static StudentExamForSummaryDTO of(StudentExam studentExam) {
+    public static StudentExamForSummaryDTO of(StudentExam studentExam, @Nullable Boolean athenaFormativeFeedbackEnabled) {
         if (studentExam == null) {
             return null;
         }
@@ -53,9 +55,9 @@ public record StudentExamForSummaryDTO(long id, Integer workingTime, Boolean sta
         boolean includeQuizSolutions = studentExam.shouldRevealQuizSolutions();
         var entityExercises = studentExam.getExercises();
         List<ExamExerciseForConductionDTO> exercises = (entityExercises == null || !Hibernate.isInitialized(entityExercises)) ? null
-                : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, Map.of())).toList();
+                : entityExercises.stream().filter(Objects::nonNull).map(exercise -> ExamExerciseForConductionDTO.of(exercise, includeQuizSolutions, Map.of(), null)).toList();
         return new StudentExamForSummaryDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
                 studentExam.getSubmissionDate(), studentExam.isTestRun(), studentExam.isEnded(), studentExam.isFinished(), studentExam.getCreatedDate(),
-                UserNameDTO.of(studentExam.getUser()), ExamForSummaryDTO.of(studentExam.getExam()), exercises);
+                UserNameDTO.of(studentExam.getUser()), ExamForSummaryDTO.of(studentExam.getExam(), athenaFormativeFeedbackEnabled), exercises);
     }
 }

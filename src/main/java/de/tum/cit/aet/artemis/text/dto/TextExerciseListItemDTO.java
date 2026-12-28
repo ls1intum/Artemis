@@ -65,7 +65,7 @@ public record TextExerciseListItemDTO(@Schema(requiredMode = Schema.RequiredMode
         TextExerciseExamGroupDTO exerciseGroup = null;
 
         if (exercise.isExamExercise()) {
-            exerciseGroup = TextExerciseExamGroupDTO.of(exercise.getExerciseGroup());
+            exerciseGroup = TextExerciseExamGroupDTO.of(exercise.getExerciseGroup(), null);
             Exam exam = exercise.getExam();
             if (exam != null) {
                 examId = exam.getId();

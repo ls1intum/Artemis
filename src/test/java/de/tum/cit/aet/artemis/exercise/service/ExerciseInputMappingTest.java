@@ -40,7 +40,7 @@ class ExerciseInputMappingTest {
         var dto = mapper.readValue("{\"channelName\":\"exercise\",\"maxPoints\":10,\"bonusPoints\":2}", type);
         dto.applyMetadataTo(exercise);
         dto.applyAssessmentFlagsTo(exercise);
-        assertThat(exercise.getChannelName()).isEqualTo("exercise");
+        assertThat(dto.channelName()).isEqualTo("exercise");
         assertThat(exercise.getMaxPoints()).isEqualTo(10);
         assertThat(exercise.getBonusPoints()).isEqualTo(2);
         assertThat(exercise.getIncludedInOverallScore()).isNull();
