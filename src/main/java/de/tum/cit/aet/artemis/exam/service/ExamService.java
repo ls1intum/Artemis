@@ -119,6 +119,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
@@ -620,11 +621,11 @@ public class ExamService {
 
     private StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam) {
         var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
-        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, includeStudentExam, submissionSnapshot(studentExam, participations));
+        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, includeStudentExam, submissionSnapshot(studentExam, participations), Map.of());
     }
 
     StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam,
-            SubmissionSnapshot snapshot) {
+            SubmissionSnapshot snapshot, Map<Long, SubmissionPolicy> submissionPolicies) {
         // load again from the database because the exam object of the student exam might not have all the properties we need
         var exam = examRepository.findByIdElseThrow(studentExam.getExam().getId());
         var gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(exam.getId());
@@ -639,8 +640,8 @@ public class ExamService {
         var maxBonusPoints = calculateMaxBonusPointsSum(inputs.exercises(), exam.getCourse());
         var gradingType = gradingScale.map(GradingScale::getGradeType).orElse(null);
         var achievedPointsPerExercise = calculatePointsStudentAchievedInExercises(inputs.grades(), exam.getCourse(), plagiarismMapping);
-        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, includeStudentExam ? StudentExamForDetailDTO.of(studentExam) : null, studentResult,
-                achievedPointsPerExercise, inputs.pendingExerciseIds());
+        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, includeStudentExam ? StudentExamForDetailDTO.of(studentExam, submissionPolicies) : null,
+                studentResult, achievedPointsPerExercise, inputs.pendingExerciseIds());
     }
 
     /** Use the same grading rules for detailed attempts and projected roster rows. */

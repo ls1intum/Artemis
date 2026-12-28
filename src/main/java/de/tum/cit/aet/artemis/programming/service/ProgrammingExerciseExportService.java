@@ -86,6 +86,7 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 
 /**
  * Service for exporting programming exercises.
@@ -108,6 +109,8 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
     private final ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
+
+    private final SubmissionPolicyRepository submissionPolicyRepository;
 
     private final ProgrammingExerciseTaskService programmingExerciseTaskService;
 
@@ -148,11 +151,12 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             RepositoryExportGitService repositoryExportGitService, ZipFileService zipFileService, JsonMapper objectMapper,
             AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, BuildPlanRepository buildPlanRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, SubmissionPolicyRepository submissionPolicyRepository) {
         // Programming exercises do not have a submission export service
         super(objectMapper, null, teamAssignmentConfigRepository, plagiarismDetectionConfigRepository, fileService, zipFileService);
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.studentParticipationRepository = studentParticipationRepository;
         this.gitService = gitService;
@@ -237,15 +241,16 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * The cast is safe: this class only works with programming exercises. The record is the same one the programming
      * exercise endpoints return, so an archive stays readable by the import from file and by the sharing import, which
      * both bind it to {@link de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO}. The export
-     * variant leaves out the ids of the plagiarism detection configuration, the team assignment configuration and the
-     * auxiliary repositories, so that an importer of any version creates its own rows instead of adopting this
-     * exercise's.
+     * variant leaves out the ids of the plagiarism detection configuration, the team assignment configuration, the
+     * submission policy and the auxiliary repositories, so that an importer of any version creates its own rows instead
+     * of adopting this exercise's.
      */
     @Override
     protected Record exerciseDetailsForExport(Exercise exercise) {
-        // The build configuration is a row of its own that names the exercise, so the export reads it here.
+        // The build configuration and the submission policy are rows of their own that name the exercise, so the export reads them here.
         return ProgrammingExerciseResponseDTO.forExport((ProgrammingExercise) exercise,
-                programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()));
+                programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
+                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()));
     }
 
     /**

@@ -32,9 +32,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * {@code courseConfiguration}. None of them is initialized by an exercise fetch graph, so the entity dropped them here
  * as well; re-emitting one would cost a select per response or re-enter the exercise cycle.</li>
  * <li>the {@code @Transient} counters an instructor dashboard fills in ({@code numberOfStudents},
- * {@code numberOfTeachingAssistants}, {@code numberOfEditors}, {@code numberOfInstructors},
- * {@code numberOfTutorialGroups}, {@code numberOfCompetencies}, {@code numberOfPrerequisites},
- * {@code numberOfAcceptedFaqs}) and the two orchestration overrides {@code debounceWindowSecondsOverride} and
+ * {@code numberOfTeachingAssistants}, {@code numberOfEditors}, {@code numberOfInstructors}) and the two orchestration overrides {@code debounceWindowSecondsOverride} and
  * {@code maxDailyOrchestrationOverride}. All of them read {@code null} on a course reached through an exercise, so
  * {@code NON_EMPTY} left them off the entity wire here too.</li>
  * </ul>

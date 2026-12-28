@@ -69,7 +69,7 @@ public class RequestUtilService {
 
     public RequestUtilService(MockMvc mvc, JsonMapper mapper, @Autowired(required = false) FixMissingServletPathProcessor fixMissingServletPathProcessor) throws ServletException {
         this.mvc = mvc;
-        this.mapper = mapper;
+        this.mapper = EntityTypeHints.addTo(mapper);
         this.requestPostProcessor = fixMissingServletPathProcessor;
     }
 

@@ -14,9 +14,6 @@ import jakarta.persistence.Table;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
@@ -26,7 +23,6 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 @Entity
 @Table(name = "build_job")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Build queue record; `result_id` is a reference, not a parent.")
 public class BuildJob extends DomainObject {
 
@@ -81,12 +77,10 @@ public class BuildJob extends DomainObject {
     private String commitHash;
 
     // The trigger commit identifies at most one repository. A recovered solution build needs both reported revisions.
-    @JsonIgnore
     @Nullable
     @Column(name = "reported_solution_commit_hash")
     private String reportedSolutionCommitHash;
 
-    @JsonIgnore
     @Nullable
     @Column(name = "reported_tests_commit_hash")
     private String reportedTestsCommitHash;

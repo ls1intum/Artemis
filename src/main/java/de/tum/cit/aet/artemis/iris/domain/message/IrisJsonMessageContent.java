@@ -7,16 +7,10 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonRawValue;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
-import tools.jackson.databind.annotation.JsonDeserialize;
 
-import de.tum.cit.aet.artemis.core.config.RawJsonStringDeserializer;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 /**
@@ -28,7 +22,6 @@ import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 @Entity
 @Table(name = "iris_json_message_content")
 @DiscriminatorValue(value = "JSON")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisJsonMessageContent extends IrisMessageContent {
 
     @NonNull
@@ -62,23 +55,6 @@ public class IrisJsonMessageContent extends IrisMessageContent {
         var content = new IrisJsonMessageContent();
         content.setJsonContent(jsonContent);
         return content;
-    }
-
-    @JsonProperty(value = "attributes", required = true)
-    @JsonRawValue
-    public String getAttributes() {
-        return jsonContent;
-    }
-
-    /**
-     * Sets the content from the {@code attributes} JSON value of a serialized content.
-     *
-     * @param attributes the JSON text of the value
-     */
-    @JsonProperty(value = "attributes", required = true)
-    @JsonDeserialize(using = RawJsonStringDeserializer.class)
-    public void setAttributes(String attributes) {
-        setJsonContent(attributes);
     }
 
     @Override

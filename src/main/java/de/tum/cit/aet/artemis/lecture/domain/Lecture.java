@@ -21,10 +21,6 @@ import jakarta.validation.constraints.NotNull;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -38,7 +34,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "lecture")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Lecture extends DomainObject {
 
     @Column(name = "title")
@@ -73,11 +68,9 @@ public class Lecture extends DomainObject {
      */
     @OneToMany(mappedBy = "lecture", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lectureUnitOrder ASC") // DB → Java: always ordered by that column
-    @JsonIgnoreProperties("lecture")
     private Set<LectureUnit> lectureUnits = new LinkedHashSet<>();
 
     @ManyToOne
-    @JsonIgnoreProperties(value = { "lectures", "exercises", "posts" }, allowSetters = true)
     @JoinColumn(nullable = false)
     @Parent
     private Course course;
@@ -114,7 +107,6 @@ public class Lecture extends DomainObject {
         this.endDate = endDate;
     }
 
-    @JsonProperty("isTutorialLecture")
     public boolean isTutorialLecture() {
         return isTutorialLecture;
     }

@@ -110,7 +110,6 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Bonus` | GradingScale `bonus_to_grading_scale_id` | Required | No |  |
 | `Complaint` | Result `result_id` | Required | No | Complainant is a student or a team; both columns are nullable. |
 | `ComplaintResponse` | Complaint `complaint_id` | Required | No |  |
-| `ExampleSubmission` | Exercise `exercise_id` | Required | No |  |
 | `Feedback` | Result `result_id` | Required | No | Cascades. |
 | `FeedbackMessage` | — | Root | No | Reference data. |
 | `GradeStep` | GradingScale `grading_scale_id` | Required | No |  |
@@ -204,8 +203,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Exercise` and 5 subclasses | Course `course_id` or ExerciseGroup `exercise_group_id` | Required (check constraint) | No | `CHECK_EXERCISE_COURSE_OR_EXERCISE_GROUP`. |
 | `ExerciseVariantGroup` | Course `course_id` | Required | No | The key lives on the group, so a course-less group cannot be written. |
 | `ExerciseVersion` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. |
-| `Participation` and 4 subclasses | Exercise `exercise_id` | Optional | **Yes** | Nullable. Template and solution participations are reached from the exercise instead. |
-| `Submission` and 5 subclasses | Participation `participation_id` | Optional | **Yes** | Nullable. |
+| `Participation` and 5 subclasses | Exercise `exercise_id` | Required | No | On PostgreSQL, a partial unique index allows one template and one solution participation per exercise. |
+| `Submission` and 5 subclasses | Participation `participation_id` | Required | No | The submission of an example belongs to an `ExampleParticipation`. |
 | `SubmissionVersion` | Submission `submission_id` | Required | No | Cascades on submission deletion. |
 | `Team` | Exercise `exercise_id` | Required | No |  |
 | `TeamAssignmentConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no mapped association to it. |
@@ -397,7 +396,6 @@ the migration will apply.
 ```sql
 SELECT 'attachment.attachment_unit_id'              AS column_checked, COUNT(*) AS orphans FROM attachment                     WHERE attachment_unit_id IS NULL
 UNION ALL SELECT 'data_export.user_id',                        COUNT(*) FROM data_export                    WHERE user_id IS NULL
-UNION ALL SELECT 'example_submission.exercise_id',             COUNT(*) FROM example_submission             WHERE exercise_id IS NULL
 UNION ALL SELECT 'exercise_variant_group.course_id',           COUNT(*) FROM exercise_variant_group         WHERE course_id IS NULL
 UNION ALL SELECT 'grading_criterion.exercise_id',              COUNT(*) FROM grading_criterion              WHERE exercise_id IS NULL
 UNION ALL SELECT 'grading_instruction.grading_criterion_id',   COUNT(*) FROM grading_instruction            WHERE grading_criterion_id IS NULL
@@ -530,14 +528,13 @@ name.
 
 ## Where orphans are still possible
 
-Of the 177 tables behind the 216 entities, 119 have a required parent, 27 are roots by design, 23 are
+Of the 176 tables behind the 216 entities, 120 have a required parent, 27 are roots by design, 23 are
 join entities whose parents are all required and five carry a check constraint over alternative
-parents. That leaves **3 tables where the schema permits an orphan**, in two shapes.
+parents. That leaves **one table where the schema permits an orphan**: `BuildPlan`.
 
 ### An owning foreign key that is nullable
 
-`Participation` and `Submission`. Both hold rows today that carry no evidence of which parent they
-belonged to, so a constraint needs a decision about those rows before a migration.
+No table is left in this group.
 
 `Feedback.result` and `QuizQuestion.exercise` used to be here and are now required. Both needed a
 decision beyond the rows. Feedback naming no result is listed by nothing and carries no evidence of
@@ -545,12 +542,25 @@ which result it was written for, so the migration deletes it before requiring th
 questions naming no exercise were reachable only through submitted answers whose submissions had
 themselves lost their participation, so settling them meant settling those rows too.
 
+`Submission.participation` is required as well. The submissions of examples had no participation, so
+a lost submission looked exactly like a valid example. An example is an `ExampleParticipation` of its
+exercise now, and the migration deletes the submissions that belong to neither.
+
+`Participation.exercise` is required for every kind of participation. The exercise used to point at its
+template and solution participation, and those two named no exercise. They now name it like the
+participation of a student, and `ProgrammingExercise` maps them as two lazy collections with at most one
+element. The migration deletes the participations that belong to no exercise.
+
+As a consequence, all five kinds of participations of an exercise share the column `exercise_id`. A query
+that counts or lists the work of students therefore selects `StudentParticipation`, or limits the type to
+`StudentParticipation` and `ProgrammingExerciseStudentParticipation`.
+
 That retires a whole category of the admin cleanup page. Three of its entries asked what hangs off
 feedback naming no result — the feedback itself, its long feedback text and its text blocks — and
 each can now only ever answer nothing, so the queries behind them go with the constraint rather than
-reporting an empty category forever. The operation keeps the rows that still find something: scores
-naming neither a student nor a team, and everything hanging off a result that has lost its
-submission or participation, which is a different orphan and still reachable.
+reporting an empty category forever. The entries for results that lost their submission or participation
+went the same way when both columns became required. The operation keeps the one entry that still finds
+something: feedback messages that no feedback references.
 
 ### A pointer that only the parent holds
 

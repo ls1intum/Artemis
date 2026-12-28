@@ -22,11 +22,6 @@ import jakarta.persistence.Transient;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -41,7 +36,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
  */
 @Entity
 @DiscriminatorValue(value = "Q")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class QuizExercise extends Exercise implements QuizConfiguration {
 
     @Column(name = "randomize_question_order")
@@ -93,7 +87,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         this.allowedNumberOfAttempts = allowedNumberOfAttempts;
     }
 
-    @JsonProperty
     public Integer getRemainingNumberOfAttempts() {
         return remainingNumberOfAttempts;
     }
@@ -154,7 +147,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      *
      * @return true if quiz should be filtered, false otherwise
      */
-    @JsonIgnore
     public boolean shouldFilterForStudents() {
         return !isQuizEnded();
     }
@@ -164,7 +156,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      *
      * @return true if the quiz is valid, otherwise false
      */
-    @JsonIgnore
     public boolean isValid() {
         // check title
         if (getTitle() == null || getTitle().isEmpty()) {
@@ -198,8 +189,7 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         return List.copyOf(quizQuestions);
     }
 
-    /** @return the quiz questions for serialization, or null if the query omitted them */
-    @JsonGetter("quizQuestions")
+    /** @return the quiz questions, or null if the query omitted them */
     public @Nullable List<QuizQuestion> quizQuestionsIfLoaded() {
         return Hibernate.isInitialized(quizQuestions) ? getQuizQuestions() : null;
     }
@@ -338,7 +328,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      *
      * @return the sum of all the quizQuestions' maximum scores
      */
-    @JsonIgnore
     public Double getOverallQuizPoints() {
         double maxPoints = 0.0;
         // iterate through all quizQuestions of this quiz and add up the score
@@ -363,7 +352,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         return null;
     }
 
-    @JsonIgnore
     @Override
     public void validateDates() {
         super.validateDates();
@@ -380,13 +368,12 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
     }
 
     /**
-     * Recreate missing pointers from children to parents that were removed by @JSONIgnore
+     * Sets this exercise as the parent of its questions and batches, which a request does not name.
      */
     @Override
-    public void reconnectJSONIgnoreAttributes() {
-        QuizConfiguration.super.reconnectJSONIgnoreAttributes();
+    public void setParentOfChildren() {
+        QuizConfiguration.super.setParentOfChildren();
 
-        // reconnect quizBatches
         if (getQuizBatches() != null) {
             for (QuizBatch quizBatch : getQuizBatches()) {
                 quizBatch.setQuizExercise(this);

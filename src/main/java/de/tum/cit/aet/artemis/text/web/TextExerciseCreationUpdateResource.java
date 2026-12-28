@@ -369,6 +369,7 @@ public class TextExerciseCreationUpdateResource {
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
+        exerciseService.checkExampleSubmissions(savedExercise);
         instanceMessageSendService.sendTextExerciseSchedule(savedExercise.getId());
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, savedExercise, null);
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));

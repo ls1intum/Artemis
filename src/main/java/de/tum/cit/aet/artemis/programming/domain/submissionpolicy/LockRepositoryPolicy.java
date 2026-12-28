@@ -3,8 +3,6 @@ package de.tum.cit.aet.artemis.programming.domain.submissionpolicy;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
 
@@ -17,7 +15,6 @@ import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
  */
 @Entity
 @DiscriminatorValue("LRP")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class LockRepositoryPolicy extends SubmissionPolicy {
 
     @Override

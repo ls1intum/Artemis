@@ -19,9 +19,6 @@ import jakarta.persistence.Table;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -32,25 +29,21 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Entity
 @Table(name = "competency_user")
 @EntityListeners(AuditingEntityListener.class)
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class CompetencyProgress implements Serializable {
 
     /**
      * The primary key of the association, composited through {@link CompetencyUserId}.
      */
     @EmbeddedId
-    @JsonIgnore
     private CompetencyUserId id = new CompetencyUserId();
 
     @ManyToOne
     @MapsId("userId")
-    @JsonIgnore
     @Parent
     private User user;
 
     @ManyToOne
     @MapsId("competencyId")
-    @JsonIgnore
     @Parent
     private CourseCompetency competency;
 
@@ -66,12 +59,10 @@ public class CompetencyProgress implements Serializable {
 
     @LastModifiedDate
     @Column(name = "last_modified_date")
-    @JsonIgnore
     private Instant lastModifiedDate;
 
     // A deletion can no longer be discovered by scanning results. Owned exclusively by the refresh queries.
     @Column(name = "refresh_token", insertable = false, updatable = false)
-    @JsonIgnore
     private String refreshToken;
 
     public CompetencyUserId getId() {
