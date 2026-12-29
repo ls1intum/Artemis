@@ -43,7 +43,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
 
     // Decide whether the latest submission is pending, never return an older unfinished build.
     @Query("""
-            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.submissionDate, s.commitHash, s.buildFailed,
+            SELECT s.id, s.submitted, s.type, s.submissionDate, s.commitHash, s.buildFailed,
                 (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL))
             FROM ProgrammingSubmission s
                 JOIN s.participation p

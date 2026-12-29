@@ -27,11 +27,6 @@ public interface ResultTestRepository extends ResultRepository {
     @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
     Optional<Result> findResultWithFeedbacksById(long resultId);
 
-    @Transactional // ok because of modifying query
-    @Modifying
-    @Query("UPDATE Result r SET r.rated = NULL WHERE r.id = :resultId")
-    int setRatedToNull(@Param("resultId") long resultId);
-
     @EntityGraph(type = LOAD, attributePaths = "submission")
     Optional<Result> findResultWithSubmissionsById(long resultId);
 

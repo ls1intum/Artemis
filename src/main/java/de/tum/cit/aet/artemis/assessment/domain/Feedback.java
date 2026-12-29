@@ -53,7 +53,7 @@ public class Feedback extends DomainObject {
     @Column(name = "detail_text", length = FEEDBACK_DETAIL_TEXT_DATABASE_MAX_LENGTH)
     private String detailText;
 
-    @Column(name = "has_long_feedback_text")
+    @Column(name = "has_long_feedback_text", nullable = false)
     private boolean hasLongFeedbackText = false;
 
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)

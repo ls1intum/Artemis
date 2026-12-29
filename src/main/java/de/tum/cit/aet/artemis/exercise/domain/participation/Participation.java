@@ -58,8 +58,8 @@ public abstract class Participation extends DomainObject implements Participatio
     /**
      * Whether this participation belongs to an exam test run or practice mode.
      */
-    @Column(name = "test_run")
-    private Boolean testRun = false;
+    @Column(name = "test_run", nullable = false)
+    private boolean testRun;
 
     // NOTE: Keep default of FetchType.EAGER because most of the time we want
     // to get a student participation, we also need the exercise. Dealing with Proxy
@@ -133,7 +133,7 @@ public abstract class Participation extends DomainObject implements Participatio
     }
 
     public boolean isTestRun() {
-        return Boolean.TRUE.equals(testRun);
+        return testRun;
     }
 
     public void setTestRun(boolean testRun) {
@@ -146,7 +146,7 @@ public abstract class Participation extends DomainObject implements Participatio
      * @return true if the participation is only used for practicing after the due date
      */
     public boolean isPracticeMode() {
-        return Boolean.TRUE.equals(testRun);
+        return testRun;
     }
 
     /**

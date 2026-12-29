@@ -271,7 +271,7 @@ public class StudentExamResource {
         studentExamAccessService.validateExamRequestParametersElseThrow(existingStudentExam, examId, courseId);
         checkCourseAccessForTestRunElseThrow(existingStudentExam, examId, courseId, currentUser);
 
-        if (Boolean.TRUE.equals(existingStudentExam.isSubmitted())) {
+        if (existingStudentExam.isSubmitted()) {
             log.error("Student exam with id {} for user {} is already submitted.", studentExamFromClient.id(), currentUser.getLogin());
             // NOTE: we should not send an error message to the user here, due to overload it could happen that the call is sent multiple times
             return ResponseEntity.ok().build();
@@ -697,7 +697,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (studentExam.isSubmitted()) {
             throw new BadRequestException();
         }
         ZonedDateTime submissionTime = now();
@@ -738,7 +738,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new BadRequestException();
         }
         if (studentExam.getIndividualEndDateWithGracePeriod().isAfter(now())) {

@@ -33,8 +33,8 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 @Table(name = "student_exam")
 public class StudentExam extends AbstractAuditingEntity {
 
-    @Column(name = "submitted")
-    private Boolean submitted;
+    @Column(name = "submitted", nullable = false)
+    private boolean submitted;
 
     /**
      * The individual working time per student in seconds
@@ -43,8 +43,8 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "working_time")
     private Integer workingTime;
 
-    @Column(name = "started")
-    private Boolean started;
+    @Column(name = "started", nullable = false)
+    private boolean started;
 
     @Column(name = "started_date")
     private ZonedDateTime startedDate;
@@ -57,8 +57,8 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "exam_mode", nullable = false, updatable = false, length = 50)
     private ExamMode examMode;
 
-    @Column(name = "test_run")
-    private Boolean testRun;
+    @Column(name = "test_run", nullable = false)
+    private boolean testRun;
 
     /**
      * When this practice-exam attempt reserved its slot against the cross-attempt Athena feedback request cap (see
@@ -93,12 +93,12 @@ public class StudentExam extends AbstractAuditingEntity {
     @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id", unique = true))
     private Set<StudentParticipation> studentParticipations = new HashSet<>();
 
-    public Boolean isSubmitted() {
+    public boolean isSubmitted() {
         return submitted;
     }
 
     public boolean isTestRun() {
-        return Boolean.TRUE.equals(testRun);
+        return testRun;
     }
 
     public ExamMode getExamMode() {
@@ -109,7 +109,7 @@ public class StudentExam extends AbstractAuditingEntity {
         this.testRun = testRun;
     }
 
-    public void setSubmitted(Boolean submitted) {
+    public void setSubmitted(boolean submitted) {
         this.submitted = submitted;
     }
 
@@ -121,7 +121,7 @@ public class StudentExam extends AbstractAuditingEntity {
         this.workingTime = workingTime;
     }
 
-    public Boolean isStarted() {
+    public boolean isStarted() {
         return started;
     }
 
@@ -238,14 +238,14 @@ public class StudentExam extends AbstractAuditingEntity {
      * @param workingTime the working time in seconds
      * @return true if the exam has finished, false if not, null if this cannot be determined
      */
-    public static Boolean isEnded(Exam exam, Boolean testRun, Boolean started, ZonedDateTime startedDate, Integer workingTime) {
+    public static Boolean isEnded(Exam exam, boolean testRun, boolean started, ZonedDateTime startedDate, Integer workingTime) {
         if (exam == null || exam.getStartDate() == null || workingTime == null) {
             return null;
         }
-        if (Boolean.TRUE.equals(testRun)) {
+        if (testRun) {
             return false;
         }
-        if (!exam.getExamMode().isReal() && !Boolean.TRUE.equals(started) && startedDate == null) {
+        if (!exam.getExamMode().isReal() && !started && startedDate == null) {
             return false;
         }
         return ZonedDateTime.now().isAfter(individualEndDate(exam, startedDate, workingTime));
@@ -258,7 +258,7 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam is finished, otherwise false
      */
     public boolean isFinished() {
-        return Boolean.TRUE.equals(this.isStarted()) && (Boolean.TRUE.equals(this.isEnded()) || Boolean.TRUE.equals(this.isSubmitted()));
+        return started && (submitted || Boolean.TRUE.equals(this.isEnded()));
     }
 
     /**
@@ -381,7 +381,7 @@ public class StudentExam extends AbstractAuditingEntity {
      */
     public boolean areResultsPublishedYet() {
         if (!this.exam.getExamMode().isReal()) {
-            return (this.submitted != null && this.submitted);
+            return submitted;
         }
         else {
             return exam.resultsPublished();

@@ -935,7 +935,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(resultResponse.feedbacks()).extracting(FeedbackRefDTO::id).containsExactlyInAnyOrderElementsOf(expectedFeedback.stream().map(FeedbackItemDTO::id).toList());
 
         assertThat(resultResponse).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "completionDate", "hasComplaint", "assessmentNote").isEqualTo(result);
-        assertThat(resultResponse.hasComplaint()).isNull();
+        assertThat(resultResponse.hasComplaint()).isFalse();
         assertThat(resultResponse.assessmentNote()).isNull();
         // the time zone of the date read back can be noted differently, so only the instant is compared
         assertThat(resultResponse.completionDate().toInstant()).isEqualTo(result.getCompletionDate().toInstant());

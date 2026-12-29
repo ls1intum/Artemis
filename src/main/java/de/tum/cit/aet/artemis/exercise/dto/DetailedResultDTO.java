@@ -43,7 +43,7 @@ public record DetailedResultDTO(Long id, @Nullable ZonedDateTime completionDate,
      */
     public static DetailedResultDTO of(Result result) {
         return new DetailedResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(),
-                ParticipantUserDTO.of(result.getAssessor()), result.getAssessmentType(), result.getCorrectionRound(), result.getHasComplaint().orElse(null),
-                result.getTestCaseCount(), result.getPassedTestCaseCount(), result.getCodeIssueCount(), result.getExerciseId());
+                ParticipantUserDTO.of(result.getAssessor()), result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.getTestCaseCount(),
+                result.getPassedTestCaseCount(), result.getCodeIssueCount(), result.getExerciseId());
     }
 }

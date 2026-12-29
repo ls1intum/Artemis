@@ -579,7 +579,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentParticipation participation
             WHERE participation.exercise.id = :exerciseId
                 AND participation.student.id = :studentId
-                AND COALESCE(participation.testRun, FALSE) = :testRun
+                AND participation.testRun = :testRun
             """)
     Set<Integer> findAttemptsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("testRun") boolean testRun);
 
@@ -1074,7 +1074,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository$VisibleResult(r.submission.id,
-                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, r.rated,
                     null, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
             FROM Result r
             WHERE r.submission.id IN :submissionIds AND (
@@ -1150,7 +1150,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     SELECT COUNT(r2)
                     FROM Result r2
                     WHERE r2.assessor IS NOT NULL
-                        AND (r2.rated IS NULL OR r2.rated = FALSE)
+                        AND r2.rated = FALSE
                         AND r2.submission = submission
                 )
                 AND :correctionRound = (
@@ -1979,7 +1979,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     @Query("""
             SELECT p.exercise.id, p.testRun, COUNT(p)
             FROM StudentParticipation p
-            WHERE p.exercise.id IN :exerciseIds AND p.testRun IS NOT NULL
+            WHERE p.exercise.id IN :exerciseIds
             GROUP BY p.exercise.id, p.testRun
             """)
     List<ExamParticipationCount> countExamParticipations(Set<Long> exerciseIds);

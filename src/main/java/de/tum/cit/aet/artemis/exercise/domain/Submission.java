@@ -49,8 +49,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 @ConcreteProxy
 public abstract class Submission extends DomainObject implements Comparable<Submission> {
 
-    @Column(name = "submitted")
-    private Boolean submitted;
+    @Column(name = "submitted", nullable = false)
+    private boolean submitted;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "jhi_type")
@@ -362,16 +362,16 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
         this.submissionDate = submissionDate;
     }
 
-    public Boolean isSubmitted() {
-        return submitted != null ? submitted : false;
+    public boolean isSubmitted() {
+        return submitted;
     }
 
-    public Submission submitted(Boolean submitted) {
+    public Submission submitted(boolean submitted) {
         this.submitted = submitted;
         return this;
     }
 
-    public void setSubmitted(Boolean submitted) {
+    public void setSubmitted(boolean submitted) {
         this.submitted = submitted;
     }
 
@@ -434,7 +434,7 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      */
     @Nullable
     public Result getResultWithComplaint() {
-        return results.stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElse(null);
+        return results.stream().filter(Result::hasComplaint).findFirst().orElse(null);
     }
 
     @Override

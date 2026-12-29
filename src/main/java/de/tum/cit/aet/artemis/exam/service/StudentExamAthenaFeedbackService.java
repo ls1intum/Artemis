@@ -94,7 +94,7 @@ public class StudentExamAthenaFeedbackService {
      *                                      Athena formative feedback enabled
      */
     public void requestAthenaFeedback(StudentExam studentExam, User currentUser) {
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new BadRequestAlertException("Student exam must be submitted before requesting feedback", "StudentExam", "studentExamNotSubmitted");
         }
         // Test runs are an instructor's own rehearsal of a real exam, so they get the same formative feedback as a

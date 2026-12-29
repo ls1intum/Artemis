@@ -81,7 +81,7 @@ public class StudentExamAccessService {
         checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
         validateExamRequestParametersElseThrow(studentExam, examId, courseId);
 
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
         }
 

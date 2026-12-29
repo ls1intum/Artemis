@@ -74,7 +74,7 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 LEFT JOIN MetisCheck c ON c.participationId = p.id
             WHERE e.id = :exerciseId
                 AND c.id IS NULL
-                AND COALESCE(p.testRun, FALSE) = FALSE
+                AND p.testRun = FALSE
                 AND p.repositoryUri IS NOT NULL
                 AND COALESCE(p.individualDueDate, e.dueDate) <= :cutoff
                 AND NOT EXISTS (
@@ -142,7 +142,7 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 LEFT JOIN MetisCheck c ON c.participationId = p.id
             WHERE e.id = :exerciseId
                 AND student.login = :login
-                AND COALESCE(p.testRun, FALSE) = FALSE
+                AND p.testRun = FALSE
             """)
     List<MetisOwnParticipationDTO> findOwnGradedParticipations(@Param("exerciseId") long exerciseId, @Param("login") String login);
 
