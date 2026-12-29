@@ -175,6 +175,20 @@ describe('ExamRoomsComponent', () => {
             expect(component.layouts().map((layout) => layout.name)).toEqual(['all', 'default', 'wide']);
         });
 
+        it('ignores the seating plan of a room when another room was opened in the meantime', () => {
+            const lateDetails = new Subject<ExamRoomDetails>();
+            const otherDetails: ExamRoomDetails = { roomNumber: OTHER_ROOM.roomNumber, name: OTHER_ROOM.name, building: OTHER_ROOM.building, layoutStrategies: [], rows: [] };
+            adminExamRoomApi.getAdminExamRoomDetails.mockReturnValueOnce(lateDetails).mockReturnValueOnce(of(otherDetails));
+            const rowOf = (room: ExamRoom) => component.tableRows().find((row) => row.roomNumber === room.roomNumber)!;
+
+            component.openRoom(rowOf(AUDIMAX));
+            component.openRoom(rowOf(OTHER_ROOM));
+            lateDetails.next(DETAILS);
+
+            expect(component.viewedRoom()?.roomNumber).toBe(OTHER_ROOM.roomNumber);
+            expect(component.roomDetails()).toEqual(otherDetails);
+        });
+
         it('reports a seating plan that cannot be loaded', () => {
             adminExamRoomApi.getAdminExamRoomDetails.mockReturnValue(throwError(() => new Error('not found')));
 

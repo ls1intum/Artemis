@@ -155,6 +155,9 @@ export class ExamRoomsComponent {
             .sort((first, second) => compareValues(first.name, second.name)),
     );
 
+    /** The running request for a seating plan, which opening another room makes obsolete. */
+    private detailsSubscription?: Subscription;
+
     // The import dialog
     readonly importVisible = signal(false);
     readonly selectedFiles = signal<File[]>([]);
@@ -215,6 +218,7 @@ export class ExamRoomsComponent {
 
     /** Opens the seating plan of a room and loads its seats. */
     openRoom(row: ExamRoomTableRow): void {
+        this.detailsSubscription?.unsubscribe();
         this.viewedRoom.set(row);
         this.roomDetails.set(undefined);
         this.roomDetailsFailed.set(false);
@@ -222,7 +226,7 @@ export class ExamRoomsComponent {
         const details$ = this.isAdmin
             ? this.adminExamRoomApi.getAdminExamRoomDetails(row.roomNumber)
             : this.withExamContext((courseId, examId) => this.examRoomApi.getExamRoomDetails(row.roomNumber, courseId, examId));
-        details$?.subscribe({
+        this.detailsSubscription = details$?.subscribe({
             next: (details) => this.roomDetails.set(details),
             error: () => this.roomDetailsFailed.set(true),
         });
