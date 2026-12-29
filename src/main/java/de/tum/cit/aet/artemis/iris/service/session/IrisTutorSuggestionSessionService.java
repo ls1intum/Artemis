@@ -40,7 +40,6 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.TutorSuggestionStatusUpdate
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisSubmissionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisTextExerciseDTO;
-import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.TrackedSessionBasedPyrisJob;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
@@ -249,7 +248,7 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
                 var artifact = new IrisMessage();
                 artifact.addContent(new IrisTextMessageContent(statusUpdate.artifact()));
                 savedArtifact = irisMessageService.saveMessage(artifact, session, IrisMessageSender.ARTIFACT);
-                irisChatWebsocketService.sendMessage(session, savedArtifact, PyrisRunState.RUNNING, statusUpdate.error());
+                irisChatWebsocketService.sendMessage(session, savedArtifact, null, null);
             }
             else {
                 savedArtifact = null;
@@ -258,7 +257,7 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
                 var message = new IrisMessage();
                 message.addContent(new IrisTextMessageContent(statusUpdate.result()));
                 savedMessage = irisMessageService.saveMessage(message, session, IrisMessageSender.LLM);
-                irisChatWebsocketService.sendMessage(session, savedMessage, PyrisRunState.RUNNING, statusUpdate.error());
+                irisChatWebsocketService.sendMessage(session, savedMessage, null, null);
             }
             else {
                 savedMessage = null;
@@ -267,8 +266,9 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
         else {
             savedMessage = null;
             savedArtifact = null;
-            irisChatWebsocketService.sendStatusUpdate(session, job.jobId(), statusUpdate.runState(), statusUpdate.error(), null, null, statusUpdate.tokens(), null, null);
         }
+        // Only this carries the run state. The messages are sent asynchronously and can arrive later, so a state in them could replace the final one.
+        irisChatWebsocketService.sendStatusUpdate(session, job.jobId(), statusUpdate.runState(), statusUpdate.error(), null, null, statusUpdate.tokens(), null, null);
 
         AtomicReference<TrackedSessionBasedPyrisJob> updatedJob = new AtomicReference<>(job);
         if (statusUpdate.tokens() != null && !statusUpdate.tokens().isEmpty()) {

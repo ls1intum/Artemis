@@ -2,12 +2,9 @@ package de.tum.cit.aet.artemis.exam.domain.room;
 
 import java.util.Locale;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
-
 /**
  * Enum representing the conditions of a seat, i.e., if it's usable, broken, wheelchair-accessible, etc.
  */
-@JsonFormat(shape = JsonFormat.Shape.STRING)
 public enum SeatCondition {
 
     USABLE, NO_TABLE, DEFECT, WHEELCHAIR;

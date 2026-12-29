@@ -133,6 +133,14 @@ If the association only cascades `REMOVE`, set the parent on the child and save 
 Keep any loaded parent collection consistent with the saved child. Test creation, import and copying because
 each path must supply the parent before the first insert.
 
+### Insert rows with an assigned ID {/* #inserting-rows-with-an-assigned-id */}
+
+An ID that consists of other IDs, such as a user and a course, is set before the first save. `save` and `saveAll`
+cannot tell that such a row is new and load it before they insert it. Save the row together with its new parent, as
+`CourseNotificationService` does with the parameters of a notification, or write an `INSERT INTO` query, as
+`UserCourseNotificationStatusRepository.insertUnseenForUsers` does for all recipients in one statement. Do not add a
+flag to the entity for this.
+
 ### Delete children that need separate cleanup {/* #deleting-parent-entities-after-explicit-child-deletion */}
 
 Some children have files, build logs or scores that a foreign key cannot clean up. Follow the deletion service
@@ -237,9 +245,9 @@ Pass them to the DTO mapper only for responses that need them. When querying fro
 to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
 course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-Do not add a `@Transient` field for the settings to the parent; `TransientFieldArchitectureTest` checks
-this. Read them from their repository and pass them to the methods that need them, as the grading, creation
-and import of a programming exercise do with its `SubmissionPolicy`. The team, plagiarism and channel
+Do not add a `@Transient` field for the settings to the parent; `DomainModelArchitectureTest` forbids
+transient fields in the whole domain model. Read them from their repository and pass them to the methods that
+need them, as the grading, creation and import of a programming exercise do with its `SubmissionPolicy`. The team, plagiarism and channel
 settings of an exercise travel next to it in one `ExerciseSettingsDTO`: a request returns it, the create and
 import services take it, and `ExerciseConfigurationService.loadConfigurations` reads the stored values for a
 response. For a list of parents, use one query that returns the settings by parent ID, such as

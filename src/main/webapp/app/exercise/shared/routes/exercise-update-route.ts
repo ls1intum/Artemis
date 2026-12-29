@@ -8,11 +8,17 @@ interface ExerciseUpdateRouteConfig {
     resolve?: ResolveData;
 }
 
+interface ExerciseUpdateRouteOptions {
+    /** Replaces the page title of the exercise type, e.g. for an import. */
+    pageTitle?: string;
+    canDeactivate?: Route['canDeactivate'];
+}
+
 /** Shares the update component, resolver and editor access policy between course and exam routes.
  * Paths, title overrides and leaving guards stay with the caller because those differ between contexts.
  */
-export function createExerciseUpdateRoute(config: ExerciseUpdateRouteConfig): (path: string, pageTitle?: string, canDeactivate?: Route['canDeactivate']) => Route {
-    return (path, pageTitle = config.pageTitle, canDeactivate) => {
+export function createExerciseUpdateRoute(config: ExerciseUpdateRouteConfig): (path: string, options?: ExerciseUpdateRouteOptions) => Route {
+    return (path, { pageTitle = config.pageTitle, canDeactivate } = {}) => {
         const route: Route = {
             path,
             loadComponent: config.loadComponent,
