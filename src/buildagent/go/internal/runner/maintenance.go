@@ -62,6 +62,13 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 		}
 		cleanup := time.After(10 * time.Second)
 		first := true
+		// removeImages limits the time, because Docker may never answer. A job that needs a
+		// new image waits for the end of a running cleanup, but only for two minutes.
+		removeImages := func(lowSpace bool) error {
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			defer cancel()
+			return runner.cleanupImages(ctx, lowSpace)
+		}
 		for {
 			var err error
 			select {
@@ -78,10 +85,10 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 				err = runner.checkIsolation(ctx)
 				probe = nil
 			case <-scheduled:
-				err = runner.cleanupImages(ctx, false)
+				err = removeImages(false)
 				scheduled = time.After(time.Until(schedule.Next(time.Now())))
 			case <-disk:
-				err = runner.cleanupImages(ctx, true)
+				err = removeImages(true)
 				disk = time.After(settings.DiskCheck)
 			}
 			if err != nil && ctx.Err() == nil {
@@ -131,8 +138,13 @@ func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
 	if !settings.ImageCleanup || runner.usage == nil {
 		return nil
 	}
-	runner.cleanupMutex.Lock()
-	defer runner.cleanupMutex.Unlock()
+	// Only one cleanup at a time. Unlike a mutex, a channel lets a canceled job stop waiting.
+	select {
+	case runner.cleanupSlot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-runner.cleanupSlot }()
 	var root string
 	if lowSpace {
 		info, err := runner.docker.Info(ctx, client.InfoOptions{})

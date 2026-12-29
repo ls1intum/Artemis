@@ -17,9 +17,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/moby/moby/client"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
@@ -328,5 +330,90 @@ func TestContainerCleanup(t *testing.T) {
 				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
 			}
 		}
+	}
+}
+
+// Docker can stop answering during a cleanup of the images. A job that waits for the end of this
+// cleanup must still react to its cancellation.
+func TestCancelDuringHangingImageCleanup(t *testing.T) {
+	hanging := make(chan struct{}, 1)
+	daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+		"GET /images/example:1/json": reply(http.StatusNotFound, `{"message":"No such image"}`),
+		"GET /info": func(_ http.ResponseWriter, request *http.Request) {
+			hanging <- struct{}{}
+			<-request.Context().Done()
+		},
+	})
+	runner.config.Docker.ImageCleanup = true
+	runner.usage = fakeUsage{}
+	cleanup, stopCleanup := context.WithCancel(t.Context())
+	defer stopCleanup()
+	go runner.cleanupImages(cleanup, true)
+	<-hanging
+	build, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ended := make(chan Outcome, 1)
+	go func() { ended <- runner.Run(build, job, &Progress{}) }()
+	// The job looks for its image a second time right before it waits for the cleanup. The
+	// short sleep gives it the time to get there.
+	for daemon.count("GET /images/example:1/json") < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case outcome := <-ended:
+		if outcome.Err == nil || daemon.count("GET /info") != 1 {
+			t.Fatalf("the job did not wait for the cleanup: %v", outcome.Err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the canceled job still waits")
+	}
+}
+
+// hangingDocker answers all requests except those for one path, which never end by themselves.
+type hangingDocker struct {
+	path  string
+	count atomic.Int32 // the requests for this path
+}
+
+// RoundTrip replaces the connection to Docker. Without a network a synctest can skip the time.
+func (docker *hangingDocker) RoundTrip(request *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(request.URL.Path, docker.path) {
+		docker.count.Add(1)
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader("[]")), Request: request}, nil
+}
+
+// Without a limit the first hanging request would be the last one of the maintenance. The checks
+// of the disk space and the scheduled cleanups use different requests.
+func TestHangingImageCleanupEnds(t *testing.T) {
+	for _, settings := range []struct {
+		path      string
+		diskCheck time.Duration
+		schedule  string
+	}{
+		{"/info", time.Minute, "0 0 0 1 1 *"},
+		{"/images/json", 1000 * time.Hour, "0 * * * * *"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			docker := &hangingDocker{path: settings.path}
+			connection, err := client.New(client.WithHTTPClient(&http.Client{Transport: docker}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner := &Runner{docker: connection, cleanupSlot: make(chan struct{}, 1), config: config.Config{Docker: config.Docker{ImageCleanup: true, DiskCheck: settings.diskCheck, CleanupSchedule: settings.schedule, ContainerCleanup: time.Hour}}}
+			stop, err := runner.StartMaintenance(t.Context(), fakeUsage{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Hour)
+			if attempts := docker.count.Load(); attempts < 5 {
+				t.Errorf("only %d requests for %s in one hour", attempts, settings.path)
+			}
+			stop()
+		})
 	}
 }
