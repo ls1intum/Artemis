@@ -209,7 +209,6 @@ public class TextExerciseImportService extends ExerciseImportService {
         TextSubmission newSubmission = new TextSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
-            newSubmission.setExampleSubmission(true);
             newSubmission.setSubmissionDate(originalSubmission.getSubmissionDate());
             newSubmission.setLanguage(((TextSubmission) originalSubmission).getLanguage());
             newSubmission.setType(originalSubmission.getType());

@@ -31,6 +31,7 @@ import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -54,9 +55,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     @Enumerated(EnumType.STRING)
     @Column(name = "jhi_type")
     private SubmissionType type;
-
-    @Column(name = "example_submission")
-    private Boolean exampleSubmission;
 
     @ManyToOne
     @JoinColumn(nullable = false)
@@ -390,12 +388,11 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
         this.type = type;
     }
 
-    public Boolean isExampleSubmission() {
-        return exampleSubmission;
-    }
-
-    public void setExampleSubmission(Boolean exampleSubmission) {
-        this.exampleSubmission = exampleSubmission;
+    /**
+     * @return whether tutors train with this submission, so it belongs to an example and not to a student
+     */
+    public boolean isExampleSubmission() {
+        return participation instanceof ExampleParticipation;
     }
 
     /**
