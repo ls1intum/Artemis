@@ -9,6 +9,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { ExampleSubmissionImportPagingService } from 'app/exercise/example-submission/example-submission-import/example-submission-import-paging.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
+import { SearchResultPageDTOSubmissionResponse } from 'app/openapi/model/search-result-page-dto-submission-response';
 import { provideHttpClient } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -32,18 +33,21 @@ describe('Example Submission Import Paging Service', () => {
         const exercise = {
             id: 1,
         } as Exercise;
-        const searchResult = { resultsOnPage: [new TextSubmission()], numberOfPages: 4 };
+        const searchResult: SearchResultPageDTOSubmissionResponse = { resultsOnPage: [{ id: 5, submissionExerciseType: 'text', text: 'answer' }], numberOfPages: 4 };
         const pageable = { pageSize: 2, page: 3, sortingOrder: SortingOrder.DESCENDING, searchTerm: 'testSearchTerm', sortedColumn: 'testSortedColumn' };
         service
             .search(pageable, { exerciseId: exercise.id! })
             .pipe(take(1))
-            .subscribe((resp) => expect(resp).toEqual(searchResult));
-        const req = httpMock.expectOne({ method: 'GET' });
-        expect(req.request.params.get('pageSize')).toBe('2');
-        expect(req.request.params.get('page')).toBe('3');
-        expect(req.request.params.get('sortingOrder')).toEqual(SortingOrder.DESCENDING);
-        expect(req.request.params.get('searchTerm')).toBe('testSearchTerm');
-        expect(req.request.params.get('sortedColumn')).toBe('testSortedColumn');
+            .subscribe((resp) => {
+                expect(resp.numberOfPages).toBe(4);
+                expect(resp.resultsOnPage).toHaveLength(1);
+                expect(resp.resultsOnPage[0]).toBeInstanceOf(TextSubmission);
+                expect(resp.resultsOnPage[0]).toMatchObject({ id: 5, text: 'answer' });
+            });
+        const req = httpMock.expectOne({
+            method: 'GET',
+            url: '/api/exercise/exercises/1/submissions-for-import?searchTerm=testSearchTerm&page=3&pageSize=2&sortingOrder=DESCENDING&sortedColumn=testSortedColumn',
+        });
 
         req.flush(searchResult);
     });

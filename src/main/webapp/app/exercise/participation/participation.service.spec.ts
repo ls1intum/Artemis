@@ -7,20 +7,17 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { take } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { InitializationState, ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
+import { ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { Router } from '@angular/router';
-import { Course } from 'app/course/shared/entities/course.model';
-import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ParticipationManagementDTO } from 'app/exercise/participation/participation-management-dto.model';
 import { PageableResult } from 'app/foundation/pagination/pageable-table';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { StudentParticipation as StudentParticipationResponse } from 'app/openapi/model/student-participation';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 
 describe('Participation Service', () => {
@@ -45,7 +42,7 @@ describe('Participation Service', () => {
     });
 
     it('should find an element', () => {
-        const returnedFromService: StudentParticipationDTO = {
+        const returnedFromService: StudentParticipationResponse = {
             id: 123,
             initializationDate: currentDate.toISOString(),
             testRun: false,
@@ -62,27 +59,14 @@ describe('Participation Service', () => {
             .find(123)
             .pipe(take(1))
             .subscribe((resp) => {
-                expect(resp.body).toBeInstanceOf(StudentParticipation);
-                expect(dayjs.isDayjs(resp.body?.initializationDate)).toBe(true);
-                expect(resp.body?.submissions?.[0].participation).toBe(resp.body);
-                expect(resp.body?.submissions?.[0].results?.[0].submission).toBe(resp.body?.submissions?.[0]);
+                expect(resp).toBeInstanceOf(StudentParticipation);
+                expect(dayjs.isDayjs(resp.initializationDate)).toBe(true);
+                expect(resp.submissions?.[0].participation).toBe(resp);
+                expect(resp.submissions?.[0].results?.[0].submission).toBe(resp.submissions?.[0]);
             });
 
-        const req = httpMock.expectOne({ method: 'GET' });
+        const req = httpMock.expectOne({ method: 'GET', url: '/api/exercise/participations/123' });
         req.flush(returnedFromService);
-    });
-
-    it('should cleanup build plan', () => {
-        const participation = new ProgrammingExerciseStudentParticipation();
-        participation.id = 123;
-        service.cleanupBuildPlan(participation).subscribe((resp) => {
-            expect(resp.body).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
-            expect(resp.body?.initializationState).toBe(InitializationState.INACTIVE);
-            expect((resp.body as ProgrammingExerciseStudentParticipation).buildPlanId).toBeUndefined();
-        });
-        const req = httpMock.expectOne({ method: 'PUT' });
-        expect(req.request.body).toBeNull();
-        req.flush({ id: 123, initializationState: InitializationState.INACTIVE, testRun: false, type: ParticipationType.PROGRAMMING });
     });
 
     it('should merge student participations for programming exercises', () => {
@@ -172,44 +156,6 @@ describe('Participation Service', () => {
         mergedParticipation?.submissions?.forEach((submission) => expect(submission.participation).toMatchObject(mergedParticipation));
     });
 
-    it('should update a Participation', () => {
-        const exercise = new ProgrammingExercise(new Course(), undefined);
-        exercise.id = 1;
-        const participation = new ProgrammingExerciseStudentParticipation();
-        participation.id = 2;
-        participation.presentationScore = 1;
-
-        const returnedFromService: StudentParticipationDTO = {
-            id: participation.id,
-            repositoryUri: 'repository-uri',
-            buildPlanId: 'build-plan-id',
-            initializationState: InitializationState.INITIALIZED,
-            initializationDate: currentDate.toISOString(),
-            presentationScore: 1,
-            testRun: false,
-            type: ParticipationType.PROGRAMMING,
-        };
-
-        service
-            .update(exercise, participation)
-            .pipe(take(1))
-            .subscribe((resp) => {
-                expect(resp.body).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
-                expect(resp.body?.presentationScore).toBe(1);
-                expect((resp.body as ProgrammingExerciseStudentParticipation).repositoryUri).toBe('repository-uri');
-                expect(dayjs.isDayjs(resp.body?.initializationDate)).toBe(true);
-            });
-        const req = httpMock.expectOne({ method: 'PUT' });
-        req.flush(returnedFromService);
-    });
-
-    it('should delete a Participation', () => {
-        service.delete(123).subscribe((resp) => expect(resp.ok).toBe(true));
-
-        const req = httpMock.expectOne({ method: 'DELETE' });
-        req.flush({ status: 200 });
-    });
-
     describe('searchParticipations', () => {
         const baseSearch = {
             page: 0,
@@ -218,14 +164,17 @@ describe('Participation Service', () => {
             sortedColumn: 'participationId',
             searchTerm: '',
         };
+        // the search term is sent also when it is empty, a filter or score range that is not set is left out
+        const baseQuery = 'page=0&pageSize=50&sortingOrder=ASCENDING&sortedColumn=participationId&searchTerm=';
 
         it('should use the exam page route with the same filters and conversion', () => {
             let result: PageableResult<ParticipationManagementDTO> | undefined;
             service.searchParticipations(42, baseSearch, 'exam').subscribe((page) => (result = page));
-            const request = httpMock.expectOne((r) => r.method === 'GET');
-            expect(request.request.params.get('pageSize')).toBe('50');
+            const request = httpMock.expectOne({
+                method: 'GET',
+                url: `/api/exercise/exercises/42/participations/page/for-exam?${baseQuery}`,
+            });
             request.flush([{ participationId: 1, completionDate: '2026-01-01T10:00:00Z' }], { headers: { 'X-Total-Count': '7' } });
-            expect(request.request.url).toBe('api/exercise/exercises/42/participations/page/for-exam');
             expect(result?.totalElements).toBe(7);
             expect(dayjs.isDayjs(result?.content[0].completionDate)).toBe(true);
         });
@@ -246,8 +195,7 @@ describe('Participation Service', () => {
             let result: any;
             service.searchParticipations(42, baseSearch).subscribe((r) => (result = r));
 
-            const req = httpMock.expectOne((r) => r.url === 'api/exercise/exercises/42/participations/page');
-            expect(req.request.method).toBe('GET');
+            const req = httpMock.expectOne({ method: 'GET', url: `/api/exercise/exercises/42/participations/page?${baseQuery}` });
             req.flush([serverDto], { headers: { 'X-Total-Count': '1' } });
 
             expect(result.totalElements).toBe(1);
@@ -259,68 +207,11 @@ describe('Participation Service', () => {
             expect(result.content[0].correctionRoundResults[1].completionDate).toBeUndefined();
         });
 
-        it('should include filterProp in params when provided', () => {
-            service.searchParticipations(1, { ...baseSearch, filterProp: 'Failed' }).subscribe();
+        it('should send the filter and the score range, also a lower bound of 0', () => {
+            service.searchParticipations(1, { ...baseSearch, filterProp: 'Successful', scoreRangeLower: 0, scoreRangeUpper: 80 }).subscribe();
 
-            const req = httpMock.expectOne((r) => r.url === 'api/exercise/exercises/1/participations/page');
-            expect(req.request.params.get('filterProp')).toBe('Failed');
+            const req = httpMock.expectOne(`/api/exercise/exercises/1/participations/page?${baseQuery}&filterProp=Successful&scoreRangeLower=0&scoreRangeUpper=80`);
             req.flush([], { headers: { 'X-Total-Count': '0' } });
-        });
-
-        it('should not include filterProp or scoreRange params when absent', () => {
-            service.searchParticipations(1, baseSearch).subscribe();
-
-            const req = httpMock.expectOne((r) => r.url === 'api/exercise/exercises/1/participations/page');
-            expect(req.request.params.has('filterProp')).toBe(false);
-            expect(req.request.params.has('scoreRangeLower')).toBe(false);
-            expect(req.request.params.has('scoreRangeUpper')).toBe(false);
-            req.flush([], { headers: { 'X-Total-Count': '0' } });
-        });
-
-        it('should include scoreRange params when provided', () => {
-            service.searchParticipations(1, { ...baseSearch, filterProp: 'Successful', scoreRangeLower: 60, scoreRangeUpper: 80 }).subscribe();
-
-            const req = httpMock.expectOne((r) => r.url === 'api/exercise/exercises/1/participations/page');
-            expect(req.request.params.get('filterProp')).toBe('Successful');
-            expect(req.request.params.get('scoreRangeLower')).toBe('60');
-            expect(req.request.params.get('scoreRangeUpper')).toBe('80');
-            req.flush([], { headers: { 'X-Total-Count': '0' } });
-        });
-    });
-
-    describe('getParticipationNamesForExport', () => {
-        it('should GET participation names for export', () => {
-            const exportDto = { participantName: 'Alice', participantIdentifier: 'alice' };
-
-            let result: any;
-            service.getParticipationNamesForExport(3).subscribe((r) => (result = r));
-
-            const req = httpMock.expectOne('api/exercise/exercises/3/participations/names');
-            expect(req.request.method).toBe('GET');
-            req.flush([exportDto]);
-
-            expect(result).toEqual([exportDto]);
-        });
-    });
-
-    describe('updateIndividualDueDates', () => {
-        it('should PUT individual due dates as DTOs', () => {
-            const exercise: Exercise = {
-                id: 5,
-                type: ExerciseType.TEXT,
-                numberOfAssessmentsOfCorrectionRounds: [],
-                secondCorrectionEnabled: false,
-                studentAssignedTeamIdComputed: false,
-            };
-            const participation: StudentParticipation = { id: 10, individualDueDate: dayjs('2024-12-31') };
-
-            service.updateIndividualDueDates(exercise, [participation]).subscribe();
-
-            const req = httpMock.expectOne('api/exercise/exercises/5/participations/update-individual-due-date');
-            expect(req.request.method).toBe('PUT');
-            expect(req.request.body[0].id).toBe(10);
-            expect(req.request.body[0].exerciseId).toBe(5);
-            req.flush([]);
         });
     });
 

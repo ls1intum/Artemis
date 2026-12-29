@@ -44,8 +44,6 @@ import { CourseExerciseService } from 'app/exercise/course-exercises/course-exer
 import { MockCourseExerciseService } from 'test/helpers/mocks/service/mock-course-exercise.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { Location } from '@angular/common';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { MockParticipationService } from 'test/helpers/mocks/service/mock-participation.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
@@ -175,7 +173,6 @@ function getBaseProviders(additionalProviders: Provider[] = []): Provider[] {
         { provide: CourseExerciseService, useClass: MockCourseExerciseService },
         { provide: DomainService, useValue: { setDomain: vi.fn() } },
         { provide: Location, useValue: { replaceState: vi.fn() } },
-        { provide: ParticipationService, useClass: MockParticipationService },
         { provide: ActivatedRoute, useValue: { params: of({}) } },
         { provide: TumAetUiConfirmationService, useValue: { confirm: vi.fn(), close: vi.fn() } },
         { provide: CodeEditorRepositoryService, useValue: { pull: vi.fn(() => of(void 0)) } },

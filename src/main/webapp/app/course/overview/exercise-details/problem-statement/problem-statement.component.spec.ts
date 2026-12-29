@@ -5,7 +5,6 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { of } from 'rxjs';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
@@ -14,6 +13,7 @@ import { MockProvider } from 'ng-mocks';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -69,7 +69,7 @@ describe('ProblemStatementComponent', () => {
         // mock participationService
         participationService = TestBed.inject(ParticipationService);
         getParticipationDetailMock = vi.spyOn(participationService, 'find');
-        getParticipationDetailMock.mockReturnValue(of(new HttpResponse({ body: participation })));
+        getParticipationDetailMock.mockReturnValue(of(participation));
     });
 
     afterEach(() => {

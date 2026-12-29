@@ -22,6 +22,9 @@ import { ParticipationSubmissionComponent } from 'app/exercise/participation-sub
 import { SubmissionService } from 'app/exercise/submission/submission.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { ResultApi } from 'app/openapi/api/result-api';
+import { SubmissionApi } from 'app/openapi/api/submission-api';
+import { DetailedSubmission } from 'app/openapi/model/detailed-submission';
+import { submissionFromDetails } from 'app/exercise/submission/submission-response.mapper';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
@@ -52,6 +55,7 @@ describe('ParticipationSubmissionComponent', () => {
     let participationService: ParticipationService;
     let resultApi: ResultApi;
     let submissionService: SubmissionService;
+    let submissionApi: SubmissionApi;
     let textAssessmentService: TextAssessmentService;
     let fileUploadAssessmentService: FileUploadAssessmentService;
     let programmingAssessmentService: ProgrammingAssessmentManualResultService;
@@ -103,6 +107,7 @@ describe('ParticipationSubmissionComponent', () => {
                 participationService = TestBed.inject(ParticipationService);
                 resultApi = TestBed.inject(ResultApi);
                 submissionService = TestBed.inject(SubmissionService);
+                submissionApi = TestBed.inject(SubmissionApi);
                 textAssessmentService = TestBed.inject(TextAssessmentService);
                 modelingAssessmentService = TestBed.inject(ModelingAssessmentService);
                 programmingAssessmentService = TestBed.inject(ProgrammingAssessmentManualResultService);
@@ -220,13 +225,21 @@ describe('ParticipationSubmissionComponent', () => {
         });
 
         it('sorts completion dates received as ISO strings through the submissions API conversion', () => {
-            const submissions: Submission[] = JSON.parse(`[
-                {"id": 1, "submissionDate": "2026-01-03T00:00:00Z", "results": [{"completionDate": "2026-01-04T00:00:00Z"}]},
-                {"id": 2, "submissionDate": "2026-01-02T00:00:00Z", "results": [{"completionDate": "2026-01-05T00:00:00Z"}]}
-            ]`);
-            const realSubmissionService = TestBed.runInInjectionContext(() => new SubmissionService());
-            realSubmissionService.convertSubmissionArrayDatesFromServer(submissions);
-            comp.submissions.set(submissions);
+            const response: DetailedSubmission[] = [
+                {
+                    id: 1,
+                    submissionExerciseType: 'programming',
+                    submissionDate: '2026-01-03T00:00:00Z',
+                    results: [{ id: 11, rated: true, exerciseId: 100, completionDate: '2026-01-04T00:00:00Z' }],
+                },
+                {
+                    id: 2,
+                    submissionExerciseType: 'programming',
+                    submissionDate: '2026-01-02T00:00:00Z',
+                    results: [{ id: 12, rated: true, exerciseId: 100, completionDate: '2026-01-05T00:00:00Z' }],
+                },
+            ];
+            comp.submissions.set(response.map(submissionFromDetails));
             render();
 
             expect(rowIds()).toEqual([1, 2]);
@@ -303,10 +316,10 @@ describe('ParticipationSubmissionComponent', () => {
             buildService = TestBed.inject(ProgrammingSubmissionService);
             vi.spyOn(buildService, 'getLatestPendingSubmissionByParticipationId').mockReturnValue(states);
             vi.spyOn(buildService, 'fetchQueueReleaseDateEstimationByParticipationId').mockReturnValue(of(dayjs().add(30, 'seconds')));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: { id: 1, type: ParticipationType.PROGRAMMING } })));
+            vi.spyOn(participationService, 'find').mockReturnValue(of({ id: 1, type: ParticipationType.PROGRAMMING }));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: programmingExercise1 })));
             vi.spyOn(resultApi, 'getBuildJobIdsForResultsOfParticipation').mockReturnValue(of({}));
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of(new HttpResponse({ body: [pendingSubmission, completedSubmission] })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([pendingSubmission, completedSubmission]));
         });
 
         function progress() {
@@ -385,7 +398,7 @@ describe('ParticipationSubmissionComponent', () => {
                 fixture.detectChanges();
                 expect(comp.displayedSubmissions().map((submission) => submission.id)).toEqual([3, 2, 1]);
                 findAllSubmissionsOfParticipationStub.mockReturnValue(
-                    of(new HttpResponse({ body: [{ ...liveSubmission, results: [{ id: 33, score: 100, rated: true }] }, pendingSubmission, completedSubmission] })),
+                    of([{ ...liveSubmission, results: [{ id: 33, score: 100, rated: true }] }, pendingSubmission, completedSubmission]),
                 );
                 vi.mocked(resultApi.getBuildJobIdsForResultsOfParticipation).mockReturnValue(of({ '33': 'late-build-33' }));
                 states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION });
@@ -406,17 +419,17 @@ describe('ParticipationSubmissionComponent', () => {
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_FAILED_SUBMISSION, submission: liveSubmission });
             fixture.detectChanges();
             expect(fixture.nativeElement.textContent).toContain('del-live');
-            const deletion = new Subject<HttpResponse<void>>();
-            const deleteRequest = vi.spyOn(submissionService, 'delete').mockReturnValue(deletion);
-            const reload = new Subject<HttpResponse<Submission[]>>();
+            const deletion = new Subject<void>();
+            const deleteRequest = vi.spyOn(submissionApi, 'deleteSubmission').mockReturnValue(deletion);
+            const reload = new Subject<Submission[]>();
             findAllSubmissionsOfParticipationStub.mockReturnValue(reload);
 
             comp.deleteSubmission(3);
             fixture.detectChanges();
             expect(fixture.nativeElement.textContent).toContain('del-live');
-            deletion.next(new HttpResponse<void>());
+            deletion.next();
             expect(findAllSubmissionsOfParticipationStub).toHaveBeenCalledTimes(2);
-            reload.next(new HttpResponse({ body: [pendingSubmission, completedSubmission] }));
+            reload.next([pendingSubmission, completedSubmission]);
             fixture.detectChanges();
             fixture.detectChanges();
 
@@ -426,7 +439,7 @@ describe('ParticipationSubmissionComponent', () => {
             expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(2);
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_FAILED_SUBMISSION, submission: liveSubmission });
             // An older in-flight snapshot must not undo the confirmed deletion either.
-            reload.next(new HttpResponse({ body: [liveSubmission, pendingSubmission, completedSubmission] }));
+            reload.next([liveSubmission, pendingSubmission, completedSubmission]);
             fixture.detectChanges();
             expect(comp.displayedSubmissions().map((submission) => submission.id)).toEqual([2, 1]);
             expect(fixture.nativeElement.textContent).not.toContain('del-live');
@@ -441,7 +454,7 @@ describe('ParticipationSubmissionComponent', () => {
             const liveSubmission: ProgrammingSubmission = { id: 3, commitHash: 'not-deleted', submissionDate: dayjs() };
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_FAILED_SUBMISSION, submission: liveSubmission });
             fixture.detectChanges();
-            vi.spyOn(submissionService, 'delete').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })));
+            vi.spyOn(submissionApi, 'deleteSubmission').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })));
             const errors: string[] = [];
             const errorSubscription = comp.dialogError$.subscribe((error) => errors.push(error));
 
@@ -485,16 +498,12 @@ describe('ParticipationSubmissionComponent', () => {
             expect(fixture.debugElement.queryAll(By.directive(ResultComponent)).some((element) => element.componentInstance.result()?.id === 11)).toBe(true);
 
             findAllSubmissionsOfParticipationStub.mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: [
-                            { ...second, results: [{ id: 44, score: 100, rated: true }] },
-                            { ...first, results: [{ id: 33, score: 50, rated: true }] },
-                            pendingSubmission,
-                            completedSubmission,
-                        ],
-                    }),
-                ),
+                of([
+                    { ...second, results: [{ id: 44, score: 100, rated: true }] },
+                    { ...first, results: [{ id: 33, score: 50, rated: true }] },
+                    pendingSubmission,
+                    completedSubmission,
+                ]),
             );
             vi.mocked(resultApi.getBuildJobIdsForResultsOfParticipation).mockReturnValue(of({ '33': 'first-job', '44': 'second-job' }));
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION });
@@ -515,8 +524,8 @@ describe('ParticipationSubmissionComponent', () => {
             const nextStates = new BehaviorSubject<ProgrammingSubmissionStateObj>({ participationId: 2, submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION });
             vi.mocked(buildService.getLatestPendingSubmissionByParticipationId).mockReturnValue(nextStates);
             TestBed.inject(ActivatedRoute).params = of({ participationId: 2, exerciseId: 42 });
-            vi.mocked(participationService.find).mockReturnValue(of(new HttpResponse({ body: { id: 2, type: ParticipationType.PROGRAMMING } })));
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of(new HttpResponse({ body: [] })));
+            vi.mocked(participationService.find).mockReturnValue(of({ id: 2, type: ParticipationType.PROGRAMMING }));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([]));
 
             comp.setupPage();
             fixture.detectChanges();
@@ -539,7 +548,7 @@ describe('ParticipationSubmissionComponent', () => {
             fixture.detectChanges();
             fixture.detectChanges();
             const newResult = { id: 22, score: 100, rated: true };
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of(new HttpResponse({ body: [{ ...pendingSubmission, results: [newResult] }, completedSubmission] })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([{ ...pendingSubmission, results: [newResult] }, completedSubmission]));
             vi.spyOn(resultApi, 'getBuildJobIdsForResultsOfParticipation').mockReturnValue(of({ '22': 'build-job-22' }));
 
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION });
@@ -571,7 +580,7 @@ describe('ParticipationSubmissionComponent', () => {
             fixture.detectChanges();
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_FAILED_SUBMISSION, submission: pendingSubmission });
             fixture.detectChanges();
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of(new HttpResponse({ body: [{ ...pendingSubmission, results: [{ id: 22 }] }] })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([{ ...pendingSubmission, results: [{ id: 22 }] }]));
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION });
             fixture.detectChanges();
 
@@ -580,12 +589,12 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('keeps a new active submission visible when a reload returns an older snapshot', () => {
             fixture.detectChanges();
-            const reload = new Subject<HttpResponse<Submission[]>>();
+            const reload = new Subject<Submission[]>();
             findAllSubmissionsOfParticipationStub.mockReturnValue(reload);
             comp.setupPage();
             const newSubmission = { id: 3, commitHash: 'new-commit', submissionDate: dayjs() };
             states.next({ participationId: 1, submissionState: ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION, submission: newSubmission });
-            reload.next(new HttpResponse({ body: [pendingSubmission, completedSubmission] }));
+            reload.next([pendingSubmission, completedSubmission]);
             fixture.detectChanges();
             fixture.detectChanges();
 
@@ -687,7 +696,7 @@ describe('ParticipationSubmissionComponent', () => {
     it('Submissions are correctly loaded from server', () => {
         const participation = new StudentParticipation();
         participation.id = 1;
-        vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+        vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
         const submissions = [
             {
                 submissionExerciseType: SubmissionExerciseType.TEXT,
@@ -702,7 +711,7 @@ describe('ParticipationSubmissionComponent', () => {
         const exercise = { type: ExerciseType.TEXT } as Exercise;
         exercise.isAtLeastInstructor = true;
         vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exercise })));
-        findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: submissions }));
+        findAllSubmissionsOfParticipationStub.mockReturnValue(of(submissions));
         vi.spyOn(resultApi, 'getBuildJobIdsForResultsOfParticipation').mockReturnValue(of({ '4': '2' }));
 
         comp.ngOnInit();
@@ -790,8 +799,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should delete result of fileUploadSubmission', () => {
             const { submission, participation } = createSubmissionFixture(77);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: fileUploadExercise })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -802,8 +811,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should delete result of modelingSubmission', () => {
             const { submission, participation } = createSubmissionFixture(77);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: modelingExercise })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -814,8 +823,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should delete result of programmingSubmission', () => {
             const { submission, participation } = createSubmissionFixture(77);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: programmingExercise1 })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -826,8 +835,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should delete result of textSubmission', () => {
             const { submission, participation } = createSubmissionFixture(77);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: textExercise })));
             comp.ngOnInit();
             expect(findAllSubmissionsOfParticipationStub).toHaveBeenCalledOnce();
@@ -840,8 +849,8 @@ describe('ParticipationSubmissionComponent', () => {
         it('should delete result of quizSubmission through the quiz result endpoint and close the dialog', () => {
             const httpMock = TestBed.inject(HttpTestingController);
             const { submission, participation } = createSubmissionFixture(77);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: quizExercise })));
             const dialogErrors: string[] = [];
             comp.dialogError$.subscribe((dialogError) => dialogErrors.push(dialogError));
@@ -859,9 +868,9 @@ describe('ParticipationSubmissionComponent', () => {
 
     it('should load the build job ids of the participation results from the assessment endpoint', () => {
         const httpMock = TestBed.inject(HttpTestingController);
-        vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: { id: 1, type: ParticipationType.PROGRAMMING } })));
+        vi.spyOn(participationService, 'find').mockReturnValue(of({ id: 1, type: ParticipationType.PROGRAMMING }));
         vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: programmingExercise1 })));
-        findAllSubmissionsOfParticipationStub.mockReturnValue(of(new HttpResponse({ body: [] })));
+        findAllSubmissionsOfParticipationStub.mockReturnValue(of([]));
 
         comp.ngOnInit();
         const request = httpMock.expectOne('/api/assessment/participations/1/results/build-job-ids');
@@ -884,8 +893,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should not delete result of fileUploadSubmission because of server error', () => {
             const { submission, participation } = createSubmissionFixture(78);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             const error2 = { message: '403 error', error: { message: 'error.badAuthentication' } } as HttpErrorResponse;
             vi.spyOn(fileUploadAssessmentService, 'deleteAssessment').mockReturnValue(throwError(() => error2));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: fileUploadExercise })));
@@ -898,8 +907,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should not delete result of fileUploadSubmission', () => {
             const { submission, participation } = createSubmissionFixture(78);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: fileUploadExercise })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -910,8 +919,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should not delete result of modelingSubmission', () => {
             const { submission, participation } = createSubmissionFixture(78);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: modelingExercise })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -922,8 +931,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should not delete result of programmingSubmission', () => {
             const { submission, participation } = createSubmissionFixture(78);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: programmingExercise1 })));
             comp.ngOnInit();
             comp.deleteResult(comp.submissions()[0], comp.submissions()[0].results![1]);
@@ -934,8 +943,8 @@ describe('ParticipationSubmissionComponent', () => {
 
         it('should not delete result of textSubmission', () => {
             const { submission, participation } = createSubmissionFixture(78);
-            findAllSubmissionsOfParticipationStub.mockReturnValue(of({ body: [submission] }));
-            vi.spyOn(participationService, 'find').mockReturnValue(of(new HttpResponse({ body: participation })));
+            findAllSubmissionsOfParticipationStub.mockReturnValue(of([submission]));
+            vi.spyOn(participationService, 'find').mockReturnValue(of(participation));
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: textExercise })));
             comp.ngOnInit();
             expect(findAllSubmissionsOfParticipationStub).toHaveBeenCalledOnce();

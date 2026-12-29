@@ -6,6 +6,7 @@ import { Subject, Subscription, combineLatest, of } from 'rxjs';
 import { catchError, map, startWith, switchMap, take } from 'rxjs/operators';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { ResultApi } from 'app/openapi/api/result-api';
+import { SubmissionApi } from 'app/openapi/api/submission-api';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { Participation, ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -64,6 +65,7 @@ import { ProgrammingExerciseInstructorTriggerBuildButtonComponent } from 'app/pr
 export class ParticipationSubmissionComponent implements OnInit {
     private route = inject(ActivatedRoute);
     private submissionService = inject(SubmissionService);
+    private readonly submissionApi = inject(SubmissionApi);
     private translateService = inject(TranslateService);
     private participationService = inject(ParticipationService);
     private resultApi = inject(ResultApi);
@@ -219,7 +221,7 @@ export class ParticipationSubmissionComponent implements OnInit {
     private latestCompletionTimestamp(submission: Submission): number {
         return (
             submission.results?.reduce((latest, result) => {
-                // This endpoint can leave nested result dates as ISO strings; other loaders convert them to Dayjs.
+                // The template and solution participations keep their result dates as ISO strings; other loaders convert them to Dayjs.
                 const timestamp = result.completionDate ? dayjs(result.completionDate).valueOf() : 0;
                 return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
             }, 0) ?? 0
@@ -358,39 +360,28 @@ export class ParticipationSubmissionComponent implements OnInit {
 
     fetchParticipationAndSubmissionsForStudent() {
         combineLatest([this.participationService.find(this._participationId), this.submissionService.findAllSubmissionsOfParticipation(this._participationId)])
-            .pipe(
-                map((res) => [res[0].body, res[1].body]),
-                catchError(() => of(null)),
-            )
+            .pipe(catchError(() => of(null)))
             .subscribe((response) => {
                 this.isLoading.set(false);
                 if (!response) {
                     return;
                 }
 
-                const studentParticipation = response[0] as StudentParticipation;
-                const submissions = response[1] as Submission[];
-                if (studentParticipation) {
-                    this.participation.set(studentParticipation);
-                    this.updateStatusBadgeColor();
-                }
+                const [studentParticipation, submissions] = response;
+                this.participation.set(studentParticipation);
+                this.updateStatusBadgeColor();
 
-                if (submissions) {
-                    const buildJobIdMap = this.resultIdToBuildJobIdMap();
-                    // set the submission to every result so it can be accessed via the result
-                    // set the build log availability for every result
-                    submissions.forEach((submission: Submission) => {
-                        submission.results?.forEach((result: Result) => {
-                            result.submission = submission;
-                            result.buildJobId = buildJobIdMap?.[result.id!];
-                        });
+                const buildJobIdMap = this.resultIdToBuildJobIdMap();
+                // set the submission to every result so it can be accessed via the result
+                // set the build log availability for every result
+                submissions.forEach((submission) => {
+                    submission.results?.forEach((result) => {
+                        result.submission = submission;
+                        result.buildJobId = buildJobIdMap?.[result.id!];
                     });
-                    this.submissions.set(submissions);
-                    const currentParticipation = this.participation();
-                    if (currentParticipation) {
-                        currentParticipation.submissions = submissions;
-                    }
-                }
+                });
+                this.submissions.set(submissions);
+                studentParticipation.submissions = submissions;
             });
     }
 
@@ -426,7 +417,7 @@ export class ParticipationSubmissionComponent implements OnInit {
      * @param submissionId - Id of submission that is deleted.
      */
     deleteSubmission(submissionId: number) {
-        this.submissionService.delete(submissionId).subscribe({
+        this.submissionApi.deleteSubmission(submissionId).subscribe({
             next: () => {
                 this.deletedSubmissionIds.update((ids) => new Set([...ids, submissionId]));
                 this.liveSubmissions.update((submissions) => submissions.filter((submission) => submission.id !== submissionId));

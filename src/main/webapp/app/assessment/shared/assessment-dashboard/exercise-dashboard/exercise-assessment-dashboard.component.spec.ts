@@ -278,7 +278,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         submissionService = TestBed.inject(SubmissionService);
         teamService = TestBed.inject(TeamService);
         vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(of([]));
-        vi.spyOn(submissionService, 'getSubmissionsWithComplaintsForTutor').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(submissionService, 'getSubmissionsWithComplaintsForTutor').mockReturnValue(of([]));
         const router = fixture.debugElement.injector.get(Router);
         navigateSpy = vi.spyOn(router, 'navigate').mockImplementation(() => Promise.resolve(true));
         exerciseServiceGetForTutorsStub = vi.spyOn(exerciseService, 'getForTutors');
@@ -316,7 +316,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(isInstructor);
         comp.ngOnInit();
         if (isInstructor) {
-            const req = TestBed.inject(HttpTestingController).expectOne(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
+            const req = TestBed.inject(HttpTestingController).expectOne(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
             expect(req.request.method).toBe('GET');
             req.flush([]);
             expect(submissionService.getSubmissionsWithComplaintsForTutor).not.toHaveBeenCalled();
@@ -1424,7 +1424,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     it('should get submissions with more feedback requests for tutor', () => {
         const submissionServiceSpy = vi.spyOn(submissionService, 'getSubmissionsWithMoreFeedbackRequestsForTutor');
-        submissionServiceSpy.mockReturnValue(of(new HttpResponse({ body: [] })));
+        submissionServiceSpy.mockReturnValue(of([]));
 
         const sortMoreFeedbackRowsSpy = vi.spyOn(comp, 'sortMoreFeedbackRows');
 
@@ -1699,10 +1699,10 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         comp.ngOnInit();
         if (isInstructor) {
             const http = TestBed.inject(HttpTestingController);
-            http.expectOne(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`).flush({}, { status: 403, statusText: 'Forbidden' });
+            http.expectOne(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`).flush({}, { status: 403, statusText: 'Forbidden' });
             expect(submissionService.getSubmissionsWithComplaintsForTutor).not.toHaveBeenCalled();
         } else {
-            TestBed.inject(HttpTestingController).expectNone(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
+            TestBed.inject(HttpTestingController).expectNone(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
         }
         expect(alert).toHaveBeenCalledExactlyOnceWith('error.http.403');
         expect(comp.submissionsWithComplaints()).toEqual([]);

@@ -10,7 +10,7 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
-import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { StudentParticipation as StudentParticipationResponse } from 'app/openapi/model/student-participation';
 import { InitializationState, ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -165,7 +165,7 @@ describe('Course Management Service', () => {
             .pipe(take(1))
             .subscribe((res) => (participation = res));
 
-        const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
+        const req = httpMock.expectOne({ method: 'POST', url: `/api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
         expect(participation?.id).toBe(participationId);
@@ -174,7 +174,7 @@ describe('Course Management Service', () => {
     });
 
     it('should restore an existing text submission when starting an exercise again', () => {
-        const participationDTO: StudentParticipationDTO = {
+        const participationDTO: StudentParticipationResponse = {
             id: 12345,
             testRun: false,
             type: ParticipationType.STUDENT,
@@ -194,7 +194,7 @@ describe('Course Management Service', () => {
             .pipe(take(1))
             .subscribe((res) => (participation = res));
 
-        const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
+        const req = httpMock.expectOne({ method: 'POST', url: `/api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(TextSubmission);
         expect((participation!.submissions![0] as TextSubmission).text).toBe('Saved exam answer');
@@ -202,7 +202,7 @@ describe('Course Management Service', () => {
     });
 
     it('should restore the file download URL when starting an exercise again', () => {
-        const participationDTO: StudentParticipationDTO = {
+        const participationDTO: StudentParticipationResponse = {
             id: 12345,
             testRun: false,
             type: ParticipationType.STUDENT,
@@ -221,7 +221,7 @@ describe('Course Management Service', () => {
             .pipe(take(1))
             .subscribe((res) => (participation = res));
 
-        const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
+        const req = httpMock.expectOne({ method: 'POST', url: `/api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(FileUploadSubmission);
         expect((participation!.submissions![0] as FileUploadSubmission).filePathUrl).toBe('api/core/files/file-upload-exercises/123/submissions/23456/answer.pdf');
@@ -243,7 +243,7 @@ describe('Course Management Service', () => {
 
         const req = httpMock.expectOne({
             method: 'POST',
-            url: `api/exercise/exercises/${exerciseId}/participations/practice?useGradedParticipation=${useGradedParticipation}`,
+            url: `/api/exercise/exercises/${exerciseId}/participations/practice?useGradedParticipation=${useGradedParticipation}`,
         });
         req.flush(participationDTO);
         expect(participation).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
@@ -258,7 +258,7 @@ describe('Course Management Service', () => {
         vi.useFakeTimers();
         try {
             let error: HttpErrorResponse | undefined;
-            const url = `api/exercise/exercises/${exerciseId}/participations${operation === 'resume' ? '/12345/resume-programming-participation' : ''}`;
+            const url = `/api/exercise/exercises/${exerciseId}/participations${operation === 'resume' ? '/12345/resume-programming-participation' : ''}`;
             const request = operation === 'resume' ? service.resumeProgrammingExercise(exerciseId, 12345, textExercise) : service.startExercise(exerciseId, textExercise);
             request.subscribe({ error: (value) => (error = value) });
             httpMock.expectOne(url).flush({ message: 'error.concurrencyFailure' }, { status: 409, statusText: 'Conflict' });
@@ -283,7 +283,7 @@ describe('Course Management Service', () => {
 
         const req = httpMock.expectOne({
             method: 'PUT',
-            url: `api/exercise/exercises/${exerciseId}/participations/${participationId}/resume-programming-participation`,
+            url: `/api/exercise/exercises/${exerciseId}/participations/${participationId}/resume-programming-participation`,
         });
         req.flush(participationDTO);
         expect(participation).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
@@ -303,14 +303,14 @@ describe('Course Management Service', () => {
 
         const req = httpMock.expectOne({
             method: 'PUT',
-            url: `api/exercise/exercises/${exerciseId}/participations/${participationId}/request-feedback`,
+            url: `/api/exercise/exercises/${exerciseId}/participations/${participationId}/request-feedback`,
         });
         req.flush(createProgrammingParticipationDTO(participationId, false));
         expect(participation).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
         expect((participation as ProgrammingExerciseStudentParticipation).repositoryUri).toBe('repository-uri');
     });
 
-    const createProgrammingParticipationDTO = (participationId: number, testRun: boolean): StudentParticipationDTO => ({
+    const createProgrammingParticipationDTO = (participationId: number, testRun: boolean): StudentParticipationResponse => ({
         id: participationId,
         testRun,
         type: ParticipationType.PROGRAMMING,
@@ -392,7 +392,7 @@ describe('Starting practice across the exercise editor redirect', () => {
         it(`should show the new practice participation after the initiating button was destroyed (${origin})`, async () => {
             const details = await harness.navigateByUrl(origin, PracticeStartRouteComponent);
             details.button().startPractice(false);
-            const request = httpMock.expectOne('api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
+            const request = httpMock.expectOne('/api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
 
             // The split panel routes the existing graded participation while the practice POST is pending.
             await harness.navigateByUrl('/courses/1/exercises/programming-exercises/43/code-editor/10', PracticeEditorRouteComponent);
@@ -425,7 +425,7 @@ describe('Starting practice across the exercise editor redirect', () => {
         await guardStarted;
         expect(router.currentNavigation()).not.toBeNull();
         details.button().startPractice(false);
-        const request = httpMock.expectOne('api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
+        const request = httpMock.expectOne('/api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
         editorNavigationGate = undefined;
         gate.next(true);
         gate.complete();
@@ -447,7 +447,7 @@ describe('Starting practice across the exercise editor redirect', () => {
         it(`should respect a later navigation while practice is starting (${laterPaths.join(' → ')})`, async () => {
             const details = await harness.navigateByUrl('/courses/1/exercises/43', PracticeStartRouteComponent);
             details.button().startPractice(false);
-            const request = httpMock.expectOne('api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
+            const request = httpMock.expectOne('/api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
             await harness.navigateByUrl('/courses/1/exercises/programming-exercises/43/code-editor/10', PracticeEditorRouteComponent);
             for (const laterPath of laterPaths) {
                 await router.navigateByUrl(laterPath);
@@ -466,7 +466,7 @@ describe('Starting practice across the exercise editor redirect', () => {
     it('should leave a course overview start on the overview', async () => {
         const overview = await harness.navigateByUrl('/courses/1', PracticeStartRouteComponent);
         overview.button().startPractice(false);
-        httpMock.expectOne('api/exercise/exercises/43/participations/practice?useGradedParticipation=false').flush({
+        httpMock.expectOne('/api/exercise/exercises/43/participations/practice?useGradedParticipation=false').flush({
             id: 20,
             type: ParticipationType.PROGRAMMING,
             testRun: true,
@@ -481,7 +481,7 @@ describe('Starting practice across the exercise editor redirect', () => {
     it('should not navigate or alert a destroyed view when the practice start fails', async () => {
         const details = await harness.navigateByUrl('/courses/1/exercises/43', PracticeStartRouteComponent);
         details.button().startPractice(false);
-        const request = httpMock.expectOne('api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
+        const request = httpMock.expectOne('/api/exercise/exercises/43/participations/practice?useGradedParticipation=false');
         await harness.navigateByUrl('/courses/1/exercises/programming-exercises/43/code-editor/10', PracticeEditorRouteComponent);
 
         request.flush('Failed start', { status: 500, statusText: 'Internal Server Error' });

@@ -1,20 +1,17 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
-import { map } from 'rxjs/operators';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { newExerciseModel } from 'app/course/shared/entities/course-content-response.dto';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
-
-export type EntityResponseType = HttpResponse<Submission>;
-export type EntityArrayResponseType = HttpResponse<Submission[]>;
+import { exerciseTypeByValue } from 'app/exercise/shared/util/enum-by-value.util';
+import { SubmissionApi } from 'app/openapi/api/submission-api';
+import { SubmissionVersion as SubmissionVersionResponse } from 'app/openapi/model/submission-version';
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import dayjs from 'dayjs/esm';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 @Service()
 export class SubmissionVersionService {
-    private http = inject(HttpClient);
-
-    public resourceUrl = 'api/exercise/submissions';
+    private readonly submissionApi = inject(SubmissionApi);
 
     /**
      * Find all submission versions for a given submission id.
@@ -22,11 +19,23 @@ export class SubmissionVersionService {
      * @param submissionId the id of the submission
      */
     findAllSubmissionVersionsOfSubmission(submissionId: number): Observable<SubmissionVersion[]> {
-        return this.http.get<SubmissionVersion[]>(`${this.resourceUrl}/${submissionId}/versions`).pipe(map((res) => this.convertCreatedDatesFromServer(res)));
+        return this.submissionApi.getSubmissionVersions(submissionId).pipe(map((dtos) => dtos.map(submissionVersionFromResponse)));
     }
-    private convertCreatedDatesFromServer(res: SubmissionVersion[]): SubmissionVersion[] {
-        return res.map((version) => {
-            return cloneWith(version, { createdDate: convertDateFromServer(version.createdDate)! });
-        });
-    }
+}
+
+function submissionVersionFromResponse(dto: SubmissionVersionResponse): SubmissionVersion {
+    const { id, participation } = dto.submission;
+    const exercise = participation?.exercise;
+    return {
+        id: dto.id,
+        createdDate: dayjs(dto.createdDate),
+        content: dto.content,
+        submission: {
+            id,
+            participation: participation && {
+                id: participation.id,
+                exercise: exercise?.type && hydrate(newExerciseModel(exerciseTypeByValue[exercise.type]), { id: exercise.id }),
+            },
+        },
+    };
 }
