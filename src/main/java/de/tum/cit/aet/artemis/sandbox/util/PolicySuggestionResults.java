@@ -5,14 +5,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.CommandAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.FileAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.NetworkAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.TestPermissionsDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AccessDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AssignmentChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.BuildDTO;
@@ -59,13 +59,13 @@ public final class PolicySuggestionResults {
      * @param policyPathsByTest the policies the test cases of each test use after the change, by the test
      * @return the tests with their accesses, one row for each resource
      */
-    public static List<TestDTO> tests(List<TestPermissions> tests, Map<String, List<String>> policyPathsByTest) {
+    public static List<TestDTO> tests(List<TestPermissionsDTO> tests, Map<String, List<String>> policyPathsByTest) {
         return tests.stream().map(test -> new TestDTO(test.test(), policyPathsByTest.getOrDefault(test.test(), List.of()), accesses(test))).toList();
     }
 
-    private static List<AccessDTO> accesses(TestPermissions test) {
+    private static List<AccessDTO> accesses(TestPermissionsDTO test) {
         List<AccessDTO> accesses = new ArrayList<>();
-        for (FileAccess file : test.files()) {
+        for (FileAccessDTO file : test.files()) {
             List<String> actions = new ArrayList<>();
             addIf(file.read(), "read", actions);
             addIf(file.overwrite(), "overwrite", actions);
@@ -74,7 +74,7 @@ public final class PolicySuggestionResults {
             addIf(file.delete(), "delete", actions);
             accesses.add(new AccessDTO(SecurityViolationCategory.FILE, file.path(), actions, null, file.reason()));
         }
-        for (NetworkAccess endpoint : test.network()) {
+        for (NetworkAccessDTO endpoint : test.network()) {
             List<String> actions = new ArrayList<>();
             addIf(endpoint.open(), "open", actions);
             addIf(endpoint.send(), "send", actions);
@@ -94,7 +94,7 @@ public final class PolicySuggestionResults {
      * @return the command and its arguments in one line, with every part that is empty, holds a space or holds a quote in single quotes, so that two
      *         commands which differ only in where the command and its arguments end do not read alike
      */
-    private static String commandLine(CommandAccess command) {
+    private static String commandLine(CommandAccessDTO command) {
         return String.join(" ", Stream.concat(Stream.of(command.command()), command.arguments().stream()).map(PolicySuggestionResults::quotedIfNeeded).toList());
     }
 
@@ -113,7 +113,7 @@ public final class PolicySuggestionResults {
      * @param findings the blocked accesses the model does not permit, as the checked answer names them
      * @return the findings
      */
-    public static List<FindingDTO> findings(List<PolicySuggestionAnswer.Finding> findings) {
+    public static List<FindingDTO> findings(List<PolicySuggestionAnswerDTO.AnswerFindingDTO> findings) {
         return findings.stream().map(finding -> new FindingDTO(finding.test(), finding.access(), finding.verdict(), finding.explanation())).toList();
     }
 

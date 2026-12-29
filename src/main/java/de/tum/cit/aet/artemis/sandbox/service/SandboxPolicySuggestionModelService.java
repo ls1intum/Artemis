@@ -39,7 +39,7 @@ import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionConfiguration;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO;
 import de.tum.cit.aet.artemis.sandbox.util.PolicySuggestionPrompt;
 
 /**
@@ -118,8 +118,8 @@ public class SandboxPolicySuggestionModelService {
      * @throws NoAnswerException if the model replied without any text, which is no answer to refuse, like a request that failed
      * @throws RuntimeException  if the model cannot be reached, takes too long or answers with an error
      */
-    public Optional<PolicySuggestionAnswer> ask(String data, List<String> problems, Caller caller) {
-        BeanOutputConverter<PolicySuggestionAnswer> converter = new BeanOutputConverter<>(PolicySuggestionAnswer.class, jsonMapper);
+    public Optional<PolicySuggestionAnswerDTO> ask(String data, List<String> problems, Caller caller) {
+        BeanOutputConverter<PolicySuggestionAnswerDTO> converter = new BeanOutputConverter<>(PolicySuggestionAnswerDTO.class, jsonMapper);
         byte[] sentinelBytes = new byte[SENTINEL_BYTES];
         random.nextBytes(sentinelBytes);
         String sentinel = HexFormat.of().formatHex(sentinelBytes);

@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.TestPermissionsDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
@@ -148,7 +148,7 @@ public final class PolicySuggestionChanges {
      * @param test                  the accesses of a test
      * @return a policy document that permits the accesses, without a path and without test classes, e.g. to check its values
      */
-    static SandboxPolicyDocumentDTO documentOf(String languageConfiguration, TestPermissions test) {
+    static SandboxPolicyDocumentDTO documentOf(String languageConfiguration, TestPermissionsDTO test) {
         return new SandboxPolicyDocumentDTO("", languageConfiguration, null, null, List.of(),
                 test.files().stream().map(file -> new FilePermissionDTO(file.path(), file.read(), file.overwrite(), file.create(), file.execute(), file.delete())).toList(),
                 test.network().stream().map(endpoint -> new NetworkPermissionDTO(endpoint.host(), endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive())).toList(),
@@ -166,7 +166,7 @@ public final class PolicySuggestionChanges {
      * @param pathTaken whether a file of the tests repository already has a path, so that no new policy is written over it
      * @return the change with the policies the tests use afterwards, or the problems
      */
-    public static Built build(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, List<TestPermissions> tests, Predicate<String> pathTaken) {
+    public static Built build(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, List<TestPermissionsDTO> tests, Predicate<String> pathTaken) {
         Assignments assignments = new Assignments(policies, structure);
         List<String> problems = new ArrayList<>();
         addNestedTestsProblems(assignments, tests, problems);
@@ -350,9 +350,9 @@ public final class PolicySuggestionChanges {
      *
      * @return the accesses by test case, as {@code Class#method}, in the order of the answer
      */
-    private static Map<String, Access> needsByTestCase(Assignments assignments, List<TestPermissions> tests) {
+    private static Map<String, Access> needsByTestCase(Assignments assignments, List<TestPermissionsDTO> tests) {
         Map<String, Access> needs = new LinkedHashMap<>();
-        for (TestPermissions test : tests) {
+        for (TestPermissionsDTO test : tests) {
             Access access = Access.of(documentOf("", test));
             assignments.testCasesOf(test.test()).forEach(testCase -> needs.merge(testCase, access, Access::plus));
         }
@@ -378,7 +378,7 @@ public final class PolicySuggestionChanges {
      *
      * @param problems takes the classes whose nested tests would stay without what the request asks for
      */
-    private static void addNestedTestsProblems(Assignments assignments, List<TestPermissions> tests, List<String> problems) {
+    private static void addNestedTestsProblems(Assignments assignments, List<TestPermissionsDTO> tests, List<String> problems) {
         Map<String, Access> wholeClassNeeds = new LinkedHashMap<>();
         tests.stream().filter(test -> test.test().indexOf(PolicyAssignments.METHOD_SEPARATOR) < 0)
                 .forEach(test -> wholeClassNeeds.merge(test.test(), Access.of(documentOf("", test)), Access::plus));
@@ -607,9 +607,9 @@ public final class PolicySuggestionChanges {
      * @return the policies that the test cases of each test of the answer use after the change, by the test as the answer names it; a test whose test cases
      *         use no policy file has none
      */
-    private static Map<String, List<String>> policyPathsByTest(Assignments assignments, List<TestPermissions> tests, Map<String, String> moved) {
+    private static Map<String, List<String>> policyPathsByTest(Assignments assignments, List<TestPermissionsDTO> tests, Map<String, String> moved) {
         Map<String, List<String>> paths = new LinkedHashMap<>();
-        for (TestPermissions test : tests) {
+        for (TestPermissionsDTO test : tests) {
             Set<String> ofTest = new LinkedHashSet<>();
             for (String testCase : assignments.testCasesOf(test.test())) {
                 String path = moved.getOrDefault(testCase, assignments.pathOf(testCase));

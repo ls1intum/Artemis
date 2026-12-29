@@ -9,19 +9,19 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.Finding;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FindingVerdict;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.FindingVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolation;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.AnswerFindingDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.CommandAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.FileAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.NetworkAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.PackageAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.TestPermissionsDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.ThreadAccessDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AccessDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AssignmentChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.BuildDTO;
@@ -43,15 +43,15 @@ class PolicySuggestionResultsTest {
 
     @Test
     void showsEachResourceATestNeedsWithWhatIsPermittedForIt() {
-        TestPermissions test = new TestPermissions(SORTING_TEST,
-                List.of(new FileAccess("data", true, true, true, true, true, "all of it"), new FileAccess("in.txt", true, false, false, false, false, null)),
-                List.of(new NetworkAccess("localhost", 8080, true, true, true, "the client"), new NetworkAccess("::1", 80, false, false, true, null)),
-                List.of(new CommandAccess("python3", List.of("check.py", "--fast"), "the checker"), new CommandAccess("ls", List.of(), null),
-                        new CommandAccess("echo", List.of("hello world"), null), new CommandAccess("echo", List.of("hello", "world"), null),
-                        new CommandAccess("echo hello", List.of(), null)),
-                List.of(new ThreadAccess("java.lang.Thread", 3, "the workers")), List.of(new PackageAccess("java.io", "the streams")));
+        TestPermissionsDTO test = new TestPermissionsDTO(SORTING_TEST,
+                List.of(new FileAccessDTO("data", true, true, true, true, true, "all of it"), new FileAccessDTO("in.txt", true, false, false, false, false, null)),
+                List.of(new NetworkAccessDTO("localhost", 8080, true, true, true, "the client"), new NetworkAccessDTO("::1", 80, false, false, true, null)),
+                List.of(new CommandAccessDTO("python3", List.of("check.py", "--fast"), "the checker"), new CommandAccessDTO("ls", List.of(), null),
+                        new CommandAccessDTO("echo", List.of("hello world"), null), new CommandAccessDTO("echo", List.of("hello", "world"), null),
+                        new CommandAccessDTO("echo hello", List.of(), null)),
+                List.of(new ThreadAccessDTO("java.lang.Thread", 3, "the workers")), List.of(new PackageAccessDTO("java.io", "the streams")));
 
-        List<TestDTO> tests = PolicySuggestionResults.tests(List.of(test, new TestPermissions("de.example.Other", List.of(), List.of(), List.of(), List.of(), List.of())),
+        List<TestDTO> tests = PolicySuggestionResults.tests(List.of(test, new TestPermissionsDTO("de.example.Other", List.of(), List.of(), List.of(), List.of(), List.of())),
                 Map.of(SORTING_TEST, List.of("SecurityPolicy.yaml")));
 
         assertThat(tests).hasSize(2);
@@ -124,7 +124,7 @@ class PolicySuggestionResultsTest {
                         new PolicySuggestionChanges.AssignmentChange(SORTING_TEST, "SecurityPolicy2.yaml", true)),
                 List.of());
 
-        assertThat(PolicySuggestionResults.findings(List.of(new Finding(SORTING_TEST, "use reflection", FindingVerdict.CANNOT_BE_ALLOWED, "Change the helper."))))
+        assertThat(PolicySuggestionResults.findings(List.of(new AnswerFindingDTO(SORTING_TEST, "use reflection", FindingVerdict.CANNOT_BE_ALLOWED, "Change the helper."))))
                 .containsExactly(new FindingDTO(SORTING_TEST, "use reflection", FindingVerdict.CANNOT_BE_ALLOWED, "Change the helper."));
         assertThat(PolicySuggestionResults.assignmentChanges(built)).containsExactly(new AssignmentChangeDTO(SORTING_TEST, "SecurityPolicy.yaml", false),
                 new AssignmentChangeDTO(SORTING_TEST, "SecurityPolicy2.yaml", true));

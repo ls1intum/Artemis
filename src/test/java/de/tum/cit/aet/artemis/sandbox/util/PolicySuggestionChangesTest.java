@@ -16,13 +16,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.CommandAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.FileAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.NetworkAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.PackageAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.TestPermissionsDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.ThreadAccessDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
@@ -46,7 +46,7 @@ class PolicySuggestionChangesTest {
     /** A build file that pins Ares, from which the build tool of a new policy is read. */
     private static final String BUILD_FILE = "ext {\n    aresVersion = '2.2.1'\n}\n";
 
-    private static final FileAccess READ_INPUT = new FileAccess("data/input.txt", true, false, false, false, false, "The solution reads the input.");
+    private static final FileAccessDTO READ_INPUT = new FileAccessDTO("data/input.txt", true, false, false, false, false, "The solution reads the input.");
 
     private static final FilePermissionDTO READ_INPUT_PERMISSION = new FilePermissionDTO("data/input.txt", true, false, false, false, false);
 
@@ -113,8 +113,8 @@ class PolicySuggestionChangesTest {
         return "\n    @de.tum.cit.ase.ares.api.Policy(value = \"" + policyPath + "\")\n    @Test\n    void " + name + "() {\n    }\n";
     }
 
-    private static TestPermissions needs(String test, FileAccess... files) {
-        return new TestPermissions(test, List.of(files), List.of(), List.of(), List.of(), List.of());
+    private static TestPermissionsDTO needs(String test, FileAccessDTO... files) {
+        return new TestPermissionsDTO(test, List.of(files), List.of(), List.of(), List.of(), List.of());
     }
 
     private Map<String, String> javaSources() {
@@ -142,7 +142,7 @@ class PolicySuggestionChangesTest {
                 new SandboxPoliciesDTO.CommitDTO("0123456789abcdef0123456789abcdef01234567", "Ada", ZonedDateTime.now()), "2.2.1", false, policies, template);
     }
 
-    private PolicySuggestionChanges.Built build(TestPermissions... tests) {
+    private PolicySuggestionChanges.Built build(TestPermissionsDTO... tests) {
         return PolicySuggestionChanges.build(policies(), PolicyAssignments.testStructure(javaSources()), List.of(tests), files::containsKey);
     }
 
@@ -225,8 +225,8 @@ class PolicySuggestionChangesTest {
                 }
                 """);
         // The class lists no test case of its own, so a suggestion names it as a whole, which the policy editor assigns as well.
-        TestPermissions grouped = needs(groupedTest, READ_INPUT);
-        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems()).isEmpty();
+        TestPermissionsDTO grouped = needs(groupedTest, READ_INPUT);
+        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswerDTO(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems()).isEmpty();
 
         PolicySuggestionChanges.Built built = build(grouped);
 
@@ -514,9 +514,9 @@ class PolicySuggestionChangesTest {
         files.put(POLICY_PATH, policy(groupedTest));
         files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH,
                 "\n    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Property\n    void first() {\n    }\n"));
-        TestPermissions grouped = needs(groupedTest, READ_INPUT);
+        TestPermissionsDTO grouped = needs(groupedTest, READ_INPUT);
 
-        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems())
+        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswerDTO(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems())
                 .singleElement().asString().contains("runs its own test methods without the sandbox", "nested classes");
     }
 
@@ -542,8 +542,8 @@ class PolicySuggestionChangesTest {
         files.put("build.gradle", BUILD_FILE);
         files.put(POLICY_PATH, policyWithFiles("    - \"" + SORTING_TEST + "\"\n", inputFile(true)));
         files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
-        TestPermissions needs = new TestPermissions(SORTING_TEST + "#sorts", List.of(READ_INPUT), List.of(), List.of(), List.of(new ThreadAccess("java.lang.Thread", 1, null)),
-                List.of());
+        TestPermissionsDTO needs = new TestPermissionsDTO(SORTING_TEST + "#sorts", List.of(READ_INPUT), List.of(), List.of(),
+                List.of(new ThreadAccessDTO("java.lang.Thread", 1, null)), List.of());
 
         PolicySuggestionChanges.Built built = build(needs);
 
@@ -558,9 +558,10 @@ class PolicySuggestionChangesTest {
         files.put("build.gradle", BUILD_FILE);
         files.put(POLICY_PATH, policyWithFiles("    - \"" + SORTING_TEST + "\"\n", inputFile(false)));
         files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
-        TestPermissions needs = new TestPermissions(SORTING_TEST, List.of(new FileAccess("data/input.txt", false, true, false, false, false, null)),
-                List.of(new NetworkAccess("localhost", 8080, true, false, false, null), new NetworkAccess("localhost", 8080, false, true, false, null)),
-                List.of(new CommandAccess("ls", List.of("-la"), null)), List.of(new ThreadAccess("java.lang.Thread", 3, null)), List.of(new PackageAccess("java.io", null)));
+        TestPermissionsDTO needs = new TestPermissionsDTO(SORTING_TEST, List.of(new FileAccessDTO("data/input.txt", false, true, false, false, false, null)),
+                List.of(new NetworkAccessDTO("localhost", 8080, true, false, false, null), new NetworkAccessDTO("localhost", 8080, false, true, false, null)),
+                List.of(new CommandAccessDTO("ls", List.of("-la"), null)), List.of(new ThreadAccessDTO("java.lang.Thread", 3, null)),
+                List.of(new PackageAccessDTO("java.io", null)));
 
         SandboxPolicyDocumentDTO document = build(needs).change().policies().getFirst().document();
 
@@ -576,7 +577,7 @@ class PolicySuggestionChangesTest {
         files.put("build.gradle", BUILD_FILE);
         files.put(POLICY_PATH, policy(SORTING_TEST));
         files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("first") + testMethod("second") + testMethod("third")));
-        FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
+        FileAccessDTO writeLog = new FileAccessDTO("logs", false, false, true, false, false, null);
 
         PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#first", writeLog), needs(SORTING_TEST + "#second", READ_INPUT),
                 needs(SORTING_TEST + "#third", READ_INPUT));
@@ -695,7 +696,7 @@ class PolicySuggestionChangesTest {
         files.put(POLICY_PATH, policy(SORTING_TEST));
         files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + "\n    @Test\n    void sortsDates(int count) {\n    }\n"
                 + "\n    @Test\n    void sortsDates(String name) {\n    }\n" + testMethod("reverses")));
-        FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
+        FileAccessDTO writeLog = new FileAccessDTO("logs", false, false, true, false, false, null);
 
         PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sortsDates", READ_INPUT), needs(SORTING_TEST + "#reverses", writeLog));
 
