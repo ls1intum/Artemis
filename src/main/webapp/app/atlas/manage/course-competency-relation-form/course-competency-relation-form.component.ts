@@ -9,6 +9,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { lastValueFrom } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -122,7 +123,7 @@ export class CourseCompetencyRelationFormComponent {
             this.relations.update((relations) => [...relations, courseCompetencyRelation]);
             this.selectedRelationId.set(courseCompetencyRelation.id);
         } catch (error) {
-            this.alertService.error(getErrorMessage(error));
+            this.showError(error);
         } finally {
             this.isLoading.set(false);
         }
@@ -152,7 +153,7 @@ export class CourseCompetencyRelationFormComponent {
                 }),
             );
         } catch (error) {
-            this.alertService.error(getErrorMessage(error));
+            this.showError(error);
         } finally {
             this.isLoading.set(false);
         }
@@ -173,9 +174,16 @@ export class CourseCompetencyRelationFormComponent {
             this.relations.update((relations) => relations.filter(({ id }) => id !== deletedRelation.id));
             this.selectedRelationId.set(undefined);
         } catch (error) {
-            this.alertService.error(getErrorMessage(error));
+            this.showError(error);
         } finally {
             this.isLoading.set(false);
+        }
+    }
+
+    private showError(error: unknown): void {
+        // The reason of the server is already shown for every failed request
+        if (!(error instanceof HttpErrorResponse && this.alertService.showsHttpErrorAlert(error))) {
+            this.alertService.error(getErrorMessage(error));
         }
     }
 

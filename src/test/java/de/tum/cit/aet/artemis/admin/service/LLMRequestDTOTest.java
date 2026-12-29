@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.admin.domain;
+package de.tum.cit.aet.artemis.admin.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,11 +6,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.athena.dto.ResponseMetaDTO;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatStatusUpdateDTO;
 
-class LLMRequestJsonTest {
+class LLMRequestDTOTest {
 
     @Test
     void malformedCostDoesNotRejectIrisOrAthenaCallbacks() {
@@ -26,7 +27,7 @@ class LLMRequestJsonTest {
     @ParameterizedTest
     @ValueSource(strings = { "\"bad\"", "{}", "[]", "-1", "true", "1e999" })
     void malformedOptionalCostDoesNotRejectTheTokenRecord(String cost) {
-        LLMRequest request = JsonObjectMapper.get().readValue("{\"model\":\"test\",\"numInputTokens\":12,\"totalCostUsd\":" + cost + "}", LLMRequest.class);
+        LLMRequestDTO request = JsonObjectMapper.get().readValue("{\"model\":\"test\",\"numInputTokens\":12,\"totalCostUsd\":" + cost + "}", LLMRequestDTO.class);
 
         assertThat(request.numInputTokens()).isEqualTo(12);
         assertThat(request.totalCostUsd()).isNull();
@@ -34,7 +35,7 @@ class LLMRequestJsonTest {
 
     @Test
     void explicitZeroUsdSurvivesDeserialization() {
-        LLMRequest request = JsonObjectMapper.get().readValue("{\"totalCostUsd\":0}", LLMRequest.class);
+        LLMRequestDTO request = JsonObjectMapper.get().readValue("{\"totalCostUsd\":0}", LLMRequestDTO.class);
         assertThat(request.totalCostUsd()).isZero();
     }
 
@@ -46,7 +47,7 @@ class LLMRequestJsonTest {
                  "numCacheWriteInputTokens": 50, "costPerMillionCacheWriteInputToken": 0.125}
                 """;
 
-        LLMRequest request = JsonObjectMapper.get().readValue(json, LLMRequest.class);
+        LLMRequestDTO request = JsonObjectMapper.get().readValue(json, LLMRequestDTO.class);
 
         assertThat(request.numInputTokens()).isEqualTo(1000);
         assertThat(request.numCachedInputTokens()).isEqualTo(900);
@@ -61,7 +62,7 @@ class LLMRequestJsonTest {
                  "pipelineId": "IRIS_CHAT_COURSE_MESSAGE"}
                 """;
 
-        LLMRequest request = JsonObjectMapper.get().readValue(json, LLMRequest.class);
+        LLMRequestDTO request = JsonObjectMapper.get().readValue(json, LLMRequestDTO.class);
 
         assertThat(request.numInputTokens()).isEqualTo(10);
         assertThat(request.numCachedInputTokens()).isZero();
