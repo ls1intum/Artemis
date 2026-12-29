@@ -71,7 +71,7 @@
 }
 
 .active .form-section-link-progress {
-    background: color-mix(in srgb, var(--primary) 35%, var(--module-bg));
+    background: color-mix(in srgb, var(--primary) 30%, var(--module-bg));
 }
 
 .form-section-link-progress::before {
