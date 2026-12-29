@@ -43,7 +43,8 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { ChannelsCreateDialogComponent } from 'app/communication/course-conversations-components/dialogs/channels-create-dialog/channels-create-dialog.component';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { PostingType } from 'app/openapi/model/posting-type';
 import { ElementRef, computed, signal } from '@angular/core';
 import {
@@ -1001,13 +1002,13 @@ examples.forEach((activeConversation) => {
         describe('query parameter handling', () => {
             it('should handle SavedPostStatus in conversationId', () => {
                 const queryParams = {
-                    conversationId: SavedPostStatus.ARCHIVED.toString().toLowerCase(),
+                    conversationId: SavedPostStatus.Archived.toLowerCase(),
                 };
                 activatedRoute.queryParams = of(queryParams);
 
                 component.subscribeToQueryParameter();
 
-                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.Archived);
                 expect(setActiveConversationSpy).not.toHaveBeenCalled();
             });
 
@@ -1068,7 +1069,7 @@ examples.forEach((activeConversation) => {
 
             it('should handle multiple query parameters together', () => {
                 const queryParams = {
-                    conversationId: SavedPostStatus.ARCHIVED.toString().toLowerCase(),
+                    conversationId: SavedPostStatus.Archived.toLowerCase(),
                     focusPostId: '456',
                     openThreadOnFocus: 'true',
                     messageId: '789',
@@ -1077,7 +1078,7 @@ examples.forEach((activeConversation) => {
 
                 component.subscribeToQueryParameter();
 
-                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.Archived);
                 expect(component['focusPostId']()).toBe(456);
                 expect(component['openThreadOnFocus']()).toBe('true');
                 expect(component['postInThread']()).toEqual({ id: 789, conversation: { id: undefined } });
@@ -1163,9 +1164,9 @@ examples.forEach((activeConversation) => {
 
             it('should handle valid string conversationId as SavedPostStatus', () => {
                 fixture.detectChanges();
-                const validStatus = SavedPostStatus.ARCHIVED.toString().toLowerCase();
+                const validStatus = SavedPostStatus.Archived.toLowerCase();
                 component.onConversationSelected(validStatus);
-                expect(component.selectedSavedPostStatus()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component.selectedSavedPostStatus()).toBe(SavedPostStatus.Archived);
                 expect(component.postInThread()).toBeUndefined();
                 expect(setActiveConversationSpy).toHaveBeenCalledWith(undefined);
                 expect(component.activeConversation()).toBeUndefined();

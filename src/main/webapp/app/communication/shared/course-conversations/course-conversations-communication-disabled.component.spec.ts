@@ -15,7 +15,7 @@ import { AnswerPostService } from 'app/communication/service/answer-post.service
 import { AccountService } from 'app/core/auth/account.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { provideHttpClient } from '@angular/common/http';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -73,7 +73,7 @@ describe('CourseConversationComponent with communication disabled', () => {
                 MockProvider(AnswerPostService),
                 MockProvider(ConversationService),
                 MockProvider(ConversationApi),
-                MockProvider(ForwardedMessageService),
+                MockProvider(ForwardedMessageApi),
                 MockProvider(SavedPostService),
                 MockProvider(AlertService),
                 { provide: AccountService, useClass: MockAccountService },

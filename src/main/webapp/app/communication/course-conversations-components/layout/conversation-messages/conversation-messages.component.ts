@@ -44,7 +44,8 @@ import { InfiniteScrollDirective } from 'app/shared-ui/infinite-scroll/infinite-
 import { NgClass } from '@angular/common';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import { MessageInlineInputComponent } from 'app/communication/message/message-inline-input/message-inline-input.component';
-import { ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { Posting } from 'app/communication/shared/entities/posting.model';
 import { PostingType } from 'app/openapi/model/posting-type';
@@ -608,9 +609,8 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
                 catchError(() => of(undefined)),
                 takeUntil(this.ngUnsubscribe),
             )
-            .subscribe((response) => {
+            .subscribe((forwardedMessagesGroups) => {
                 if (preparationId !== this.postPreparationId) return;
-                const forwardedMessagesGroups = response?.body;
 
                 if (!forwardedMessagesGroups) {
                     this.groupPosts(preparationId);
@@ -672,14 +672,14 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
     /**
      * Converts list of forwarded message groups to a map from post ID to message list.
      */
-    private mapForwardedMessages(groups: ForwardedMessagesGroupDTO[]): Map<number, ForwardedMessageDTO[]> {
-        return new Map(groups.map((group) => [group.id!, group.messages]));
+    private mapForwardedMessages(groups: ForwardedMessagesGroup[]): Map<number, ForwardedMessage[]> {
+        return new Map(groups.map((group) => [group.id, group.messages]));
     }
 
     /**
      * Extracts all source post and answer post IDs from forwarded messages.
      */
-    private collectSourceIds(map: Map<number, ForwardedMessageDTO[]>): {
+    private collectSourceIds(map: Map<number, ForwardedMessage[]>): {
         sourcePostIds: number[];
         sourceAnswerIds: number[];
     } {
@@ -688,9 +688,9 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
 
         map.forEach((messages) => {
             messages.forEach((message) => {
-                if (message.sourceType?.toString() === 'POST' && message.sourceId) {
+                if (message.sourceType === PostingType.Post) {
                     sourcePostIds.push(message.sourceId);
-                } else if (message.sourceType?.toString() === 'ANSWER' && message.sourceId) {
+                } else {
                     sourceAnswerIds.push(message.sourceId);
                 }
             });
@@ -746,7 +746,7 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
     /**
      * Attaches forwarded posts and forwarded answer posts to their corresponding post.
      */
-    private attachForwardedMessages(posts: Post[], messageMap: Map<number, ForwardedMessageDTO[]>, fetchedPosts: Post[], fetchedAnswerPosts: AnswerPost[]): Post[] {
+    private attachForwardedMessages(posts: Post[], messageMap: Map<number, ForwardedMessage[]>, fetchedPosts: Post[], fetchedAnswerPosts: AnswerPost[]): Post[] {
         const fetchedPostIds = new Set(fetchedPosts.map((post) => post.id));
         const fetchedAnswerPostIds = new Set(fetchedAnswerPosts.map((answerPost) => answerPost.id));
 
@@ -754,12 +754,12 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
             const forwardedMessages = messageMap.get(post.id!) || [];
 
             post.forwardedPosts = forwardedMessages
-                .filter((m) => m.sourceType?.toString() === 'POST')
-                .map((m) => (m.sourceId && fetchedPostIds.has(m.sourceId) ? fetchedPosts.find((p) => p.id === m.sourceId) : undefined));
+                .filter((m) => m.sourceType === PostingType.Post)
+                .map((m) => (fetchedPostIds.has(m.sourceId) ? fetchedPosts.find((p) => p.id === m.sourceId) : undefined));
 
             post.forwardedAnswerPosts = forwardedMessages
-                .filter((m) => m.sourceType?.toString() === 'ANSWER')
-                .map((m) => (m.sourceId && fetchedAnswerPostIds.has(m.sourceId) ? fetchedAnswerPosts.find((a) => a.id === m.sourceId) : undefined));
+                .filter((m) => m.sourceType === PostingType.Answer)
+                .map((m) => (fetchedAnswerPostIds.has(m.sourceId) ? fetchedAnswerPosts.find((a) => a.id === m.sourceId) : undefined));
 
             return post;
         });

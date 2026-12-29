@@ -2,7 +2,6 @@ import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Params } from '@angular/router';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
 import {
     CommunicationCrudAction,
     CommunicationWebsocketChannelPrefix,
@@ -21,17 +20,20 @@ import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
 import { ReactionApi } from 'app/openapi/api/reaction-api';
 import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { getAsGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { getAsOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { Faq } from 'app/communication/shared/entities/faq.model';
-import { ForwardedMessage, ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
 import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
 import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -53,7 +55,7 @@ export class CommunicationService implements OnDestroy {
     private accountService = inject(AccountService);
     private websocketService = inject(WebsocketService);
     private conversationApi = inject(ConversationApi);
-    private forwardedMessageService = inject(ForwardedMessageService);
+    private forwardedMessageApi = inject(ForwardedMessageApi);
     private savedPostService = inject(SavedPostService);
     private courseConversationsService = inject(CourseConversationsService);
     private alertService = inject(AlertService);
@@ -939,12 +941,12 @@ export class CommunicationService implements OnDestroy {
      * Retrieves forwarded messages for a given set of IDs and message type.
      *
      * @param postingIds - An array of numeric IDs for which forwarded messages should be retrieved.
-     * @param type - The type of messages to retrieve ('post' or 'answer').
-     * @returns An observable containing a list of objects where each object includes an ID and its corresponding messages (as DTOs), wrapped in an HttpResponse, or undefined if the IDs are invalid.
+     * @param type - The type of messages to retrieve (PostingType.Post or PostingType.Answer).
+     * @returns An observable containing the ID of each posting with the messages it forwards, or undefined if there are no IDs.
      */
-    getForwardedMessagesByIds(postingIds: number[], type: PostingType): Observable<HttpResponse<ForwardedMessagesGroupDTO[]>> | undefined {
+    getForwardedMessagesByIds(postingIds: number[], type: PostingType): Observable<ForwardedMessagesGroup[]> | undefined {
         if (postingIds && postingIds.length > 0) {
-            return this.forwardedMessageService.getForwardedMessages(postingIds, type);
+            return this.forwardedMessageApi.getForwardedMessages(postingIds, type);
         } else {
             return undefined;
         }
@@ -999,7 +1001,7 @@ export class CommunicationService implements OnDestroy {
      * @param targetConversation - The target conversation where the posts will be forwarded.
      * @param isAnswer - A boolean indicating if the forwarded posts are answers.
      * @param newContent - Optional new content for the forwarded posts.
-     * @returns An observable containing an array of created ForwardedMessage objects.
+     * @returns An observable containing the created forwarded messages.
      *
      * @throws Error if the course ID is not set.
      */
@@ -1024,20 +1026,9 @@ export class CommunicationService implements OnDestroy {
         // Create the new post on the server
         return this.postService.create(this.courseId, newPost).pipe(
             switchMap((createdPost: Post) => {
-                // Map original posts to ForwardedMessage instances referencing the newly created post
-                const forwardedMessages: ForwardedMessage[] = originalPosts.map(
-                    (post) => new ForwardedMessage(undefined, post.id, sourceType, { id: createdPost.id }, undefined, newContent || ''),
-                );
-
-                // Send a creation request for each ForwardedMessage
-                const createForwardedMessageObservables = forwardedMessages.map((message) =>
-                    this.forwardedMessageService.createForwardedMessage(message).pipe(
-                        // Preserve the ForwardedMessage result shape; the response DTO exposes destinationPostId instead.
-                        map((res: HttpResponse<ForwardedMessageDTO>) => {
-                            message.id = res.body?.id;
-                            return message;
-                        }),
-                    ),
+                // Attach every original to the newly created post
+                const createForwardedMessageObservables = originalPosts.map((post) =>
+                    this.forwardedMessageApi.createForwardedMessage({ sourceId: post.id!, sourceType, destinationPostId: createdPost.id }),
                 );
 
                 return forkJoin(createForwardedMessageObservables).pipe(

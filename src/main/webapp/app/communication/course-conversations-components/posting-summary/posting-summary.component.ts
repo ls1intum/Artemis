@@ -1,6 +1,7 @@
 import { Component, effect, input, output, signal, untracked } from '@angular/core';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
 import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { faBarsProgress } from '@fortawesome/free-solid-svg-icons/faBarsProgress';
 import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
 import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';

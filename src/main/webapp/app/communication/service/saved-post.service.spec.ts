@@ -1,154 +1,75 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpTestingController } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
-import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
-import { PostingType } from 'app/openapi/model/posting-type';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
-import Dayjs from 'dayjs/esm';
+import { Post } from 'app/communication/shared/entities/post.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { Posting as SavedPosting } from 'app/openapi/model/posting';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 
 describe('SavedPostService', () => {
+    const resourceUrl = '/api/communication/saved-posts';
+
     let service: SavedPostService;
     let httpMock: HttpTestingController;
-    const resourceUrl = 'api/communication/saved-posts/';
 
     beforeEach(() => {
-        vi.useFakeTimers();
         TestBed.configureTestingModule({
-            providers: [SavedPostService, provideHttpClient(), provideHttpClientTesting()],
+            providers: [provideHttpClient(), provideHttpClientTesting()],
         });
-
         service = TestBed.inject(SavedPostService);
         httpMock = TestBed.inject(HttpTestingController);
     });
 
-    afterEach(() => {
-        vi.useRealTimers();
-        httpMock.verify();
-        vi.restoreAllMocks();
-    });
+    afterEach(() => httpMock.verify());
 
-    it('should create', () => {
-        expect(service).toBeTruthy();
-    });
+    const withId = (posting: Posting, id: number) => {
+        posting.id = id;
+        return posting;
+    };
 
-    describe('Save post', () => {
-        it('should save a post if given a Post model', () => {
-            const post = new Post();
-            post.id = 1;
-
-            service.savePost(post).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Post.toLowerCase()}`);
-            expect(req.request.method).toBe('POST');
+    describe.each([
+        { type: 'post', create: () => withId(new Post(), 21) },
+        { type: 'answer', create: () => withId(new AnswerPost(), 21) },
+    ])('for an instance sent as type=$type', ({ type, create }) => {
+        it('saves it', () => {
+            service.savePost(create()).subscribe();
+            httpMock.expectOne({ method: 'POST', url: `${resourceUrl}/21?type=${type}` }).flush(null);
         });
 
-        it('should save an answer if given AnswerPost model', () => {
-            const answerPost = new AnswerPost();
-            answerPost.id = 1;
-
-            service.savePost(answerPost).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Answer.toLowerCase()}`);
-            expect(req.request.method).toBe('POST');
-        });
-    });
-
-    describe('Remove saved post', () => {
-        it('should remove a post when provided with Post model', () => {
-            const post = new Post();
-            post.id = 1;
-
-            service.removeSavedPost(post).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Post.toLowerCase()}`);
-            expect(req.request.method).toBe('DELETE');
+        it('removes it', () => {
+            service.removeSavedPost(create()).subscribe();
+            httpMock.expectOne({ method: 'DELETE', url: `${resourceUrl}/21?type=${type}` }).flush(null);
         });
 
-        it('should remove a answer when provided with AnswerPost model', () => {
-            const answerPost = new AnswerPost();
-            answerPost.id = 1;
-
-            service.removeSavedPost(answerPost).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Answer.toLowerCase()}`);
-            expect(req.request.method).toBe('DELETE');
+        it.each([
+            [SavedPostStatus.InProgress, 'in_progress'],
+            [SavedPostStatus.Completed, 'completed'],
+            [SavedPostStatus.Archived, 'archived'],
+        ])('changes its status to %s', (status, parameter) => {
+            service.changeSavedPostStatus(create(), status).subscribe();
+            httpMock.expectOne({ method: 'PUT', url: `${resourceUrl}/21?type=${type}&status=${parameter}` }).flush(null);
         });
     });
 
-    describe('Update saved post', () => {
-        it('should update post status to PROGRESS if provided with Post model and PROGRESS', () => {
-            const post = new Post();
-            post.id = 1;
+    it('lists the messages and answers of a course with a status', () => {
+        const response: SavedPosting = {
+            id: 21,
+            author: { id: 2, bot: false },
+            creationDate: '2026-12-29T10:00:00Z',
+            isSaved: true,
+            savedPostStatus: SavedPostStatus.InProgress,
+            conversation: { id: 31, title: 'general', type: 'CHANNEL' },
+            postingType: 'ANSWER',
+            referencePostId: 11,
+        };
+        let postings: Posting[] | undefined;
+        service.fetchSavedPosts(11, SavedPostStatus.InProgress).subscribe((result) => (postings = result));
+        httpMock.expectOne({ method: 'GET', url: `${resourceUrl}?courseId=11&status=in_progress` }).flush([response]);
 
-            service.changeSavedPostStatus(post, SavedPostStatus.IN_PROGRESS).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Post.toLowerCase()}&status=${SavedPostStatus.IN_PROGRESS.toLowerCase()}`);
-            expect(req.request.method).toBe('PUT');
-        });
-
-        it('should update answer post status to COMPLETED if provided with AnswerPost model and COMPLETED', () => {
-            const answerPost = new AnswerPost();
-            answerPost.id = 1;
-
-            service.changeSavedPostStatus(answerPost, SavedPostStatus.COMPLETED).subscribe();
-
-            const req = httpMock.expectOne(`${resourceUrl}1?type=${PostingType.Answer.toLowerCase()}&status=${SavedPostStatus.COMPLETED.toLowerCase()}`);
-            expect(req.request.method).toBe('PUT');
-        });
-    });
-
-    describe('Fetch saved posts', () => {
-        it('should fetch saved posts and convert dates accordingly', () => {
-            const courseId = 1;
-            const status = SavedPostStatus.IN_PROGRESS;
-            const mockPosts = [
-                {
-                    id: 1,
-                    creationDate: '2024-03-20T10:00:00Z',
-                    updatedDate: '2024-03-20T11:00:00Z',
-                    conversation: { id: 1, type: ConversationType.CHANNEL },
-                },
-            ];
-
-            const fetchPost = service.fetchSavedPosts(courseId, status).subscribe((response) => {
-                expect(response.body?.[0].conversation?.type).toBe(ConversationType.CHANNEL);
-                expect(response.body?.[0].creationDate).toBeInstanceOf(Dayjs);
-                expect(response.body?.[0].updatedDate).toBeInstanceOf(Dayjs);
-            });
-
-            const resourceUrlNoTrailingSlash = resourceUrl.slice(0, -1);
-            const req = httpMock.expectOne(`${resourceUrlNoTrailingSlash}?status=${SavedPostStatus.IN_PROGRESS.toLowerCase()}&courseId=${courseId}`);
-            expect(req.request.method).toBe('GET');
-            req.flush(mockPosts, { status: 200, statusText: 'OK' });
-            vi.advanceTimersByTime(0);
-            fetchPost.unsubscribe();
-        });
-    });
-
-    describe('Conversions of posts', () => {
-        it('should convert posting to Post type', () => {
-            const posting: Posting = {
-                id: 1,
-                postingType: PostingType.Post,
-            } as Posting;
-
-            const result = service.convertPostingToCorrespondingType(posting);
-            expect(result).toBeInstanceOf(Post);
-        });
-
-        it('should convert posting to AnswerPost type', () => {
-            const posting: Posting = {
-                id: 1,
-                postingType: PostingType.Answer,
-            } as Posting;
-
-            const result = service.convertPostingToCorrespondingType(posting);
-            expect(result).toBeInstanceOf(AnswerPost);
-        });
+        expect(postings?.map((posting) => posting.id)).toEqual([21]);
+        expect(postings?.[0]).toBeInstanceOf(AnswerPost);
     });
 });

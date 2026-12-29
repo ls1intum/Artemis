@@ -49,13 +49,14 @@ import { Conversation, ConversationDTO, ConversationType } from 'app/communicati
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
 import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { ConversationRefTypeEnum, ConversationRefTypeEnumValues } from 'app/openapi/model/conversation-ref';
 import { PostResponse } from 'app/openapi/model/post-response';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
-import { MockForwardedMessageService } from 'test/helpers/mocks/service/mock-forwarded-message.service';
-import { ForwardedMessage } from 'app/communication/shared/entities/forwarded-message.model';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-course-conversations.service';
 
@@ -67,7 +68,7 @@ describe('CommunicationService', () => {
     let websocketServiceSubscribeSpy: ReturnType<typeof vi.spyOn>;
     let websocketService: WebsocketService;
     let postService: PostService;
-    let forwardedMessageService: ForwardedMessageService;
+    let forwardedMessageApi: ForwardedMessageApi;
     let answerPostService: AnswerPostService;
     let conversationApi: ConversationApi;
     let post: Post;
@@ -91,7 +92,6 @@ describe('CommunicationService', () => {
                 { provide: CommunicationService, useClass: CommunicationService },
                 { provide: CourseConversationsService, useClass: MockCourseConversationsService },
                 { provide: PostService, useClass: MockPostService },
-                { provide: ForwardedMessageService, useClass: MockForwardedMessageService },
                 { provide: AnswerPostService, useClass: MockAnswerPostService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -102,7 +102,7 @@ describe('CommunicationService', () => {
         communicationService = TestBed.inject(CommunicationService);
         websocketService = TestBed.inject(WebsocketService);
         postService = TestBed.inject(PostService);
-        forwardedMessageService = TestBed.inject(ForwardedMessageService);
+        forwardedMessageApi = TestBed.inject(ForwardedMessageApi);
         answerPostService = TestBed.inject(AnswerPostService);
         conversationApi = TestBed.inject(ConversationApi);
         savedPostService = TestBed.inject(SavedPostService);
@@ -120,13 +120,9 @@ describe('CommunicationService', () => {
         targetConversation = { id: 999, type: ConversationType.CHANNEL } as Conversation;
         newContent = 'Forwarded content';
 
-        forwardedMessageCreateSpy = vi.spyOn(forwardedMessageService, 'createForwardedMessage').mockImplementation((fm: ForwardedMessage) =>
-            of(
-                new HttpResponse({
-                    body: { ...fm, id: Math.floor(Math.random() * 10000) } as ForwardedMessage,
-                }),
-            ),
-        );
+        forwardedMessageCreateSpy = vi
+            .spyOn(forwardedMessageApi, 'createForwardedMessage')
+            .mockImplementation((forwardedMessage: ForwardedMessage) => of({ ...forwardedMessage, id: 1000 + forwardedMessage.sourceId }));
     });
 
     it('switches the notification topic when another user signs in', () => {
@@ -1716,22 +1712,23 @@ describe('CommunicationService', () => {
         });
     });
 
-    it('should call ForwardedMessageService.getForwardedMessages with correct parameters when type is valid', () => {
-        communicationService.setCourse(course);
-        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
-        const postIds = [1, 2, 3];
+    it.each([
+        [PostingType.Post, 'POST'],
+        [PostingType.Answer, 'ANSWER'],
+    ])('should request what the messages or answers forward with type %s', (type, parameter) => {
+        const groups: ForwardedMessagesGroup[] = [{ id: 3, messages: [{ id: 5, sourceId: 4, sourceType: PostingType.Post, destinationPostId: 3 }] }];
+        let result: ForwardedMessagesGroup[] | undefined;
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.Post);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.Post);
-        forwardedMessageServiceSpy.mockClear();
+        communicationService.getForwardedMessagesByIds([3, 2], type)?.subscribe((res) => (result = res));
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.Answer);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.Answer);
-        vi.advanceTimersByTime(0);
+        TestBed.inject(HttpTestingController)
+            .expectOne({ method: 'GET', url: `/api/communication/forwarded-messages?postingIds=3%2C2&type=${parameter}` })
+            .flush(groups);
+        expect(result).toEqual(groups);
     });
 
-    it('should not call ForwardedMessageService.getForwardedMessages if IDs array is empty or undefined', () => {
-        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
+    it('should not request forwarded messages if IDs array is empty or undefined', () => {
+        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageApi, 'getForwardedMessages');
 
         communicationService.getForwardedMessagesByIds([], PostingType.Post);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
@@ -1825,9 +1822,9 @@ describe('CommunicationService', () => {
         vi.advanceTimersByTime(0);
 
         expect(postService.create).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ content: newContent }));
-        expect(forwardedMessageService.createForwardedMessage).toHaveBeenCalledTimes(originalPosts.length);
+        expect(forwardedMessageApi.createForwardedMessage).toHaveBeenCalledTimes(originalPosts.length);
         expect(result?.length).toBe(originalPosts.length);
-        expect(result?.every((fm) => fm.destinationPost?.id === createdPost.id)).toBe(true);
+        expect(result?.every((fm) => fm.destinationPostId === createdPost.id)).toBe(true);
         expect(communicationService['cachedPosts']).toContainEqual(expect.objectContaining({ id: createdPost.id, hasForwardedMessages: true }));
     });
 
@@ -1846,16 +1843,10 @@ describe('CommunicationService', () => {
         expect(forwardedMessageCreateSpy).not.toHaveBeenCalled();
     });
 
-    it('should fail if any forwardedMessageService.createForwardedMessage fails', () => {
+    it('should fail if the creation of any forwarded message fails', () => {
         communicationService.setCourse(communicationCourse);
         forwardedMessageCreateSpy
-            .mockReturnValueOnce(
-                of(
-                    new HttpResponse({
-                        body: { id: 5678, sourcePostId: 111 } as unknown as ForwardedMessage,
-                    }),
-                ),
-            )
+            .mockReturnValueOnce(of({ id: 5678, sourceId: 111, sourceType: PostingType.Post }))
             .mockReturnValueOnce(throwError(() => new Error('Some forwardedMessage creation error')));
 
         let errorThrown: Error | undefined;
@@ -1906,18 +1897,15 @@ describe('CommunicationService', () => {
         const createdPost: Post = { id: 200, content: 'Forwarded answer container', hasForwardedMessages: true } as Post;
         vi.spyOn(postService, 'create').mockReturnValue(of(createdPost));
 
-        const createFwSpy = vi.spyOn(forwardedMessageService, 'createForwardedMessage').mockReturnValue(of(new HttpResponse({ body: { id: 1234 } as ForwardedMessage })));
-
         let result: ForwardedMessage[] = [];
         communicationService.createForwardedMessages(originalAnswerPosts, targetConversation, true, 'some content').subscribe((res) => (result = res));
         vi.advanceTimersByTime(0);
 
         expect(postService.create).toHaveBeenCalled();
-        expect(createFwSpy).toHaveBeenCalledTimes(originalAnswerPosts.length);
-
-        createFwSpy.mock.calls.forEach(([argForwardedMessage]) => {
-            expect(argForwardedMessage.sourceType).toBe(PostingType.Answer.toString());
-        });
+        expect(forwardedMessageCreateSpy.mock.calls).toEqual([
+            [{ sourceId: 10, sourceType: 'ANSWER', destinationPostId: 200 }],
+            [{ sourceId: 11, sourceType: 'ANSWER', destinationPostId: 200 }],
+        ]);
 
         expect(result).toHaveLength(originalAnswerPosts.length);
     });
@@ -1944,7 +1932,7 @@ describe('CommunicationService', () => {
         });
 
         it('should change the saved post status and update cached posts', () => {
-            const status = SavedPostStatus.ARCHIVED;
+            const status = SavedPostStatus.Archived;
             const savedPostServiceSpy = vi.spyOn(savedPostService, 'changeSavedPostStatus');
 
             communicationService.createPost(post).subscribe();

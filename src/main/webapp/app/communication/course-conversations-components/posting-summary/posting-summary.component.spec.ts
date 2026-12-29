@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PostingSummaryComponent } from 'app/communication/course-conversations-components/posting-summary/posting-summary.component';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { PostingType } from 'app/openapi/model/posting-type';
 import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import dayjs from 'dayjs/esm';
@@ -163,7 +164,7 @@ describe('PostingSummaryComponent', () => {
         });
 
         it('should give each saved post action a tooltip and disable the action of the current status', () => {
-            fixture.componentRef.setInput('post', { ...mockPost, savedPostStatus: SavedPostStatus.IN_PROGRESS });
+            fixture.componentRef.setInput('post', { ...mockPost, savedPostStatus: SavedPostStatus.InProgress });
             fixture.componentRef.setInput('isShowSavedPostOptions', true);
             fixture.detectChanges();
 
@@ -178,7 +179,7 @@ describe('PostingSummaryComponent', () => {
         it('should emit status change', () => {
             const mockEvent = { stopPropagation: vi.fn() } as unknown as MouseEvent;
             const emitSpy = vi.spyOn(component.onChangeSavedPostStatus, 'emit');
-            const newStatus = SavedPostStatus.ARCHIVED;
+            const newStatus = SavedPostStatus.Archived;
 
             component['onStatusChangeClick'](mockEvent, newStatus);
 
