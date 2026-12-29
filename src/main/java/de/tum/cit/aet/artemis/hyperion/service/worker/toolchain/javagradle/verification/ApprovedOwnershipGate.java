@@ -432,6 +432,8 @@ public final class ApprovedOwnershipGate {
         return false;
     }
 
+    private static final Pattern LEADING_MEMBER_TODOS = Pattern.compile("\\A(?:\\s*+//\\h*+TODO\\b[^\\r\\n]*+\\R)++");
+
     /** The structural comparison checks the enclosing type. Compare only the supplied member, including its modifiers, documentation and private implementation. */
     private static @Nullable String nestedDeclaration(Map<String, String> files, String outer, String type) {
         var matches = canonicalJavaFiles(files, outer, "/" + outer + JAVA_SUFFIX);
@@ -452,7 +454,8 @@ public final class ApprovedOwnershipGate {
                 return null;
             }
             int start = memberBoundary(masked, declaration.start() - 1, -1) + 1;
-            result = source.substring(start, close + 1).stripLeading();
+            // An omitted student-created member can leave its insertion TODO just before this supplied type.
+            result = LEADING_MEMBER_TODOS.matcher(source.substring(start, close + 1)).replaceFirst("").stripLeading();
         }
         return result;
     }
@@ -628,13 +631,13 @@ public final class ApprovedOwnershipGate {
             }
             String task = normalizedTask(comments.substring(markers.end(), end));
             Set<String> owner = owners.get(index++);
-            if (!task.isBlank()) {
+            if (task.codePoints().anyMatch(Character::isLetterOrDigit)) {
                 owner.forEach(type -> tasksByOwner.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(task));
             }
         }
     }
 
-    private static final Pattern TASK_PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern TASK_PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}\\p{Sm}*/%&|^-]+");
 
     private static String normalizedTask(String text) {
         return TASK_PUNCTUATION.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();

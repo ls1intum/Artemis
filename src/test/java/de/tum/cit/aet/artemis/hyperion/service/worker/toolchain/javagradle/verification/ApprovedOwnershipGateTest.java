@@ -554,6 +554,8 @@ class ApprovedOwnershipGateTest {
         Map<String, String> reference = map(path, solution);
 
         assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, starter), reference)).isEmpty();
+        String withInsertionPoint = starter.replace(reading, "// TODO: Add a calibration method.\n // TODO: Add a conversion method.\n " + reading);
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, withInsertionPoint), reference)).isEmpty();
         for (String change : List.of(starter.replace("Measurement", "Changed"), starter.replace("int value", "long value"), starter.replace("return value;", "return 0;"),
                 starter.replace(reading, ""))) {
             assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, change), reference)).anySatisfy(reason -> assertThat(reason).contains("Reading"));
@@ -674,6 +676,24 @@ class ApprovedOwnershipGateTest {
         String starter = "class Booking { void reserve() { // TODO: Reserve the requested time slot.\n } void cancel() { // TODO: Cancel the reservation.\n } }";
         assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Booking.java", starter), Map.of())).isEmpty();
         assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Booking.java", starter.replace("Cancel the reservation", "")), Map.of())).hasSize(1);
+    }
+
+    @Test
+    void arithmeticOperatorsDistinguishInstructionsForMissingMembers() {
+        String spec = """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | Calculator | arithmetic | stubbed |
+                ## Testing Strategy
+                | Seam | Owner type | Observable responsibility | Weight | Hidden variant |
+                |---|---|---|---|---|
+                | S1 | Calculator | add | 3 | no |
+                | S2 | Calculator | subtract | 2 | no |
+                """;
+        String starter = "class Calculator {\n // TODO: Calculate a + b.\n // TODO: Calculate a - b.\n}";
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Calculator.java", starter), Map.of())).isEmpty();
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Calculator.java", starter.replace("Calculate a - b", "-")), Map.of())).hasSize(1);
     }
 
     @Test

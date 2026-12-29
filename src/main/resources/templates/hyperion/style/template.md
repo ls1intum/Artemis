@@ -21,7 +21,7 @@ stubbed owner carries a TODO; the same wording may repeat within that owner when
 never leave one on code that is already complete, and never leave authoring or design notes in any file.
 
 The exception is a stubbed owner whose approved Public API marks a member `/** @studentCreates */`, either because declaring it is the learning objective or because its signature needs an absent type. Omit only the marked members; retain the owner's supplied fields, constructors, and working operations. Keep it compile-safe and put
-one TODO in its class body where students add the missing declarations. Never restore the missing type, use `Object`, edit the specification, or anchor the absent type's work there.
+one distinct TODO per task in its class body where students add the missing declarations. Never restore the missing type, use `Object`, edit the specification, or anchor the absent type's work there.
 
 ## Types students must create
 
