@@ -433,7 +433,12 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(element('sandbox-policy-file')?.textContent).toContain('StressPolicy.yaml');
     });
 
-    it('selects a new policy and keeps it selected once it is saved', () => {
+    it.each(['test', './test'])('keeps a new policy selected after saving in %s', (directory) => {
+        const initial = loaded();
+        const first = initial.policies![0];
+        first.policyPath = directory + '/SecurityPolicy.yaml';
+        first.document = { ...DOCUMENT, policyPath: first.policyPath };
+        api.getPolicies.mockReturnValue(of(initial));
         create();
         nameNewPolicies();
         const saved = { policyPath: 'test/Policy2.yaml', document: { ...DOCUMENT, policyPath: 'test/Policy2.yaml' }, assignedTests: ['de.example.StressTest'] };

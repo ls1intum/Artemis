@@ -523,9 +523,12 @@ export class SandboxPolicyEditorComponent {
 
     private apply(loaded: LoadedPolicies): void {
         // A committed policy has its path as its id, so a policy that was new or renamed stays selected once it is saved.
-        this.selectedPolicyId.set(this.paths().get(this.selectedPolicy()?.id ?? ''));
+        const target = this.paths().get(this.selectedPolicy()?.id ?? '');
+        const policies = (loaded.policies ?? []).map(editorPolicyOf);
+        const selected = policies.find((policy) => policy.id === target) ?? policies.find((policy) => target && normalizedPolicyPath(policy.id) === normalizedPolicyPath(target));
+        this.selectedPolicyId.set(selected?.id);
         this.showLoaded(loaded);
-        this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
+        this.policies.set(policies);
         this.deletedPolicies.set([]);
         // The review shows the draft as it was before, so it is opened again to see it as it is now.
         this.reviewOpen.set(false);
