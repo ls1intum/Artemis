@@ -873,9 +873,11 @@ export class SandboxPolicyEditorComponent {
                     this.pendingScan.set(undefined);
                     const errorKey = errorKeyOf(error);
                     if (errorKey === 'error.sandboxProcessingFailed') {
-                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes; a switch of library scanning
-                        // saved none of them.
-                        if (!scan) {
+                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes. A switch of library scanning
+                        // saved none of them, so they are rebased onto the policies of its commit, like after a switch whose builds started.
+                        if (scan) {
+                            this.readSwitched(exerciseId, scan === 'scanOn');
+                        } else {
                             this.dropChanges();
                         }
                         this.reloadRequested.emit();
@@ -966,6 +968,31 @@ export class SandboxPolicyEditorComponent {
         if (!this.isSaving()) {
             this.pendingScan.set(undefined);
         }
+    }
+
+    /**
+     * Reads the policies of a switch of library scanning whose save returned none, because its builds did not start, and shows them with the unsaved changes.
+     * If they cannot be read, the unsaved changes keep their base, and their save reports the conflict.
+     */
+    private readSwitched(exerciseId: number, on: boolean): void {
+        const request = ++this.loadRequests;
+        this.loading.set(true);
+        this.policyApi
+            .getPolicies(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.showSwitched(toLoadedPolicies(policies), on);
+                        this.loading.set(false);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                    }
+                },
+            });
     }
 
     /** Shows the policies after a switch of library scanning, which changed only their language configuration, so the unsaved changes apply as before. */
