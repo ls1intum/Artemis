@@ -11,7 +11,7 @@
 import type { StudentIdentifier } from './student-identifier';
 
 export interface TeamImport {
-    name: string;
+    name?: string;
     shortName: string;
     image?: string;
     students?: Array<StudentIdentifier>;

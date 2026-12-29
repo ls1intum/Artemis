@@ -15,9 +15,8 @@ import type { SubmissionType } from './submission-type';
 
 export interface SubmissionResponse {
     id: number;
-    submitted: boolean;
+    submitted?: boolean;
     type?: SubmissionType;
-    exampleSubmission?: boolean;
     submissionDate?: string;
     submissionExerciseType: SubmissionResponseSubmissionExerciseTypeEnum;
     participation?: SubmissionParticipation;

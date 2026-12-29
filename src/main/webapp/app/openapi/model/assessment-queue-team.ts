@@ -13,6 +13,6 @@ import type { SubmissionResponse } from './submission-response';
 export interface AssessmentQueueTeam {
     participationId: number;
     id: number;
-    shortName: string;
+    shortName?: string;
     submission: SubmissionResponse;
 }

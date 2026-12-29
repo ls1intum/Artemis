@@ -13,7 +13,7 @@ import type { TeamMember } from './team-member';
 export interface TeamResponse {
     id: number;
     name?: string;
-    shortName: string;
+    shortName?: string;
     image?: string;
     createdBy: string;
     createdDate: string;

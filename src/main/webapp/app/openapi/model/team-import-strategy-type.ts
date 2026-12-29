@@ -9,6 +9,9 @@
  */
 
 
+/**
+ * CREATE_ONLY keeps the teams of the exercise. It skips a new team if its short name is already used in the exercise or if one of its students already has a team there. PURGE_EXISTING first deletes all teams and participations of the exercise and then adds all new teams.
+ */
 export type TeamImportStrategyType = 'PURGE_EXISTING' | 'CREATE_ONLY';
 
 export const TeamImportStrategyType = {

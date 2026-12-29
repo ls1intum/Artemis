@@ -2225,9 +2225,10 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/TeamResponse'}
-        '400': {description: 'The exercise is not a team exercise, a student has no
-            identifier, is not in the course, or appears more than once, or a student
-            already has a team in the exercise.'}
+        '400': {description: 'The exercise is not a team exercise, a student has neither
+            a login nor a registration number, a student is not found among the students
+            of the course, or the same student is listed by login and by registration
+            number.'}
         '403': {description: The caller is not at least an editor in the course of
             the exercise.}
         '404': {description: The exercise does not exist.}
@@ -18711,7 +18712,7 @@ components:
           items: {type: integer, format: int64}
           uniqueItems: true
         ownerId: {type: integer, format: int64}
-      required: [name, shortName]
+      required: [shortName]
     TeamMember:
       type: object
       properties:
@@ -18738,7 +18739,7 @@ components:
         students:
           type: array
           items: {$ref: '#/components/schemas/TeamMember'}
-      required: [createdBy, createdDate, id, shortName]
+      required: [createdBy, createdDate, id]
     StudentIdentifier:
       type: object
       properties:
@@ -18754,9 +18755,13 @@ components:
           type: array
           items: {$ref: '#/components/schemas/StudentIdentifier'}
           uniqueItems: true
-      required: [name, shortName]
+      required: [shortName]
     TeamImportStrategyType:
       type: string
+      description: CREATE_ONLY keeps the teams of the exercise. It skips a new team
+        if its short name is already used in the exercise or if one of its students
+        already has a team there. PURGE_EXISTING first deletes all teams and participations
+        of the exercise and then adds all new teams.
       enum: [PURGE_EXISTING, CREATE_ONLY]
     UpdateThreadResolvedState:
       type: object
@@ -18848,7 +18853,7 @@ components:
         category: {$ref: '#/components/schemas/ConsistencyIssueCategory', description: Category
             of the consistency issue.}
         text: {type: string, description: Human-readable description of the issue.,
-          maxLength: 10000, minLength: 0}
+          minLength: 1}
         suggestedFix: {$ref: '#/components/schemas/InlineCodeChange', description: 'Inline
             code change suggestion, if applicable.'}
         contentType:
@@ -18864,9 +18869,9 @@ components:
         endLine: {type: integer, format: int32, description: Last line number (inclusive)
             of the replacement range.}
         expectedCode: {type: string, description: Code expected in the replacement
-            range before applying the change., maxLength: 10000, minLength: 0}
+            range before applying the change.}
         replacementCode: {type: string, description: Code that replaces the expected
-            code within the range., maxLength: 10000, minLength: 0}
+            code within the range.}
         applied: {type: boolean, description: Whether the change has been applied.}
       required: [applied, endLine, startLine]
     Severity:
@@ -24722,7 +24727,7 @@ components:
         id: {type: integer, format: int64}
         shortName: {type: string}
         submission: {$ref: '#/components/schemas/SubmissionResponse'}
-      required: [id, participationId, shortName, submission]
+      required: [id, participationId, submission]
     FeedbackTestCase:
       type: object
       properties:
@@ -24773,7 +24778,6 @@ components:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         submissionExerciseType:
           type: string
@@ -24787,7 +24791,7 @@ components:
         text: {type: string}
         language: {$ref: '#/components/schemas/Language'}
         model: {type: string}
-      required: [id, submissionExerciseType, submitted]
+      required: [id, submissionExerciseType]
     SubmissionResult:
       type: object
       properties:
@@ -24799,7 +24803,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}

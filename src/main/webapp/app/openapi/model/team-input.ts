@@ -11,7 +11,7 @@
 
 export interface TeamInput {
     id?: number;
-    name: string;
+    name?: string;
     shortName: string;
     image?: string;
     students?: Array<number>;
