@@ -21,6 +21,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.dto.ConsistencyErrorDTO;
 import de.tum.cit.aet.artemis.programming.service.ConsistencyCheckService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for consistency checks
@@ -46,6 +49,10 @@ public class ConsistencyCheckResource {
      * @param programmingExerciseId id of the exercise to check
      * @return List containing the resulting errors, if any.
      */
+    @Operation(summary = "Check that the repositories and build plans of a programming exercise exist")
+    @ApiResponse(responseCode = "200", description = "What is missing; empty if nothing is")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The programming exercise does not exist.", content = @Content)
     @UsageInteraction(FeatureInteraction.ACTION)
     @GetMapping("programming-exercises/{programmingExerciseId}/consistency-check")
     @EnforceAtLeastEditorInExercise(resourceIdFieldName = "programmingExerciseId")
