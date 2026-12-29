@@ -251,6 +251,7 @@ public class QuizExerciseCreationUpdateResource {
 
         quizExercise.validateScoreSettings();
         exerciseVersionService.createExerciseVersion(quizExercise, user);
-        return QuizExerciseDetailsDTO.of(quizExercise);
+        // The end of an exam quiz is the end of the exam, which the quiz itself does not know.
+        return QuizExerciseDetailsDTO.of(quizExercise, null, quizExerciseService.isEditable(quizExercise), true, !quizExercise.isPracticeExamExercise(), false);
     }
 }

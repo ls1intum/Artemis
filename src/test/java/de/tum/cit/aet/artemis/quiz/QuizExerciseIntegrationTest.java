@@ -51,6 +51,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -3047,11 +3048,21 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).doesNotContain("Week 1");
     }
 
-    private void reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateExamQuiz_returnsEndedQuiz() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
+
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.title").value("Corrected title"))
+                .andExpect(jsonPath("$.quizEnded").value(true));
+    }
+
+    private ResultActions reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
         var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId)
                 .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
-        request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
+        ResultActions resultActions = request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
         request.restoreSecurityContext();
+        return resultActions;
     }
 
     private QuizExercise createEndedQuizWithResult(double score) {
