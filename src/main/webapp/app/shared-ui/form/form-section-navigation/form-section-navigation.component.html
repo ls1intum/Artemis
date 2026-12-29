@@ -13,7 +13,7 @@
                     tumAetUiTooltipPlacement="bottom"
                     (click)="goTo(section)"
                 >
-                    <fa-icon [icon]="getFormSectionIcon(section.title)" [fixedWidth]="true" />
+                    <fa-icon [icon]="icons()[index]" [fixedWidth]="true" />
                     <span class="form-section-link-title" [jhiTranslate]="section.title"></span>
                     <span class="form-section-link-status">
                         @if (!section.valid) {

@@ -33,7 +33,6 @@ export class FormSectionNavigationComponent {
 
     protected readonly faCheck = faCheck;
     protected readonly faCircleExclamation = faCircleExclamation;
-    protected readonly getFormSectionIcon = getFormSectionIcon;
 
     protected readonly iconsOnly = signal(false);
     /** Where the page is scrolled to: the index of the section and, after the decimal point, how much of it has passed. */
@@ -49,6 +48,7 @@ export class FormSectionNavigationComponent {
     private readonly titles = computed(() => this.sections().map((section) => section.title), {
         equal: (previous, next) => previous.length === next.length && previous.every((title, index) => title === next[index]),
     });
+    protected readonly icons = computed(() => this.titles().map(getFormSectionIcon));
 
     /** The scroll area of the page. */
     private content?: HTMLElement;
