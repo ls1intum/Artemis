@@ -517,7 +517,7 @@ public class TeamResource {
      */
     @Operation(summary = "Import teams from a list", description = "Finds each student by login or registration number.")
     @ApiResponse(responseCode = "200", description = "All teams of the exercise after the import")
-    @ApiResponse(responseCode = "400", description = "The exercise is not a team exercise, a student has no identifier, is not in the course, or appears more than once, or a student already has a team in the exercise.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The exercise is not a team exercise, a student has neither a login nor a registration number, a student is not found among the students of the course, or the same student is listed by login and by registration number.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/teams/import-from-list")

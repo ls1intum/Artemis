@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @param id               the id of the team
  * @param name             the team name
- * @param shortName        the team short name, which identifies the team across the exercises of a course
+ * @param shortName        the team short name, which identifies the team across the exercises of a course; absent when an import stored an empty one
  * @param image            the team image, when one was set
  * @param createdBy        the login of the user who created the team
  * @param createdDate      when the team was created
@@ -30,9 +30,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param students         the team members; absent when the team has none
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String shortName,
-        String image, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdDate,
-        String lastModifiedBy, Instant lastModifiedDate, TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
+public record TeamResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String name, String shortName, String image,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdDate, String lastModifiedBy,
+        Instant lastModifiedDate, TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
 
     /**
      * Converts a {@link Team} into a {@link TeamResponseDTO} without the registration numbers of the members. The members

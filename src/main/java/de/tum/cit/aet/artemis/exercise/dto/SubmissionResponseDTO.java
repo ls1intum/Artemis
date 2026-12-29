@@ -47,7 +47,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * {@code Result.successful === false} relies on.
  *
  * @param id                     the submission id
- * @param submitted              whether the student submitted
+ * @param submitted              whether the student submitted; absent in the team assessment queue when the database has no value
  * @param type                   how the submission was triggered
  * @param submissionDate         when the submission was made
  * @param submissionExerciseType the polymorphic discriminator of {@link Submission}
@@ -60,8 +60,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param model                  the submitted model, for modeling submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Boolean submitted,
-        @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+public record SubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable Boolean submitted, @Nullable SubmissionType type,
+        @Nullable ZonedDateTime submissionDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
                 "programming", "modeling", "quiz", "text", "file-upload" }) String submissionExerciseType,
         @Nullable SubmissionParticipationDTO participation, @Nullable List<SubmissionResultDTO> results, @Nullable Boolean buildFailed, @Nullable String commitHash,
         @Nullable String text, @Nullable Language language, @Nullable String model){

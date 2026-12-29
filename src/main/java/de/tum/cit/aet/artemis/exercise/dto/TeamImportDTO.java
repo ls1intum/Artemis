@@ -25,7 +25,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamImportDTO(@NotNull @Schema(maxLength = 255) String name, @NotNull @Schema(maxLength = 255) String shortName, @Nullable @Schema(maxLength = 255) String image,
+public record TeamImportDTO(@Nullable @Schema(maxLength = 255) String name, @NotNull @Schema(maxLength = 255) String shortName, @Nullable @Schema(maxLength = 255) String image,
         @Nullable Set<StudentIdentifierDTO> students) {
 
     /**
