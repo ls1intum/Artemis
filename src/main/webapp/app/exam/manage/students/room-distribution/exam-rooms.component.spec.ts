@@ -162,7 +162,8 @@ describe('ExamRoomsComponent', () => {
             expect(component.tableRows().map((row) => row.maxCapacity)).toEqual([9, 3, 1]);
 
             component['onSort']({ field: 'defaultCapacity', order: 1 });
-            expect(component.tableRows()[0].roomNumber).toBe(SMALL_ROOM.roomNumber);
+            // A room without a default layout has no default capacity and comes last.
+            expect(component.tableRows().map((row) => row.defaultCapacity)).toEqual([1, 4, undefined]);
         });
 
         it('shows the seating plan of a room', () => {

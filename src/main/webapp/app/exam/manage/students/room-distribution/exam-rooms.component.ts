@@ -21,6 +21,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { SortService } from 'app/foundation/service/sort.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TranslateService } from '@ngx-translate/core';
@@ -92,6 +93,7 @@ export class ExamRoomsComponent {
     private readonly route = inject(ActivatedRoute);
     private readonly accountService = inject(AccountService);
     private readonly alertService = inject(AlertService);
+    private readonly sortService = inject(SortService);
 
     protected readonly faDownload = faDownload;
     protected readonly faEllipsisVertical = faEllipsisVertical;
@@ -119,9 +121,7 @@ export class ExamRoomsComponent {
 
     readonly tableRows = computed<ExamRoomTableRow[]>(() => {
         const rows = (this.overview()?.newestUniqueExamRooms ?? []).map(toTableRow);
-        const field = this.sortField();
-        const order = this.sortOrder();
-        return rows.sort((first, second) => order * compareValues(first[field], second[field]));
+        return this.sortService.sortByProperty(rows, this.sortField(), this.sortOrder() === 1);
     });
 
     readonly summary = computed(() => {
@@ -144,11 +144,14 @@ export class ExamRoomsComponent {
         const details = this.roomDetails();
         return details ? buildSeatPlan(details) : undefined;
     });
-    readonly layouts = computed(() =>
-        (this.roomDetails()?.layoutStrategies ?? [])
-            .map((layout) => ({ name: layout.name, capacity: layout.capacity ?? 0, isDefault: isDefaultLayout(layout.name) }))
-            .sort((first, second) => compareValues(first.name, second.name)),
-    );
+    readonly layouts = computed(() => {
+        const layouts = (this.roomDetails()?.layoutStrategies ?? []).map((layout) => ({
+            name: layout.name,
+            capacity: layout.capacity ?? 0,
+            isDefault: isDefaultLayout(layout.name),
+        }));
+        return this.sortService.sortByProperty(layouts, 'name', true);
+    });
 
     /** The running request for a seating plan, which opening another room makes obsolete. */
     private detailsSubscription?: Subscription;
@@ -420,21 +423,4 @@ function toTableRow(room: ExamRoom): ExamRoomTableRow {
         maxCapacity: capacities.length ? Math.max(...capacities) : 0,
         numberOfExams: room.numberOfExams ?? 0,
     };
-}
-
-/** Orders numbers by value and text naturally, so that room 2 comes before room 10. Missing values come first. */
-function compareValues(first: string | number | undefined, second: string | number | undefined): number {
-    if (first === second) {
-        return 0;
-    }
-    if (first === undefined) {
-        return -1;
-    }
-    if (second === undefined) {
-        return 1;
-    }
-    if (typeof first === 'number' && typeof second === 'number') {
-        return first - second;
-    }
-    return String(first).localeCompare(String(second), undefined, { numeric: true, sensitivity: 'base' });
 }
