@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -70,6 +71,27 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
                 AND registration NOT IN :registrationsToKeep
             """)
     void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, Set<TutorialGroupRegistration> registrationsToKeep);
+
+    /**
+     * Replaces the registrations of the given type that the students hold in the course. A student that is already registered in the target group keeps that registration,
+     * whatever its type, because a student is registered at most once for a tutorial group.
+     *
+     * @param students     the students whose registrations are replaced
+     * @param type         the type of the registrations to replace
+     * @param course       the course of the tutorial groups
+     * @param replacements the new registrations, with one target group per student
+     */
+    @Transactional // ok because the deleted registrations have to survive if an insert is rejected
+    default void replaceImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, List<TutorialGroupRegistration> replacements) {
+        var targetGroups = replacements.stream().map(TutorialGroupRegistration::getTutorialGroup).collect(Collectors.toSet());
+        var studentsByTargetGroupId = replacements.stream().collect(
+                Collectors.groupingBy(replacement -> replacement.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
+        var registrationsToKeep = findAllByTutorialGroupIn(targetGroups).stream()
+                .filter(registration -> studentsByTargetGroupId.get(registration.getTutorialGroup().getId()).contains(registration.getStudent())).collect(Collectors.toSet());
+        var studentsToKeep = registrationsToKeep.stream().map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
+        deleteImportedRegistrations(students, type, course, registrationsToKeep);
+        saveAll(replacements.stream().filter(replacement -> !studentsToKeep.contains(replacement.getStudent())).toList());
+    }
 
     /**
      * Deletes all tutorial group registrations for a given course.

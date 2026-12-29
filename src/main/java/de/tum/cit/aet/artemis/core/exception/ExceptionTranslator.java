@@ -66,6 +66,8 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
      */
     private static final String UNIQUE_USER_EMAIL_INDEX = "jhi_user_email";
 
+    private static final String UNIQUE_TUTORIAL_GROUP_REGISTRATION_INDEX = "uq_tutorial_group_registration_student";
+
     @Value("${jhipster.clientApp.name}")
     private String applicationName;
 
@@ -136,7 +138,7 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Turns a violation of the unique user email index into the same response the availability check produces.
+     * Turns a violation of a known unique index into the response that index's own check produces.
      * <p>
      * The check in {@code UserCreationService} reads before it writes, so two requests claiming the same address can
      * both pass it and only the second one fails, in the database. Without this the generic handler would answer that
@@ -144,27 +146,34 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
      * The violation can also surface at commit rather than at the {@code save} call, which is the other reason this
      * sits here rather than around any single repository call.
      * <p>
-     * Only this one index is translated. Every other integrity violation keeps falling through to
+     * Only the indexes named above are translated. Every other integrity violation keeps falling through to
      * {@link #handleGenericException}, because mapping them all to a client error would hide genuine bugs behind a
      * plausible-looking 400.
      *
      * @param ex      the integrity violation the database raised
      * @param request the current web request
-     * @return the duplicate-email response for this index, and the generic response for anything else
+     * @return the conflict response of the index that was violated, and the generic response for anything else
      */
     @ExceptionHandler
     public ResponseEntity<ProblemDetail> handleDataIntegrityViolationException(DataIntegrityViolationException ex, NativeWebRequest request) {
-        if (violatesUniqueUserEmailIndex(ex)) {
+        if (violatesIndex(ex, UNIQUE_USER_EMAIL_INDEX)) {
             // Deliberately without the cause: both databases put the duplicated value in the message they raise, so logging it would write the address of a real account into
             // the log of an entirely ordinary conflict. The classification below is the only thing that needs to read it.
             log.warn("Rejected a user write that would have duplicated an email address");
             return handleEmailAlreadyUsedException(new EmailAlreadyUsedException(), request);
         }
+        if (violatesIndex(ex, UNIQUE_TUTORIAL_GROUP_REGISTRATION_INDEX)) {
+            // Two requests registering the same student at the same moment both pass the check in TutorialGroupService, and the loser reaches the database. That is an
+            // ordinary conflict and the registration the client wanted exists either way, so it must not be answered with a 500.
+            log.warn("Rejected a tutorial group registration that would have duplicated an existing one");
+            return handleConflictException(
+                    new ConflictException("The student is already registered for this tutorial group", "tutorialGroup", "studentAlreadyRegisteredInTutorialGroup"), request);
+        }
         return handleGenericException(ex, request);
     }
 
     /**
-     * Whether an integrity violation comes from the unique index on {@code jhi_user(email)}.
+     * Whether an integrity violation comes from the given unique index.
      * <p>
      * Read from the constraint name Hibernate extracts, not from the message the driver formats. That message also
      * carries the value that collided, so searching it for the index name says yes to an unrelated constraint whose
@@ -172,23 +181,25 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
      * makes MySQL report {@code Duplicate entry 'jhi_user_email' for key 'jhi_user.login'}, which is a duplicate login
      * and must not be answered as a duplicate email.
      *
-     * @param ex the integrity violation the database raised
-     * @return true if the violated index is the unique user email index
+     * @param ex        the integrity violation the database raised
+     * @param indexName the unqualified name of the index to look for
+     * @return true if the violated index is that index
      */
-    private static boolean violatesUniqueUserEmailIndex(DataIntegrityViolationException ex) {
+    private static boolean violatesIndex(DataIntegrityViolationException ex, String indexName) {
         return ExceptionUtils.getThrowableList(ex).stream().filter(ConstraintViolationException.class::isInstance)
-                .map(cause -> ((ConstraintViolationException) cause).getConstraintName()).filter(Objects::nonNull).anyMatch(ExceptionTranslator::isUniqueUserEmailIndex);
+                .map(cause -> ((ConstraintViolationException) cause).getConstraintName()).filter(Objects::nonNull).anyMatch(name -> namesIndex(name, indexName));
     }
 
     /**
-     * Whether a constraint name denotes the unique index on {@code jhi_user(email)}. MySQL qualifies the key with the
-     * table it belongs to and PostgreSQL does not, so only the part after the last dot is compared.
+     * Whether a constraint name denotes the given index. MySQL qualifies the key with the table it belongs to and
+     * PostgreSQL does not, so only the part after the last dot is compared.
      *
      * @param constraintName the name Hibernate extracted from the violation
-     * @return true if it names the unique user email index
+     * @param indexName      the unqualified name of the index to look for
+     * @return true if the constraint name names that index
      */
-    private static boolean isUniqueUserEmailIndex(String constraintName) {
-        return UNIQUE_USER_EMAIL_INDEX.equalsIgnoreCase(constraintName.substring(constraintName.lastIndexOf('.') + 1));
+    private static boolean namesIndex(String constraintName, String indexName) {
+        return indexName.equalsIgnoreCase(constraintName.substring(constraintName.lastIndexOf('.') + 1));
     }
 
     /**

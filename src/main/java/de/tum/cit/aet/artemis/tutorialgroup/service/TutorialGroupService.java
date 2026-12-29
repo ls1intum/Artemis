@@ -157,8 +157,10 @@ public class TutorialGroupService {
     }
 
     private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser) {
-        Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroupAndType(tutorialGroup, registrationType).stream()
-                .map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
+        // Any registration of the student counts, whatever its type, because a student is registered at most once for a tutorial group. Filtering by the requested type
+        // would let a student that holds a registration of the other type through, and the insert would then run into the unique constraint on the group and the student.
+        Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroup(tutorialGroup).stream().map(TutorialGroupRegistration::getStudent)
+                .collect(Collectors.toSet());
         Set<User> studentsToRegister = students.stream().filter(student -> !registeredStudents.contains(student)).collect(Collectors.toSet());
         Set<TutorialGroupRegistration> newRegistrations = studentsToRegister.stream().map(student -> new TutorialGroupRegistration(student, tutorialGroup, registrationType))
                 .collect(Collectors.toSet());
@@ -289,21 +291,11 @@ public class TutorialGroupService {
         // The instructor registrations of these students are replaced. Students who are already registered in their target group keep that
         // registration, so its date and the channel membership survive a repeated import. Student registrations of other types remain untouched.
         if (!tutorialGroupToRegisteredUsers.isEmpty()) {
-            Map<User, Long> studentToTargetGroupId = new HashMap<>();
-            tutorialGroupToRegisteredUsers.forEach((group, members) -> members.forEach(student -> studentToTargetGroupId.put(student, group.getId())));
-            var registrationsToKeep = tutorialGroupRegistrationRepository.findAllByTutorialGroupIn(tutorialGroupToRegisteredUsers.keySet()).stream()
-                    .filter(registration -> registration.getType() == TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION
-                            && registration.getTutorialGroup().getId().equals(studentToTargetGroupId.get(registration.getStudent())))
-                    .collect(Collectors.toSet());
-            var studentsToKeep = registrationsToKeep.stream().map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
-            tutorialGroupRegistrationRepository.deleteImportedRegistrations(studentToTargetGroupId.keySet(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course,
-                    registrationsToKeep);
+            var students = new HashSet<>(uniqueRegistrationsWithMatchingUsers.values());
+            var replacements = tutorialGroupToRegisteredUsers.entrySet().stream().flatMap(entry -> entry.getValue().stream()
+                    .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION))).toList();
+            tutorialGroupRegistrationRepository.replaceImportedRegistrations(students, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course, replacements);
             tutorialGroupChannelManagementService.removeUsersFromOtherTutorialGroupChannelsInCourse(course, tutorialGroupToRegisteredUsers);
-            var newRegistrations = tutorialGroupToRegisteredUsers.entrySet().stream()
-                    .flatMap(entry -> entry.getValue().stream().filter(student -> !studentsToKeep.contains(student))
-                            .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION)))
-                    .toList();
-            tutorialGroupRegistrationRepository.saveAll(newRegistrations);
             tutorialGroupToRegisteredUsers
                     .forEach((group, members) -> tutorialGroupChannelManagementService.registerUsers(group, members, Optional.ofNullable(group.getTutorialGroupChannel())));
         }

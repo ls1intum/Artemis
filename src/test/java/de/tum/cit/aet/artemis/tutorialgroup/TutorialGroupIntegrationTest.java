@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.tutorialgroup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -1293,6 +1295,90 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             request.delete("/api/tutorialgroup/courses/" + exampleCourse2Id + "/tutorial-groups/" + firstCourseTutorialGroup1.getId(), HttpStatus.FORBIDDEN);
         }
 
+    }
+
+    @Nested
+    class RegistrationUniquenessTests {
+
+        /**
+         * A student that holds a self registration already is registered, whatever the type the request asks for, so
+         * the batch keeps the row it finds instead of adding a second one. Reading only the registrations of the
+         * requested type would add that second row and run into the unique constraint.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void batchRegister_asTutorOfGroupWithASelfRegisteredStudent_shouldKeepTheExistingRegistration() throws Exception {
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+
+            request.postWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/batch-register",
+                    List.of(FIRST_COURSE_STUDENT3_LOGIN), HttpStatus.NO_CONTENT);
+
+            var registrations = tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1).stream()
+                    .filter(registration -> registration.getStudent().equals(firstCourseStudent3)).collect(Collectors.toSet());
+            assertThat(registrations).hasSize(1);
+            assertThat(registrations.iterator().next().getType()).isEqualTo(TutorialGroupRegistrationType.SELF_REGISTRATION);
+        }
+
+        /**
+         * The import replaces only the instructor registrations, so a self registration for the target group survives
+         * the delete. The student stays registered through that row, a second one would run into the unique constraint
+         * and fail the whole import.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void importTutorialGroups_withASelfRegisteredStudent_shouldKeepTheExistingRegistration() throws Exception {
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+            var selfRegistered = new TutorialGroupImportDataDTO(firstCourseTutorialGroup1.getTitle(), new StudentDTO(firstCourseStudent3), null, null, null, null, null);
+            var unregistered = new TutorialGroupImportDataDTO(firstCourseTutorialGroup1.getTitle(), new StudentDTO(firstCourseStudent4), null, null, null, null, null);
+
+            var importResult = request.postListWithResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/import", List.of(selfRegistered, unregistered),
+                    TutorialGroupImportDataDTO.class, HttpStatus.OK);
+
+            assertThat(importResult).hasSize(2).allMatch(TutorialGroupImportDataDTO::importSuccessful);
+            var registrations = tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1);
+            assertThat(registrations).filteredOn(registration -> registration.getStudent().equals(firstCourseStudent3)).singleElement()
+                    .extracting(TutorialGroupRegistration::getType).isEqualTo(TutorialGroupRegistrationType.SELF_REGISTRATION);
+            assertThat(registrations).filteredOn(registration -> registration.getStudent().equals(firstCourseStudent4)).singleElement()
+                    .extracting(TutorialGroupRegistration::getType).isEqualTo(TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION);
+        }
+
+        /**
+         * The import deletes the old registrations before it inserts the new ones. If another request registers a
+         * student in between, the constraint rejects the insert and the old registrations have to survive. Two equal
+         * replacements stand in for that request.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void replaceImportedRegistrations_whenTheInsertIsRejected_shouldKeepTheOldRegistrations() {
+            var type = TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION;
+            var oldRegistration = tutorialGroupRegistrationTestRepository.save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup2, type));
+            var replacements = List.of(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, type),
+                    new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, type));
+
+            assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> tutorialGroupRegistrationTestRepository
+                    .replaceImportedRegistrations(Set.of(firstCourseStudent3), type, firstCourseTutorialGroup1.getCourse(), replacements));
+
+            assertThat(tutorialGroupRegistrationTestRepository.existsById(oldRegistration.getId())).isTrue();
+            assertThat(tutorialGroupRegistrationTestRepository.findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(firstCourseTutorialGroup1, firstCourseStudent3, type))
+                    .isEmpty();
+        }
+
+        /**
+         * The database is what keeps a student from holding two registrations for one group: the service reads the
+         * registrations before it writes, so two requests at the same time both consider the student unregistered and
+         * both insert a row. The constraint spans both types, which is why the second row carries the other one.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void saveASecondRegistrationForTheSameStudentAndGroup_shouldBeRejectedByTheDatabase() {
+            tutorialGroupRegistrationTestRepository
+                    .saveAndFlush(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+            var duplicate = new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION);
+
+            assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> tutorialGroupRegistrationTestRepository.saveAndFlush(duplicate));
+        }
     }
 
     @Nested
