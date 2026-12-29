@@ -52,7 +52,12 @@ final class JavaSourceInspector {
 
     private static final Pattern LIFECYCLE_ANNOTATION = Pattern.compile("@(?:[\\w.]+\\.)?(?:BeforeEach|BeforeAll|AfterEach|AfterAll)\\b");
 
-    private static final Pattern INTEGER_ASSERTION = Pattern.compile("assertEquals\\((-?\\d++,[\\w$]++\\.[\\w$]++\\(-?\\d++\\))(?:,\"[^\"\\\\]*+\"(?:\\+\"[^\"\\\\]*+\")*+)?\\);");
+    private static final Pattern WHITESPACE = Pattern.compile("\\s++");
+
+    private static final String INTEGER_CALL = "[\\w$]++\\.[\\w$]++\\((?:-?\\d++|Integer\\.(?:MIN|MAX)_VALUE)\\)";
+
+    private static final Pattern INTEGER_ASSERTION = Pattern.compile("(?:Assertions\\.)?(assertEquals\\(-?\\d++," + INTEGER_CALL + "|assertThrows\\([\\w$]++\\.class,\\(\\)->"
+            + INTEGER_CALL + ")(?:,\"[^\"\\\\]*+\"(?:\\+\"[^\"\\\\]*+\")*+)?\\);");
 
     private static final Pattern VOID_TEST_DECLARATION = Pattern.compile("\\bvoid\\s+(\\w+)\\s*\\(\\s*\\)");
 
@@ -103,14 +108,21 @@ final class JavaSourceInspector {
                 : Optional.of(rewriteJUnitBodies(source, bodies, _ -> "org.junit.jupiter.api.Assertions.fail(\"Learner test always fails\");"));
     }
 
-    /** Compare only standalone calls with a literal input and expected value. Never infer coverage from a shared method name or a multi-step test. */
+    /** Only compare tests made entirely of direct integer checks. Setup, loops and calls that depend on earlier results stay independent. */
     static List<String> integerAssertions(String source) {
         String code = stripJavaComments(source);
         List<String> assertions = new ArrayList<>();
         for (JUnitTestBody body : junitTestBodies(source).orElse(List.of())) {
-            Matcher assertion = INTEGER_ASSERTION.matcher(code.substring(body.start(), body.end()).replaceAll("\\s++", ""));
-            if (assertion.matches()) {
-                assertions.add(assertion.group(1));
+            String statements = WHITESPACE.matcher(code.substring(body.start(), body.end())).replaceAll("");
+            Matcher assertion = INTEGER_ASSERTION.matcher(statements);
+            int offset = 0;
+            List<String> checks = new ArrayList<>();
+            while (offset < statements.length() && assertion.region(offset, statements.length()).lookingAt()) {
+                checks.add(assertion.group(1));
+                offset = assertion.end();
+            }
+            if (offset == statements.length()) {
+                assertions.addAll(checks);
             }
         }
         return assertions;

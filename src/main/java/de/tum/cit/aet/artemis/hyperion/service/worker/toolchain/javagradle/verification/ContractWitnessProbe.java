@@ -81,9 +81,12 @@ public final class ContractWitnessProbe {
      * @return proposals that do not repeat an existing simple integer assertion
      */
     public static List<ContractWitness> novelProposals(Map<String, String> tests, List<ContractWitness> proposed) {
+        if (proposed.isEmpty()) {
+            return proposed;
+        }
         Set<String> seen = new LinkedHashSet<>();
         tests.forEach((path, source) -> {
-            if (path.endsWith(".java")) {
+            if (JavaSourceInspector.isJavaSource(path)) {
                 seen.addAll(JavaSourceInspector.integerAssertions(source));
             }
         });

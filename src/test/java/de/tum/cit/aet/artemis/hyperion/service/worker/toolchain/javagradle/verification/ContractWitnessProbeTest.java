@@ -18,7 +18,12 @@ class ContractWitnessProbeTest {
         var tests = Map.of("PostageTest.java", """
                 class PostageTest {
                     @Test @StrictTimeout(1) void standard() {
+                        assertEquals(250, ParcelPostage.postageCents(500));
                         assertEquals(400, ParcelPostage.postageCents(501), "first weight" + " in band");
+                    }
+                    @Test void invalid() {
+                        assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(Integer.MIN_VALUE));
+                        assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(0));
                     }
                     // @Test void commented() { assertEquals(400, ParcelPostage.postageCents(600)); }
                 }
@@ -27,9 +32,12 @@ class ContractWitnessProbeTest {
         var differentInput = postage("other", "assertEquals(400, ParcelPostage.postageCents(600));");
         var sameInput = postage("again", "assertEquals(400, ParcelPostage.postageCents(600), \"another message\");");
         var differentExpected = postage("unexpected", "assertEquals(401, ParcelPostage.postageCents(501));");
+        var zero = postage("zero", "assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(0));");
+        var min = postage("min", "assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(Integer.MIN_VALUE));");
+        var differentType = postage("different", "assertThrows(ArithmeticException.class, () -> ParcelPostage.postageCents(0));");
         var history = postage("history", "ParcelPostage.postageCents(1); assertEquals(400, ParcelPostage.postageCents(501));");
-        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, history))).containsExactly(differentInput,
-                differentExpected, history);
+        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, zero, min, differentType, history)))
+                .containsExactly(differentInput, differentExpected, differentType, history);
     }
 
     private static ContractWitness postage(String name, String body) {
