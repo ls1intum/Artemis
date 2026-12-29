@@ -4,7 +4,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import dayjs from 'dayjs/esm';
 import {
-    CreateExerciseVariantGroupDTO,
     ExerciseVariantGroupDTO,
     ExerciseVariantGroupService,
     PersistableGroup,
@@ -20,7 +19,7 @@ describe('ExerciseVariantGroupService', () => {
     let httpMock: HttpTestingController;
 
     const courseId = 42;
-    const baseUrl = `api/exercise/courses/${courseId}/exercise-variant-groups`;
+    const baseUrl = `/api/exercise/courses/${courseId}/exercise-variant-groups`;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -49,24 +48,22 @@ describe('ExerciseVariantGroupService', () => {
         expect(received![0].exerciseIds).toEqual([5]);
     });
 
-    it('should POST a new group with client-converted dates', () => {
-        const payload: CreateExerciseVariantGroupDTO = { title: 'Loop variants', maxPoints: 10, dueDate: dayjs('2026-06-15T10:00:00Z') };
+    it('should POST a new group and convert the dates of the answer', () => {
         let created: ExerciseVariantGroupDTO | undefined;
 
-        service.createGroup(courseId, payload).subscribe((group) => (created = group));
+        service.createGroup(courseId, { title: 'Loop variants', maxPoints: 10, dueDate: '2026-06-15T10:00:00.000Z' }).subscribe((group) => (created = group));
 
         const req = httpMock.expectOne(baseUrl);
         expect(req.request.method).toBe('POST');
-        expect(req.request.body.title).toBe('Loop variants');
-        // dayjs dates are serialized to ISO strings before sending.
-        expect(typeof req.request.body.dueDate).toBe('string');
-        req.flush({ id: 7, title: 'Loop variants', maxPoints: 10 });
+        expect(req.request.body).toEqual({ title: 'Loop variants', maxPoints: 10, dueDate: '2026-06-15T10:00:00.000Z' });
+        req.flush({ id: 7, title: 'Loop variants', maxPoints: 10, dueDate: '2026-06-15T10:00:00Z' });
 
         expect(created!.id).toBe(7);
+        expect(created!.dueDate?.toISOString()).toBe('2026-06-15T10:00:00.000Z');
     });
 
     it('should PUT an updated group to the id-scoped URL', () => {
-        const group: ExerciseVariantGroupDTO = { id: 7, title: 'Renamed', maxPoints: 5 };
+        const group = { id: 7, title: 'Renamed', maxPoints: 5 };
 
         service.updateGroup(courseId, group).subscribe();
 
@@ -74,32 +71,6 @@ describe('ExerciseVariantGroupService', () => {
         expect(req.request.method).toBe('PUT');
         expect(req.request.body.title).toBe('Renamed');
         req.flush(group);
-    });
-
-    it('should DELETE a group by id', () => {
-        service.deleteGroup(courseId, 7).subscribe();
-
-        const req = httpMock.expectOne(`${baseUrl}/7`);
-        expect(req.request.method).toBe('DELETE');
-        req.flush(null);
-    });
-
-    it('should PUT an exercise assignment with the target group id', () => {
-        service.setExerciseVariantGroup(courseId, 5, 7).subscribe();
-
-        const req = httpMock.expectOne(`api/exercise/courses/${courseId}/exercises/5/variant-group`);
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body).toEqual({ groupId: 7 });
-        req.flush(null);
-    });
-
-    it('should PUT an unassignment with an undefined group id', () => {
-        service.setExerciseVariantGroup(courseId, 5).subscribe();
-
-        const req = httpMock.expectOne(`api/exercise/courses/${courseId}/exercises/5/variant-group`);
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body.groupId).toBeUndefined();
-        req.flush(null);
     });
 
     it('should convert all timeline fields from their server representation', () => {
@@ -144,18 +115,16 @@ describe('ExerciseVariantGroupService', () => {
             expect(payload).toEqual({
                 title: 'Loop variants',
                 maxPoints: 10,
-                releaseDate: group.releaseDate,
+                releaseDate: '2026-01-01T00:00:00.000Z',
                 startDate: undefined,
-                dueDate: group.dueDate,
+                dueDate: '2026-02-02T00:00:00.000Z',
                 assessmentDueDate: undefined,
                 exampleSolutionPublicationDate: undefined,
             });
         });
 
         it('maps the edit dialog view model to the update payload including the id', () => {
-            const payload = toUpdateGroupPayload(group, 7);
-            expect(payload.id).toBe(7);
-            expect(payload.title).toBe('Loop variants');
+            expect(toUpdateGroupPayload(group, 7)).toEqual({ id: 7, ...toCreateGroupPayload(group) });
         });
 
         it('maps a server DTO to the client group and resolves members by id', () => {

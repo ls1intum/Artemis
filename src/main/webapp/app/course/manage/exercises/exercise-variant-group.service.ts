@@ -1,106 +1,48 @@
-import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
-import { convertDateFromClient, convertDateFromServer } from 'app/foundation/util/date.utils';
-import { CourseExerciseGroup } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
+import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
+import { CourseExerciseGroup, GroupTimelineField } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { ExerciseVariantGroupApi } from 'app/openapi/api/exercise-variant-group-api';
+import { CreateExerciseVariantGroup } from 'app/openapi/model/create-exercise-variant-group';
+import { ExerciseVariantGroup } from 'app/openapi/model/exercise-variant-group';
+import { UpdateExerciseVariantGroup } from 'app/openapi/model/update-exercise-variant-group';
 
-/** Server representation of an exercise variant group (mirrors the server-side {@code ExerciseVariantGroupDTO}). */
-export interface ExerciseVariantGroupDTO {
-    id?: number;
-    title?: string;
-    maxPoints?: number;
-    releaseDate?: dayjs.Dayjs;
-    startDate?: dayjs.Dayjs;
-    dueDate?: dayjs.Dayjs;
-    assessmentDueDate?: dayjs.Dayjs;
-    exampleSolutionPublicationDate?: dayjs.Dayjs;
-    exerciseIds?: number[];
-}
+/** A variant group as the server sends it, with its dates as dayjs objects. */
+export type ExerciseVariantGroupDTO = Omit<ExerciseVariantGroup, GroupTimelineField> & { [K in GroupTimelineField]?: dayjs.Dayjs };
 
-/** The date fields a group payload carries, as the client holds them. */
-interface GroupDateFields {
-    releaseDate?: dayjs.Dayjs;
-    startDate?: dayjs.Dayjs;
-    dueDate?: dayjs.Dayjs;
-    assessmentDueDate?: dayjs.Dayjs;
-    exampleSolutionPublicationDate?: dayjs.Dayjs;
-}
-
-/** The same payload with its dates serialised to the ISO strings the server expects on the wire. */
-type WithSerialisedDates<T> = Omit<T, keyof GroupDateFields> & { [K in keyof GroupDateFields]?: string };
-
-/** Payload for creating a variant group (the owning course comes from the request path). */
-export interface CreateExerciseVariantGroupDTO {
-    title: string;
-    maxPoints?: number;
-    releaseDate?: dayjs.Dayjs;
-    startDate?: dayjs.Dayjs;
-    dueDate?: dayjs.Dayjs;
-    assessmentDueDate?: dayjs.Dayjs;
-    exampleSolutionPublicationDate?: dayjs.Dayjs;
-}
-
-/**
- * Talks to the {@code ExerciseVariantGroupResource} endpoints. Used by the exercise management view to load and
- * persist course-level variant groups.
- */
+/** Loads and saves the variant groups of a course and converts their dates. */
 @Service()
 export class ExerciseVariantGroupService {
-    private http = inject(HttpClient);
-
-    private resourceUrl(courseId: number): string {
-        return `api/exercise/courses/${courseId}/exercise-variant-groups`;
-    }
+    private readonly exerciseVariantGroupApi = inject(ExerciseVariantGroupApi);
 
     getGroupsForCourse(courseId: number): Observable<ExerciseVariantGroupDTO[]> {
-        return this.http.get<ExerciseVariantGroupDTO[]>(this.resourceUrl(courseId)).pipe(map((groups) => groups.map((group) => this.convertDatesFromServer(group))));
+        return this.exerciseVariantGroupApi.getExerciseVariantGroupsForCourse(courseId).pipe(map((groups) => groups.map(groupFromResponse)));
     }
 
-    createGroup(courseId: number, group: CreateExerciseVariantGroupDTO): Observable<ExerciseVariantGroupDTO> {
-        return this.http.post<ExerciseVariantGroupDTO>(this.resourceUrl(courseId), this.convertDatesToClient(group)).pipe(map((created) => this.convertDatesFromServer(created)));
+    createGroup(courseId: number, group: CreateExerciseVariantGroup): Observable<ExerciseVariantGroupDTO> {
+        return this.exerciseVariantGroupApi.createExerciseVariantGroup(courseId, group).pipe(map(groupFromResponse));
     }
 
-    updateGroup(courseId: number, group: ExerciseVariantGroupDTO): Observable<ExerciseVariantGroupDTO> {
-        return this.http
-            .put<ExerciseVariantGroupDTO>(`${this.resourceUrl(courseId)}/${group.id}`, this.convertDatesToClient(group))
-            .pipe(map((updated) => this.convertDatesFromServer(updated)));
+    updateGroup(courseId: number, group: UpdateExerciseVariantGroup): Observable<ExerciseVariantGroupDTO> {
+        return this.exerciseVariantGroupApi.updateExerciseVariantGroup(group.id, courseId, group).pipe(map(groupFromResponse));
     }
+}
 
-    deleteGroup(courseId: number, groupId: number): Observable<void> {
-        return this.http.delete<void>(`${this.resourceUrl(courseId)}/${groupId}`);
-    }
-
-    /** Assigns the exercise to the given group, or removes it from its current group when {@code groupId} is undefined. */
-    setExerciseVariantGroup(courseId: number, exerciseId: number, groupId?: number): Observable<void> {
-        return this.http.put<void>(`api/exercise/courses/${courseId}/exercises/${exerciseId}/variant-group`, { groupId: groupId ?? undefined });
-    }
-
-    private convertDatesFromServer<T extends ExerciseVariantGroupDTO>(group: T): T {
-        group.releaseDate = convertDateFromServer(group.releaseDate);
-        group.startDate = convertDateFromServer(group.startDate);
-        group.dueDate = convertDateFromServer(group.dueDate);
-        group.assessmentDueDate = convertDateFromServer(group.assessmentDueDate);
-        group.exampleSolutionPublicationDate = convertDateFromServer(group.exampleSolutionPublicationDate);
-        return group;
-    }
-
-    /**
-     * Serialises the group's dates into the ISO strings the server expects. The result is a request body, not a `T`:
-     * `convertDateFromClient` returns strings, so the date fields are no longer `dayjs.Dayjs` — the return type says so.
-     */
-    private convertDatesToClient<T extends GroupDateFields>(group: T): WithSerialisedDates<T> {
-        const body = deepClone(group) as Record<string, unknown>;
-        body.releaseDate = convertDateFromClient(group.releaseDate);
-        body.startDate = convertDateFromClient(group.startDate);
-        body.dueDate = convertDateFromClient(group.dueDate);
-        body.assessmentDueDate = convertDateFromClient(group.assessmentDueDate);
-        body.exampleSolutionPublicationDate = convertDateFromClient(group.exampleSolutionPublicationDate);
-        return body as WithSerialisedDates<T>;
-    }
+function groupFromResponse(group: ExerciseVariantGroup): ExerciseVariantGroupDTO {
+    return {
+        id: group.id,
+        title: group.title,
+        maxPoints: group.maxPoints,
+        releaseDate: convertDateStringFromServer(group.releaseDate),
+        startDate: convertDateStringFromServer(group.startDate),
+        dueDate: convertDateStringFromServer(group.dueDate),
+        assessmentDueDate: convertDateStringFromServer(group.assessmentDueDate),
+        exampleSolutionPublicationDate: convertDateStringFromServer(group.exampleSolutionPublicationDate),
+        exerciseIds: group.exerciseIds,
+    };
 }
 
 /**
@@ -115,23 +57,30 @@ export function isPersistableGroup(group: CourseExerciseGroup): group is Persist
 }
 
 /** Maps the edit dialog's view model to the create payload. */
-export function toCreateGroupPayload(group: PersistableGroup): CreateExerciseVariantGroupDTO {
+export function toCreateGroupPayload(group: PersistableGroup): CreateExerciseVariantGroup {
     return {
         title: group.title,
         maxPoints: group.maxPoints,
-        releaseDate: group.releaseDate,
-        startDate: group.startDate,
-        dueDate: group.dueDate,
-        assessmentDueDate: group.assessmentDueDate,
-        exampleSolutionPublicationDate: group.exampleSolutionPublicationDate,
+        releaseDate: convertDateFromClient(group.releaseDate),
+        startDate: convertDateFromClient(group.startDate),
+        dueDate: convertDateFromClient(group.dueDate),
+        assessmentDueDate: convertDateFromClient(group.assessmentDueDate),
+        exampleSolutionPublicationDate: convertDateFromClient(group.exampleSolutionPublicationDate),
     };
 }
 
 /** Maps the edit dialog's view model to the update payload. The id is passed separately, so it cannot be missing. */
-export function toUpdateGroupPayload(group: PersistableGroup, id: number): ExerciseVariantGroupDTO {
-    const payload: ExerciseVariantGroupDTO = toCreateGroupPayload(group);
-    payload.id = id;
-    return payload;
+export function toUpdateGroupPayload(group: PersistableGroup, id: number): UpdateExerciseVariantGroup {
+    return {
+        id,
+        title: group.title,
+        maxPoints: group.maxPoints,
+        releaseDate: convertDateFromClient(group.releaseDate),
+        startDate: convertDateFromClient(group.startDate),
+        dueDate: convertDateFromClient(group.dueDate),
+        assessmentDueDate: convertDateFromClient(group.assessmentDueDate),
+        exampleSolutionPublicationDate: convertDateFromClient(group.exampleSolutionPublicationDate),
+    };
 }
 
 /**
