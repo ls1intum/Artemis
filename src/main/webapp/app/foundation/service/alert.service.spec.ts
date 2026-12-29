@@ -277,7 +277,7 @@ describe('Alert Service Test', () => {
     });
 
     it.each([
-        ['stay open with the ids of an incomplete re-evaluation', 'reEvaluationIncomplete', 0],
+        ['stay open with the names of an incomplete re-evaluation', 'reEvaluationIncomplete', 0],
         ['close other server errors automatically', 'other', 15000],
     ])('should %s', (_, errorKey, timeout) => {
         const error = { title: 'Server error', errorKey };

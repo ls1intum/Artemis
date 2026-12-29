@@ -184,7 +184,7 @@ export class AlertService {
                             message: httpErrorResponse.error.title,
                             translationKey: httpErrorResponse.error.message,
                             translationParams: httpErrorResponse.error.params,
-                            // The instructor needs the listed ids on another page, so this message stays until it is closed
+                            // The instructor needs the listed names on another page, so this message stays until it is closed
                             timeout: httpErrorResponse.error.errorKey === 'reEvaluationIncomplete' ? 0 : undefined,
                         });
                     }

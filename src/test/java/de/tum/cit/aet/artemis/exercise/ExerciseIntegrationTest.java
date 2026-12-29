@@ -81,7 +81,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -91,9 +90,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "exerciseintegration";
-
-    @Autowired
-    private QuizExerciseUtilService quizExerciseUtilService;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -1308,15 +1304,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         boolean isSecondCorrectionEnabled = request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/toggle-second-correction", null, Boolean.class,
                 HttpStatus.OK);
         assertThat(isSecondCorrectionEnabled).isFalse();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void reEvaluationOfAQuizExerciseIsRefused() throws Exception {
-        Exercise quizExercise = quizExerciseUtilService.addEnrolledCourseWithOneQuizExercise("Quiz", TEST_PREFIX).getExercises().iterator().next();
-
-        // its scores do not come from feedback
-        request.put("/api/exercise/exercises/" + quizExercise.getId() + "/re-evaluate", null, HttpStatus.BAD_REQUEST);
     }
 
     @Test

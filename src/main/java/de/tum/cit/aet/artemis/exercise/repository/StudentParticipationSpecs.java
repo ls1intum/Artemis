@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -50,8 +49,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission_;
  * Follows the same pattern as {@link de.tum.cit.aet.artemis.account.repository.UserSpecs}.
  */
 public class StudentParticipationSpecs {
-
-    private static final Pattern PARTICIPATION_ID = Pattern.compile("\\d{1,18}");
 
     // --------------------------------------------------
     // Helpers
@@ -132,9 +129,9 @@ public class StudentParticipationSpecs {
     }
 
     /**
-     * Searches the participations of the management view by participation id, student login/name or team name/shortName. A team exercise lists the participations of teams and
-     * the practice participations of single students, which have no team, so its search matches the team of a team participation and the student of a practice participation.
-     * The team and the student are left-joined, so a participation of one kind is never dropped for the missing association of the other kind.
+     * Searches the participations of the management view by student login/name or team name/shortName. A team exercise lists the participations of teams and the practice
+     * participations of single students, which have no team, so its search matches the team of a team participation and the student of a practice participation. The team and
+     * the student are left-joined, so a participation of one kind is never dropped for the missing association of the other kind.
      *
      * @param searchTerm the search term (may be null or blank to skip)
      * @param teamMode   whether the exercise uses teams
@@ -143,16 +140,10 @@ public class StudentParticipationSpecs {
     @NonNull
     public static Specification<StudentParticipation> searchForManagement(@Nullable String searchTerm, boolean teamMode) {
         List<String> tokens = searchTokens(searchTerm);
-        if (tokens.isEmpty()) {
-            return noOp();
+        if (!teamMode || tokens.isEmpty()) {
+            return searchByName(searchTerm, teamMode);
         }
-        // messages for instructors name participations by their id
-        List<Long> ids = tokens.stream().filter(token -> PARTICIPATION_ID.matcher(token).matches()).map(Long::valueOf).toList();
-        Specification<StudentParticipation> hasId = (root, query, cb) -> root.get(DomainObject_.ID).in(ids);
-        if (!teamMode) {
-            return hasId.or(searchByName(searchTerm, false));
-        }
-        return hasId.or((root, query, cb) -> {
+        return (root, query, cb) -> {
             Join<StudentParticipation, Team> team = root.join(StudentParticipation_.TEAM, JoinType.LEFT);
             Join<StudentParticipation, User> student = root.join(StudentParticipation_.STUDENT, JoinType.LEFT);
             List<Predicate> tokenPredicates = tokens.stream().map(token -> {
@@ -160,7 +151,7 @@ public class StudentParticipationSpecs {
                 return cb.or(teamMatches(team, query, cb, pattern), studentMatches(cb, student, pattern));
             }).toList();
             return cb.or(tokenPredicates.toArray(new Predicate[0]));
-        });
+        };
     }
 
     private static List<String> searchTokens(@Nullable String searchTerm) {

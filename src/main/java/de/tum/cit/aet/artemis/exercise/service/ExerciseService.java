@@ -86,7 +86,7 @@ public class ExerciseService {
 
     private static final Logger log = LoggerFactory.getLogger(ExerciseService.class);
 
-    private static final int MAX_FAILED_RESULTS_IN_MESSAGE = 10;
+    private static final int MAX_PARTICIPANTS_IN_MESSAGE = 10;
 
     private final AuthorizationCheckService authCheckService;
 
@@ -509,7 +509,7 @@ public class ExerciseService {
         }
         feedbackRepository.saveAll(feedbackToBeUpdated);
 
-        // Delete the feedback before the scores are calculated, so that a result whose score cannot be updated now gets the right one when the calculation is repeated
+        // Delete the feedback before the scores are calculated, so that a result whose score cannot be updated now gets the right one when its assessment is submitted again
         List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(Boolean.TRUE.equals(deleteFeedbackAfterGradingInstructionUpdate),
                 gradingInstructions, exercise);
         feedbackRepository.deleteAllByIdInBatch(feedbackToBeDeleted.stream().map(Feedback::getId).toList());
@@ -521,18 +521,6 @@ public class ExerciseService {
         exercise.getGradingCriteria().clear();
         exercise.getGradingCriteria().addAll(savedCriteria);
 
-        return recalculateScores(exercise);
-    }
-
-    /**
-     * Calculates the scores of all results of the exercise from their stored feedback and the stored grading instructions. It can be repeated at any time.
-     * Results without a score that comes from this feedback stay as they are: an external submission has the score the instructor entered, AI feedback is no assessment, and
-     * the automatic results of programming exercises have no grading instructions and are graded by their tests.
-     *
-     * @param exercise the exercise with its course, or with its exam and the course of the exam
-     * @return the results that could not be re-calculated; all others are saved
-     */
-    public List<Result> recalculateScores(Exercise exercise) {
         // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
         List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId()).stream().filter(result -> hasScoreFromFeedback(result, exercise))
                 .toList();
@@ -570,6 +558,10 @@ public class ExerciseService {
         return failedResults;
     }
 
+    /**
+     * Results without a score that comes from feedback with grading instructions stay as they are: an external submission has the score the instructor entered, AI feedback is no
+     * assessment, and the automatic results of programming exercises are graded by their tests.
+     */
     private static boolean hasScoreFromFeedback(Result result, Exercise exercise) {
         if (result.isAthenaBased() || (exercise instanceof ProgrammingExercise && !result.isManual())) {
             return false;
@@ -582,18 +574,25 @@ public class ExerciseService {
      * Reports results that could not be re-evaluated. Call it only after the exercise is saved, so that everything else is finished.
      *
      * @param failedResults the results returned by {@link #reEvaluateExercise}
+     * @param exercise      the exercise with its course, or with its exam and the course of the exam
      */
-    public static void throwIfReEvaluationIncomplete(List<Result> failedResults) {
-        if (!failedResults.isEmpty()) {
-            // ids instead of names, because editors may re-evaluate but must not see who was assessed while the assessment is anonymous
-            String participationIds = failedResults.stream().limit(MAX_FAILED_RESULTS_IN_MESSAGE).map(result -> String.valueOf(result.getSubmission().getParticipation().getId()))
-                    .collect(Collectors.joining(", "));
-            if (failedResults.size() > MAX_FAILED_RESULTS_IN_MESSAGE) {
-                participationIds += ", ...";
-            }
-            throw new InternalServerErrorAlertException("The exercise was saved, but some results could not be re-evaluated", "exercise", "reEvaluationIncomplete",
-                    Map.of("count", failedResults.size(), "participationIds", participationIds));
+    public void throwIfReEvaluationIncomplete(List<Result> failedResults, Exercise exercise) {
+        if (failedResults.isEmpty()) {
+            return;
         }
+        // editors may re-evaluate as well, but must not see who was assessed while the assessment is anonymous
+        boolean showNames = authCheckService.isAtLeastInstructorForExercise(exercise);
+        List<String> participants = failedResults.stream().map(result -> result.getSubmission().getParticipation())
+                .map(participation -> showNames && participation instanceof StudentParticipation studentParticipation
+                        ? studentParticipation.getParticipantName() + " (" + studentParticipation.getParticipantIdentifier() + ")"
+                        : "ID " + participation.getId())
+                .distinct().toList();
+        String affected = participants.stream().limit(MAX_PARTICIPANTS_IN_MESSAGE).collect(Collectors.joining(", "));
+        if (participants.size() > MAX_PARTICIPANTS_IN_MESSAGE) {
+            affected += ", ...";
+        }
+        throw new InternalServerErrorAlertException("The exercise was saved, but some results could not be re-evaluated", "exercise", "reEvaluationIncomplete",
+                Map.of("count", failedResults.size(), "participants", affected));
     }
 
     /**

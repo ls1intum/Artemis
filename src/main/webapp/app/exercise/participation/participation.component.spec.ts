@@ -789,48 +789,6 @@ describe('ParticipationComponent', () => {
         });
     });
 
-    describe('Re-evaluation', () => {
-        it.each([
-            ['an instructor of a text exercise', ExerciseType.TEXT, { isAtLeastInstructor: true }, true],
-            ['an editor of a text exercise', ExerciseType.TEXT, { isAtLeastEditor: true }, true],
-            ['a tutor of a text exercise', ExerciseType.TEXT, { isAtLeastTutor: true }, false],
-            ['an instructor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastInstructor: true }, true],
-            ['an editor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastEditor: true }, true],
-            ['an instructor of a quiz exercise', ExerciseType.QUIZ, { isAtLeastInstructor: true }, false],
-        ])('should be offered as the server allows it to %s', (_, type, access: Partial<Exercise>, expected) => {
-            component.exercise.set({ ...exercise, ...access, type });
-            expect(component.canReEvaluate()).toBe(expected);
-        });
-
-        it('should calculate the scores again and reload them', () => {
-            const reEvaluate = vi.spyOn(exerciseService, 'reEvaluate').mockReturnValue(of(undefined));
-            const search = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
-            const success = vi.spyOn(alertService, 'success');
-            component.onLazyLoad({ first: 0, rows: 50 });
-            search.mockClear();
-
-            component.reEvaluate();
-
-            expect(reEvaluate).toHaveBeenCalledWith(1);
-            expect(search).toHaveBeenCalledOnce();
-            expect(success).toHaveBeenCalledWith('artemisApp.participation.reEvaluateSuccessful');
-        });
-
-        it('should reload the scores and allow another attempt after a failure', () => {
-            vi.spyOn(exerciseService, 'reEvaluate').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-            const search = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
-            const success = vi.spyOn(alertService, 'success');
-            component.onLazyLoad({ first: 0, rows: 50 });
-            search.mockClear();
-
-            component.reEvaluate();
-
-            expect(search).toHaveBeenCalledOnce();
-            expect(success).not.toHaveBeenCalled();
-            expect(component.isReEvaluating()).toBe(false);
-        });
-    });
-
     describe('Navigation', () => {
         it('should return correct participation link for non-exam exercise', () => {
             expect(component.getParticipationLink(42)).toEqual(['42', 'submissions']);

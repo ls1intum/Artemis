@@ -12,12 +12,15 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -26,12 +29,16 @@ import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 @ExtendWith(MockitoExtension.class)
 class ExerciseServiceReEvaluationTest {
+
+    @Mock
+    private AuthorizationCheckService authCheckService;
 
     @Mock
     private ResultTestRepository resultRepository;
@@ -78,15 +85,19 @@ class ExerciseServiceReEvaluationTest {
 
         exerciseService.reEvaluateExercise(exercise, true);
 
-        // a result that fails now must get the right score when only the calculation is repeated
+        // a result that fails now must get the right score when its assessment is submitted again
         InOrder order = inOrder(feedbackRepository, resultRepository);
         order.verify(feedbackRepository).deleteAllByIdInBatch(List.of(7L));
         order.verify(resultRepository).findWithEagerSubmissionAndFeedbackByExerciseId(1L);
     }
 
-    @Test
-    void theMessageContainsTheParticipationIdButNotTheNameOfTheStudent() {
+    @ParameterizedTest
+    @CsvSource({ "true, 'Ada Lovelace (ada1), ID 43'", "false, 'ID 42, ID 43'" })
+    void theMessageNamesTheStudentsOnlyForInstructors(boolean isInstructor, String expectedParticipants) {
+        var exercise = new TextExercise();
+        when(authCheckService.isAtLeastInstructorForExercise(exercise)).thenReturn(isInstructor);
         var student = new User();
+        student.setLogin("ada1");
         student.setFirstName("Ada");
         student.setLastName("Lovelace");
         var participation = new StudentParticipation();
@@ -94,13 +105,22 @@ class ExerciseServiceReEvaluationTest {
         participation.setParticipant(student);
         var submission = new TextSubmission();
         submission.setParticipation(participation);
-        var failed = result(1L);
-        failed.setSubmission(submission);
+        // both correction rounds of the same student
+        var first = result(1L);
+        first.setSubmission(submission);
+        var second = result(2L);
+        second.setSubmission(submission);
+        var example = new ExampleParticipation();
+        example.setId(43L);
+        var exampleSubmission = new TextSubmission();
+        exampleSubmission.setParticipation(example);
+        var failedExample = result(3L);
+        failedExample.setSubmission(exampleSubmission);
+        var failedResults = List.of(first, second, failedExample);
 
-        // an editor may re-evaluate, but must not see the names while the assessment is anonymous
-        assertThatThrownBy(() -> ExerciseService.throwIfReEvaluationIncomplete(List.of(failed))).isInstanceOfSatisfying(InternalServerErrorAlertException.class,
+        assertThatThrownBy(() -> exerciseService.throwIfReEvaluationIncomplete(failedResults, exercise)).isInstanceOfSatisfying(InternalServerErrorAlertException.class,
                 exception -> assertThat(exception.getBody().getProperties()).containsEntry("message", "error.reEvaluationIncomplete").containsEntry("params",
-                        Map.of("count", 1, "participationIds", "42")));
+                        Map.of("count", 3, "participants", expectedParticipants)));
     }
 
     private static Result result(long id) {

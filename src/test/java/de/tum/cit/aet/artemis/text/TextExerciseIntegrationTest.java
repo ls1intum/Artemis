@@ -2285,11 +2285,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void repeatedReEvaluationRepairsAnOutdatedScore() throws Exception {
+    void reEvaluationKeepsTheCompletionDate() throws Exception {
         Result result = addAssessedResultWithInstruction(4);
         ZonedDateTime completionDate = resultRepository.findByIdElseThrow(result.getId()).getCompletionDate();
 
-        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
 
         Result updated = resultRepository.findByIdElseThrow(result.getId());
         assertThat(updated.getScore()).isEqualTo(80);
@@ -2298,7 +2299,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void repeatedReEvaluationKeepsDraftsExternalScoresAndAiFeedback() throws Exception {
+    void reEvaluationKeepsDraftsExternalScoresAndAiFeedback() throws Exception {
         Result draft = addAssessedResultWithInstruction(4);
         draft.setCompletionDate(null);
         resultRepository.save(draft);
@@ -2310,17 +2311,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         participationUtilService.addFeedbackToResult(new Feedback().credits(1D), external);
         Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission, true, true, 50D);
 
-        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
 
         assertThat(resultRepository.findByIdElseThrow(draft.getId()).getCompletionDate()).as("an unfinished assessment is not submitted").isNull();
         assertThat(resultRepository.findByIdElseThrow(external.getId()).getScore()).as("the instructor entered this score").isEqualTo(70);
         assertThat(resultRepository.findByIdElseThrow(aiFeedback.getId()).isSuccessful()).as("the AI feedback stays visible").isTrue();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void repeatedReEvaluationIsForbiddenForTutors() throws Exception {
-        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.FORBIDDEN);
     }
 
     @Test

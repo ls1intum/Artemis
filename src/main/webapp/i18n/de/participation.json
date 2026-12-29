@@ -3,11 +3,8 @@
         "participation": {
             "triggerOptions": "Builds auslösen",
             "resetDisabled": "Keine Filter ausgewählt",
-            "searchStudents": "Suchen: Müller, Schmidt oder Teilnahme-ID",
-            "searchTeams": "Suchen: Team 1, Team 2 oder Teilnahme-ID",
-            "reEvaluate": "Neu bewerten",
-            "reEvaluateTooltip": "Alle Punkte aus dem vorhandenen Feedback neu berechnen",
-            "reEvaluateSuccessful": "Die Punkte wurden neu berechnet.",
+            "searchStudents": "Suchen: Müller, Schmidt",
+            "searchTeams": "Suchen: Team 1, Team 2",
             "onlineEditor": "Online-Editor",
             "home": {
                 "title": "Teilnahmen",

@@ -698,12 +698,12 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     }
 
     /**
-     * The action on the participations page repeats the calculation of the re-evaluation, so it has to reach the same results: also those without test case feedback, because the
-     * build failed, and those of earlier correction rounds.
+     * A manual result is scored from its feedback, even if it has no test case feedback because the build failed. The automatic results have no grading instructions, and only
+     * the automatic grading knows which tests do not count.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void repeatedReEvaluationRepairsManualResultsOfAllCorrectionRoundsAfterAFailedBuild() throws Exception {
+    void reEvaluationUpdatesManualResultsOfAllCorrectionRoundsButNoAutomaticOnes() throws Exception {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
         programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExercise = programmingExerciseService
@@ -728,7 +728,9 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
             return manualResult;
         }).toList();
 
-        request.put("/api/exercise/exercises/" + programmingExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         assertThat(outdated).allSatisfy(manualResult -> assertThat(resultRepository.findByIdElseThrow(manualResult.getId()).getScore()).isEqualTo(50));

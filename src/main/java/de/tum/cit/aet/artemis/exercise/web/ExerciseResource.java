@@ -529,26 +529,6 @@ public class ExerciseResource {
     }
 
     /**
-     * PUT /exercises/:exerciseId/re-evaluate : calculates the scores of all results of the exercise again, for example after a re-evaluation could not update all of them.
-     * The scores of quiz exercises do not come from feedback, so they have their own endpoint.
-     *
-     * @param exerciseId the id of the exercise
-     * @return the ResponseEntity with status 200 (OK), with status 400 (Bad Request) for a quiz exercise, or with status 500 (Internal Server Error) and the ids of
-     *         the affected participations if some scores could not be updated
-     */
-    @PutMapping("exercises/{exerciseId}/re-evaluate")
-    @EnforceAtLeastEditorInExercise
-    public ResponseEntity<Void> reEvaluateExercise(@PathVariable long exerciseId) {
-        log.debug("REST request to re-evaluate exercise with id: {}", exerciseId);
-        Exercise exercise = exerciseRepository.findByIdWithExerciseGroupExamAndCourse(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
-        if (exercise instanceof QuizExercise) {
-            throw new BadRequestAlertException("Quiz exercises have their own re-evaluation", "exercise", "reEvaluationNotSupported");
-        }
-        ExerciseService.throwIfReEvaluationIncomplete(exerciseService.recalculateScores(exercise));
-        return ResponseEntity.ok().build();
-    }
-
-    /**
      * GET /exercises/{exerciseId}/latest-due-date
      *
      * @param exerciseId the exerciseId of the exercise to get the latest due date

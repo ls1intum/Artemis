@@ -557,11 +557,6 @@ export class ExerciseService {
         return this.http.put<boolean>(`${this.resourceUrl}/${exerciseId}/toggle-second-correction`, { observe: 'response' });
     }
 
-    /** Calculates all scores of an exercise again from the stored feedback. */
-    reEvaluate(exerciseId: number): Observable<void> {
-        return this.http.put<void>(`${this.resourceUrl}/${exerciseId}/re-evaluate`, {});
-    }
-
     /**
      * This method bundles recurring conversion steps for Exercise EntityResponses.
      * @param exerciseRes
