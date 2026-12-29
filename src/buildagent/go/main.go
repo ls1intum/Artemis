@@ -96,7 +96,7 @@ func run(ctx context.Context) error {
 		case <-time.After(5 * time.Second):
 		}
 	}
-	stopMaintenance, err := buildRunner.StartMaintenance(ctx, store)
+	stopMaintenance, err := buildRunner.StartMaintenance(ctx, store, buildAgent.Ready)
 	if err != nil {
 		return err
 	}

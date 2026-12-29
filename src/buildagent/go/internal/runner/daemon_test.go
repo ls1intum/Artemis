@@ -331,6 +331,34 @@ func TestContainerCleanup(t *testing.T) {
 	}
 }
 
+// Until the agent has registered, another process with its name can still run. The first cleanup
+// would remove the containers of its builds.
+func TestFirstCleanupWaitsForRegistration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		docker := &hangingDocker{path: "/containers/json"}
+		connection, err := client.New(client.WithHTTPClient(&http.Client{Transport: docker}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runner := &Runner{docker: connection, config: config.Config{Docker: config.Docker{ContainerCleanup: time.Hour}}}
+		var registered atomic.Bool
+		stop, err := runner.StartMaintenance(t.Context(), fakeUsage{}, registered.Load)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		if docker.count.Load() != 0 {
+			t.Error("cleanup before the registration")
+		}
+		registered.Store(true)
+		time.Sleep(11 * time.Second)
+		if docker.count.Load() != 1 {
+			t.Error("no cleanup after the registration")
+		}
+		stop()
+	})
+}
+
 // Docker can stop answering during a cleanup of the images. A job that waits for the end of this
 // cleanup must still react to its cancellation.
 func TestCancelDuringHangingImageCleanup(t *testing.T) {
@@ -403,7 +431,7 @@ func TestHangingImageCleanupEnds(t *testing.T) {
 				t.Fatal(err)
 			}
 			runner := &Runner{docker: connection, cleanupSlot: make(chan struct{}, 1), config: config.Config{Docker: config.Docker{ImageCleanup: true, DiskCheck: settings.diskCheck, CleanupSchedule: settings.schedule, ContainerCleanup: time.Hour}}}
-			stop, err := runner.StartMaintenance(t.Context(), fakeUsage{})
+			stop, err := runner.StartMaintenance(t.Context(), fakeUsage{}, func() bool { return true })
 			if err != nil {
 				t.Fatal(err)
 			}

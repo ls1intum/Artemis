@@ -35,7 +35,10 @@ type Usage interface {
 //
 // StartMaintenance schedules only agent-owned work. Container cleanup must
 // not stop a sibling agent's job when two agents share one Docker daemon.
-func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (func(), error) {
+//
+// The first container cleanup waits until ready returns true, so until the agent has
+// registered. Before that, another process with the same name can still run its builds.
+func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, ready func() bool) (func(), error) {
 	ctx, cancel := context.WithCancel(parent)
 	settings := runner.config.Docker
 	var schedule cron.Schedule
@@ -75,7 +78,9 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 			case <-ctx.Done():
 				return
 			case <-cleanup:
-				if err = runner.cleanupContainers(ctx, first); err != nil {
+				if first && !ready() {
+					cleanup = time.After(10 * time.Second)
+				} else if err = runner.cleanupContainers(ctx, first); err != nil {
 					cleanup = time.After(time.Minute)
 				} else {
 					first = false
