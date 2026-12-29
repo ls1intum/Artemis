@@ -209,7 +209,7 @@ public class QuizExerciseUtilService {
      * @return The created quiz exercise.
      */
     public QuizExercise createQuiz(ZonedDateTime releaseDate, ZonedDateTime dueDate, QuizMode quizMode) {
-        Course course = createAndSaveCourse(null, releaseDate == null ? null : releaseDate.minusDays(1), dueDate == null ? null : dueDate.plusDays(1), Set.of());
+        Course course = createAndSaveCourse(releaseDate == null ? null : releaseDate.minusDays(1), dueDate == null ? null : dueDate.plusDays(1), Set.of());
 
         QuizExercise quizExercise = QuizExerciseFactory.generateQuizExercise(releaseDate, dueDate, quizMode, course);
         QuizExerciseFactory.addQuestionsToQuizExercise(quizExercise);
@@ -255,14 +255,13 @@ public class QuizExerciseUtilService {
     /**
      * Creates and saves a new course.
      *
-     * @param id        The id of the course.
      * @param startDate The start date of the course.
      * @param endDate   The end date of the course.
      * @param exercises Exercises to be added to the course.
      * @return Created and saved course.
      */
-    public Course createAndSaveCourse(Long id, ZonedDateTime startDate, ZonedDateTime endDate, Set<Exercise> exercises) {
-        Course course = CourseFactory.generateCourse(id, startDate, endDate, exercises);
+    public Course createAndSaveCourse(ZonedDateTime startDate, ZonedDateTime endDate, Set<Exercise> exercises) {
+        Course course = CourseFactory.generateCourse(null, startDate, endDate, exercises);
         testEntityStore.store(course);
         return course;
     }
@@ -293,7 +292,7 @@ public class QuizExerciseUtilService {
      */
     @NonNull
     public QuizExercise createAndSaveEnrolledExamQuiz(String userPrefix, ZonedDateTime startDate, ZonedDateTime endDate, boolean practiceExam) {
-        Course course = createAndSaveCourse(null, startDate.minusDays(1), endDate.plusDays(1), new HashSet<>());
+        Course course = createAndSaveCourse(startDate.minusDays(1), endDate.plusDays(1), new HashSet<>());
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
 
         Exam exam = ExamFactory.generateExam(course, startDate.minusMinutes(5), startDate, endDate, practiceExam);
