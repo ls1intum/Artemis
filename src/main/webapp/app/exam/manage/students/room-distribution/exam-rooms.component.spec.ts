@@ -1,411 +1,461 @@
-/**
- * Vitest tests for ExamRoomsComponent.
- * Tests the view for managing exam room data including file uploads,
- * room overview, and data deletion functionality.
- */
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { AccountService } from 'app/core/auth/account.service';
-import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-
 import { ExamRoomsComponent } from 'app/exam/manage/students/room-distribution/exam-rooms.component';
+import * as downloadUtil from 'app/foundation/util/download.util';
 import { AdminExamRoomManagementApi } from 'app/openapi/api/admin-exam-room-management-api';
 import { ExamRoomManagementApi } from 'app/openapi/api/exam-room-management-api';
-import type { ExamRoom } from 'app/openapi/model/exam-room';
-import type { ExamRoomDeletionSummary } from 'app/openapi/model/exam-room-deletion-summary';
-import type { ExamRoomOverview } from 'app/openapi/model/exam-room-overview';
-import type { ExamRoomUploadInformation } from 'app/openapi/model/exam-room-upload-information';
+import { ExamRoom } from 'app/openapi/model/exam-room';
+import { ExamRoomDetails } from 'app/openapi/model/exam-room-details';
+import { ExamRoomImportPreview } from 'app/openapi/model/exam-room-import-preview';
+import { ExamRoomOverview } from 'app/openapi/model/exam-room-overview';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { AlertService } from 'app/foundation/service/alert.service';
-import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const AUDIMAX: ExamRoom = {
+    roomNumber: '5602.EG.001',
+    alternativeName: 'MW 0001',
+    name: 'Audimax',
+    building: '5602',
+    numberOfSeats: 10,
+    layoutStrategies: [
+        { name: 'default', type: 'RELATIVE_DISTANCE', capacity: 4 },
+        { name: 'wide', type: 'RELATIVE_DISTANCE', capacity: 2 },
+        { name: 'all', type: 'FIXED_SELECTION', capacity: 9 },
+    ],
+    numberOfExams: 0,
+};
+
+const SMALL_ROOM: ExamRoom = {
+    roomNumber: '10.01.002',
+    name: 'Seminar room',
+    building: '10',
+    numberOfSeats: 3,
+    layoutStrategies: [{ name: 'some', type: 'FIXED_SELECTION', capacity: 3 }],
+    numberOfExams: 2,
+};
+
+const OTHER_ROOM: ExamRoom = {
+    roomNumber: '2.01.002',
+    name: 'Another room',
+    building: '2',
+    numberOfSeats: 1,
+    // The server finds the default layout without regard to case
+    layoutStrategies: [{ name: 'Default', type: 'FIXED_SELECTION', capacity: 1 }],
+};
+
+const OVERVIEW: ExamRoomOverview = { newestUniqueExamRooms: [AUDIMAX, SMALL_ROOM, OTHER_ROOM], numberOfOutdatedAndUnusedVersions: 3 };
+
+const DETAILS: ExamRoomDetails = {
+    roomNumber: AUDIMAX.roomNumber,
+    name: AUDIMAX.name,
+    building: AUDIMAX.building,
+    layoutStrategies: AUDIMAX.layoutStrategies,
+    rows: [
+        {
+            label: 'A',
+            y: 0,
+            seats: [
+                { label: '1', condition: 'USABLE', x: 0 },
+                { label: '2', condition: 'DEFECT', x: 1 },
+                { label: '3', condition: 'DEFECT', x: 2 },
+            ],
+        },
+        {
+            label: 'B',
+            y: 2,
+            seats: [
+                { label: '1', condition: 'WHEELCHAIR', x: 0.5 },
+                { label: '2', condition: 'NO_TABLE', x: 1.5 },
+            ],
+        },
+    ],
+};
 
 describe('ExamRoomsComponent', () => {
-    let component: ExamRoomsComponent;
     let fixture: ComponentFixture<ExamRoomsComponent>;
-    let adminApi: AdminExamRoomManagementApi;
-    let examApi: ExamRoomManagementApi;
+    let component: ExamRoomsComponent;
+    let accountService: MockAccountService;
+    let confirmation: TumAetUiConfirmationRequest | undefined;
 
-    beforeEach(async () => {
+    const examRoomApi = {
+        getExamRoomOverview: vi.fn(),
+        getExamRoomDetails: vi.fn(),
+    };
+    const adminExamRoomApi = {
+        getAdminExamRoomOverview: vi.fn(),
+        getAdminExamRoomDetails: vi.fn(),
+        previewExamRoomUpload: vi.fn(),
+        uploadExamRooms: vi.fn(),
+        exportExamRoom: vi.fn(),
+        exportAllExamRooms: vi.fn(),
+        deleteExamRoom: vi.fn(),
+        deleteAllOutdatedAndUnusedExamRooms: vi.fn(),
+    };
+
+    async function setUp(options: { admin: boolean; queryParams?: Record<string, string> }) {
         await TestBed.configureTestingModule({
             imports: [ExamRoomsComponent],
             providers: [
-                provideHttpClient(),
-                provideHttpClientTesting(),
-                provideRouter([]),
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
-                { provide: AlertService, useClass: MockAlertService },
+                { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(options.queryParams ?? {}) } } },
+                { provide: ExamRoomManagementApi, useValue: examRoomApi },
+                { provide: AdminExamRoomManagementApi, useValue: adminExamRoomApi },
             ],
         }).compileComponents();
+        accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
+        accountService.isAdmin.set(options.admin);
 
         fixture = TestBed.createComponent(ExamRoomsComponent);
         component = fixture.componentInstance;
-        adminApi = TestBed.inject(AdminExamRoomManagementApi);
-        examApi = TestBed.inject(ExamRoomManagementApi);
+        const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
+        vi.spyOn(confirmationService, 'confirm').mockImplementation((request) => (confirmation = request));
+        fixture.detectChanges();
+    }
 
-        // getRoomOverview is called on page load, provide default mock
-        vi.spyOn(adminApi, 'getExamRoomOverview').mockReturnValue(of({ newestUniqueExamRooms: [] } as ExamRoomOverview));
+    beforeEach(() => {
+        confirmation = undefined;
+        adminExamRoomApi.getAdminExamRoomOverview.mockReturnValue(of(OVERVIEW));
+        examRoomApi.getExamRoomOverview.mockReturnValue(of(OVERVIEW));
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.clearAllMocks();
     });
 
-    /**
-     * Helper to simulate file selection on input element.
-     */
-    function setInputFiles(input: HTMLInputElement, files: File[]) {
-        Object.defineProperty(input, 'files', { value: files });
-        input.dispatchEvent(new Event('change'));
-    }
+    describe('as an administrator', () => {
+        beforeEach(async () => await setUp({ admin: true }));
 
-    /**
-     * Creates mock admin overview with a single room.
-     */
-    function mockServiceWithSingleRoom(api: Pick<AdminExamRoomManagementApi, 'getExamRoomOverview'> | Pick<ExamRoomManagementApi, 'getExamRoomOverview'> = adminApi): ExamRoom {
-        const examRoom: ExamRoom = {
-            roomNumber: '123.456.789',
-            name: 'Audimax',
-            building: 'MI',
-            numberOfSeats: 50,
-            layoutStrategies: [
-                {
-                    name: 'default',
-                    type: 'FIXED_SELECTION',
-                    capacity: 30,
-                },
-            ],
-        } as ExamRoom;
+        it('loads all rooms and computes their capacities', () => {
+            expect(adminExamRoomApi.getAdminExamRoomOverview).toHaveBeenCalledOnce();
+            expect(examRoomApi.getExamRoomOverview).not.toHaveBeenCalled();
 
-        vi.spyOn(api, 'getExamRoomOverview').mockReturnValue(of({ newestUniqueExamRooms: [examRoom] } as ExamRoomOverview));
-
-        return examRoom;
-    }
-
-    /**
-     * Creates mock for successful file upload.
-     */
-    function mockServiceUploadSuccess(): ExamRoomUploadInformation {
-        const uploadData: ExamRoomUploadInformation = {
-            uploadedFileName: 'my_file.zip',
-            numberOfUploadedRooms: 1,
-            numberOfUploadedSeats: 50,
-            uploadedRoomNames: ['Audimax'],
-        } as ExamRoomUploadInformation;
-
-        vi.spyOn(adminApi, 'uploadRoomZip').mockReturnValue(of(uploadData));
-
-        return uploadData;
-    }
-
-    it('should initialize', () => {
-        fixture.detectChanges();
-        expect(component).toBeDefined();
-    });
-
-    it('should load exam room overview on page load', () => {
-        fixture.detectChanges();
-
-        // THEN
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledOnce();
-        expect(component.hasOverview()).toBe(true);
-        expect(component.numberOfAvailable()!.examRooms).toBe(0);
-        expect(component.numberOfAvailable()!.examSeats).toBe(0);
-        expect(component.hasExamRoomData()).toBe(false);
-    });
-
-    it('should load the exam context and hide administration actions for instructors', () => {
-        vi.spyOn(TestBed.inject(AccountService), 'isAdmin').mockReturnValue(false);
-        TestBed.inject(ActivatedRoute).snapshot.queryParams = { courseId: '1', examId: '2' };
-        const room = mockServiceWithSingleRoom(examApi);
-        fixture.destroy();
-        fixture = TestBed.createComponent(ExamRoomsComponent);
-        component = fixture.componentInstance;
-
-        fixture.detectChanges();
-
-        expect(examApi.getExamRoomOverview).toHaveBeenCalledWith(1, 2);
-        expect(adminApi.getExamRoomOverview).not.toHaveBeenCalled();
-        expect(component.hasExamRoomData()).toBe(true);
-        expect(fixture.nativeElement.textContent).toContain(room.name);
-        expect(fixture.nativeElement.querySelector('#roomDataFileSelectButton')).toBeNull();
-        expect(fixture.nativeElement.querySelector('#roomDataUpload')).toBeNull();
-        expect(fixture.nativeElement.querySelector('#roomDataDeleteOutdatedAndUnused')).toBeNull();
-    });
-
-    it('should properly extract values from room overview', () => {
-        // GIVEN
-        const uploadedRoom: ExamRoom = mockServiceWithSingleRoom();
-
-        fixture.detectChanges();
-
-        expect(component.hasOverview()).toBe(true);
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledOnce();
-
-        expect(component.numberOfAvailable()!.examRooms).toBe(1);
-        expect(component.numberOfAvailable()!.examSeats).toBe(50);
-
-        expect(component.hasExamRoomData()).toBe(true);
-        expect(component.examRoomData()).toHaveLength(1);
-        expect(component.examRoomData()![0]).toEqual({
-            ...uploadedRoom,
-            defaultCapacity: 30,
-            maxCapacity: 30,
-        });
-    });
-
-    it('should re-sort the room table when a column header sort is applied', () => {
-        const roomA = { roomNumber: '1', name: 'Alpha', building: 'MI', numberOfSeats: 10, layoutStrategies: [] } as ExamRoom;
-        const roomB = { roomNumber: '2', name: 'Beta', building: 'MW', numberOfSeats: 20, layoutStrategies: [] } as ExamRoom;
-        vi.spyOn(adminApi, 'getExamRoomOverview').mockReturnValue(of({ newestUniqueExamRooms: [roomB, roomA] } as ExamRoomOverview));
-        fixture.detectChanges();
-        expect(component.examRoomData()!.map((room) => room.name)).toEqual(['Alpha', 'Beta']);
-
-        component['onSortChange']({ field: 'name', order: -1 });
-
-        expect(component.sortAttribute()).toBe('name');
-        expect(component.ascending()).toBe(false);
-        expect(component.examRoomData()!.map((room) => room.name)).toEqual(['Beta', 'Alpha']);
-
-        component['onSortChange']({ field: 'building', order: 1 });
-
-        expect(component.sortAttribute()).toBe('building');
-        expect(component.ascending()).toBe(true);
-        expect(component.examRoomData()!.map((room) => room.building)).toEqual(['MI', 'MW']);
-    });
-
-    it('should show error message on loadExamRoomOverview fail', () => {
-        vi.spyOn(adminApi, 'getExamRoomOverview').mockReturnValue(throwError(() => new Error()));
-
-        fixture.detectChanges();
-
-        // THEN
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledOnce();
-        expect(component.hasOverview()).toBe(false);
-    });
-
-    it('should reject non-zip files', () => {
-        fixture.detectChanges();
-        const onFileSelectedSpy = vi.spyOn(component, 'onFileSelectedAcceptZip');
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-
-        const nonZipFile = new File(['ignored content'], 'non.zip.txt', { type: 'text/plain' });
-
-        setInputFiles(fileSelectButton, [nonZipFile]);
-        fixture.detectChanges();
-
-        expect(onFileSelectedSpy).toHaveBeenCalledOnce();
-        expect(component.hasSelectedFile()).toBe(false);
-        expect(uploadButton.disabled).toBe(true);
-    });
-
-    it('should reject empty input', () => {
-        fixture.detectChanges();
-        const onFileSelectedSpy = vi.spyOn(component, 'onFileSelectedAcceptZip');
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-
-        setInputFiles(fileSelectButton, []);
-        fixture.detectChanges();
-
-        expect(onFileSelectedSpy).toHaveBeenCalledOnce();
-        expect(component.hasSelectedFile()).toBe(false);
-        expect(uploadButton.disabled).toBe(true);
-    });
-
-    it('should reject files exceeding max size', () => {
-        fixture.detectChanges();
-        const onFileSelectedSpy = vi.spyOn(component, 'onFileSelectedAcceptZip');
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-
-        const sizeInBytes = MAX_FILE_SIZE + 100;
-        const bytes = new Uint8Array(sizeInBytes);
-        const oversizedZipFile = new File([bytes], 'my_file.zip', { type: 'application/zip' });
-
-        setInputFiles(fileSelectButton, [oversizedZipFile]);
-        fixture.detectChanges();
-
-        expect(onFileSelectedSpy).toHaveBeenCalledOnce();
-        expect(component.hasSelectedFile()).toBe(false);
-        expect(uploadButton.disabled).toBe(true);
-    });
-
-    it('should enable upload button on valid file selection', () => {
-        fixture.detectChanges();
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const fileSelectLabel = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelectButton');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-        const zipFile = new File(['ignored content'], 'my_file.zip', { type: 'application/zip' });
-
-        setInputFiles(fileSelectButton, [zipFile]);
-        fixture.detectChanges();
-
-        expect(component.hasSelectedFile()).toBe(true);
-        expect(fileSelectLabel.textContent.trim()).toBe('my_file.zip');
-        expect(uploadButton.disabled).toBe(false);
-    });
-
-    it('should make upload service call and refresh overview on valid zip upload', () => {
-        fixture.detectChanges();
-        mockServiceUploadSuccess();
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-        const zipFile = new File(['ignored content'], 'my_file.zip', { type: 'application/zip' });
-
-        setInputFiles(fileSelectButton, [zipFile]);
-        fixture.detectChanges();
-        uploadButton.click();
-        fixture.detectChanges();
-
-        expect(adminApi.uploadRoomZip).toHaveBeenCalledOnce();
-        expect(adminApi.uploadRoomZip).toHaveBeenCalledWith(zipFile);
-        expect(component.hasSelectedFile()).toBe(false);
-        // Once from initial load, once from upload button click
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledTimes(2);
-    });
-
-    it('should not show upload information on failure', () => {
-        fixture.detectChanges();
-        vi.spyOn(adminApi, 'uploadRoomZip').mockReturnValue(throwError(() => new Error()));
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-        const zipFile = new File(['ignored content'], 'my_file.zip', { type: 'application/zip' });
-
-        setInputFiles(fileSelectButton, [zipFile]);
-        fixture.detectChanges();
-        uploadButton.click();
-        fixture.detectChanges();
-
-        expect(adminApi.uploadRoomZip).toHaveBeenCalledOnce();
-        expect(adminApi.uploadRoomZip).toHaveBeenCalledWith(zipFile);
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledOnce();
-        expect(component.hasUploadInformation()).toBe(false);
-    });
-
-    it('should show upload summary on successful upload', () => {
-        fixture.detectChanges();
-        const uploadData = mockServiceUploadSuccess();
-        const fileSelectButton = fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect');
-        const uploadButton = fixture.debugElement.nativeElement.querySelector('#roomDataUpload');
-        const zipFile = new File(['ignored content'], 'my_file.zip', { type: 'application/zip' });
-
-        setInputFiles(fileSelectButton, [zipFile]);
-        fixture.detectChanges();
-        uploadButton.click();
-        fixture.detectChanges();
-
-        expect(component.hasUploadInformation()).toBe(true);
-        expect(component.uploadInformation()!.uploadedFileName).toEqual(uploadData.uploadedFileName);
-        expect(component.uploadInformation()!.numberOfUploadedRooms).toEqual(uploadData.numberOfUploadedRooms);
-        expect(component.uploadInformation()!.numberOfUploadedSeats).toEqual(uploadData.numberOfUploadedSeats);
-        expect(component.uploadInformation()!.uploadedRoomNames).toEqual(uploadData.uploadedRoomNames);
-    });
-
-    it('should call delete outdated and unused service on button click', () => {
-        fixture.detectChanges();
-        vi.spyOn(adminApi, 'deleteAllOutdatedAndUnusedExamRooms').mockReturnValue(of({ numberOfDeletedExamRooms: 4 } as ExamRoomDeletionSummary));
-        const deleteButton = fixture.debugElement.nativeElement.querySelector('#roomDataDeleteOutdatedAndUnused');
-
-        deleteButton.click();
-        fixture.detectChanges();
-
-        expect(adminApi.deleteAllOutdatedAndUnusedExamRooms).toHaveBeenCalledOnce();
-        // Once from initial load, once from button click
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledTimes(2);
-    });
-
-    it('should not reload overview if deletion fails', () => {
-        fixture.detectChanges();
-        vi.spyOn(adminApi, 'deleteAllOutdatedAndUnusedExamRooms').mockReturnValue(throwError(() => new Error()));
-        const deleteButton = fixture.debugElement.nativeElement.querySelector('#roomDataDeleteOutdatedAndUnused');
-
-        deleteButton.click();
-        fixture.detectChanges();
-
-        expect(adminApi.deleteAllOutdatedAndUnusedExamRooms).toHaveBeenCalledOnce();
-        // Only once from initial load
-        expect(adminApi.getExamRoomOverview).toHaveBeenCalledOnce();
-    });
-
-    it('should show deletion summary on successful deletion', () => {
-        fixture.detectChanges();
-        vi.spyOn(adminApi, 'deleteAllOutdatedAndUnusedExamRooms').mockReturnValue(of({ numberOfDeletedExamRooms: 4 } as ExamRoomDeletionSummary));
-        const deleteButton = fixture.debugElement.nativeElement.querySelector('#roomDataDeleteOutdatedAndUnused');
-
-        deleteButton.click();
-        fixture.detectChanges();
-
-        expect(component.hasDeletionInformation()).toBe(true);
-        expect(component.deletionInformation()).toBeDefined();
-        expect(component.deletionInformation()!.numberOfDeletedExamRooms).toBe(4);
-    });
-
-    describe('requests', () => {
-        let httpMock: HttpTestingController;
-
-        beforeEach(() => {
-            vi.restoreAllMocks();
-            httpMock = TestBed.inject(HttpTestingController);
+            const audimax = component.tableRows().find((row) => row.roomNumber === AUDIMAX.roomNumber)!;
+            expect(audimax.defaultCapacity).toBe(4);
+            expect(audimax.maxCapacity).toBe(9);
+            expect(audimax.shortName).toBe('MW 0001');
+            const smallRoom = component.tableRows().find((row) => row.roomNumber === SMALL_ROOM.roomNumber)!;
+            expect(smallRoom.defaultCapacity).toBeUndefined();
+            expect(component.summary()).toEqual({ rooms: 3, defaultCapacity: 5, maxCapacity: 13 });
+            expect(component.numberOfOldVersions()).toBe(3);
         });
 
-        afterEach(() => {
-            httpMock.verify();
+        it('sorts room numbers naturally and by capacity', () => {
+            expect(component.tableRows().map((row) => row.roomNumber)).toEqual(['2.01.002', '10.01.002', '5602.EG.001']);
+
+            component['onSort']({ field: 'maxCapacity', order: -1 });
+            expect(component.tableRows().map((row) => row.maxCapacity)).toEqual([9, 3, 1]);
+
+            component['onSort']({ field: 'defaultCapacity', order: 1 });
+            expect(component.tableRows()[0].roomNumber).toBe(SMALL_ROOM.roomNumber);
         });
 
-        it('should load the admin overview without query parameters', () => {
+        it('shows the seating plan of a room', () => {
+            adminExamRoomApi.getAdminExamRoomDetails.mockReturnValue(of(DETAILS));
+            const row = component.tableRows().find((tableRow) => tableRow.roomNumber === AUDIMAX.roomNumber)!;
+
+            component.openRoom(row);
+
+            expect(adminExamRoomApi.getAdminExamRoomDetails).toHaveBeenCalledWith(AUDIMAX.roomNumber);
+            expect(component.viewVisible()).toBe(true);
+            const plan = component.seatPlan()!;
+            expect(plan.numberOfSeats).toBe(5);
+            expect(plan.rows).toHaveLength(2);
+            expect(plan.counts).toEqual({ usable: 1, defect: 2, noTable: 1, wheelchair: 1 });
+            expect(plan.seatsByKind.defect).toEqual([{ row: 1, labels: ['2', '3'], labelList: '2, 3' }]);
+            expect(plan.seatsByKind.wheelchair).toEqual([{ row: 2, labels: ['1'], labelList: '1' }]);
+            expect(component.layouts().map((layout) => layout.name)).toEqual(['all', 'default', 'wide']);
+        });
+
+        it('reports a seating plan that cannot be loaded', () => {
+            adminExamRoomApi.getAdminExamRoomDetails.mockReturnValue(throwError(() => new Error('not found')));
+
+            component.openRoom(component.tableRows()[0]);
+
+            expect(component.roomDetailsFailed()).toBe(true);
+            expect(component.seatPlan()).toBeUndefined();
+        });
+
+        it('checks the selected files and saves them only when they are valid', () => {
+            const file = new File(['{}'], '5602.EG.001.json', { type: 'application/json' });
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(
+                of({
+                    rooms: [
+                        { fileName: '5602.EG.001.json', room: AUDIMAX, replacesExistingRoom: true },
+                        { fileName: 'new.json', room: OTHER_ROOM, replacesExistingRoom: false },
+                    ],
+                    errors: [],
+                }),
+            );
+            adminExamRoomApi.uploadExamRooms.mockReturnValue(of({ uploadedFileName: file.name, numberOfUploadedRooms: 2, uploadedRoomNames: [], numberOfReplacedRooms: 1 }));
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([file]));
+
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenCalledWith([file]);
+            expect(component.previewCounts()).toEqual({ count: 2, new: 1, replaced: 1 });
+            expect(component.canSave()).toBe(true);
+
+            component.saveImport();
+
+            expect(adminExamRoomApi.uploadExamRooms).toHaveBeenCalledWith([file]);
+            expect(component.importVisible()).toBe(false);
+            expect(component.message()).toEqual({
+                severity: 'success',
+                key: 'artemisApp.examRooms.management.importDialog.saved',
+                params: { files: file.name, rooms: 2, replaced: 1 },
+            });
+            expect(adminExamRoomApi.getAdminExamRoomOverview).toHaveBeenCalledTimes(2);
+        });
+
+        it('saves a preview whose empty list of problems the server left out', () => {
+            // The server serialises with NON_EMPTY, so a preview without problems has no "errors" property at all.
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(of({ rooms: [{ fileName: 'a.json', room: OTHER_ROOM }] } as unknown as ExamRoomImportPreview));
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([new File(['{}'], 'a.json')]));
             fixture.detectChanges();
-            const req = httpMock.expectOne('/api/exam/rooms/admin/overview');
-            expect(req.request.method).toBe('GET');
-            req.flush({ newestUniqueExamRooms: [{ roomNumber: 'R1', name: 'Room', building: 'B', numberOfSeats: 5, layoutStrategies: [] }] });
-            expect(component.numberOfAvailable()).toEqual({ examRooms: 1, examSeats: 5 });
+
+            expect(component.previewErrors()).toEqual([]);
+            expect(component.previewCounts()).toEqual({ count: 1, new: 1, replaced: 0 });
+            expect(component.canSave()).toBe(true);
         });
 
-        it('should send the course and exam id for the overview of an exam', () => {
-            TestBed.inject(ActivatedRoute).snapshot.queryParams = { courseId: '3', examId: '4' };
-            fixture.destroy();
-            fixture = TestBed.createComponent(ExamRoomsComponent);
+        it('shows only the problems of a preview whose empty list of rooms the server left out', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(
+                of({ errors: [{ fileName: 'b.json', errorKey: 'invalidJson', params: { roomNumber: 'b', details: 'x' } }] } as unknown as ExamRoomImportPreview),
+            );
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([new File(['{'], 'b.json')]));
             fixture.detectChanges();
-            const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/rooms/overview?courseId=3&examId=4' });
-            req.flush({ newestUniqueExamRooms: [] });
+
+            expect(document.querySelector('[data-testid="exam-room-import-errors"]')).not.toBeNull();
+            expect(document.querySelector('[data-testid="exam-room-import-preview"]')).toBeNull();
+            expect(component.canSave()).toBe(false);
         });
 
-        it('should upload the file as multipart form data and reload the overview', () => {
-            fixture.detectChanges();
-            httpMock.expectOne('/api/exam/rooms/admin/overview').flush({ newestUniqueExamRooms: [] });
-            const zipFile = new File(['content'], 'rooms.zip', { type: 'application/zip' });
-            setInputFiles(fixture.debugElement.nativeElement.querySelector('#roomDataFileSelect'), [zipFile]);
-            fixture.detectChanges();
-            fixture.debugElement.nativeElement.querySelector('#roomDataUpload').click();
+        it('shows rooms and rows whose empty lists the server left out', () => {
+            const roomWithoutLayouts = { roomNumber: '0.01', name: 'Empty', building: 'B1', numberOfSeats: 0 } as unknown as ExamRoom;
+            adminExamRoomApi.getAdminExamRoomOverview.mockReturnValue(of({ newestUniqueExamRooms: [roomWithoutLayouts] } as unknown as ExamRoomOverview));
+            component.loadOverview();
 
-            const req = httpMock.expectOne('/api/exam/rooms/admin/upload');
-            expect(req.request.method).toBe('POST');
-            expect(req.request.body instanceof FormData).toBe(true);
-            expect(req.request.body.get('file')).toBe(zipFile);
-            req.flush({ uploadedFileName: 'rooms.zip', numberOfUploadedRooms: 1, numberOfUploadedSeats: 30, uploadedRoomNames: ['Room'] });
+            const row = component.tableRows()[0];
+            expect(row.defaultCapacity).toBeUndefined();
+            expect(row.maxCapacity).toBe(0);
 
-            expect(component.uploadInformation()!.numberOfUploadedRooms).toBe(1);
-            httpMock.expectOne('/api/exam/rooms/admin/overview').flush({ newestUniqueExamRooms: [] });
+            adminExamRoomApi.getAdminExamRoomDetails.mockReturnValue(of({ ...roomWithoutLayouts, rows: [{ label: 'A', y: 0 }] } as unknown as ExamRoomDetails));
+            component.openRoom(row);
+
+            expect(component.seatPlan()?.rows).toHaveLength(1);
+            expect(component.seatPlan()?.numberOfSeats).toBe(0);
+            expect(component.layouts()).toEqual([]);
         });
 
-        it('should delete outdated rooms and reload the overview', () => {
+        it('adds files to the selection, lets a file with the same name take the place of the selected one and removes files', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(of({ rooms: [{ fileName: 'a.json', room: OTHER_ROOM }] }));
+            const first = new File(['{}'], '0.01.json');
+            const second = new File(['{}'], 'rooms.zip');
+            const sameRoomAgain = new File(['{ }'], '0.01.JSON');
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([first]));
+            component.onFilesSelected(fileSelection([second]));
+            expect(component.selectedFiles()).toEqual([first, second]);
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenLastCalledWith([first, second]);
+
+            // Selecting the same room again does not send it twice, so the server reports no duplicate and does not count it as replaced.
+            component.onFilesSelected(fileSelection([sameRoomAgain]));
+            expect(component.selectedFiles()).toEqual([second, sameRoomAgain]);
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenLastCalledWith([second, sameRoomAgain]);
+
+            component.removeFile(second);
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenLastCalledWith([sameRoomAgain]);
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenCalledTimes(4);
+
+            component.removeFile(sameRoomAgain);
+            expect(component.selectedFiles()).toEqual([]);
+            expect(component.importPreview()).toBeUndefined();
+            expect(component.canSave()).toBe(false);
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenCalledTimes(4);
+        });
+
+        it('ignores the result of a check that a closed dialog made obsolete', () => {
+            const pendingPreview = new Subject<ExamRoomImportPreview>();
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(pendingPreview);
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([new File(['{}'], 'a.json')]));
+            expect(component.isChecking()).toBe(true);
+
+            component.openImportDialog();
+            pendingPreview.next({ rooms: [{ fileName: 'a.json', room: OTHER_ROOM }], errors: [] });
+
+            expect(component.selectedFiles()).toEqual([]);
+            expect(component.importPreview()).toBeUndefined();
+            expect(component.isChecking()).toBe(false);
+        });
+
+        it('does not save files with problems', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(
+                of({
+                    rooms: [{ fileName: 'a.json', room: AUDIMAX, replacesExistingRoom: false }],
+                    errors: [{ fileName: 'b.json', errorKey: 'invalidJson', params: { roomNumber: 'b', details: 'Unrecognized field "seat"' } }],
+                }),
+            );
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([new File(['{}'], 'a.json'), new File(['{'], 'b.json')]));
             fixture.detectChanges();
-            httpMock.expectOne('/api/exam/rooms/admin/overview').flush({ newestUniqueExamRooms: [] });
-            fixture.debugElement.nativeElement.querySelector('#roomDataDeleteOutdatedAndUnused').click();
 
-            const req = httpMock.expectOne('/api/exam/rooms/admin/outdated-and-unused');
-            expect(req.request.method).toBe('DELETE');
-            req.flush({ numberOfDeletedExamRooms: 15 });
+            expect(component.canSave()).toBe(false);
+            component.saveImport();
+            expect(adminExamRoomApi.uploadExamRooms).not.toHaveBeenCalled();
+        });
 
-            expect(component.deletionInformation()!.numberOfDeletedExamRooms).toBe(15);
-            httpMock.expectOne('/api/exam/rooms/admin/overview').flush({ newestUniqueExamRooms: [] });
+        it('reports files that cannot be checked and ignores an empty selection', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(throwError(() => new Error('too large')));
+
+            component.onFilesSelected(fileSelection([]));
+            expect(adminExamRoomApi.previewExamRoomUpload).not.toHaveBeenCalled();
+
+            component.onFilesSelected(fileSelection([new File(['{}'], 'a.json')]));
+            expect(component.checkFailed()).toBe(true);
+            expect(component.canSave()).toBe(false);
+        });
+
+        it('keeps the import dialog open when saving fails', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(of({ rooms: [{ fileName: 'a.json', room: AUDIMAX }], errors: [] }));
+            adminExamRoomApi.uploadExamRooms.mockReturnValue(throwError(() => new Error('changed')));
+
+            component.openImportDialog();
+            component.onFilesSelected(fileSelection([new File(['{}'], 'a.json')]));
+            component.saveImport();
+
+            expect(component.importVisible()).toBe(true);
+            expect(component.isSaving()).toBe(false);
+        });
+
+        it('exports one room and all rooms under the file name the server sends', () => {
+            const download = vi.spyOn(downloadUtil, 'downloadFile').mockImplementation(() => {});
+            const roomFile = new Blob(['{}']);
+            const archive = new Blob(['zip']);
+            adminExamRoomApi.exportExamRoom.mockReturnValue(of(new HttpResponse({ body: roomFile, headers: new HttpHeaders({ filename: '5602.EG.001.json' }) })));
+            adminExamRoomApi.exportAllExamRooms.mockReturnValue(of(new HttpResponse({ body: archive })));
+
+            component.exportRoom(component.tableRows()[2]);
+            expect(adminExamRoomApi.exportExamRoom).toHaveBeenCalledWith(AUDIMAX.roomNumber);
+            expect(download).toHaveBeenCalledWith(roomFile, '5602.EG.001.json');
+
+            component.exportAllRooms();
+            expect(download).toHaveBeenCalledWith(archive, 'exam-rooms.zip');
+            expect(component.message()?.params).toEqual({ fileName: 'exam-rooms.zip' });
+        });
+
+        it('reports an export without content', () => {
+            const download = vi.spyOn(downloadUtil, 'downloadFile').mockImplementation(() => {});
+            adminExamRoomApi.exportAllExamRooms.mockReturnValue(of(new HttpResponse<Blob>({ body: null })));
+
+            component.exportAllRooms();
+
+            expect(download).not.toHaveBeenCalled();
+            expect(component.message()?.severity).toBe('error');
+        });
+
+        it('deletes a room after confirmation', () => {
+            adminExamRoomApi.deleteExamRoom.mockReturnValue(of({ numberOfDeletedExamRooms: 2 }));
+            const row = component.tableRows().find((tableRow) => tableRow.roomNumber === AUDIMAX.roomNumber)!;
+
+            component.confirmDeleteRoom(row);
+            expect(adminExamRoomApi.deleteExamRoom).not.toHaveBeenCalled();
+            confirmation!.accept();
+
+            expect(adminExamRoomApi.deleteExamRoom).toHaveBeenCalledWith(AUDIMAX.roomNumber);
+            expect(component.message()).toEqual({ severity: 'success', key: 'artemisApp.examRooms.management.deleteRoom.deleted', params: { name: 'Audimax' } });
+        });
+
+        it('does not offer to delete a room that an exam uses', () => {
+            const row = component.tableRows().find((tableRow) => tableRow.roomNumber === SMALL_ROOM.roomNumber)!;
+
+            component.confirmDeleteRoom(row);
+
+            expect(confirmation).toBeUndefined();
+        });
+
+        it('deletes old versions after confirmation', () => {
+            adminExamRoomApi.deleteAllOutdatedAndUnusedExamRooms.mockReturnValue(of({ numberOfDeletedExamRooms: 3 }));
+
+            component.confirmDeleteOldVersions();
+            confirmation!.accept();
+
+            expect(adminExamRoomApi.deleteAllOutdatedAndUnusedExamRooms).toHaveBeenCalledOnce();
+            expect(component.message()?.params).toEqual({ count: 3 });
+        });
+
+        it('shows the toolbar and the actions of each room', () => {
+            const element: HTMLElement = fixture.nativeElement;
+            expect(element.querySelector('[data-testid="exam-rooms-import"]')).not.toBeNull();
+            expect(element.querySelector('[data-testid="exam-rooms-export-all"]')).not.toBeNull();
+            expect(element.querySelectorAll('[data-testid^="exam-room-row-"]')).toHaveLength(3);
+        });
+    });
+
+    describe('as an administrator without rooms', () => {
+        beforeEach(async () => {
+            adminExamRoomApi.getAdminExamRoomOverview.mockReturnValue(of({ newestUniqueExamRooms: [], numberOfOutdatedAndUnusedVersions: 0 }));
+            await setUp({ admin: true });
+        });
+
+        it('shows the empty state and offers no deletion of old versions', () => {
+            const tableLayout = fixture.debugElement.query((element) => element.componentInstance instanceof TumAetUiTableLayoutComponent);
+            expect((tableLayout.componentInstance as TumAetUiTableLayoutComponent).empty()).toBe(true);
+            component.confirmDeleteOldVersions();
+            expect(confirmation).toBeUndefined();
+        });
+    });
+
+    describe('as an instructor', () => {
+        it('loads the rooms in the context of the exam', async () => {
+            examRoomApi.getExamRoomDetails.mockReturnValue(of(DETAILS));
+            await setUp({ admin: false, queryParams: { courseId: '1', examId: '2' } });
+
+            expect(examRoomApi.getExamRoomOverview).toHaveBeenCalledWith(1, 2);
+            expect(adminExamRoomApi.getAdminExamRoomOverview).not.toHaveBeenCalled();
+
+            component.openRoom(component.tableRows()[0]);
+            expect(examRoomApi.getExamRoomDetails).toHaveBeenCalledWith('2.01.002', 1, 2);
+            expect(fixture.nativeElement.querySelector('[data-testid="exam-rooms-import"]')).toBeNull();
+        });
+
+        it('cannot load the rooms without an exam', async () => {
+            await setUp({ admin: false, queryParams: { courseId: 'abc' } });
+
+            expect(examRoomApi.getExamRoomOverview).not.toHaveBeenCalled();
+            expect(component.loadFailed()).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="exam-rooms-load-error"]')).not.toBeNull();
+        });
+
+        it('reports rooms that cannot be loaded', async () => {
+            examRoomApi.getExamRoomOverview.mockReturnValue(throwError(() => new Error('forbidden')));
+            await setUp({ admin: false, queryParams: { courseId: '1', examId: '2' } });
+
+            expect(component.loadFailed()).toBe(true);
+            expect(component.isLoading()).toBe(false);
         });
     });
 });
+
+function fileSelection(files: File[]): Event {
+    const input = document.createElement('input');
+    input.type = 'file';
+    Object.defineProperty(input, 'files', { value: files });
+    return { target: input } as unknown as Event;
+}

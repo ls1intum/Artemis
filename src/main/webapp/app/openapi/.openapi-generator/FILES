@@ -485,10 +485,16 @@ model/exam-quiz-question.ts
 model/exam-reference.ts
 model/exam-registration-result.ts
 model/exam-room-deletion-summary.ts
+model/exam-room-details.ts
+model/exam-room-file-error.ts
 model/exam-room-for-attendance-checker.ts
 model/exam-room-for-distribution.ts
+model/exam-room-import-preview-room.ts
+model/exam-room-import-preview.ts
 model/exam-room-layout-strategy.ts
 model/exam-room-overview.ts
+model/exam-room-row.ts
+model/exam-room-seat.ts
 model/exam-room-upload-information.ts
 model/exam-room.ts
 model/exam-score-bucket.ts

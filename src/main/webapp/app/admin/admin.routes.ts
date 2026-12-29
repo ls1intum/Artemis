@@ -212,6 +212,13 @@ const childRoutes: Routes = [
         },
     },
     {
+        path: 'exam-rooms',
+        loadComponent: () => import('app/exam/manage/students/room-distribution/exam-rooms.component').then((m) => m.ExamRoomsComponent),
+        data: {
+            pageTitle: 'artemisApp.examRooms.management.title',
+        },
+    },
+    {
         path: 'course-requests',
         loadComponent: () => import('app/admin/course-requests/course-requests.component').then((m) => m.CourseRequestsComponent),
         data: {

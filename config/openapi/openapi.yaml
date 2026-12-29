@@ -5655,21 +5655,43 @@ paths:
   /api/exam/rooms/admin/upload:
     post:
       tags: [admin-exam-room-management]
-      operationId: AdminExamRoomManagement_uploadRoomZip
+      operationId: AdminExamRoomManagement_uploadExamRooms
       requestBody:
         content:
           multipart/form-data:
             schema:
               type: object
               properties:
-                file: {type: string, format: binary}
-              required: [file]
+                files:
+                  type: array
+                  items: {type: string, format: binary}
+              required: [files]
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamRoomUploadInformation'}
+  /api/exam/rooms/admin/upload/preview:
+    post:
+      tags: [admin-exam-room-management]
+      operationId: AdminExamRoomManagement_previewExamRoomUpload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items: {type: string, format: binary}
+              required: [files]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamRoomImportPreview'}
   /api/exam/courses/{courseId}/exams/{examId}/test-runs:
     get:
       tags: [student-exam]
@@ -11175,6 +11197,29 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/FileUploadExercise'}
+  /api/exam/rooms/room/{roomNumber}:
+    get:
+      tags: [exam-room-management]
+      operationId: ExamRoomManagement_getExamRoomDetails
+      parameters:
+      - name: roomNumber
+        in: path
+        required: true
+        schema: {type: string}
+      - name: courseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamRoomDetails'}
   /api/exam/rooms/overview:
     get:
       tags: [exam-room-management]
@@ -11194,16 +11239,70 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamRoomOverview'}
+  /api/exam/rooms/admin/room/{roomNumber}:
+    get:
+      tags: [admin-exam-room-management]
+      operationId: AdminExamRoomManagement_getAdminExamRoomDetails
+      parameters:
+      - name: roomNumber
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamRoomDetails'}
+    delete:
+      tags: [admin-exam-room-management]
+      operationId: AdminExamRoomManagement_deleteExamRoom
+      parameters:
+      - name: roomNumber
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamRoomDeletionSummary'}
+  /api/exam/rooms/admin/room/{roomNumber}/file:
+    get:
+      tags: [admin-exam-room-management]
+      operationId: AdminExamRoomManagement_exportExamRoom
+      parameters:
+      - name: roomNumber
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The JSON file of the room, named after the room number.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
   /api/exam/rooms/admin/overview:
     get:
       tags: [admin-exam-room-management]
-      operationId: AdminExamRoomManagement_getExamRoomOverview
+      operationId: AdminExamRoomManagement_getAdminExamRoomOverview
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamRoomOverview'}
+  /api/exam/rooms/admin/export:
+    get:
+      tags: [admin-exam-room-management]
+      operationId: AdminExamRoomManagement_exportAllExamRooms
+      responses:
+        '200':
+          description: A ZIP file with the JSON file of each room.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
   /api/exam/exams:
     get:
       tags: [exam]
@@ -20545,7 +20644,59 @@ components:
         uploadedRoomNames:
           type: array
           items: {type: string}
-      required: [uploadedFileName, uploadedRoomNames]
+        numberOfReplacedRooms: {type: integer, format: int32}
+      required: [numberOfReplacedRooms, numberOfUploadedRooms, numberOfUploadedSeats,
+        uploadedFileName, uploadedRoomNames]
+    ExamRoom:
+      type: object
+      properties:
+        roomNumber: {type: string}
+        alternativeRoomNumber: {type: string}
+        name: {type: string}
+        alternativeName: {type: string}
+        building: {type: string}
+        numberOfSeats: {type: integer, format: int32}
+        layoutStrategies:
+          type: array
+          items: {$ref: '#/components/schemas/ExamRoomLayoutStrategy'}
+          uniqueItems: true
+        numberOfExams: {type: integer, format: int64}
+      required: [building, name, numberOfExams, numberOfSeats, roomNumber]
+    ExamRoomFileError:
+      type: object
+      properties:
+        fileName: {type: string, minLength: 1}
+        errorKey: {type: string, minLength: 1}
+        params:
+          type: object
+          additionalProperties: {type: string}
+      required: [errorKey, fileName]
+    ExamRoomImportPreview:
+      type: object
+      properties:
+        rooms:
+          type: array
+          items: {$ref: '#/components/schemas/ExamRoomImportPreviewRoom'}
+        errors:
+          type: array
+          items: {$ref: '#/components/schemas/ExamRoomFileError'}
+    ExamRoomImportPreviewRoom:
+      type: object
+      properties:
+        fileName: {type: string, minLength: 1}
+        room: {$ref: '#/components/schemas/ExamRoom'}
+        replacesExistingRoom: {type: boolean}
+      required: [fileName, replacesExistingRoom, room]
+    ExamRoomLayoutStrategy:
+      type: object
+      properties:
+        name: {type: string}
+        type: {$ref: '#/components/schemas/LayoutStrategyType'}
+        capacity: {type: integer, format: int32}
+      required: [capacity, name, type]
+    LayoutStrategyType:
+      type: string
+      enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
     CreateTestRun:
       type: object
       properties:
@@ -23904,25 +24055,41 @@ components:
           items: {$ref: '#/components/schemas/FileUploadExercise'}
         numberOfPages: {type: integer, format: int32}
       required: [numberOfPages]
-    ExamRoom:
+    ExamRoomDetails:
       type: object
       properties:
-        roomNumber: {type: string}
-        name: {type: string}
-        building: {type: string}
-        numberOfSeats: {type: integer, format: int32}
+        roomNumber: {type: string, minLength: 1}
+        alternativeRoomNumber: {type: string}
+        name: {type: string, minLength: 1}
+        alternativeName: {type: string}
+        building: {type: string, minLength: 1}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/ExamRoomRow'}
         layoutStrategies:
           type: array
           items: {$ref: '#/components/schemas/ExamRoomLayoutStrategy'}
           uniqueItems: true
-      required: [building, name, numberOfSeats, roomNumber]
-    ExamRoomLayoutStrategy:
+      required: [building, name, roomNumber]
+    ExamRoomRow:
       type: object
       properties:
-        name: {type: string}
-        type: {$ref: '#/components/schemas/LayoutStrategyType'}
-        capacity: {type: integer, format: int32}
-      required: [capacity, name, type]
+        label: {type: string}
+        y: {type: number, format: double}
+        seats:
+          type: array
+          items: {$ref: '#/components/schemas/ExamRoomSeat'}
+      required: [y]
+    ExamRoomSeat:
+      type: object
+      properties:
+        label: {type: string}
+        condition: {$ref: '#/components/schemas/SeatCondition'}
+        x: {type: number, format: double}
+      required: [condition, x]
+    SeatCondition:
+      type: string
+      enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
     ExamRoomOverview:
       type: object
       properties:
@@ -23930,9 +24097,8 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamRoom'}
           uniqueItems: true
-    LayoutStrategyType:
-      type: string
-      enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
+        numberOfOutdatedAndUnusedVersions: {type: integer, format: int32}
+      required: [numberOfOutdatedAndUnusedVersions]
     ExamForImportList:
       type: object
       properties:
@@ -24803,9 +24969,6 @@ components:
         plannedLocation: {$ref: '#/components/schemas/ExamUserLocation'}
         actualLocation: {$ref: '#/components/schemas/ExamUserLocation'}
       required: [login, plannedLocation]
-    SeatCondition:
-      type: string
-      enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
     ExamForQuestionPool:
       type: object
       properties:

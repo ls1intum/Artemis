@@ -42,6 +42,21 @@ describe('AdminSidebarComponent', () => {
         expect(workerEntries()[0].testId).toBe('admin-ai-generation');
     });
 
+    it('offers exam room management only when the exam module is enabled', () => {
+        const examRoomEntries = () =>
+            component
+                .sidebarGroups()
+                .flatMap((group) => group.items)
+                .filter((item) => item.routerLink === '/admin/exam-rooms');
+        expect(examRoomEntries()).toHaveLength(0);
+
+        fixture.componentRef.setInput('examEnabled', true);
+        fixture.detectChanges();
+
+        expect(examRoomEntries()).toHaveLength(1);
+        expect(examRoomEntries()[0].testId).toBe('admin-exam-rooms');
+    });
+
     it('offers worker monitoring without Hyperion generation', () => {
         fixture.componentRef.setInput('aiWorkerEnabled', true);
         fixture.detectChanges();

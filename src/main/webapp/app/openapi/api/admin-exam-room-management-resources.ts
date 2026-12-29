@@ -14,6 +14,8 @@
  * @generated from OpenAPI specification
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
+import { Signal } from '@angular/core';
+import { ExamRoomDetails } from '../model/exam-room-details';
 import { ExamRoomOverview } from '../model/exam-room-overview';
 
 const BASE_PATH = '';
@@ -23,7 +25,52 @@ const BASE_PATH = '';
  *
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  */
-export function getExamRoomOverviewResource(): HttpResourceRef<ExamRoomOverview | undefined> {
+export function exportAllExamRoomsResource(): HttpResourceRef<Blob | undefined> {
+    return httpResource.blob(() => {
+        return `${BASE_PATH}/api/exam/rooms/admin/export`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param roomNumber
+ */
+export function exportExamRoomResource(roomNumber: Signal<string | undefined> | string): HttpResourceRef<Blob | undefined> {
+    return httpResource.blob(() => {
+        const roomNumberValue = typeof roomNumber === 'function' ? roomNumber() : roomNumber;
+        if (roomNumberValue === undefined) {
+            return undefined;
+        }
+        const roomNumberPath = encodeURIComponent(String(roomNumberValue));
+        return `${BASE_PATH}/api/exam/rooms/admin/room/${roomNumberPath}/file`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param roomNumber
+ */
+export function getAdminExamRoomDetailsResource(roomNumber: Signal<string | undefined> | string): HttpResourceRef<ExamRoomDetails | undefined> {
+    return httpResource<ExamRoomDetails>(() => {
+        const roomNumberValue = typeof roomNumber === 'function' ? roomNumber() : roomNumber;
+        if (roomNumberValue === undefined) {
+            return undefined;
+        }
+        const roomNumberPath = encodeURIComponent(String(roomNumberValue));
+        return `${BASE_PATH}/api/exam/rooms/admin/room/${roomNumberPath}`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ */
+export function getAdminExamRoomOverviewResource(): HttpResourceRef<ExamRoomOverview | undefined> {
     return httpResource<ExamRoomOverview>(() => {
         return `${BASE_PATH}/api/exam/rooms/admin/overview`;
     });

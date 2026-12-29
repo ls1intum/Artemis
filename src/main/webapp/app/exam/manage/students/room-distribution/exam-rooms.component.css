@@ -1,0 +1,22 @@
+/* A seat of the seating plan. Each kind differs in shape as well as colour, so that it does not depend on colour vision. */
+.seat {
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    background-color: var(--module-bg);
+}
+
+.seat-defect {
+    border-color: var(--danger);
+    background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger) calc(50% - 1px), var(--danger) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.seat-noTable {
+    border: 2px dashed var(--warning);
+}
+
+.seat-wheelchair {
+    border-color: var(--info);
+    border-radius: 50%;
+    background-color: var(--info);
+}

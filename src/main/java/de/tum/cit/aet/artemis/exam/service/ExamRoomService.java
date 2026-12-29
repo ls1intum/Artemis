@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.exam.service;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -8,8 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import jakarta.validation.constraints.NotBlank;
 
@@ -18,14 +15,12 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategy;
@@ -33,265 +28,91 @@ import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategyType;
 import de.tum.cit.aet.artemis.exam.domain.room.SeatCondition;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDeletionSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomFileErrorDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomImportPreviewDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomImportPreviewRoomDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomLayoutStrategyDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomOverviewDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomSeatDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomUploadInformationDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomUsageDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
+import de.tum.cit.aet.artemis.exam.service.ExamRoomFileService.ReadExamRoom;
+import de.tum.cit.aet.artemis.exam.service.ExamRoomFileService.ReadExamRoomFiles;
 
 /**
  * Service implementation for managing exam rooms.
+ * <p>
+ * Exam rooms are versioned by their room number: saving a room whose room number exists already adds a newer version, which replaces the older one everywhere rooms are
+ * listed or chosen. Older versions stay stored, so that exams that use them keep their seats, until {@link #deleteAllOutdatedAndUnusedExamRooms} deletes those that no exam uses.
  */
 @Conditional(ExamEnabled.class)
 @Lazy
 @Service
 public class ExamRoomService {
 
-    private static final String ENTITY_NAME = "examroomservice";
+    private static final String ENTITY_NAME = "examRoom";
 
     private final ExamRoomRepository examRoomRepository;
 
+    private final ExamRoomFileService examRoomFileService;
+
     private final JsonMapper objectMapper;
 
-    public ExamRoomService(ExamRoomRepository examRoomRepository, JsonMapper objectMapper) {
+    public ExamRoomService(ExamRoomRepository examRoomRepository, ExamRoomFileService examRoomFileService, JsonMapper objectMapper) {
         this.examRoomRepository = examRoomRepository;
+        this.examRoomFileService = examRoomFileService;
         this.objectMapper = objectMapper;
     }
 
-    /* Multiple records that will be used internally for Jackson deserialization */
-    private record ExamRoomInput(@JsonProperty("number") String alternativeNumber, String name, @JsonProperty("shortname") String alternativeName, String building,
-            List<RowInput> rows, Map<String, LayoutInput> layouts) {
-    }
+    /**
+     * Checks uploaded room files without saving anything.
+     *
+     * @param files JSON files of single rooms and ZIP files of such JSON files
+     * @return the rooms an import of the files would save, and the reasons why files do not follow the format
+     */
+    public ExamRoomImportPreviewDTO previewImport(List<MultipartFile> files) {
+        ReadExamRoomFiles readFiles = examRoomFileService.readRoomFiles(files);
+        Set<String> existingRoomNumbers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        existingRoomNumbers.addAll(examRoomRepository.findAllDistinctRoomNumbers());
 
-    /* The layout types are mutually exclusive: exactly one of the two properties is expected to be present */
-    private record LayoutInput(@JsonProperty("auto_layout") RelativeDistanceInput autoLayout, @JsonProperty("useable_seats") List<FixedSelectionSeatInput> useableSeats) {
-    }
-
-    private record RowInput(String label, List<SeatInput> seats) {
-    }
-
-    private record SeatInput(String label, @JsonProperty("flag") String condition, PositionInput position) {
-    }
-
-    private record PositionInput(double x, double y) {
+        List<ExamRoomImportPreviewRoomDTO> rooms = readFiles.rooms().stream().map(
+                readRoom -> new ExamRoomImportPreviewRoomDTO(readRoom.fileName(), toExamRoomDTO(readRoom.room(), 0), existingRoomNumbers.contains(readRoom.room().getRoomNumber())))
+                .toList();
+        return new ExamRoomImportPreviewDTO(rooms, readFiles.errors());
     }
 
     /**
-     * Looks through all JSON files contained in a given zip file (recursive search).
-     * Adds all exam rooms it could parse to the database.
-     * The exam rooms' primary room numbers are the filenames of the JSON files containing their data.
+     * Saves the rooms of uploaded room files. A room whose room number exists already is saved as a newer version that replaces the existing room; the older versions
+     * stay stored until {@link #deleteAllOutdatedAndUnusedExamRooms} deletes those that no exam uses. Nothing is saved if any file does not follow the format.
      *
-     * @param zipFile A zip file containing JSON files of exam room data.
-     * @return A small DTO that can be returned to the client, containing some metrics about the parsing process.
+     * @param files JSON files of single rooms and ZIP files of such JSON files
+     * @return a summary of the saved rooms
+     * @throws BadRequestAlertException for the first file that does not follow the format
      */
-    public ExamRoomUploadInformationDTO parseAndStoreExamRoomDataFromZipFile(MultipartFile zipFile) {
-        // We want to discard any duplicate rooms. Having duplicate rooms is only possible if you also nest the same
-        // .json file in one or more subfolders. Doing this is either a (malicious) mistake, or perhaps a backup file,
-        // and will thus raise an error, indicating the ambiguity.
-        Set<ExamRoom> examRooms = new TreeSet<>(Comparator.comparing(ExamRoom::getRoomNumber, String.CASE_INSENSITIVE_ORDER));
-
-        try (ZipInputStream zis = new ZipInputStream(zipFile.getInputStream())) {
-            ZipEntry entry;
-
-            while ((entry = zis.getNextEntry()) != null) {
-                String entryName = entry.getName();
-
-                // validate file type
-                if (entry.isDirectory() || !entryName.endsWith(".json")) {
-                    continue;
-                }
-
-                // extract the filename (= room number) : remove the folder path (if existent) and remove the trailing '.json'
-                int roomNumberStartIndex = entryName.lastIndexOf('/') + 1;
-                int roomNumberEndIndex = entryName.lastIndexOf(".json");
-                String roomNumber = FileUtil.sanitizeFilename(entryName.substring(roomNumberStartIndex, roomNumberEndIndex));
-                if (roomNumber.isBlank()) {
-                    throw new BadRequestAlertException("Invalid room file name: missing room number", ENTITY_NAME, "room.missingRoomNumber");
-                }
-
-                if (roomNumber.startsWith(".")) {
-                    // ignore hidden files, see https://github.com/ls1intum/Artemis/pull/11788#pullrequestreview-3606138410
-                    // (Mac can create hidden files with garbage data when creating zip archives)
-                    continue;
-                }
-
-                try {
-                    ExamRoomInput examRoomInput = objectMapper.readValue(zis.readAllBytes(), ExamRoomInput.class);
-
-                    ExamRoom examRoom = convertRoomNumberAndExamRoomInputToExamRoom(roomNumber, examRoomInput);
-                    if (examRooms.contains(examRoom)) {
-                        throw new BadRequestAlertException("Duplicate room number", ENTITY_NAME, "room.duplicateRooms", Map.of("roomNumber", roomNumber));
-                    }
-
-                    examRooms.add(examRoom);
-                }
-                finally {
-                    zis.closeEntry();
-                }
-            }
-
-        }
-        // Jackson 3 exceptions are unchecked and no longer extend IOException, so a malformed room file no longer
-        // arrives here on its own — without naming JacksonException the upload answers 500 instead of 400.
-        catch (IOException | JacksonException e) {
-            throw new BadRequestAlertException(e.getMessage(), ENTITY_NAME, "room.parseIoException");
+    public ExamRoomUploadInformationDTO importExamRoomFiles(List<MultipartFile> files) {
+        ReadExamRoomFiles readFiles = examRoomFileService.readRoomFiles(files);
+        if (!readFiles.errors().isEmpty()) {
+            ExamRoomFileErrorDTO error = readFiles.errors().getFirst();
+            Map<String, Object> params = Map.copyOf(error.params());
+            throw new BadRequestAlertException("Invalid exam room file " + error.fileName() + ": " + error.errorKey(), ENTITY_NAME, error.errorKey(), params);
         }
 
-        examRoomRepository.saveAll(examRooms);
+        List<ExamRoom> rooms = readFiles.rooms().stream().map(ReadExamRoom::room).toList();
+        Set<String> roomNumbers = rooms.stream().map(ExamRoom::getRoomNumber).collect(Collectors.toSet());
+        Set<String> existingRoomNumbers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        existingRoomNumbers.addAll(examRoomRepository.findAllDistinctRoomNumbers());
+        int numberOfReplacedRooms = (int) roomNumbers.stream().filter(existingRoomNumbers::contains).count();
 
-        return getExamRoomUploadInformationDTO(zipFile, examRooms);
-    }
+        examRoomRepository.saveAll(rooms);
 
-    /**
-     * Converts {@link ExamRoomInput}, which is automatically deserialized from Jackson,
-     * and together with {@code roomNumber} generate an {@link ExamRoom}.
-     *
-     * @param roomNumber    The roomNumber of the exam room we want to create.
-     * @param examRoomInput The Jackson parsed exam room input
-     * @return The ExamRoom as stored in the JSON room data.
-     */
-    private ExamRoom convertRoomNumberAndExamRoomInputToExamRoom(String roomNumber, ExamRoomInput examRoomInput) {
-        if (examRoomInput == null) {
-            throw new BadRequestAlertException("Malformed room JSON", ENTITY_NAME, "room.malformedJson", Map.of("roomNumber", roomNumber));
-        }
-
-        if (examRoomInput.name == null || examRoomInput.name.isBlank() || examRoomInput.building == null || examRoomInput.building.isBlank()) {
-            throw new BadRequestAlertException("Room name and building are required fields", ENTITY_NAME, "room.missingNameOrBuilding", Map.of("roomNumber", roomNumber));
-        }
-
-        ExamRoom room = extractSimpleExamRoomFields(roomNumber, examRoomInput);
-
-        return extractSeatsAndLayouts(room, examRoomInput);
-    }
-
-    private static ExamRoom extractSimpleExamRoomFields(String roomNumber, ExamRoomInput examRoomInput) {
-        ExamRoom room = new ExamRoom();
-        room.setRoomNumber(roomNumber);
-        final String alternativeRoomNumber = examRoomInput.alternativeNumber;
-        if (!room.getRoomNumber().equals(alternativeRoomNumber)) {
-            room.setAlternativeRoomNumber(alternativeRoomNumber);
-        }
-
-        room.setName(examRoomInput.name);
-        final String alternativeName = examRoomInput.alternativeName;
-        if (!room.getName().equals(alternativeName)) {
-            room.setAlternativeName(alternativeName);
-        }
-
-        room.setBuilding(examRoomInput.building);
-        return room;
-    }
-
-    private ExamRoom extractSeatsAndLayouts(ExamRoom room, ExamRoomInput examRoomInput) {
-        // It is imperative that the seats are parsed before the layout strategies are parsed, as the size calculation
-        // for relative layouts will only be done if the rooms have already been parsed
-        room.setSeats(convertRowInputsToExamSeatDTOs(examRoomInput.rows, room.getRoomNumber()));
-
-        room.setLayoutStrategies(convertLayoutInputsToLayoutStrategies(examRoomInput.layouts, room));
-        return room;
-    }
-
-    /**
-     * Converts {@link RowInput}s into {@link ExamSeatDTO}s
-     *
-     * @param rows The list of Jackson parsed row inputs
-     * @return The list of all exam seats it could convert from the {@code rows}
-     */
-    private static List<ExamSeatDTO> convertRowInputsToExamSeatDTOs(List<RowInput> rows, String roomNumber) {
-        if (rows == null) {
-            throw new BadRequestAlertException("Seats are missing", ENTITY_NAME, "room.missingSeats", Map.of("roomNumber", roomNumber));
-        }
-
-        List<ExamSeatDTO> seats = new ArrayList<>();
-
-        for (RowInput rowInput : rows) {
-            if (rowInput == null || rowInput.seats == null) {
-                throw new BadRequestAlertException("Malformed row: seats missing", ENTITY_NAME, "room.malformedRow", Map.of("roomNumber", roomNumber));
-            }
-
-            final String rowLabel = rowInput.label == null ? "" : rowInput.label;
-            for (SeatInput seatInput : rowInput.seats) {
-                if (seatInput == null || seatInput.position == null) {
-                    throw new BadRequestAlertException("Malformed seat: position missing", ENTITY_NAME, "room.malformedSeat", Map.of("roomNumber", roomNumber));
-                }
-
-                final String seatLabel = seatInput.label == null ? "" : seatInput.label;
-                final String seatName = rowLabel.isEmpty() ? seatLabel : (rowLabel + ", " + seatLabel);
-                SeatCondition seatCondition;
-                try {
-                    seatCondition = SeatCondition.seatConditionFromFlag(seatInput.condition);
-                }
-                catch (IllegalArgumentException e) {
-                    throw new BadRequestAlertException("Invalid seat condition", ENTITY_NAME, "room.invalidSeatCondition",
-                            Map.of("roomNumber", roomNumber, "seatCondition", seatInput.condition));
-                }
-                ExamSeatDTO seat = new ExamSeatDTO(seatName, seatCondition, seatInput.position.x, seatInput.position.y);
-
-                seats.add(seat);
-            }
-        }
-
-        return seats;
-    }
-
-    /**
-     * Converts {@code layoutNamesToLayoutInput} to {@link List<LayoutStrategy>},
-     * and associates each {@link LayoutStrategy} with the {@code room}.
-     * <p/>
-     * The parameters of a layout depend on the layout type, which is given by the single key of the layout input.
-     *
-     * @param layoutNamesToLayoutInput Mapping of layout names to the layout inputs
-     * @param room                     The exam room for which the parsed layout strategies are.
-     * @return A list of all layout strategies this room has to offer.
-     */
-    private List<LayoutStrategy> convertLayoutInputsToLayoutStrategies(Map<String, LayoutInput> layoutNamesToLayoutInput, ExamRoom room) {
-        if (layoutNamesToLayoutInput == null) {
-            throw new BadRequestAlertException("Couldn't parse room " + room.getRoomNumber() + " because the layouts are missing", ENTITY_NAME, "room.missingLayouts",
-                    Map.of("roomNumber", room.getRoomNumber()));
-        }
-
-        List<LayoutStrategy> layouts = new ArrayList<>();
-
-        layoutNamesToLayoutInput.forEach((layoutName, layoutInput) -> {
-            // We assume there's exactly one layout type, e.g., "auto_layout" or "useable_seats"
-            if (layoutInput == null || (layoutInput.autoLayout() == null) == (layoutInput.useableSeats() == null)) {
-                throw new BadRequestAlertException("Couldn't parse room " + room.getRoomNumber() + " because the layouts couldn't be converted", ENTITY_NAME,
-                        "room.malformedLayout", Map.of("roomNumber", room.getRoomNumber(), "layoutName", layoutName));
-            }
-
-            LayoutStrategy layoutStrategy = new LayoutStrategy();
-            layoutStrategy.setName(layoutName);
-            layoutStrategy.setExamRoom(room);
-
-            // pre-calculate the capacity
-            if (layoutInput.autoLayout() != null) {
-                layoutStrategy.setType(LayoutStrategyType.RELATIVE_DISTANCE);
-                layoutStrategy.setParametersJson(objectMapper.writeValueAsString(layoutInput.autoLayout()));
-                int capacity = getUsableSeatsRelativeDistance(room, layoutStrategy).size();
-                layoutStrategy.setCapacity(capacity);
-            }
-            else {
-                layoutStrategy.setType(LayoutStrategyType.FIXED_SELECTION);
-                layoutStrategy.setParametersJson(objectMapper.writeValueAsString(layoutInput.useableSeats()));
-                // We could just straight up use the size of the seats here, but by doing it like this we also ensure that the data will be parseable
-                int capacity = getUsableSeatsFixedSelection(room, layoutStrategy).size();
-                layoutStrategy.setCapacity(capacity);
-            }
-
-            layouts.add(layoutStrategy);
-        });
-
-        return layouts;
-    }
-
-    private static ExamRoomUploadInformationDTO getExamRoomUploadInformationDTO(MultipartFile zipFile, Set<ExamRoom> examRooms) {
-        String uploadedFileName = zipFile.getOriginalFilename();
-        int numberOfUploadedRooms = examRooms.size();
-        int numberOfUploadedSeats = examRooms.stream().mapToInt(room -> room.getSeats().size()).sum();
-        List<String> roomNames = examRooms.stream().map(ExamRoom::getName).toList();
-
-        return new ExamRoomUploadInformationDTO(uploadedFileName, numberOfUploadedRooms, numberOfUploadedSeats, roomNames);
+        String uploadedFileNames = String.join(", ", files.stream().map(MultipartFile::getOriginalFilename).toList());
+        int numberOfSeats = rooms.stream().mapToInt(room -> room.getSeats().size()).sum();
+        return new ExamRoomUploadInformationDTO(uploadedFileNames, rooms.size(), numberOfSeats, rooms.stream().map(ExamRoom::getName).toList(), numberOfReplacedRooms);
     }
 
     /**
@@ -301,13 +122,100 @@ public class ExamRoomService {
      */
     public ExamRoomOverviewDTO getExamRoomOverview() {
         final Set<ExamRoom> examRooms = examRoomRepository.findAllNewestExamRoomVersionsWithEagerLayoutStrategies();
+        final Map<String, Long> numberOfExamsByRoomNumber = examRoomRepository.countExamsByRoomNumber().stream()
+                .collect(Collectors.toMap(ExamRoomUsageDTO::roomNumber, ExamRoomUsageDTO::numberOfExams));
 
-        final Set<ExamRoomDTO> examRoomDTOS = examRooms.stream()
-                .map(examRoom -> new ExamRoomDTO(examRoom.getRoomNumber(), examRoom.getName(), examRoom.getBuilding(), examRoom.getSeats().size(),
-                        examRoom.getLayoutStrategies().stream().map(ls -> new ExamRoomLayoutStrategyDTO(ls.getName(), ls.getType(), ls.getCapacity())).collect(Collectors.toSet())))
+        final Set<ExamRoomDTO> examRoomDTOs = examRooms.stream().map(examRoom -> toExamRoomDTO(examRoom, numberOfExamsByRoomNumber.getOrDefault(examRoom.getRoomNumber(), 0L)))
                 .collect(Collectors.toSet());
 
-        return new ExamRoomOverviewDTO(examRoomDTOS);
+        return new ExamRoomOverviewDTO(examRoomDTOs, examRoomRepository.findAllIdsOfOutdatedAndUnusedExamRooms().size());
+    }
+
+    private static ExamRoomDTO toExamRoomDTO(ExamRoom examRoom, long numberOfExams) {
+        return new ExamRoomDTO(examRoom.getRoomNumber(), examRoom.getAlternativeRoomNumber(), examRoom.getName(), examRoom.getAlternativeName(), examRoom.getBuilding(),
+                examRoom.getSeats().size(), toLayoutStrategyDTOs(examRoom), numberOfExams);
+    }
+
+    private static Set<ExamRoomLayoutStrategyDTO> toLayoutStrategyDTOs(ExamRoom examRoom) {
+        return examRoom.getLayoutStrategies().stream().map(ls -> new ExamRoomLayoutStrategyDTO(ls.getName(), ls.getType(), ls.getCapacity())).collect(Collectors.toSet());
+    }
+
+    /**
+     * Finds the newest version of a room with its layouts.
+     *
+     * @param roomNumber the room number
+     * @return the newest version of the room
+     * @throws EntityNotFoundException if there is no room with this room number
+     */
+    private ExamRoom findNewestVersionElseThrow(String roomNumber) {
+        return examRoomRepository.findNewestVersionByRoomNumberWithLayoutStrategies(roomNumber).orElseThrow(() -> new EntityNotFoundException("Exam room", roomNumber));
+    }
+
+    /**
+     * Gets the seating plan and the layouts of the newest version of a room.
+     *
+     * @param roomNumber the room number
+     * @return the room with its rows of seats, from the front row to the back row
+     */
+    public ExamRoomDetailsDTO getExamRoomDetails(String roomNumber) {
+        ExamRoom room = findNewestVersionElseThrow(roomNumber);
+        List<ExamRoomRowDTO> rows = ExamRoomFileService.toRows(room).stream()
+                .map(row -> new ExamRoomRowDTO(row.label(), row.seats().getFirst().position().y(),
+                        row.seats().stream().map(seat -> new ExamRoomSeatDTO(seat.label(), SeatCondition.seatConditionFromFlag(seat.flag()), seat.position().x())).toList()))
+                .toList();
+        return new ExamRoomDetailsDTO(room.getRoomNumber(), room.getAlternativeRoomNumber(), room.getName(), room.getAlternativeName(), room.getBuilding(), rows,
+                toLayoutStrategyDTOs(room));
+    }
+
+    /**
+     * An exported room file or archive.
+     *
+     * @param fileName the name to save the file under
+     * @param content  the content of the file
+     */
+    public record ExportedFile(String fileName, byte[] content) {
+    }
+
+    /**
+     * Exports the newest version of a room as its room file, which can be imported again.
+     *
+     * @param roomNumber the room number
+     * @return the JSON file of the room
+     */
+    public ExportedFile exportExamRoom(String roomNumber) {
+        ExamRoom room = findNewestVersionElseThrow(roomNumber);
+        return new ExportedFile(ExamRoomFileService.fileNameOfRoom(room) + ".json", examRoomFileService.writeRoomFile(room));
+    }
+
+    /**
+     * Exports the newest version of every room as a ZIP file of room files, which can be imported again.
+     *
+     * @return the ZIP file
+     */
+    public ExportedFile exportAllExamRooms() {
+        return new ExportedFile("exam-rooms.zip", examRoomFileService.writeRoomArchive(examRoomRepository.findAllNewestExamRoomVersionsWithEagerLayoutStrategies()));
+    }
+
+    /**
+     * Deletes a room with all its versions. A room that an exam uses cannot be deleted, because the exam still refers to its seats.
+     *
+     * @param roomNumber the room number
+     * @return the number of deleted room versions
+     * @throws EntityNotFoundException  if there is no room with this room number
+     * @throws BadRequestAlertException if an exam uses a version of the room
+     */
+    public ExamRoomDeletionSummaryDTO deleteExamRoom(String roomNumber) {
+        Set<Long> ids = examRoomRepository.findAllIdsByRoomNumber(roomNumber);
+        if (ids.isEmpty()) {
+            throw new EntityNotFoundException("Exam room", roomNumber);
+        }
+        long numberOfExams = examRoomRepository.countExamsUsingRoomNumber(roomNumber);
+        if (numberOfExams > 0) {
+            throw new BadRequestAlertException("The exam room is used by an exam", ENTITY_NAME, "room.inUse",
+                    Map.of("roomNumber", roomNumber, "numberOfExams", String.valueOf(numberOfExams)));
+        }
+        examRoomRepository.deleteAllById(ids);
+        return new ExamRoomDeletionSummaryDTO(ids.size());
     }
 
     /**
@@ -392,10 +300,6 @@ public class ExamRoomService {
         return list.subList(0, numberOfIncludedElements);
     }
 
-    private record FixedSelectionSeatInput(@JsonProperty("row_index") int rowIndex, @JsonProperty("seat_index") int seatIndex,
-            @JsonProperty("aisle_adjacent") boolean aisleAdjacent) {
-    }
-
     /**
      * Calculates the seats that can be used for a given {@link ExamRoom} and {@link LayoutStrategyType#FIXED_SELECTION} {@link LayoutStrategy}
      *
@@ -404,9 +308,9 @@ public class ExamRoomService {
      * @return All seats that can be used given the layout, in ascending order
      */
     private List<ExamSeatDTO> getUsableSeatsFixedSelection(ExamRoom examRoom, LayoutStrategy layoutStrategy) {
-        List<FixedSelectionSeatInput> seatInputs;
+        List<ExamRoomFileFormat.FixedSeat> seatInputs;
         try {
-            seatInputs = objectMapper.readValue(layoutStrategy.getParametersJson(), new TypeReference<>() {
+            seatInputs = objectMapper.readValue(layoutStrategy.getParametersJson(), new TypeReference<List<ExamRoomFileFormat.FixedSeat>>() {
             });
         }
         catch (JacksonException e) {
@@ -440,9 +344,9 @@ public class ExamRoomService {
                 .map(entry -> entry.getValue().stream().sorted(Comparator.comparingDouble(ExamSeatDTO::xCoordinate)).toList()).toList();
     }
 
-    private static List<ExamSeatDTO> pickFixedSelectionSelectedSeats(List<FixedSelectionSeatInput> seatInputs, List<List<ExamSeatDTO>> sortedRows, String roomNumber) {
+    private static List<ExamSeatDTO> pickFixedSelectionSelectedSeats(List<ExamRoomFileFormat.FixedSeat> seatInputs, List<List<ExamSeatDTO>> sortedRows, String roomNumber) {
         List<ExamSeatDTO> selectedSeats = new ArrayList<>();
-        for (FixedSelectionSeatInput seatInput : seatInputs) {
+        for (ExamRoomFileFormat.FixedSeat seatInput : seatInputs) {
             final int rowIndex = seatInput.rowIndex();
             final int seatIndex = seatInput.seatIndex();
 
@@ -457,9 +361,6 @@ public class ExamRoomService {
         return selectedSeats;
     }
 
-    private record RelativeDistanceInput(@JsonProperty("first_row") int firstRow, @JsonProperty("xspace") double xSpace, @JsonProperty("yspace") double ySpace) {
-    }
-
     /**
      * Calculates the seats that can be used for a given {@link ExamRoom} and {@link LayoutStrategyType#RELATIVE_DISTANCE} {@link LayoutStrategy}
      *
@@ -468,18 +369,18 @@ public class ExamRoomService {
      * @return All seats that can be used given the layout, in ascending order
      */
     private List<ExamSeatDTO> getUsableSeatsRelativeDistance(ExamRoom examRoom, LayoutStrategy layoutStrategy) {
-        RelativeDistanceInput relativeDistanceInput;
+        ExamRoomFileFormat.RelativeDistance relativeDistanceInput;
         try {
-            relativeDistanceInput = objectMapper.readValue(layoutStrategy.getParametersJson(), RelativeDistanceInput.class);
+            relativeDistanceInput = objectMapper.readValue(layoutStrategy.getParametersJson(), ExamRoomFileFormat.RelativeDistance.class);
         }
         catch (JacksonException e) {
             throw new BadRequestAlertException("Invalid relative-distance layout parameters", ENTITY_NAME, "room.invalidLayout",
                     Map.of("layoutName", layoutStrategy.getName(), "roomNumber", examRoom.getRoomNumber()));
         }
 
-        final int firstRow = relativeDistanceInput.firstRow;
-        final double xSpace = relativeDistanceInput.xSpace;
-        final double ySpace = relativeDistanceInput.ySpace;
+        final int firstRow = relativeDistanceInput.firstRow();
+        final double xSpace = relativeDistanceInput.xspace();
+        final double ySpace = relativeDistanceInput.yspace();
 
         return getSortedSeatsWithRelativeDistanceFilters(examRoom, firstRow, xSpace, ySpace);
     }
@@ -495,7 +396,7 @@ public class ExamRoomService {
      * @param ySpace   Required spacing between rows (exclusive minimum - distances equal to this value are rejected)
      * @return Sorted list of this room's seats, respecting the given filters
      */
-    private static List<ExamSeatDTO> getSortedSeatsWithRelativeDistanceFilters(ExamRoom examRoom, int firstRow, double xSpace, double ySpace) {
+    public static List<ExamSeatDTO> getSortedSeatsWithRelativeDistanceFilters(ExamRoom examRoom, int firstRow, double xSpace, double ySpace) {
         List<List<ExamSeatDTO>> sortedRowsWithSortedSeats = getSortedRowsWithSortedSeats(examRoom, true);
 
         List<ExamSeatDTO> sortedSeatsAfterFirstRowFilter = applyFirstRowFilter(sortedRowsWithSortedSeats, firstRow);

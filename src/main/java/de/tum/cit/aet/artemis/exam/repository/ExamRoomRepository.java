@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exam.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,6 +18,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategy;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomUsageDTO;
 
 /**
  * Spring Data JPA repository for the {@link ExamRoom} entity.
@@ -46,30 +48,28 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
 
     /**
      * Finds and returns all IDs of outdated and unused exam rooms.
-     * An exam room is outdated if there exists a newer entry with the same room number.
-     * An exam room is unused if it isn't connected to any exam.
+     * An exam room is outdated if there exists a newer entry with the same room number, ordered by creation date and then by ID as in
+     * {@link #findAllIdsOfNewestExamRoomVersions}. An exam room is unused if it isn't connected to any exam.
      *
      * @return A collection of all outdated and unused exam rooms
      */
     @Query("""
-            WITH latestRooms AS (
-                SELECT
-                    roomNumber AS roomNumber,
-                    MAX(createdDate) AS maxCreatedDate
-                FROM ExamRoom
-                GROUP BY roomNumber
-                HAVING COUNT(*) > 1
-            )
-            SELECT examRoom.id
-            FROM ExamRoom examRoom
-                JOIN latestRooms latestRoom
-                ON examRoom.roomNumber = latestRoom.roomNumber
-                AND examRoom.createdDate < latestRoom.maxCreatedDate
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM ExamRoomExamAssignment erea
-                WHERE erea.examRoom.id = examRoom.id
-            )
+            SELECT er.id
+            FROM ExamRoom er
+            WHERE EXISTS (
+                    SELECT 1
+                    FROM ExamRoom newerVersion
+                    WHERE newerVersion.roomNumber = er.roomNumber
+                        AND (
+                            newerVersion.createdDate > er.createdDate
+                            OR (newerVersion.createdDate = er.createdDate AND newerVersion.id > er.id)
+                        )
+                )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM ExamRoomExamAssignment erea
+                    WHERE erea.examRoom.id = er.id
+                )
             """)
     Set<Long> findAllIdsOfOutdatedAndUnusedExamRooms();
 
@@ -187,6 +187,73 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
                 AND er.roomNumber = :roomNumber
             """)
     boolean existsByRoomNumberAndIsConnectedToExam(@Param("roomNumber") String roomNumber, @Param("examId") long examId);
+
+    /**
+     * @return the room numbers of all rooms
+     */
+    @Query("""
+            SELECT DISTINCT er.roomNumber
+            FROM ExamRoom er
+            """)
+    Set<String> findAllDistinctRoomNumbers();
+
+    /**
+     * @param roomNumber the room number
+     * @return the IDs of all versions of the room
+     */
+    @Query("""
+            SELECT er.id
+            FROM ExamRoom er
+            WHERE er.roomNumber = :roomNumber
+            """)
+    Set<Long> findAllIdsByRoomNumber(@Param("roomNumber") String roomNumber);
+
+    /**
+     * Counts for each room number the exams that use any version of the room. Room numbers that no exam uses are left out.
+     *
+     * @return the number of exams of each used room number
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.room.ExamRoomUsageDTO(er.roomNumber, COUNT(DISTINCT erea.exam.id))
+            FROM ExamRoomExamAssignment erea
+                JOIN erea.examRoom er
+            GROUP BY er.roomNumber
+            """)
+    List<ExamRoomUsageDTO> countExamsByRoomNumber();
+
+    /**
+     * @param roomNumber the room number
+     * @return the number of exams that use any version of the room
+     */
+    @Query("""
+            SELECT COUNT(DISTINCT erea.exam.id)
+            FROM ExamRoomExamAssignment erea
+            WHERE erea.examRoom.roomNumber = :roomNumber
+            """)
+    long countExamsUsingRoomNumber(@Param("roomNumber") String roomNumber);
+
+    /**
+     * Finds the newest version of a room, ordered by creation date and then by ID, with its layout strategies.
+     *
+     * @param roomNumber the room number
+     * @return the newest version of the room, or empty if there is no room with this room number
+     */
+    @Query("""
+            SELECT er
+            FROM ExamRoom er
+                LEFT JOIN FETCH er.layoutStrategies
+            WHERE er.roomNumber = :roomNumber
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM ExamRoom newerVersion
+                    WHERE newerVersion.roomNumber = er.roomNumber
+                        AND (
+                            newerVersion.createdDate > er.createdDate
+                            OR (newerVersion.createdDate = er.createdDate AND newerVersion.id > er.id)
+                        )
+                )
+            """)
+    Optional<ExamRoom> findNewestVersionByRoomNumberWithLayoutStrategies(@Param("roomNumber") String roomNumber);
 
     /**
      * Finds all newest versions of {@link ExamRoom}s with eagerly loaded {@link LayoutStrategy}s

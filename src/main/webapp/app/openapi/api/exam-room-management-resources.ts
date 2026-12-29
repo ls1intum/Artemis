@@ -15,10 +15,43 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { ExamRoomDetails } from '../model/exam-room-details';
 import { ExamRoomOverview } from '../model/exam-room-overview';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
+
+/**
+ * Query parameters for getExamRoomDetails
+ */
+export interface GetExamRoomDetailsParams {
+    courseId: number;
+    examId: number;
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param roomNumber
+ * @param params Optional signal containing query parameters
+ */
+export function getExamRoomDetailsResource(roomNumber: Signal<string | undefined> | string, params: Signal<GetExamRoomDetailsParams>): HttpResourceRef<ExamRoomDetails | undefined> {
+    return httpResource<ExamRoomDetails>(() => {
+        const roomNumberValue = typeof roomNumber === 'function' ? roomNumber() : roomNumber;
+        if (roomNumberValue === undefined) {
+            return undefined;
+        }
+        const roomNumberPath = encodeURIComponent(String(roomNumberValue));
+        const queryParams = params();
+        const searchParams = new URLSearchParams();
+        appendQueryParam(searchParams, 'courseId', queryParams.courseId);
+        appendQueryParam(searchParams, 'examId', queryParams.examId);
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/rooms/room/${roomNumberPath}${query}`;
+    });
+}
 
 /**
  * Query parameters for getExamRoomOverview

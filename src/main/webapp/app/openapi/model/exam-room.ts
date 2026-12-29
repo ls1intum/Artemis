@@ -12,8 +12,11 @@ import type { ExamRoomLayoutStrategy } from './exam-room-layout-strategy';
 
 export interface ExamRoom {
     roomNumber: string;
+    alternativeRoomNumber?: string;
     name: string;
+    alternativeName?: string;
     building: string;
     numberOfSeats: number;
     layoutStrategies?: Array<ExamRoomLayoutStrategy>;
+    numberOfExams: number;
 }

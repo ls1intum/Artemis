@@ -132,7 +132,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
         registerStudentsFillingRooms(exam);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
         request.post("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students", ids, HttpStatus.BAD_REQUEST);
@@ -169,7 +169,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void failedReplacementKeepsThePreviousRoomsAndSeats(@Autowired ExamRoomExamAssignmentRepository assignments) {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 3);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         var roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), roomIds, true, 0.0);
         var before = examUserRepository.findForAttendanceByExamId(exam1.getId());
@@ -191,7 +191,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
         registerStudentsFillingRooms(exam);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001", "0101.02.179"));
         request.postWithoutResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students", ids, HttpStatus.OK);
@@ -206,7 +206,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
         Exam exam = examUtilService.addExam(course);
         registerStudentsFillingRooms(exam);
 
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
         queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students?useOnlyDefaultLayouts=false", ids,
@@ -223,7 +223,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
         Exam exam = examUtilService.addExam(course);
         registerStudentsFillingRooms(exam);
 
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179"));
         request.postWithoutResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students?useOnlyDefaultLayouts=false", ids,
                 HttpStatus.BAD_REQUEST);
@@ -293,7 +293,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
     void testGetAttendanceCheckerInformationRegisteredStudentsWithAutomaticDistribution() throws Exception {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 10);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         List<Long> ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.0);
 
@@ -311,7 +311,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
     void testGetAttendanceCheckerInformationOmitsEmail() throws Exception {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 3);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         List<Long> ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.0);
         for (ExamUser examUser : examUserRepository.findAllByExamId(exam1.getId())) {
@@ -375,7 +375,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
     void testGetAttendanceCheckerInformationWithStudentsAssignedReturnAllRegisteredRooms() throws Exception {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 10);
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
         List<Long> ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.01.135", "0101.02.179", "0101.Z1.090", "5602.EG.001")).stream().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.0);
 
@@ -431,7 +431,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     private void uploadFourRoomsAndDistributeRegisteredStudentsInExam1() {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
         List<Long> ids = examRoomRepository.findAllNewestExamRoomVersions().stream().map(ExamRoom::getId).toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.1);
     }
@@ -477,7 +477,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetRoomDataForDistributionAsInstructorShouldBeAllowed() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
 
         request.get(roomsUrl(course1, exam1) + "/distribution-data", HttpStatus.OK, Set.class);
     }
@@ -502,7 +502,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetDistributionCapacitiesAsInstructorShouldBeAllowed() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         ExamRoom room = examRoomRepository.findAllNewestExamRoomVersions().stream().findFirst().orElseThrow();
 
         request.get(roomsUrl(course1, exam1) + "/distribution-capacities?reserveFactor=0.1&examRoomIds=" + room.getId(), HttpStatus.OK, ExamDistributionCapacityDTO.class);
@@ -523,7 +523,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
     void testGetSeatsInRoomAsEditorShouldBeForbidden() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         ExamRoom room = examRoomRepository.findAllNewestExamRoomVersions().stream().findFirst().orElseThrow();
 
         request.get(roomsUrl(course1, exam1) + "/" + room.getId() + "/seats", HttpStatus.FORBIDDEN, SeatsOfExamRoomDTO.class);
@@ -532,7 +532,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetSeatsInRoomAsInstructorShouldBeAllowed() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         ExamRoom room = examRoomRepository.findAllNewestExamRoomVersions().stream().findFirst().orElseThrow();
 
         request.get(roomsUrl(course1, exam1) + "/" + room.getId() + "/seats", HttpStatus.OK, SeatsOfExamRoomDTO.class);
@@ -541,7 +541,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetSeatsInRoomExamOfAnotherCourseShouldBeRejected() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         ExamRoom room = examRoomRepository.findAllNewestExamRoomVersions().stream().findFirst().orElseThrow();
         Course otherCourse = courseUtilService.addEmptyCourse();
         Exam otherExam = examUtilService.addExam(otherCourse);
@@ -552,7 +552,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetSeatsInRoom() throws Exception {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileRealisticScenario);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileRealisticScenario));
 
         for (ExamRoom room : examRoomRepository.findAllNewestExamRoomVersions()) {
             SeatsOfExamRoomDTO seatsOfRoom = request.get(roomsUrl(course1, exam1) + "/" + room.getId() + "/seats", HttpStatus.OK, SeatsOfExamRoomDTO.class);
