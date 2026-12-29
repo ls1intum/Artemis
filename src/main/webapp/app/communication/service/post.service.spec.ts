@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
@@ -54,10 +54,12 @@ describe('Post Service', () => {
             expect(onError).toHaveBeenCalledOnce();
         });
 
-        it('completes without a request while neither a conversation nor a plagiarism case is known', () => {
+        it('completes without a request or a list when the filter names neither a conversation nor a plagiarism case', () => {
+            const onNext = vi.fn();
             const onComplete = vi.fn();
-            service.getPosts(11, { searchText: 'hello' }).subscribe({ complete: onComplete });
+            service.getPosts(11, { searchText: 'hello' }).subscribe({ next: onNext, complete: onComplete });
             httpMock.expectNone(() => true);
+            expect(onNext).not.toHaveBeenCalled();
             expect(onComplete).toHaveBeenCalledOnce();
         });
 

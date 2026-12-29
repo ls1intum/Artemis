@@ -44,6 +44,13 @@ describe('AnswerPost Service', () => {
         expect(created?.creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
     });
 
+    it.each([undefined, {}])('reports an answer to the post %j as an error without a request', (post) => {
+        const onError = vi.fn();
+        service.create(11, { content: 'an answer', post }).subscribe({ error: onError });
+        httpMock.expectNone(() => true);
+        expect(onError).toHaveBeenCalledOnce();
+    });
+
     it('updates the text of an answer and whether it resolves the message', () => {
         let updated: AnswerPost | undefined;
         service.update(11, answer).subscribe((answerPost) => (updated = answerPost));

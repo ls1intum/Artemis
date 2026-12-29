@@ -1828,6 +1828,40 @@ describe('CommunicationService', () => {
         expect(communicationService['cachedPosts']).toContainEqual(expect.objectContaining({ id: createdPost.id, hasForwardedMessages: true }));
     });
 
+    describe('requests for forwarded messages', () => {
+        const forwardedMessagesUrl = '/api/communication/forwarded-messages';
+        let httpMock: HttpTestingController;
+
+        beforeEach(() => {
+            forwardedMessageCreateSpy.mockRestore();
+            httpMock = TestBed.inject(HttpTestingController);
+            communicationService.setCourse(course);
+            vi.spyOn(postService, 'create').mockReturnValue(of({ id: 31, content: newContent }));
+        });
+
+        it.each([
+            { isAnswer: false, sourceType: 'POST' },
+            { isAnswer: true, sourceType: 'ANSWER' },
+        ])('names the source as $sourceType and the created message as its destination', ({ isAnswer, sourceType }) => {
+            let result: ForwardedMessage[] | undefined;
+            communicationService.createForwardedMessages([{ id: 21 }], targetConversation, isAnswer, newContent).subscribe((res) => (result = res));
+
+            const req = httpMock.expectOne({ method: 'POST', url: forwardedMessagesUrl });
+            expect(req.request.body).toEqual({ sourceId: 21, sourceType, destinationPostId: 31 });
+            req.flush({ id: 41, sourceId: 21, sourceType, destinationPostId: 31 });
+            expect(result?.map((forwardedMessage) => forwardedMessage.id)).toEqual([41]);
+        });
+
+        it('hands a refused request to the caller', () => {
+            const onError = vi.fn();
+            communicationService.createForwardedMessages([{ id: 21 }], targetConversation, false, newContent).subscribe({ error: onError });
+            httpMock.expectOne(forwardedMessagesUrl).flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+
+            expect(onError).toHaveBeenCalledOnce();
+            expect(onError.mock.calls[0][0].status).toBe(403);
+        });
+    });
+
     it('should throw an error if course ID is not set before forwarding', () => {
         communicationService.setCourse(undefined);
         let errorThrown: Error | undefined;
