@@ -4781,7 +4781,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 StudentExamForConductionDTO.class);
 
         var target = studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(text.getId(), student1.getId()).orElseThrow();
-        assertThat(target.id()).isNotIn(originalId, otherId);
+        assertThat(target.id()).isEqualTo(originalId);
         assertThat(participation(firstExercise(response.exercises(), ExerciseType.TEXT)).base().id()).isEqualTo(target.id());
         assertThat(studentExamRepository.findWithStudentParticipationsById(first.getId()).orElseThrow().getStudentParticipations()).extracting(StudentParticipation::getId)
                 .containsExactly(target.id());

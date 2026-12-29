@@ -273,18 +273,23 @@ public class ParticipationService {
         if (exercise.isPracticeExamExercise()) {
             var prior = previousAttempts != null ? previousAttempts : studentParticipationRepository.findPracticeExamAttempts(List.of(exercise.getId()), participant.getId());
             var own = prior.stream().filter(previous -> studentExamId != null && studentExamId.equals(previous.practiceStudentExamId())).findFirst();
-            // Autosave targets the newest participation. If another attempt started in between, a completed setup of this attempt is superseded.
-            if (own.isPresent() && (!own.get().isAtLeastInitialized() || own.get().equals(prior.getFirst()))) {
+            if (own.isPresent()) {
                 participation = studentParticipationRepository.findByIdElseThrow(own.get().participationId());
                 if (participation.isAtLeastInitialized()) {
+                    if (!own.get().equals(prior.getFirst())) {
+                        // Autosave targets the newest participation. This attempt has not started yet, so make its prepared participation the newest again.
+                        participation.setInitializationState(InitializationState.INITIALIZED);
+                        participation.setInitializationDate(ZonedDateTime.now());
+                        studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(),
+                                participation.getInitializationDate());
+                    }
                     return participation;
                 }
                 participation.setExercise(exercise);
                 participationCreatedConcurrently = true;
             }
             else {
-                // The superseded participation keeps its student exam, which can create only one participation per exercise.
-                participation = createPracticeExamParticipation(exercise, participant, createInitialSubmission, testRun, own.isPresent() ? null : studentExamId, prior);
+                participation = createPracticeExamParticipation(exercise, participant, createInitialSubmission, testRun, studentExamId, prior);
                 if (!(exercise instanceof ProgrammingExercise)) {
                     return participation;
                 }
