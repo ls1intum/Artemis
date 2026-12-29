@@ -3,10 +3,12 @@ import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewLazyLoadEvent,
 import { buildDbQueryFromLazyEvent } from 'app/shared-ui/table-view/request-builder';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { PROFILE_LOCALCI } from 'app/app.constants';
-import { Subject, Subscription } from 'rxjs';
+import { Observable, Subject, Subscription } from 'rxjs';
+import { finalize } from 'rxjs/operators';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ParticipationService } from './participation.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ProgrammingExerciseGradingService } from 'app/programming/manage/services/programming-exercise-grading.service';
 import { ProgrammingSubmissionService } from 'app/programming/shared/services/programming-submission.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -32,6 +34,7 @@ import { faEraser } from '@fortawesome/free-solid-svg-icons/faEraser';
 import { faFilePowerpoint } from '@fortawesome/free-solid-svg-icons/faFilePowerpoint';
 import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
 import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil';
+import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
 import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
@@ -149,6 +152,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     private readonly alertService = inject(AlertService);
     private readonly exerciseService = inject(ExerciseService);
     private readonly programmingSubmissionService = inject(ProgrammingSubmissionService);
+    private readonly programmingExerciseGradingService = inject(ProgrammingExerciseGradingService);
     private readonly accountService = inject(AccountService);
     private readonly profileService = inject(ProfileService);
     private readonly gradeStepApi = inject(GradeStepApi);
@@ -157,6 +161,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     protected readonly faComment = faComment;
     protected readonly faChevronDown = faChevronDown;
     protected readonly faDownload = faDownload;
+    protected readonly faRedo = faRedo;
     protected readonly faSync = faSync;
     protected readonly faFolderOpen = faFolderOpen;
     protected readonly farFileCode = faFileCode;
@@ -197,6 +202,12 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     readonly hideParticipantInformation = computed(() => this.privacyService.isParticipantInformationHidden(this.exercise()));
     /** Only editors and instructors may open the editable student repository. */
     readonly canAccessLiveRepository = computed(() => !!this.exercise()?.isAtLeastEditor || !!this.exercise()?.isAtLeastInstructor);
+    /** Quiz exercises are re-evaluated on their own page, and only instructors may re-evaluate programming exercises. */
+    readonly canReEvaluate = computed(() => {
+        const exercise = this.exercise();
+        return exercise?.type !== ExerciseType.QUIZ && !!(exercise?.isAtLeastInstructor || (exercise?.isAtLeastEditor && exercise.type !== ExerciseType.PROGRAMMING));
+    });
+    readonly isReEvaluating = signal(false);
     readonly participations = signal<ParticipationManagementDTO[]>([]);
     readonly totalRows = signal(0);
     readonly isLoading = signal(false);
@@ -554,6 +565,26 @@ export class ParticipationComponent implements OnInit, OnDestroy {
      */
     refresh() {
         this.loadPage();
+    }
+
+    /** Calculates all scores again, for example after a re-evaluation could not update all of them. The alert service shows a failure. */
+    reEvaluate() {
+        const exercise = this.exercise()!;
+        const request: Observable<unknown> =
+            exercise.type === ExerciseType.PROGRAMMING ? this.programmingExerciseGradingService.reEvaluate(exercise.id!) : this.exerciseService.reEvaluate(exercise.id!);
+        this.isReEvaluating.set(true);
+        request
+            .pipe(
+                finalize(() => {
+                    this.isReEvaluating.set(false);
+                    // even an incomplete re-evaluation updates scores
+                    this.refresh();
+                }),
+            )
+            .subscribe({
+                next: () => this.alertService.success('artemisApp.participation.reEvaluateSuccessful'),
+                error: () => {},
+            });
     }
 
     getBuildPlanUrl(dto: ParticipationManagementDTO): string | undefined {

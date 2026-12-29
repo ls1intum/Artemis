@@ -3,8 +3,11 @@
         "participation": {
             "triggerOptions": "Trigger builds",
             "resetDisabled": "No filters selected",
-            "searchStudents": "Search: Smith, Jones",
-            "searchTeams": "Search: Team 1, Team 2",
+            "searchStudents": "Search: Smith, Jones or participation ID",
+            "searchTeams": "Search: Team 1, Team 2 or participation ID",
+            "reEvaluate": "Re-evaluate",
+            "reEvaluateTooltip": "Calculate all scores again from the existing feedback",
+            "reEvaluateSuccessful": "The scores were calculated again.",
             "onlineEditor": "Online editor",
             "home": {
                 "title": "Participation",

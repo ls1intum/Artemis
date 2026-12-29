@@ -59,6 +59,23 @@
                     </div>
                 </tumaet-ui-popover>
             }
+            @if (canReEvaluate()) {
+                <button
+                    type="button"
+                    tumAetUiButton
+                    size="small"
+                    severity="secondary"
+                    variant="outlined"
+                    data-testid="re-evaluate-button"
+                    [disabled]="isReEvaluating()"
+                    [tumAetUiTooltip]="'artemisApp.participation.reEvaluateTooltip' | artemisTranslate"
+                    [attr.aria-label]="'artemisApp.participation.reEvaluate' | artemisTranslate"
+                    (click)="reEvaluate()"
+                >
+                    <fa-icon [icon]="faRedo" [animation]="isReEvaluating() ? 'spin' : undefined" />
+                    <span class="hidden md:inline" jhiTranslate="artemisApp.participation.reEvaluate"></span>
+                </button>
+            }
             <button type="button" tumAetUiButton size="small" severity="secondary" (click)="refresh()" [attr.aria-label]="'artemisApp.exercise.refresh' | artemisTranslate">
                 <fa-icon [icon]="faSync" />
                 <span class="hidden md:inline" jhiTranslate="artemisApp.exercise.refresh"></span>

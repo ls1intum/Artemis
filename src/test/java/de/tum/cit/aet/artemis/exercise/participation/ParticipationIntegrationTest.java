@@ -3987,6 +3987,14 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         }
 
         @Test
+        void searchByParticipationIdsFindsExactlyTheseRows() throws Exception {
+            // the format in which a failed re-evaluation lists them
+            var listing = list(zuluParticipation.getId() + ", " + practiceOfStudent4.getId(), "All", "id", SortingOrder.ASCENDING);
+
+            assertThat(listing.ids()).containsExactly(zuluParticipation.getId(), practiceOfStudent4.getId());
+        }
+
+        @Test
         void searchWithoutAMatchIsEmpty() throws Exception {
             var listing = list("nonexistentparticipant", "All", "id", SortingOrder.ASCENDING);
 

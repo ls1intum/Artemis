@@ -19,6 +19,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { ParticipationManagementDTO } from 'app/exercise/participation/participation-management-dto.model';
 import dayjs from 'dayjs/esm';
 import { ProgrammingSubmissionService } from 'app/programming/shared/services/programming-submission.service';
+import { ProgrammingExerciseGradingService } from 'app/programming/manage/services/programming-exercise-grading.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { MockProgrammingSubmissionService } from 'test/helpers/mocks/service/mock-programming-submission.service';
@@ -786,6 +787,57 @@ describe('ParticipationComponent', () => {
 
             expect(searchSpy).toHaveBeenCalledOnce();
             expect(component.participations()).toEqual([sampleDto]);
+        });
+    });
+
+    describe('Re-evaluation', () => {
+        it.each([
+            ['an instructor of a text exercise', ExerciseType.TEXT, { isAtLeastInstructor: true }, true],
+            ['an editor of a text exercise', ExerciseType.TEXT, { isAtLeastEditor: true }, true],
+            ['a tutor of a text exercise', ExerciseType.TEXT, { isAtLeastTutor: true }, false],
+            ['an instructor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastInstructor: true }, true],
+            ['an editor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastEditor: true }, false],
+            ['an instructor of a quiz exercise', ExerciseType.QUIZ, { isAtLeastInstructor: true }, false],
+        ])('should be offered as the server allows it to %s', (_, type, access: Partial<Exercise>, expected) => {
+            component.exercise.set({ ...exercise, ...access, type });
+            expect(component.canReEvaluate()).toBe(expected);
+        });
+
+        it('should calculate the scores again and reload them', () => {
+            const reEvaluate = vi.spyOn(exerciseService, 'reEvaluate').mockReturnValue(of(undefined));
+            const search = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
+            const success = vi.spyOn(alertService, 'success');
+            component.onLazyLoad({ first: 0, rows: 50 });
+            search.mockClear();
+
+            component.reEvaluate();
+
+            expect(reEvaluate).toHaveBeenCalledWith(1);
+            expect(search).toHaveBeenCalledOnce();
+            expect(success).toHaveBeenCalledWith('artemisApp.participation.reEvaluateSuccessful');
+        });
+
+        it('should reload the scores and allow another attempt after a failure', () => {
+            vi.spyOn(exerciseService, 'reEvaluate').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            const search = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
+            const success = vi.spyOn(alertService, 'success');
+            component.onLazyLoad({ first: 0, rows: 50 });
+            search.mockClear();
+
+            component.reEvaluate();
+
+            expect(search).toHaveBeenCalledOnce();
+            expect(success).not.toHaveBeenCalled();
+            expect(component.isReEvaluating()).toBe(false);
+        });
+
+        it('should use the re-evaluation of programming exercises for them', () => {
+            const reEvaluate = vi.spyOn(TestBed.inject(ProgrammingExerciseGradingService), 'reEvaluate').mockReturnValue(of(3));
+            component.exercise.set({ ...exercise, type: ExerciseType.PROGRAMMING });
+
+            component.reEvaluate();
+
+            expect(reEvaluate).toHaveBeenCalledWith(1);
         });
     });
 

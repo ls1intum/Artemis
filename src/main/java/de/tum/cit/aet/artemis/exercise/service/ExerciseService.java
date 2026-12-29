@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.actuate.audit.AuditEvent;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.api.ExamLiveEventsApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
@@ -488,7 +490,7 @@ public class ExerciseService {
      * @param deleteFeedbackAfterGradingInstructionUpdate boolean flag that indicates whether the associated feedback should be deleted or not
      * @return the results that could not be re-calculated; all others are saved
      */
-    public List<Result> reEvaluateExercise(Exercise exercise, boolean deleteFeedbackAfterGradingInstructionUpdate) {
+    public List<Result> reEvaluateExercise(Exercise exercise, @Nullable Boolean deleteFeedbackAfterGradingInstructionUpdate) {
         Set<GradingCriterion> gradingCriteria = exercise.getGradingCriteria();
         // retrieve the feedback associated with the structured grading instructions
         List<Feedback> feedbackToBeUpdated = feedbackRepository.findFeedbackByExerciseGradingCriteria(gradingCriteria);
@@ -507,7 +509,10 @@ public class ExerciseService {
         }
         feedbackRepository.saveAll(feedbackToBeUpdated);
 
-        List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(deleteFeedbackAfterGradingInstructionUpdate, gradingInstructions, exercise);
+        // Delete the feedback before the scores are calculated, so that a result whose score cannot be updated now gets the right one when the calculation is repeated
+        List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(Boolean.TRUE.equals(deleteFeedbackAfterGradingInstructionUpdate),
+                gradingInstructions, exercise);
+        feedbackRepository.deleteAllByIdInBatch(feedbackToBeDeleted.stream().map(Feedback::getId).toList());
 
         // update the grading criteria to re-calculate the results considering the updated usage limits
         List<GradingCriterion> savedCriteria = gradingCriterionRepository.saveAll(exercise.getGradingCriteria());
@@ -516,8 +521,19 @@ public class ExerciseService {
         exercise.getGradingCriteria().clear();
         exercise.getGradingCriteria().addAll(savedCriteria);
 
+        return recalculateScores(exercise);
+    }
+
+    /**
+     * Calculates the scores of all results of the exercise from their stored feedback and the stored grading instructions. It can be repeated at any time.
+     * Results without a score that comes from feedback stay as they are: an external submission has the score the instructor entered, and AI feedback is no assessment.
+     *
+     * @param exercise the exercise with its course, or with its exam and the course of the exam
+     * @return the results that could not be re-calculated; all others are saved
+     */
+    public List<Result> recalculateScores(Exercise exercise) {
         // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
-        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId());
+        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId()).stream().filter(ExerciseService::hasScoreFromFeedback).toList();
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
         if (exercise instanceof ProgrammingExercise) {
@@ -533,18 +549,10 @@ public class ExerciseService {
         // re-calculate the results after updating the feedback
         for (Result result : results) {
             try {
-                if (!feedbackToBeDeleted.isEmpty()) {
-                    Set<Feedback> existingFeedback = result.getFeedbacks();
-                    if (!existingFeedback.isEmpty()) {
-                        feedbackToBeDeleted.forEach(existingFeedback::remove);
-                    }
-                    // first save the feedback (that is not yet in the database) to prevent null index exception
-                    List<Feedback> savedFeedback = feedbackRepository.saveFeedbacks(new ArrayList<>(existingFeedback));
-                    result.updateAllFeedbackItems(savedFeedback, exercise instanceof ProgrammingExercise);
-                }
-
                 if (!(exercise instanceof ProgrammingExercise programmingExercise)) {
-                    resultRepository.submitResult(result, exercise);
+                    // not submitted: an unfinished assessment stays a draft, and a finished one keeps its completion date
+                    resultRepository.calculateScoreFromFeedback(result, exercise);
+                    resultRepository.saveAssessmentWithFeedback(result);
                 }
                 else {
                     Map<Long, Double> pointsByTestCaseId;
@@ -571,6 +579,14 @@ public class ExerciseService {
             }
         }
         return failedResults;
+    }
+
+    private static boolean hasScoreFromFeedback(Result result) {
+        if (result.isAthenaBased()) {
+            return false;
+        }
+        boolean external = result.getSubmission() != null && result.getSubmission().getType() == SubmissionType.EXTERNAL;
+        return !external || result.getFeedbacks().stream().anyMatch(feedback -> feedback.getCredits() != null && feedback.getCredits() != 0);
     }
 
     /**

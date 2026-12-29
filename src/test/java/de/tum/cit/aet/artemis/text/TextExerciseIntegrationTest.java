@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
@@ -88,6 +89,7 @@ import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -101,6 +103,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ImportedExerciseAssertions;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
@@ -148,6 +151,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private ResultTestRepository resultRepository;
 
     @Autowired
     private TextExerciseService textExerciseService;
@@ -2275,6 +2281,79 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(updatedCriteria).hasSize(2);
         assertThat(updatedResults.getFirst().getScore()).isZero();
         assertThat(updatedResults.getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void repeatedReEvaluationRepairsAnOutdatedScore() throws Exception {
+        Result result = addAssessedResultWithInstruction(4);
+        ZonedDateTime completionDate = resultRepository.findByIdElseThrow(result.getId()).getCompletionDate();
+
+        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+
+        Result updated = resultRepository.findByIdElseThrow(result.getId());
+        assertThat(updated.getScore()).isEqualTo(80);
+        assertThat(updated.getCompletionDate()).isEqualTo(completionDate);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void repeatedReEvaluationKeepsDraftsExternalScoresAndAiFeedback() throws Exception {
+        Result draft = addAssessedResultWithInstruction(4);
+        draft.setCompletionDate(null);
+        resultRepository.save(draft);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + "student2");
+        var externalSubmission = ParticipationFactory.generateTextSubmission("", Language.ENGLISH, true);
+        externalSubmission.setType(SubmissionType.EXTERNAL);
+        var submission = participationUtilService.addSubmission(participation, externalSubmission);
+        Result external = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now(), submission, true, true, 70D);
+        Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission, true, true, 50D);
+
+        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+
+        assertThat(resultRepository.findByIdElseThrow(draft.getId()).getCompletionDate()).as("an unfinished assessment is not submitted").isNull();
+        assertThat(resultRepository.findByIdElseThrow(external.getId()).getScore()).as("the instructor entered this score").isEqualTo(70);
+        assertThat(resultRepository.findByIdElseThrow(aiFeedback.getId()).isSuccessful()).as("the AI feedback stays visible").isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void repeatedReEvaluationIsForbiddenForTutors() throws Exception {
+        request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluateWithTooLongGradingScaleChangesNothing() throws Exception {
+        Result result = addAssessedResultWithInstruction(4);
+        GradingInstruction instruction = textExercise.getGradingCriteria().iterator().next().getStructuredGradingInstructions().iterator().next();
+        instruction.setCredits(1);
+        instruction.setGradingScale("a".repeat(256));
+
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
+
+        assertThat(participationUtilService.getResultsForExercise(textExercise)).filteredOn(stored -> stored.getId().equals(result.getId())).singleElement()
+                .satisfies(stored -> assertThat(stored.getFeedbacks()).extracting(Feedback::getCredits).containsExactly(4D));
+    }
+
+    /** Adds a finished assessment whose feedback has the credits of a grading instruction, but whose stored score is outdated. */
+    private Result addAssessedResultWithInstruction(double credits) {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("test");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, 1, 0));
+        GradingInstruction instruction = criterion.getStructuredGradingInstructions().iterator().next();
+        instruction.setCredits(credits);
+        instruction.setUsageCount(0);
+        criterion.setExercise(textExercise);
+        textExercise.setGradingCriteria(new HashSet<>(Set.of(gradingCriterionRepository.save(criterion))));
+
+        var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + "student1");
+        var submission = participationUtilService.addSubmission(participation, ParticipationFactory.generateTextSubmission("test", Language.ENGLISH, true));
+        Result result = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now().minusDays(1), submission, false, true, 0D);
+        Feedback feedback = new Feedback().credits(credits);
+        feedback.setGradingInstruction(textExercise.getGradingCriteria().iterator().next().getStructuredGradingInstructions().iterator().next());
+        participationUtilService.addFeedbackToResult(feedback, result);
+        return result;
     }
 
     @Test
