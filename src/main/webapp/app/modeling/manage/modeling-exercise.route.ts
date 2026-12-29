@@ -9,7 +9,7 @@ import { ModelingExerciseResolver } from 'app/modeling/manage/services/modeling-
 export const routes: Routes = [
     modelingExerciseUpdateRoute('modeling-exercises/new'),
     modelingExerciseUpdateRoute('modeling-exercises/:exerciseId/edit'),
-    modelingExerciseUpdateRoute('modeling-exercises/:exerciseId/import', 'artemisApp.modelingExercise.home.importLabel'),
+    modelingExerciseUpdateRoute('modeling-exercises/:exerciseId/import', { pageTitle: 'artemisApp.modelingExercise.home.importLabel' }),
     {
         path: 'modeling-exercises/:exerciseId',
         loadComponent: () => import('./detail/modeling-exercise-detail.component').then((m) => m.ModelingExerciseDetailComponent),

@@ -8,7 +8,7 @@ import { CompetencyRelation } from 'app/openapi/model/competency-relation';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 
@@ -176,6 +176,24 @@ describe('CourseCompetencyRelationFormComponent', () => {
 
         expect(isLoadingSpy).toHaveBeenNthCalledWith(1, true);
         expect(isLoadingSpy).toHaveBeenNthCalledWith(2, false);
+    });
+
+    it.each([
+        ['create', 'createCompetencyRelation', 'createRelation'],
+        ['update', 'updateCompetencyRelation', 'updateRelation'],
+        ['delete', 'removeCompetencyRelation', 'deleteRelation'],
+    ] as const)('should not add a second message when the server gives the reason why it refused to %s a relation', async (_, request, action) => {
+        const refusal = new HttpErrorResponse({ status: 400, error: { title: 'No circular dependencies', message: 'error.competencyRelationCircular' } });
+        vi.spyOn(courseCompetencyApi, request).mockReturnValue(throwError(() => refusal));
+        const showsHttpErrorAlertSpy = vi.spyOn(alertService, 'showsHttpErrorAlert').mockReturnValue(true);
+        const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
+        fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
+        fixture.detectChanges();
+
+        await component[action]();
+
+        expect(showsHttpErrorAlertSpy).toHaveBeenCalledExactlyOnceWith(refusal);
+        expect(alertServiceErrorSpy).not.toHaveBeenCalled();
     });
 
     it('should show error when creating relation fails', async () => {

@@ -17,8 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
@@ -165,7 +165,7 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportLlmTokenUsage_containsPromptCacheColumns() throws IOException {
         Course course = courseUtilService.createCourse();
-        var request = new LLMRequest("gpt-6-luna", 1000, 20, "IRIS_CHAT_COURSE_MESSAGE", 900, 50, 0.000018);
+        var request = new LLMRequestDTO("gpt-6-luna", 1000, 20, "IRIS_CHAT_COURSE_MESSAGE", 900, 50, 0.000018);
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         List<String> errors = new ArrayList<>();
