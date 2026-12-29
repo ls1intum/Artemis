@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
-import { findActiveSection, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { getReadingPosition, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
 
 @Component({
     template: `<div class="page-scroll-layout__content">
@@ -14,20 +14,45 @@ import { findActiveSection, scrollToFormField, scrollToFormSection } from 'app/s
 })
 class ClosedFoldComponent {}
 
-describe('findActiveSection', () => {
-    const headings = [
-        { title: 'a', top: -300 },
-        { title: 'b', top: 90 },
-        { title: 'c', top: 400 },
-    ];
+describe('getReadingPosition', () => {
+    // Sections of 300, 700, 200, 300 and 500px, of which 800px are visible, so the page scrolls by up to 1200px.
+    const tops = [0, 300, 1000, 1200, 1500];
+    const page = { clientHeight: 800, scrollHeight: 2000 };
+    const positionAt = (scrollTop: number, sectionTops = tops) => getReadingPosition(sectionTops, { ...page, scrollTop });
 
-    it('takes the last section whose heading passed the top', () => expect(findActiveSection(headings, 60, false)).toBe('b'));
-    it('takes the first section before any heading passed', () => expect(findActiveSection([{ title: 'a', top: 500 }], 60, false)).toBe('a'));
-    it('takes the last section at the end of the page', () => expect(findActiveSection(headings, 60, true)).toBe('c'));
-    it('takes no section without headings', () => expect(findActiveSection([], 60, true)).toBeUndefined());
-    it('counts a heading as passed up to 48px below the top', () => {
-        expect(findActiveSection(headings, 42, false)).toBe('b');
-        expect(findActiveSection(headings, 41, false)).toBe('a');
+    it('counts the sections that passed the top and the part of the current one', () => {
+        expect(positionAt(0)).toBe(0);
+        expect(positionAt(150)).toBe(0.5);
+        expect(positionAt(300)).toBe(1);
+    });
+
+    it('reads faster near the end, where the last sections cannot reach the top', () => {
+        // The third section starts at 1000px, but 1000px are left to read then with 200px to scroll, so it is read from 867px.
+        expect(positionAt(860)).toBeLessThan(2);
+        expect(positionAt(867)).toBeCloseTo(2, 1);
+    });
+
+    it('is through with all sections at the end of the page', () => expect(positionAt(1200)).toBe(5));
+
+    it('starts a section although the browser stops a fraction of a pixel before it', () => expect(positionAt(299.5)).toBe(1));
+
+    it('assigns what is above the first section to it', () => expect(positionAt(150, [100, 300])).toBe(0.5));
+
+    it('reads the sections one after another without a jump, also those that cannot reach the top', () => {
+        const positions = Array.from({ length: 1201 }, (_, scrollTop) => positionAt(scrollTop));
+        const steps = positions.slice(1).map((position, index) => position - positions[index]);
+        expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+        // The shortest section has 200px and is read three times as fast at most. One pixel is the tolerance at its start.
+        expect(Math.max(...steps)).toBeLessThan((3 / 200) * 2.1);
+    });
+
+    it('spreads the sections evenly over a page that scrolls only a little', () => {
+        expect(getReadingPosition([0, 500], { clientHeight: 900, scrollHeight: 1000, scrollTop: 50 })).toBe(1);
+    });
+
+    it('is at the start of a page that is too short to scroll or has no sections', () => {
+        expect(getReadingPosition([0, 200], { clientHeight: 800, scrollHeight: 800, scrollTop: 0 })).toBe(0);
+        expect(positionAt(100, [])).toBe(0);
     });
 });
 
@@ -66,6 +91,15 @@ describe('scrollToFormSection', () => {
         expect(content.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 440, behavior: 'smooth' });
         expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
         expect(document.activeElement).toBe(heading);
+    });
+
+    it('jumps instead of scrolling smoothly for users who prefer less motion', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+        const { section } = renderSection(document.body);
+        section.scrollIntoView = vi.fn();
+        scrollToFormSection('some.section');
+        expect(section.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'start', inline: 'nearest' });
+        vi.unstubAllGlobals();
     });
 
     it('scrolls the section into view when the page has no scroll area', () => {

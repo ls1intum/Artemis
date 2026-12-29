@@ -1,5 +1,5 @@
-/** The distance below the top of the scroll area, in pixels, within which a heading counts as reached. It covers the padding of a section. */
-const PASSED_HEADING_OFFSET_PX = 48;
+/** Scrolls smoothly, except for users who asked their system for less motion. A script has to check this itself, the CSS of the page has no say in it. */
+const getScrollBehavior = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 
 /** Scrolls the page so that an element is at the top of its scroll area. */
 function scrollElementToTop(element: HTMLElement): void {
@@ -8,12 +8,12 @@ function scrollElementToTop(element: HTMLElement): void {
     const scrollContainer = element.closest<HTMLElement>('.page-scroll-layout__content') ?? document.getElementById('course-body-container');
     if (!scrollContainer) {
         // Fallback for future layout changes where the main scroll container might not exist.
-        element.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+        element.scrollIntoView({ behavior: getScrollBehavior(), block: 'start', inline: 'nearest' });
         return;
     }
     // Convert viewport coordinates into coordinates of the scrollable content to compute an exact scrollTop.
     const topInContent = element.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top + scrollContainer.scrollTop;
-    scrollContainer.scrollTo({ top: Math.max(0, topInContent), behavior: 'smooth' });
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent), behavior: getScrollBehavior() });
 }
 
 /**
@@ -86,24 +86,43 @@ function focusInTheMiddle(field: HTMLElement, focus: (field: HTMLElement) => voi
     focus(field);
     const scrollContainer = field.closest<HTMLElement>('.page-scroll-layout__content');
     if (!scrollContainer) {
-        field.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        field.scrollIntoView({ behavior: getScrollBehavior(), block: 'center', inline: 'nearest' });
         return;
     }
     const container = scrollContainer.getBoundingClientRect();
     const { top, height } = field.getBoundingClientRect();
     const topInContent = top - container.top + scrollContainer.scrollTop;
-    scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: 'smooth' });
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: getScrollBehavior() });
 }
 
+/** Near the end of the page a section is read up to this many times faster than it scrolls, see {@link getReadingPosition}. */
+const MAX_READING_SPEED = 3;
+
 /**
- * Finds the section that is being read: the last one whose heading reached the top of the scroll area.
- * @param headings the headings in the order of the page, with their position in the window
- * @param contentTop the position of the scroll area in the window
- * @param atEnd whether the page is scrolled to its end, where the last sections may be too short to reach the top
+ * Finds out how far a form is read: a section starts when it reaches the top of the scroll area and is read when the next one gets there.
+ * The last sections never get there, because the page ends before. So towards the end the reading speeds up just enough to be through with
+ * all of them when the page is.
+ * @param sectionTops the positions of the sections in the scrolled content, in the order of the page
+ * @param content the scroll area
+ * @returns the index of the section that is being read plus the part of it that is read; the number of sections at the end of the page
  */
-export function findActiveSection(headings: readonly { title: string; top: number }[], contentTop: number, atEnd: boolean): string | undefined {
-    if (atEnd) {
-        return headings.at(-1)?.title;
+export function getReadingPosition(
+    sectionTops: readonly number[],
+    { scrollTop, clientHeight, scrollHeight }: Pick<Element, 'scrollTop' | 'clientHeight' | 'scrollHeight'>,
+): number {
+    const end = scrollHeight - clientHeight;
+    // A page that is too short to scroll is at its start.
+    if (end < 1 || !sectionTops.length) {
+        return 0;
     }
-    return (headings.findLast((heading) => heading.top <= contentTop + PASSED_HEADING_OFFSET_PX) ?? headings[0])?.title;
+    const speed = Math.max(MAX_READING_SPEED, scrollHeight / end);
+    // What is above the first section belongs to it.
+    const stops = [0, ...sectionTops.slice(1), scrollHeight].map((top) => Math.min(top, end - (scrollHeight - top) / speed));
+    // The browser can stop a fraction of a pixel short of the start of a section.
+    const next = stops.findIndex((stop, index) => index > 0 && scrollTop < stop - 1);
+    if (next < 0) {
+        return sectionTops.length;
+    }
+    const start = stops[next - 1];
+    return next - 1 + Math.max(0, scrollTop - start) / (stops[next] - start);
 }

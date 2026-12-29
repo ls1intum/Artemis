@@ -1,6 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
@@ -28,7 +30,7 @@ class HostComponent {
     ]);
 }
 
-/** Every section is 400px high; the scroll area shows 600px and starts 100px below the top of the window. */
+/** Every section is 400px high; the scroll area shows 600px and starts 100px below the top of the window, so it scrolls by up to 1000px. */
 const SECTION_HEIGHT = 400;
 const VISIBLE_HEIGHT = 600;
 const CONTENT_TOP = 100;
@@ -36,16 +38,30 @@ const CONTENT_TOP = 100;
 describe('FormSectionNavigationComponent', () => {
     let fixture: ComponentFixture<HostComponent>;
     let content: HTMLElement;
+    /** Tells the component that the browser changed the size of something it watches. */
+    let resize: () => void;
+    let observed: Element[];
 
     beforeEach(async () => {
         TestBed.configureTestingModule({ imports: [HostComponent], providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
-        fixture = TestBed.createComponent(HostComponent);
         // jsdom has no "scrollend", so it would be treated like a browser that does not report the end of scrolling.
         vi.stubGlobal('onscrollend', null);
+        observed = [];
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                constructor(callback: () => void) {
+                    resize = callback;
+                }
+                observe = (element: Element) => observed.push(element);
+                disconnect = () => (observed = []);
+            },
+        );
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
             const page = this.parentElement?.closest('.page-scroll-layout__content');
             return { top: page ? CONTENT_TOP + Array.from(page.children).indexOf(this) * SECTION_HEIGHT - page.scrollTop : CONTENT_TOP } as DOMRect;
         });
+        fixture = TestBed.createComponent(HostComponent);
         fixture.detectChanges();
         content = fixture.nativeElement.querySelector('.page-scroll-layout__content');
         content.scrollTo = vi.fn();
@@ -63,7 +79,12 @@ describe('FormSectionNavigationComponent', () => {
         fixture.detectChanges();
         return Array.from(fixture.nativeElement.querySelectorAll(`[data-testid="${testId}"]`));
     };
-    const query = (testId: string) => queryAll(testId)[0];
+    const bar = (): HTMLElement => fixture.nativeElement.querySelector('.form-section-list');
+    /** How much of the line below each section is filled, as the stylesheet calculates it. */
+    const filled = () => {
+        const position = Number(queryAll('form-section-link')[0].closest('ul')!.style.getPropertyValue('--position'));
+        return queryAll('form-section-link').map((link) => Math.min(Math.max(position - Number(link.closest('li')!.style.getPropertyValue('--index')), 0), 1));
+    };
     const current = () => queryAll('form-section-link').flatMap((link, index) => (link.getAttribute('aria-current') === 'true' ? [index] : []));
     const scrollContentTo = (top: number) => {
         content.scrollTop = top;
@@ -79,7 +100,7 @@ describe('FormSectionNavigationComponent', () => {
     });
 
     it('shows a sign for complete and invalid sections only', () => {
-        expect(queryAll('form-section-link').map((link) => link.querySelectorAll('fa-icon').length)).toEqual([1, 1, 0, 1]);
+        expect(queryAll('form-section-link').map((link) => link.querySelectorAll('.form-section-link-status fa-icon').length)).toEqual([1, 1, 0, 1]);
     });
 
     it('highlights the section that is being read', () => {
@@ -94,6 +115,49 @@ describe('FormSectionNavigationComponent', () => {
         Object.defineProperty(content, 'scrollHeight', { value: VISIBLE_HEIGHT });
         content.dispatchEvent(new Event('scroll'));
         expect(current()).toEqual([0]);
+        expect(filled()).toEqual([0, 0, 0, 0]);
+    });
+
+    it('fills the line of a section in step with the scroll position', () => {
+        expect(filled()).toEqual([0, 0, 0, 0]);
+        scrollContentTo(SECTION_HEIGHT / 4);
+        expect(filled()).toEqual([0.25, 0, 0, 0]);
+        scrollContentTo(SECTION_HEIGHT);
+        expect(filled()).toEqual([1, 0, 0, 0]);
+        // Near the end the lines fill faster, because the last sections cannot reach the top.
+        scrollContentTo(SECTION_HEIGHT * 1.5);
+        expect(filled()).toEqual([1, expect.closeTo(0.6), 0, 0]);
+        scrollContentToEnd();
+        expect(filled()).toEqual([1, 1, 1, 1]);
+    });
+
+    it('fills the line again when the height of a section changes', () => {
+        scrollContentTo(SECTION_HEIGHT / 2);
+        expect(filled()[0]).toBe(0.5);
+        expect(observed).toEqual(expect.arrayContaining([bar(), content, document.getElementById('a')]));
+        vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+            return { top: this.id ? CONTENT_TOP + Array.from(content.children).indexOf(this) * 800 - content.scrollTop : CONTENT_TOP } as DOMRect;
+        });
+        Object.defineProperty(content, 'scrollHeight', { value: 3200 });
+        resize();
+        expect(filled()[0]).toBe(0.25);
+    });
+
+    it('shows the icons only, with the titles as tooltips, while the titles do not fit', () => {
+        const tooltips = () => fixture.debugElement.queryAll(By.directive(TumAetUiTooltipDirective)).map((element) => element.injector.get(TumAetUiTooltipDirective).content());
+        const width = vi.spyOn(bar(), 'scrollWidth', 'get').mockReturnValue(500);
+        vi.spyOn(bar(), 'clientWidth', 'get').mockReturnValue(400);
+        resize();
+        fixture.detectChanges();
+        expect(bar().classList).toContain('icons-only');
+        expect(tooltips()).toEqual(['a', 'b', 'c', 'd']);
+        // The title stays in the page as the name of the button.
+        expect(queryAll('form-section-link')[1].textContent).toContain('b');
+        width.mockReturnValue(400);
+        resize();
+        fixture.detectChanges();
+        expect(bar().classList).not.toContain('icons-only');
+        expect(tooltips()).toEqual([undefined, undefined, undefined, undefined]);
     });
 
     it('scrolls to a clicked section and moves the focus there', () => {
@@ -148,7 +212,7 @@ describe('FormSectionNavigationComponent', () => {
         fixture.componentInstance.sections.update((sections) => sections.filter((section) => section.title !== 'b'));
         fixture.detectChanges();
         expect(current()).toEqual([1]);
-        expect(query('form-section-link').textContent).toContain('a');
+        expect(queryAll('form-section-link')[0].textContent).toContain('a');
     });
 
     it('leaves a clicked section that disappears', () => {
@@ -158,37 +222,11 @@ describe('FormSectionNavigationComponent', () => {
         expect(current()).toEqual([0]);
     });
 
-    it('shows the current section and the number of sections to fix on the button', async () => {
-        expect(query('form-section-menu').textContent).toContain('a');
-        expect(query('form-section-menu').textContent).toContain('artemisApp.exercise.form.navigation.position');
-        expect(query('form-section-menu').textContent).toContain('artemisApp.exercise.form.navigation.toFix');
-        fixture.componentInstance.sections.set([{ title: 'a', valid: true }]);
-        await fixture.whenStable();
-        expect(query('form-section-menu').textContent).not.toContain('artemisApp.exercise.form.navigation.toFix');
-    });
-
-    it('opens the list from the button and closes it after a choice', () => {
-        query('form-section-menu').click();
-        expect(query('form-section-menu').getAttribute('aria-expanded')).toBe('true');
-        queryAll('form-section-link')[1].click();
-        expect(query('form-section-menu').getAttribute('aria-expanded')).toBe('false');
-    });
-
-    it('closes the list with Escape and with a click beside it', () => {
-        query('form-section-menu').click();
-        queryAll('form-section-link')[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        expect(query('form-section-menu').getAttribute('aria-expanded')).toBe('false');
-        expect(document.activeElement).toBe(query('form-section-menu'));
-        query('form-section-menu').click();
-        expect(query('form-section-menu').getAttribute('aria-expanded')).toBe('true');
-        content.click();
-        expect(query('form-section-menu').getAttribute('aria-expanded')).toBe('false');
-    });
-
     it('stops listening when it is destroyed', () => {
         const added = vi.spyOn(content, 'addEventListener');
         const removed = vi.spyOn(content, 'removeEventListener');
         fixture.destroy();
+        expect(observed).toEqual([]);
         expect(added).not.toHaveBeenCalled();
         expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown', 'scroll', 'scrollend', 'touchmove', 'wheel']);
     });

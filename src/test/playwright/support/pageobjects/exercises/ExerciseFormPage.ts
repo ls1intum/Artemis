@@ -34,17 +34,13 @@ export class ExerciseFormPage {
     }
 
     /**
-     * Opens a section through the navigation. Where the form is narrow, the navigation is a button that opens the list of sections.
-     * The page may still be scrolling afterwards, see {@link expectSectionInView}.
+     * Opens a section through the bar above the form. The page may still be scrolling afterwards, see {@link expectSectionInView}.
      */
     async openSection(name: string): Promise<void> {
-        const link = this.page.getByTestId('form-section-link').filter({ has: this.page.getByText(name, { exact: true }) });
-        await expect(link).toBeAttached();
-        const menu = this.page.getByTestId('form-section-menu');
-        if ((await menu.isVisible()) && (await menu.getAttribute('aria-expanded')) !== 'true') {
-            await menu.click();
-        }
-        await link.click();
+        await this.page
+            .getByTestId('form-section-link')
+            .filter({ has: this.page.getByText(name, { exact: true }) })
+            .click();
         await expect(this.getSectionHeading(name)).toBeFocused();
     }
 

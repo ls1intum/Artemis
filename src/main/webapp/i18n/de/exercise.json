@@ -401,9 +401,7 @@
                     "label": "Abschnitte",
                     "complete": "vollständig",
                     "needsAttention": "muss korrigiert werden",
-                    "empty": "leer",
-                    "position": "{{current}} von {{total}}",
-                    "toFix": "{{count}} zu korrigieren"
+                    "empty": "leer"
                 },
                 "sections": {
                     "general": "Allgemein",

@@ -136,10 +136,10 @@
 }
 
 /*
- * A form with sections: `form-page` holds the section navigation (`jhi-form-section-navigation`) and, beside it, the content, which
- * still is what scrolls. The navigation and every section are panels of their own on the background of the page, one divider apart.
- * Where the page is narrow, the navigation is a button above the content. The query is on the page, not the viewport, so it follows
- * the room beside the sidebar of the shell. A container cannot style itself, so only `form-page` and the elements in it can use it.
+ * A form with sections: `form-page` holds the bar with the sections (`jhi-form-section-navigation`) and, below it, the content, which
+ * still is what scrolls. The bar and every section are panels of their own on the background of the page, one divider apart.
+ * The container queries are on the page, not the viewport, so they follow the room beside the sidebar of the shell. A container cannot
+ * style itself, so only `form-page` and the elements in it can use it.
  */
 .page-scroll-layout:has(.form-page) {
     gap: var(--spacing-divider);
@@ -150,6 +150,7 @@
 .form-page {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--spacing-divider);
     min-height: 0;
 }
@@ -157,7 +158,6 @@
 /* A grid, because the items of a flexbox column would shrink instead of making the content scroll. */
 .form-page .page-scroll-layout__content {
     display: grid;
-    flex: 1 1 0;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--spacing-divider);
@@ -241,7 +241,7 @@ jhi-form-fold + jhi-form-fold {
 /*
  * Related fields of a form side by side. Every child is a field, or takes `display: contents` or `col-span-full`. A row has two fields, with
  * `form-fields-3` up to three where the page has the room. The fields of the General section are three to a row when
- * the name of a channel is one of them. The queries are on the page, as for the section navigation, and a narrow page has one field per row.
+ * the name of a channel is one of them. The queries are on the page, and a narrow page has one field per row.
  */
 .form-fields {
     display: grid;
@@ -283,17 +283,6 @@ jhi-form-fold + jhi-form-fold {
 @container form-page (max-width: 40rem) {
     .form-page-panel {
         padding-inline: 14px;
-    }
-}
-
-@container form-page (max-width: 56rem) {
-    .form-page {
-        flex-direction: column;
-    }
-
-    /* Its height, not its width, is what the column distributes, and outside of a card it is the height of the sections. */
-    .form-page .page-scroll-layout__content {
-        flex-basis: auto;
     }
 }
 
