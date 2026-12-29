@@ -364,7 +364,7 @@ public class CourseMaterialImportService {
     }
 
     /**
-     * Copies the fields that the course-material skeleton must carry itself onto the skeleton. Title and points have
+     * Copies the fields that the course-material skeleton must carry itself onto the skeleton. Title, points and mode have
      * non-null defaults on a fresh entity, so the import service cannot tell a skeleton default apart from an intended
      * value and would otherwise keep the default; the remaining content is taken from the source by the import service.
      *
@@ -377,12 +377,11 @@ public class CourseMaterialImportService {
         skeleton.setBonusPoints(source.getBonusPoints());
         skeleton.setIncludedInOverallScore(source.getIncludedInOverallScore());
         skeleton.setPresentationScoreEnabled(source.getPresentationScoreEnabled());
+        // The import services store the team size of the source only for a team exercise.
+        skeleton.setMode(source.getMode());
         // The skeleton has no grading criteria of its own; null asks the import service to deep-copy the source's (an
         // initialized empty collection would count as "the caller wants none", see ExerciseImportService#copyExerciseBasis).
         skeleton.setGradingCriteria(null);
-        // Note: mode is intentionally not copied here. A TEAM source would also need its team assignment configuration, which
-        // the course-material import does not read; preserving team mode + config for course-material import is left as a
-        // follow-up together with the plagiarism detection configuration of programming exercises.
     }
 
     /**
