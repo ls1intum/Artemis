@@ -159,3 +159,27 @@ func TestCleanupAfterPanic(t *testing.T) {
 		}
 	}
 }
+
+// The build log must tell students that they can simply try again, without the technical
+// reason. The agent gets the reason for its own log.
+func TestMessageAfterFailedCopy(t *testing.T) {
+	daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+		createRequest: reply(http.StatusCreated, `{"Id":"created"}`),
+		copyRequest:   reply(http.StatusInternalServerError, `{"message":"no space left on device"}`),
+	})
+	outcome := runner.Run(t.Context(), job, &Progress{})
+	if daemon.count(copyRequest) != 3 || daemon.count(removeRequest) != 1 {
+		t.Fatalf("unexpected requests: %v", daemon.requests)
+	}
+	if outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "no space left on device") {
+		t.Fatalf("the reason is lost: %v", outcome.Err)
+	}
+	var lines strings.Builder
+	for _, entry := range outcome.Logs {
+		lines.WriteString(entry.Log)
+	}
+	const message = "Build failed due to a temporary infrastructure issue while preparing the build environment. This is not caused by your code. Please try rerunning your build.\n"
+	if text := lines.String(); !strings.HasSuffix(text, message) || strings.Contains(text, "no space left") || strings.Contains(text, "Error while executing") {
+		t.Fatalf("wrong build log:\n%s", text)
+	}
+}

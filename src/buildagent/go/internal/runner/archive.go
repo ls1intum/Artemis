@@ -109,6 +109,10 @@ func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) err
 	return err
 }
 
+// errCopy marks a build whose repositories did not get into the container. Its script has not
+// run yet, so this says nothing about the code of the student.
+var errCopy = errors.New("copy repositories")
+
 // populate copies the repositories into the container and then to their directories. It
 // also writes the build script there. The id is the one of the container.
 func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, logs *buildLogs) error {
@@ -142,7 +146,7 @@ func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []re
 		return errors.Join(err, <-done)
 	})
 	if err != nil {
-		return fmt.Errorf("copy repositories: %w", err)
+		return fmt.Errorf("%w: %w", errCopy, err)
 	}
 	args := []string{"bash", "-ec", prepareScript, "prepare"}
 	for _, repo := range repos {

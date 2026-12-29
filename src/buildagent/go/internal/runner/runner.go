@@ -157,6 +157,9 @@ func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress
 	if outcome.Err == nil {
 		logs.line("Building and testing submission for repository %s and commit hash %s took %s for build job %s", job.RepositoryInfo.RepositoryName,
 			model.Value(outcome.Result.AssignmentRepoCommitHash), time.Since(start).Round(time.Millisecond), job.ID)
+	} else if ctx.Err() == nil && errors.Is(outcome.Err, errCopy) {
+		// The sentence of the Java agent. The technical reason is in the log of the agent.
+		logs.line("Build failed due to a temporary infrastructure issue while preparing the build environment. This is not caused by your code. Please try rerunning your build.")
 	} else if ctx.Err() == nil {
 		logs.line("Error while executing build job %s: %v", job.ID, outcome.Err)
 	}
