@@ -35,7 +35,7 @@ export class PostService {
 
     /**
      * gets the messages of the conversations in the filter, or the posts of the plagiarism case in the filter.
-     * A filter with neither has nothing to load yet, for example while the channel of an exercise is still loading, so it completes without a request.
+     * A filter with neither has nothing to load, so it completes without a request.
      * @param courseId
      * @param postContextFilter
      * @return the posts, with their total number in the X-Total-Count header

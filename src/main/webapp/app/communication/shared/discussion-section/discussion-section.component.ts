@@ -285,13 +285,14 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
     }
 
     /**
-     * Fetches this page with request-scoped completion. Live publications cannot unlock pagination, and superseded
+     * Fetches this page with request-scoped completion. Without a channel the section stays in its loading state, because a message could not be sent yet.
+     * {@link setChannel} loads the posts when the channel arrives. Live publications cannot unlock pagination, and superseded
      * completions cannot change a newer context. Restore the last applied page when no response was applied.
      * @param forceUpdate whether to replace the context rather than append a page
      * @param previousPage the last applied one-based page; zero means the initial context has not loaded
      */
     public fetchPosts(forceUpdate = false, previousPage = forceUpdate ? 0 : this.page): void {
-        if (!this.currentPostContextFilter || (this.isFetchingPosts && !forceUpdate)) return;
+        if (!this.channel()?.id || !this.currentPostContextFilter || (this.isFetchingPosts && !forceUpdate)) return;
         if (forceUpdate) this.clearPageScroll();
         const requestId = ++this.postRequestId;
         this.isFetchingPosts = true;
