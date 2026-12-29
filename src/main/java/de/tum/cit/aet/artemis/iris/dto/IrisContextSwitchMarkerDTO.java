@@ -1,9 +1,11 @@
-package de.tum.cit.aet.artemis.iris.domain.message;
+package de.tum.cit.aet.artemis.iris.dto;
 
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.iris.domain.message.IrisContextSwitchTransition;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 
 /**
@@ -19,19 +21,19 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
  * @param name       the target entity's title; empty for REMOVED or when it cannot be resolved
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisContextSwitchMarker(IrisContextSwitchTransition transition, @Nullable IrisChatMode entityMode, @Nullable Long entityId, String name) {
+public record IrisContextSwitchMarkerDTO(IrisContextSwitchTransition transition, @Nullable IrisChatMode entityMode, @Nullable Long entityId, String name) {
 
     /**
      * Builds the marker for a context switch. {@code previousMode} only distinguishes ADDED (entering an entity from the
      * course chat) from CHANGED (swapping one entity for another); a switch back to the course chat yields REMOVED.
      */
-    public static IrisContextSwitchMarker forSwitch(IrisChatMode previousMode, IrisChatMode newMode, long newEntityId, String newEntityName) {
+    public static IrisContextSwitchMarkerDTO forSwitch(IrisChatMode previousMode, IrisChatMode newMode, long newEntityId, String newEntityName) {
         if (newMode == IrisChatMode.COURSE_CHAT) {
-            return new IrisContextSwitchMarker(IrisContextSwitchTransition.REMOVED, null, null, "");
+            return new IrisContextSwitchMarkerDTO(IrisContextSwitchTransition.REMOVED, null, null, "");
         }
         if (previousMode == IrisChatMode.COURSE_CHAT) {
-            return new IrisContextSwitchMarker(IrisContextSwitchTransition.ADDED, newMode, newEntityId, newEntityName);
+            return new IrisContextSwitchMarkerDTO(IrisContextSwitchTransition.ADDED, newMode, newEntityId, newEntityName);
         }
-        return new IrisContextSwitchMarker(IrisContextSwitchTransition.CHANGED, newMode, newEntityId, newEntityName);
+        return new IrisContextSwitchMarkerDTO(IrisContextSwitchTransition.CHANGED, newMode, newEntityId, newEntityName);
     }
 }

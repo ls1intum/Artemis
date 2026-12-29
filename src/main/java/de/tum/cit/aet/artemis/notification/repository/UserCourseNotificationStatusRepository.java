@@ -26,6 +26,23 @@ import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusTy
 public interface UserCourseNotificationStatusRepository extends ArtemisJpaRepository<UserCourseNotificationStatus, Long> {
 
     /**
+     * Creates an unseen status of a new notification for each of the given users.
+     *
+     * @param courseNotificationId the ID of the notification
+     * @param userIds              the IDs of the users who receive the notification
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            INSERT INTO UserCourseNotificationStatus (courseNotification, user, status)
+            SELECT notification, user, de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType.UNSEEN
+            FROM CourseNotification notification, User user
+            WHERE notification.id = :courseNotificationId
+                AND user.id IN :userIds
+            """)
+    void insertUnseenForUsers(@Param("courseNotificationId") long courseNotificationId, @Param("userIds") Set<Long> userIds);
+
+    /**
      * Updates the status of multiple user course notifications for a specific user.
      *
      * @param courseNotificationIds the list of course notification IDs to update

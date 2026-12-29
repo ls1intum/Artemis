@@ -19,6 +19,8 @@ import { CustomExerciseCategoryBadgeComponent } from 'app/exercise/exercise-cate
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
+import enFaq from '../../../i18n/en/faq.json';
+import deFaq from '../../../i18n/de/faq.json';
 
 function createFaq(id: number, category: string, color: string): Faq {
     const faq = new Faq();
@@ -283,6 +285,46 @@ describe('FaqComponent', () => {
             expect.objectContaining({ id: faq1.id, faqState: FaqState.ACCEPTED, questionTitle: faq1.questionTitle }),
         );
         expect(faq1.faqState).toEqual(FaqState.PROPOSED);
+    });
+
+    it('offers the FAQ for acceptance again when the server refuses the change', async () => {
+        const response = new Subject<HttpResponse<Faq>>();
+        vi.spyOn(faqService, 'update').mockReturnValue(response);
+        const dialogError = vi.fn();
+        faqComponent.dialogError$.subscribe(dialogError);
+        faqComponentFixture.detectChanges();
+        faqComponent.isAtLeastInstructor.set(true);
+        await faqComponentFixture.whenStable();
+        const acceptButton = () => faqComponentFixture.nativeElement.querySelector('#faq-2 [aria-label="artemisApp.faq.home.accept"]') as HTMLButtonElement | null;
+
+        acceptButton()!.click();
+        await faqComponentFixture.whenStable();
+        expect(acceptButton()).toBeNull();
+
+        response.error(new HttpErrorResponse({ status: 400, error: { fieldErrors: [{ objectName: 'updateFaq', field: 'questionAnswer', message: 'NotBlank' }] } }));
+        await faqComponentFixture.whenStable();
+        expect(acceptButton()).not.toBeNull();
+        // The technical HTTP text belongs neither into the page nor into the delete dialog.
+        expect(dialogError).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused change that the global error alert leaves out', () => {
+        vi.spyOn(faqService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+        alertServiceStub = vi.spyOn(alertService, 'error');
+        faqComponentFixture.detectChanges();
+        faqComponent.acceptProposedFaq(courseId, faq1);
+        expect(alertServiceStub).toHaveBeenCalledExactlyOnceWith('error.http.404');
+    });
+
+    // The alert for a refused request looks up the field as artemisApp.<DTO name without its suffix>.<field>.
+    it.each([
+        { language: 'en', translations: enFaq.artemisApp },
+        { language: 'de', translations: deFaq.artemisApp },
+    ])('has a name for each text field the server can refuse in $language', ({ translations }) => {
+        for (const fields of [translations.createFaq, translations.updateFaq]) {
+            expect(fields.questionTitle).toBeTruthy();
+            expect(fields.questionAnswer).toBeTruthy();
+        }
     });
 
     it('reloads FAQs and categories after import', () => {

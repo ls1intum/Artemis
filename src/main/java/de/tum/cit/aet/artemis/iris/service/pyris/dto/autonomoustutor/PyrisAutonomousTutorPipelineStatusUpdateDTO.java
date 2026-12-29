@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 
@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisAutonomousTutorPipelineStatusUpdateDTO(@Nullable String result, boolean shouldPostDirectly, @Nullable Double confidence, PyrisRunState runState,
-        @Nullable PyrisStatusErrorDTO error, @NonNull List<LLMRequest> tokens) {
+        @Nullable PyrisStatusErrorDTO error, @NonNull List<LLMRequestDTO> tokens) {
 
     public PyrisAutonomousTutorPipelineStatusUpdateDTO {
         tokens = tokens != null ? tokens : List.of();
