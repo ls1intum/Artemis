@@ -120,7 +120,7 @@ export class SubmissionService {
     getTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
         return this.submissionApi.getTestRunSubmissionsForAssessment(exerciseId).pipe(
             // The dashboard reads the submissions of every exercise type and correction round from a response.
-            map((dtos) => new HttpResponse({ body: dtos.map((dto) => this.convertSubmissionFromServer(submissionFromResponse(dto))) })),
+            map((dtos) => new HttpResponse({ body: dtos.map(submissionFromResponse) })),
         );
     }
 

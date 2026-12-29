@@ -23,6 +23,7 @@ import { DetailedSubmission } from 'app/openapi/model/detailed-submission';
 import { ParticipantUser } from 'app/openapi/model/participant-user';
 import { SubmissionResponse } from 'app/openapi/model/submission-response';
 import { SubmissionWithComplaint } from 'app/openapi/model/submission-with-complaint';
+import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
 
 describe('Submission Service', () => {
@@ -127,10 +128,28 @@ describe('Submission Service', () => {
         expect(found.participation!.exercise!.dueDate).toEqual(dayjs('2022-02-02T18:00:00Z'));
     });
 
+    it('should keep the team of a participation with its members', () => {
+        const dto: DetailedSubmission = {
+            id: 1,
+            submissionExerciseType: 'text',
+            participation: { id: 187, type: 'student', testRun: false, attempt: 0, team: { id: 6, name: 'Team Rocket', shortName: 'rocket', students: [user(5, 'Student')] } },
+        };
+        let submissions: Submission[] = [];
+
+        service.findAllSubmissionsOfParticipation(187).subscribe((found) => (submissions = found));
+        httpMock.expectOne({ url: '/api/exercise/participations/187/submissions', method: 'GET' }).flush([dto]);
+
+        const participation: StudentParticipation = submissions[0].participation!;
+        expect(participation.team).toBeInstanceOf(Team);
+        expect(participation.team).toMatchObject({ id: 6, name: 'Team Rocket', shortName: 'rocket', students: [{ id: 5, name: 'Student' }] });
+        expect(participation.student).toBeUndefined();
+    });
+
     it('should get test run submission for a given exercise', () => {
         const dto: SubmissionResponse = {
             id: 1,
             submissionExerciseType: 'text',
+            submitted: false,
             text: 'answer',
             language: 'GERMAN',
             submissionDate: '2022-02-02T12:34:56.789Z',
@@ -148,12 +167,11 @@ describe('Submission Service', () => {
         expect(submissions).toHaveLength(1);
         expect(submissions[0]).toBeInstanceOf(TextSubmission);
         expect(submissions[0]).toMatchObject({ id: 1, text: 'answer', language: Language.GERMAN, submissionDate: dayjs('2022-02-02T12:34:56.789Z') });
-        expect(submissions[0].latestResult).toBe(submissions[0].results![1]);
-        expect(submissions[0].latestResult!.completionDate).toEqual(dayjs('2022-02-03T12:00:00Z'));
+        expect(submissions[0].results).toHaveLength(2);
+        expect(submissions[0].results![1]).toMatchObject({ id: 4, correctionRound: 1, completionDate: dayjs('2022-02-03T12:00:00Z') });
         expect(submissions[0].participation).toBeInstanceOf(StudentParticipation);
         expect(submissions[0].participation).toMatchObject({ id: 5, testRun: true });
-        // the server leaves out `submitted` if it does not know it
-        expect(submissions[0].submitted).toBeUndefined();
+        expect(submissions[0].submitted).toBe(false);
     });
 
     it('should handle feedback correction round tag', () => {
@@ -218,10 +236,6 @@ describe('Submission Service', () => {
                     type: 'programming',
                     testRun: false,
                     initializationDate: '2022-02-01T12:00:00Z',
-                    submissions: [
-                        { id: 1, submissionExerciseType: 'programming' },
-                        { id: 9, submissionExerciseType: 'programming' },
-                    ],
                 },
                 results: [{ id: 2374, assessmentType: 'SEMI_AUTOMATIC', testCaseCount: 10, passedTestCaseCount: 7, codeIssueCount: 3, assessor: { id: 4, name: 'Tutor' } }],
             },
@@ -238,7 +252,6 @@ describe('Submission Service', () => {
         expect(listed.submissionDate).toEqual(dayjs('2022-02-02T12:34:56.789Z'));
         expect(listed.participation).toBeInstanceOf(ProgrammingExerciseStudentParticipation);
         expect(dayjs.isDayjs(listed.participation!.initializationDate)).toBe(true);
-        expect(listed.participation!.submissions!.every((sibling) => sibling instanceof ProgrammingSubmission)).toBe(true);
         expect(listed.latestResult).toMatchObject({ id: 2374, assessmentType: AssessmentType.SEMI_AUTOMATIC, assessor: { name: 'Tutor' } });
         // the server leaves out what it does not know, an unfinished assessment must not become an unsuccessful one
         expect(listed.latestResult!.successful).toBeUndefined();
