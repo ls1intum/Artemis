@@ -169,6 +169,11 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void deleteRepository_withoutValidUri_reportsTheMissingUri() {
+        assertThatThrownBy(() -> localVCService.deleteRepository(null)).isInstanceOf(LocalVCInternalException.class).hasMessageContaining("valid repository URI");
+    }
+
+    @Test
     void deleteRepository_withRepositorySlugEscapingBaseDirectory_throwsBeforeTouchingTheFileSystem() {
         LocalVCRepositoryUri escapingUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "x/../../../../../../../../../../etc/passwd");
 

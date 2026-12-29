@@ -96,6 +96,9 @@ public class LocalVCService extends AbstractVersionControlService {
      */
     @Override
     public void deleteRepository(LocalVCRepositoryUri localVCRepositoryUri) {
+        if (localVCRepositoryUri == null) {
+            throw new LocalVCInternalException("Cannot delete a repository without a valid repository URI.");
+        }
 
         Path localRepositoryPath = RepositoryStorage.repositoryPath(localVCRepositoryUri, localVCBasePath);
 
