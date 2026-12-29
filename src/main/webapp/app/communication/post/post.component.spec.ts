@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { DOCUMENT } from '@angular/common';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DebugElement, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -233,7 +233,7 @@ describe('PostComponent', () => {
     it('should create or navigate to oneToOneChat when not on messaging page', () => {
         const navigateSpy = vi.spyOn(router, 'navigate');
         const oneToOneChatService = TestBed.inject(OneToOneChatService);
-        const createChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of({ body: { id: 1 } } as HttpResponse<OneToOneChatDTO>));
+        const createChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of({ id: 1 } as OneToOneChatDTO));
 
         component.onUserReferenceClicked(communicationUser1.login!);
 
@@ -247,7 +247,7 @@ describe('PostComponent', () => {
 
     it('should create or navigate to oneToOneChat when on messaging page', () => {
         const courseConversationsService = TestBed.inject(CourseConversationsService);
-        const createOneToOneChatSpy = vi.fn().mockReturnValue(of({ body: { id: 1 } } as HttpResponse<OneToOneChatDTO>));
+        const createOneToOneChatSpy = vi.fn().mockReturnValue(of({ id: 1 } as OneToOneChatDTO));
         Object.defineProperty(courseConversationsService, 'createOneToOneChat', { value: createOneToOneChatSpy });
         fixture.componentRef.setInput('isCommunicationPage', true);
 

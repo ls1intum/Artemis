@@ -23,8 +23,8 @@ import { OneToOneChatService } from 'app/communication/conversations/service/one
 import { EmojiEvent } from '@ctrl/ngx-emoji-mart/ngx-emoji';
 
 class MockOneToOneChatService {
-    createWithId = vi.fn().mockReturnValue(of({ body: { id: 1 } }));
-    create = vi.fn().mockReturnValue(of({ body: { id: 1 } }));
+    createWithId = vi.fn().mockReturnValue(of({ id: 1 }));
+    create = vi.fn().mockReturnValue(of({ id: 1 }));
 }
 
 class MockPosting implements Posting {

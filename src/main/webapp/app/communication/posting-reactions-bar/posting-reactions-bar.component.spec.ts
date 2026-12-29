@@ -38,7 +38,7 @@ import { EmojiComponent } from 'app/communication/emoji/emoji.component';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { User } from 'app/account/user/user.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import { ConfirmIconComponent } from 'app/shared-ui/confirm-icon/confirm-icon.component';
 import { PostingReactionsBarComponent } from 'app/communication/posting-reactions-bar/posting-reactions-bar.component';
@@ -852,10 +852,10 @@ describe('PostingReactionsBarComponent', () => {
         const source = { id: 42, content: 'Shared reply', resolvesPost: false };
         const destination = { id: 1337, type: logins.length === 1 ? ConversationType.ONE_TO_ONE : ConversationType.GROUP_CHAT } as ConversationDTO;
         const selection = new Subject<{ channels: Conversation[]; users: { id: number; login: string }[]; messageContent: string }>();
-        vi.spyOn(TestBed.inject(ConversationService), 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(TestBed.inject(ConversationService), 'getConversationsOfUser').mockReturnValue(of([]));
         vi.spyOn(component['dialogService'], 'open').mockReturnValue({ onClose: selection.asObservable() } as any);
         const conversations = TestBed.inject(CourseConversationsService);
-        const directSpy = vi.fn().mockReturnValue(of(new HttpResponse({ body: destination })));
+        const directSpy = vi.fn().mockReturnValue(of(destination));
         conversations.createDirectConversation = directSpy;
         const groupSpy = vi.fn().mockReturnValue(of(destination));
         conversations.createGroupConversation = groupSpy;
@@ -895,7 +895,7 @@ describe('PostingReactionsBarComponent', () => {
 
     it('should open the forward dialog as a form dialog that renders its own header', () => {
         const conversationService = TestBed.inject(ConversationService);
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([]));
         const dialogOpenSpy = vi.spyOn(component['dialogService'], 'open').mockReturnValue({ onClose: new Subject().asObservable() } as any);
 
         fixture.componentRef.setInput('course', { id: 1 });

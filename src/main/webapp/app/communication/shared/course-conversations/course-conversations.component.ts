@@ -44,6 +44,7 @@ import { LinkifyService } from 'app/communication/link-preview/services/linkify.
 import { PageType, SortDirection } from 'app/communication/communication.util';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { CommunicationService } from 'app/communication/service/communication.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ConversationGlobalSearchComponent, ConversationGlobalSearchConfig } from 'app/communication/shared/conversation-global-search/conversation-global-search.component';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -160,6 +161,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
     private readonly selectionState = inject(ConversationSelectionState);
     private courseConversationsService = inject(CourseConversationsService);
     private communicationService = inject(CommunicationService);
+    private conversationApi = inject(ConversationApi);
     private faqService = inject(FaqService);
     private courseOverviewService = inject(CourseOverviewService);
     private dialogService = inject(TumAetUiDialogService);
@@ -1000,7 +1002,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         const id = this.course()?.id;
         if (id) {
             try {
-                await firstValueFrom(this.communicationService.enable(id, withMessaging));
+                await firstValueFrom(this.conversationApi.enableCommunication(id, withMessaging));
                 const updatedCourse = cloneWith(this.course()!, {
                     courseInformationSharingConfiguration: withMessaging
                         ? CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING
