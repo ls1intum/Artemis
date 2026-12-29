@@ -1,22 +1,17 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { shareReplay } from 'rxjs/operators';
 import { Link } from 'app/communication/link-preview/services/linkify.service';
+import { LinkPreviewApi } from 'app/openapi/api/link-preview-api';
+import { LinkPreview as LinkPreviewResponse } from 'app/openapi/model/link-preview';
 
-export interface LinkPreview {
-    title: string;
-    description: string;
-    image: string;
-    url: string;
+export interface LinkPreview extends LinkPreviewResponse {
     shouldPreviewBeShown?: boolean;
 }
 
 @Service()
 export class LinkPreviewService {
-    private http = inject(HttpClient);
-
-    public resourceUrl = 'api/communication/link-preview';
+    private linkPreviewApi = inject(LinkPreviewApi);
 
     // object used to store the link preview data as observables, with the URL of the link as the key
     private cache: { [url: string]: Observable<LinkPreview> } = {};
@@ -28,11 +23,8 @@ export class LinkPreviewService {
             return this.cache[url];
         }
 
-        // Encode the URL to ensure special characters are properly handled
-        const encodedUrl = encodeURIComponent(url);
-        const params = new HttpParams().set('url', encodedUrl);
-
-        const preview$ = this.http.get<LinkPreview>(this.resourceUrl, { params }).pipe(shareReplay(1));
+        // The generated client encodes the parameter once. The server decodes it twice, so encode it here as well.
+        const preview$ = this.linkPreviewApi.getLinkPreview(encodeURIComponent(url)).pipe(shareReplay(1));
 
         this.cache[url] = preview$;
         return preview$;
