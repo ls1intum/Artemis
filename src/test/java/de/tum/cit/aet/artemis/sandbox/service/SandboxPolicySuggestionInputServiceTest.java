@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -232,6 +233,29 @@ class SandboxPolicySuggestionInputServiceTest {
         Optional<Result> failed = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(PARTICIPATION_ID);
         when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, "c".repeat(40))).thenReturn(failed);
         assertThat(service.solutionBlocksNothingAt(exercise, "c".repeat(40))).isFalse();
+    }
+
+    @Test
+    void waitsUntilTheResultsOfBothBuildsAreCompleted() {
+        String commit = "c".repeat(40);
+        long templateId = PARTICIPATION_ID + 1;
+        TemplateProgrammingExerciseParticipation template = mock(TemplateProgrammingExerciseParticipation.class);
+        when(template.getId()).thenReturn(templateId);
+        when(exercise.getTemplateParticipation()).thenReturn(template);
+        SolutionProgrammingExerciseParticipation solution = mock(SolutionProgrammingExerciseParticipation.class);
+        when(solution.getId()).thenReturn(PARTICIPATION_ID);
+        when(exercise.getSolutionParticipation()).thenReturn(solution);
+        Result completed = new Result();
+        completed.setCompletionDate(ZonedDateTime.now());
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, commit)).thenReturn(Optional.of(completed));
+        // The template build has a result, but some of its containers still run, so the result has no completion date yet.
+        when(programmingSubmissionRepository.existsResultForParticipationAndCommitHash(templateId, commit)).thenReturn(true);
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(templateId, commit)).thenReturn(Optional.empty());
+
+        assertThat(service.buildsRanFor(exercise, commit)).isFalse();
+
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(templateId, commit)).thenReturn(Optional.of(completed));
+        assertThat(service.buildsRanFor(exercise, commit)).isTrue();
     }
 
     @Test

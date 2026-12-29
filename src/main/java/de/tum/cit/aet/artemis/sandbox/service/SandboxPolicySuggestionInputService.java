@@ -136,7 +136,7 @@ public class SandboxPolicySuggestionInputService {
      *
      * @param exercise   the programming exercise, with its template and solution participation
      * @param commitHash the commit of the tests repository
-     * @return whether both participations have a build result for it
+     * @return whether both participations have a completed build result for it
      */
     public boolean buildsRanFor(ProgrammingExercise exercise, String commitHash) {
         return buildRanFor(exercise.getTemplateParticipation(), commitHash) && buildRanFor(exercise.getSolutionParticipation(), commitHash);
@@ -146,7 +146,9 @@ public class SandboxPolicySuggestionInputService {
         if (participation == null) {
             return false;
         }
-        return programmingSubmissionRepository.existsResultForParticipationAndCommitHash(participation.getId(), commitHash);
+        // LocalCI saves the result after the first container of a build reports and sets its completion date once every container finished, so only a
+        // completed result tells that the build is over.
+        return programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(participation.getId(), commitHash).isPresent();
     }
 
     /**
