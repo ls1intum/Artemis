@@ -45,9 +45,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record StudentParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable InitializationState initializationState,
         @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Nullable Double presentationScore,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type, @Nullable String participantName,
-        @Nullable String participantIdentifier, @Nullable UserPublicInfoDTO student, @Nullable TeamDTO team, @Nullable ParticipationExerciseDTO exercise,
-        @Nullable List<ParticipationSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+                "student", "programming" }) String type,
+        @Nullable String participantName, @Nullable String participantIdentifier, @Nullable UserPublicInfoDTO student, @Nullable TeamDTO team,
+        @Nullable ParticipationExerciseDTO exercise, @Nullable List<ParticipationSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId,
+        @Nullable String branch){
 
     /**
      * The participant as the response reports it: either both DTO and name/identifier, or nothing at all.

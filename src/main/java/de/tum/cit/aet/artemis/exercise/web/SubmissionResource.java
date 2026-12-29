@@ -170,7 +170,7 @@ public class SubmissionResource {
      * @param exerciseId exerciseID for which all submissions should be returned
      * @return the ResponseEntity with status 200 (OK) and the list of the latest test run submission in body
      */
-    @Operation(summary = "List the test run submission of the caller", description = "Creates a result to assess if the submission has none.")
+    @Operation(summary = "List the test run submission of the caller", description = "Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.")
     @ApiResponse(responseCode = "200", description = "The latest submission of the test run, or an empty list")
     @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course, or the exercise does not belong to an exam.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)

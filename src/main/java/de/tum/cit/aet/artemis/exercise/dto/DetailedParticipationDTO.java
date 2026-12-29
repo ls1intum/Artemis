@@ -44,12 +44,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param userIndependentRepositoryUri the repository without credentials, for programming participations
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DetailedParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
-        @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attempt, @Nullable Double presentationScore,
-        @Nullable String participantIdentifier, @Nullable String participantName, @Nullable ParticipantUserDTO student, @Nullable ParticipantTeamDTO team,
-        @Nullable ExerciseResponseDTO exercise, @Nullable List<DetailedSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId,
-        @Nullable String branch, @Nullable String userIndependentRepositoryUri) {
+public record DetailedParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "student", "programming" }) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable InitializationState initializationState,
+        @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attempt, @Nullable Double presentationScore, @Nullable String participantIdentifier,
+        @Nullable String participantName, @Nullable ParticipantUserDTO student, @Nullable ParticipantTeamDTO team, @Nullable ExerciseResponseDTO exercise,
+        @Nullable List<DetailedSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch,
+        @Nullable String userIndependentRepositoryUri){
 
     /**
      * Maps an already filtered participation with its submissions, for a participation nested under its exercise.
