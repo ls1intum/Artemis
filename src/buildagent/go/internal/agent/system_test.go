@@ -163,7 +163,7 @@ type brokenDocker struct {
 }
 
 // CheckDocker counts the test containers.
-func (docker *brokenDocker) CheckDocker(context.Context, model.Job) error {
+func (docker *brokenDocker) CheckDocker(context.Context) error {
 	docker.checks.Add(1)
 	if docker.broken.Load() {
 		return errors.New("no space left on device")

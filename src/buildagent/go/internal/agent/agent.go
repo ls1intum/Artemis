@@ -62,9 +62,8 @@ type Runner interface {
 	ObservedAddress(context.Context) (string, error)
 	// Run executes a build until it ends or the context is canceled.
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
-	// CheckDocker starts a test container like the one of the job. It returns an error
-	// if Docker is broken.
-	CheckDocker(context.Context, model.Job) error
+	// CheckDocker starts a test container. It returns an error if Docker is broken.
+	CheckDocker(context.Context) error
 	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
 }
@@ -174,14 +173,14 @@ func (agent *Agent) refreshDocker(ctx context.Context) {
 
 // waitForDocker starts a test container every 30 seconds until Docker works again. A build
 // has failed because of Docker before, so the agent takes no jobs in the meantime.
-func (agent *Agent) waitForDocker(ctx context.Context, job model.Job) {
+func (agent *Agent) waitForDocker(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(30 * time.Second):
 		}
-		err := agent.runner.CheckDocker(ctx, job)
+		err := agent.runner.CheckDocker(ctx)
 		if err == nil {
 			break
 		}
@@ -302,7 +301,7 @@ func (agent *Agent) Run(parent context.Context) error {
 			if errors.Is(done.outcome.Err, runner.ErrDocker) && !agent.broken {
 				slog.Error("Docker cannot start containers, agent takes no jobs until it can", "error", done.outcome.Err)
 				agent.broken = true
-				go agent.waitForDocker(ctx, done.attempt.job)
+				go agent.waitForDocker(ctx)
 			}
 			handoff(&done)
 			update = true

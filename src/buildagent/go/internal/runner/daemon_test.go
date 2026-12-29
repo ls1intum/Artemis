@@ -308,6 +308,9 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 				body, _ := io.ReadAll(request.Body)
 				if strings.Contains(string(body), "probe-image") {
 					checked.Store(true)
+					if strings.Contains(string(body), "exercise-network") {
+						t.Errorf("%s: the test container uses the network of the job", test.name)
+					}
 					test.check(response, request)
 				} else {
 					test.job(response, request)
@@ -321,6 +324,7 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 		}
 		_, runner, job := startDaemon(t, answers)
 		runner.config.Docker.ProbeImage = "probe-image"
+		job.BuildConfig.DockerRunConfig = &model.DockerRunConfig{Network: new("exercise-network")}
 		outcome := runner.Run(t.Context(), job, &Progress{})
 		if outcome.Err == nil || errors.Is(outcome.Err, ErrDocker) != test.broken || checked.Load() != test.isTested {
 			t.Errorf("%s: error %v, test container %v", test.name, outcome.Err, checked.Load())
@@ -331,12 +335,12 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 	runner.config.Docker.ProbeImage = "probe-image"
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	if err := runner.CheckDocker(ctx, job); !errors.Is(err, context.DeadlineExceeded) {
+	if err := runner.CheckDocker(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Docker that does not answer: %v", err)
 	}
 	ctx, cancel = context.WithCancel(t.Context())
 	cancel()
-	if err := runner.CheckDocker(ctx, job); err != nil {
+	if err := runner.CheckDocker(ctx); err != nil {
 		t.Errorf("canceled check: %v", err)
 	}
 	runner.config.Docker.URI = "tcp://127.0.0.1:1"

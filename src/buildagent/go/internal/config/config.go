@@ -77,7 +77,7 @@ type Docker struct {
 	StallTimeout    time.Duration // the longest time without any progress of a pull
 	Probe           bool          // check that the build networks cannot reach protected services
 	ProbeImage      string
-	DefaultNetwork  string   // only for this check, the core has already applied it to the jobs
+	DefaultNetwork  string   // only for the test containers, the core has already applied it to the jobs
 	ProbeTargets    []string // protected services as host:port, in addition to Redis
 	// ContainerExpiry is the age from which a container without a job is removed.
 	// ContainerCleanup is the time between two checks.

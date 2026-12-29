@@ -215,7 +215,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 	err = runner.ensureImage(ctx, options.Config.Image, logs)
 	progress.Fetching.Store(false)
 	if client.IsErrConnectionFailed(err) {
-		return result, runner.diagnose(ctx, job, err)
+		return result, runner.diagnose(ctx, err)
 	}
 	if err != nil {
 		return result, fmt.Errorf("%w: %s (%v)", ErrImage, options.Config.Image, err)
@@ -223,7 +223,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 
 	created, err := runner.create(ctx, options)
 	if err != nil {
-		return result, runner.diagnose(ctx, job, err)
+		return result, runner.diagnose(ctx, err)
 	}
 	id := created.ID
 	complete := false
@@ -236,7 +236,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		progress.Container.Store(nil)
 	}()
 	if _, err = runner.docker.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
-		return result, runner.diagnose(ctx, job, err)
+		return result, runner.diagnose(ctx, err)
 	}
 	progress.Container.Store(&id)
 	logs.stage("Started Docker execution")
@@ -269,8 +269,8 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 // diagnose finds out whether Docker or the job is the reason that a container did not start.
 // Docker also reports an internal error for some wrong settings of an exercise, for example a
 // far too low memory limit. Only a test container shows the difference.
-func (runner *Runner) diagnose(ctx context.Context, job model.Job, err error) error {
-	if ctx.Err() == nil && dockerFault(err) && runner.CheckDocker(ctx, job) != nil {
+func (runner *Runner) diagnose(ctx context.Context, err error) error {
+	if ctx.Err() == nil && dockerFault(err) && runner.CheckDocker(ctx) != nil {
 		return fmt.Errorf("%w: %w", ErrDocker, err)
 	}
 	return err

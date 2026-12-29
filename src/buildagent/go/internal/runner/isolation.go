@@ -16,28 +16,25 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
-
-	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
 // This file starts small test containers. They show whether Docker works, and that build
 // containers cannot reach the data store and other protected services. The result of the
 // second check is only written to the log. An administrator has to react.
 
-// CheckDocker starts a test container in the network of a job. It returns an error only if
+// CheckDocker starts a test container in the default network. It returns an error only if
 // Docker is broken. Without the test image it cannot decide that, for example because the
 // registry does not answer, and returns nil.
-func (runner *Runner) CheckDocker(ctx context.Context, job model.Job) error {
-	options, err := containerOptions(runner.config.Docker, job)
-	if err != nil {
-		return nil
-	}
+//
+// Never use a setting of the job here. Otherwise an exercise with a broken network would
+// stop all agents.
+func (runner *Runner) CheckDocker(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err = runner.ensureProbeImage(ctx)
+	err := runner.ensureProbeImage(ctx)
 	if err == nil {
 		var id string
-		id, err = runner.startProbe(ctx, string(options.HostConfig.NetworkMode), "true")
+		id, err = runner.startProbe(ctx, runner.config.Docker.DefaultNetwork, "true")
 		if id != "" {
 			runner.remove(id)
 		}
