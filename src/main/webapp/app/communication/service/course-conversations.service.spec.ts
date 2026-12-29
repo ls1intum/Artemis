@@ -14,7 +14,8 @@ import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ChannelApi } from 'app/openapi/api/channel-api';
 import { AccountService } from 'app/core/auth/account.service';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Router, provideRouter } from '@angular/router';
 import { EMPTY, Subject, forkJoin, of, switchMap, take, throwError } from 'rxjs';
@@ -22,9 +23,12 @@ import { ConversationDTO } from '../shared/entities/conversation/conversation.mo
 import { asSentByServer, generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
 import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { ConversationWebsocketDTO } from 'app/communication/shared/entities/conversation/conversation-websocket-dto.model';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { TranslateService } from '@ngx-translate/core';
+import { Channel } from 'app/openapi/model/channel';
 import { CommunicationCrudAction } from 'app/communication/communication.util';
 import dayjs from 'dayjs/esm';
 import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
@@ -2161,5 +2165,48 @@ describe('CourseConversationsService', () => {
         });
         expect(hasUnreadValue).toBe(true);
         sub.unsubscribe();
+    });
+});
+
+describe('CourseConversationsService with answers of the server', () => {
+    it('clears the topic and description that a refresh leaves out, and keeps the open channel and its unread mark', () => {
+        TestBed.configureTestingModule({
+            providers: [
+                CourseConversationsService,
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                provideRouter([]),
+                MockProvider(WebsocketService, { subscribe: () => EMPTY }),
+                MockProvider(AlertService),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
+        });
+        const service = TestBed.inject(CourseConversationsService);
+        const httpMock = TestBed.inject(HttpTestingController);
+        // The server leaves empty fields out of its answer
+        const answerList = (channel: Channel) => httpMock.expectOne({ method: 'GET', url: '/api/communication/courses/1/conversations' }).flush([channel]);
+        let active: ConversationDTO | undefined;
+        service.activeConversation$.subscribe((conversation) => (active = conversation));
+
+        service.setUpConversationService({ id: 1 } as Course).subscribe();
+        answerList({ type: 'channel', id: 3, name: 'general', topic: 'Old topic', description: 'Old description' });
+        service.setActiveConversation(3);
+        const opened = getAsChannelDTO(active)!;
+        expect(opened).toMatchObject({ topic: 'Old topic', description: 'Old description' });
+        const firstUnread = '2026-01-01T10:00:00.000Z';
+        service.updateConversationUnreadState(3, dayjs(firstUnread), 2);
+
+        service.forceRefresh().subscribe();
+        answerList({ type: 'channel', id: 3, name: 'renamed', lastReadDate: firstUnread, unreadMessagesCount: 2 });
+
+        expect(active).toBe(opened);
+        expect(opened.name).toBe('renamed');
+        expect(opened.topic).toBeUndefined();
+        expect(opened.description).toBeUndefined();
+        expect(service.isConversationMarkedAsUnread(3)).toBe(true);
+        expect(opened.lastReadDate?.toISOString()).toBe(firstUnread);
+        expect(opened.unreadMessagesCount).toBe(2);
+        httpMock.verify();
     });
 });

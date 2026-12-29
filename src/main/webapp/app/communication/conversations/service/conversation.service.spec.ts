@@ -10,13 +10,14 @@ import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/
 import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ConversationMentionApi } from 'app/openapi/api/conversation-mention-api';
 import { Conversation } from 'app/openapi/model/conversation';
+import { ConversationUser } from 'app/openapi/model/conversation-user';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
 import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
 
 describe('ConversationService', () => {
     let service: ConversationService;
@@ -71,6 +72,7 @@ describe('ConversationService', () => {
         { name: 'read', call: () => api.markAsRead(5, 42), method: 'PATCH', url: '/conversations/42/mark-as-read' },
         { name: 'unread', call: () => api.markMessageAsUnread(5, 42, 7), method: 'PATCH', url: '/conversations/42/messages/7/mark-as-unread' },
         { name: 'enable', call: () => api.enableCommunication(5, true), method: 'PUT', url: '/enable?withMessaging=true' },
+        { name: 'enable without messaging', call: () => api.enableCommunication(5, false), method: 'PUT', url: '/enable?withMessaging=false' },
         { name: 'mentions', call: () => mentionApi.suggestMentionRecipients(5, 42, 'ada'), method: 'GET', url: '/conversations/42/members/mentions?loginOrName=ada' },
         {
             // The server refuses a search without the term, so the empty term of the first page has to arrive too
@@ -90,6 +92,20 @@ describe('ConversationService', () => {
         const request = httpMock.expectOne({ method, url: '/api/communication/courses/5' + url });
         expect(request.request.body).toBeNull();
         request.flush(null);
+    });
+
+    it('returns the found members together with the total count of the header', () => {
+        const members: ConversationUser[] = [
+            { id: 1, login: 'ada', isRequestingUser: false },
+            { id: 2, login: 'grace', isRequestingUser: true },
+        ];
+        let response: HttpResponse<ConversationUser[]> | undefined;
+        api.searchMembersOfConversation(5, 42, 'a', undefined, 0, 2).subscribe((found) => (response = found));
+        httpMock
+            .expectOne({ method: 'GET', url: '/api/communication/courses/5/conversations/42/members/search?loginOrName=a&page=0&size=2' })
+            .flush(members, { headers: { 'X-Total-Count': '11' } });
+        expect(response?.body).toEqual(members);
+        expect(response?.headers.get('X-Total-Count')).toBe('11');
     });
 
     it('should return the correct conversation name', () => {
