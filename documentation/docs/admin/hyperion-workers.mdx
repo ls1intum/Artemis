@@ -52,8 +52,9 @@ For new exercises using the standard Java Gradle template, the worker keeps a co
 A solution edit reruns only the solution. A test or policy edit reruns both sides. A shell command invalidates both results.
 Adaptations and checks with server-supplied structural tests use the ordinary build.
 
-Before final grading, the worker discards the authoring JVMs and their files by restarting the sandbox.
-Gradle and Ares then check the captured draft independently. Grading builds share the Gradle daemon and dependency cache within that job, with fresh build outputs and test reports for each check.
+Before grading a changed draft, the worker restarts the sandbox to discard feedback processes and files.
+Gradle and Ares check the captured draft independently. After grading succeeds, the worker starts fresh Java processes for review and any subsequent edits.
+Review reuses them across deliberately flawed solutions and proposed tests. Each check compiles the temporary sources, runs the tests with Ares and a fresh classloader, then restores the captured draft.
 
 The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
 against that snapshot before persisting them, and checks repository heads and

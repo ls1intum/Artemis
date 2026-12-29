@@ -1231,6 +1231,21 @@ class GenerationOrchestratorTest {
     }
 
     @Test
+    void restartsFeedbackAfterGradingAndKeepsItAcrossReviewRestores() {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
+        acceptedCandidateWithSpecAndTests();
+        when(verifier.finishFeedback()).thenReturn(true);
+        assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
+
+        InOrder lifecycle = inOrder(verifier, sandbox);
+        lifecycle.verify(verifier).finishFeedback();
+        lifecycle.verify(sandbox).resetSession(SESSION_ID);
+        lifecycle.verify(verifier).verify(eq(sandbox), eq(SESSION_ID), eq(exercise), any(), any());
+        lifecycle.verify(verifier).prepareFeedback(eq(sandbox), eq(SESSION_ID), eq(exercise), any());
+        verify(sandbox).resetSession(SESSION_ID);
+    }
+
+    @Test
     void largeRootArtifactsSurviveWarmGradleWorkspaceRestoration() {
         when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
         acceptedCandidateWithSpecAndTests();

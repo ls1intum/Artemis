@@ -258,13 +258,11 @@ class DockerGradleBuildTest {
             var overlay = ContractWitnessProbe.workspaceOverlay(seed.testsSeedSnapshot(), path,
                     ContractWitnessProbe.buildProbeSource(host.getValue(), List.of(HIGH_SCORE_WITNESS)));
             assertThatThrownBy(() -> SemanticMutantWorkspaceProbe.run(sandbox, session, null, overlay, restore, () -> {
-            }, () -> {
                 throw new IllegalStateException("injected build failure");
             })).isInstanceOf(IllegalStateException.class).hasMessage("injected build failure");
         }
         else {
             assertThatThrownBy(() -> ContractWitnessEvaluator.evaluate(sandbox, session, exercise.id(), seed.testsSeedSnapshot(), List.of(HIGH_SCORE_WITNESS), restore, () -> {
-            }, () -> {
                 throw new IllegalStateException("injected build failure");
             }, () -> {
                 throw new AssertionError("starter build must not run after a failed reference build");
@@ -604,6 +602,36 @@ class DockerGradleBuildTest {
         assertThat(grading.tests()).as(grading.buildDiagnostic()).isEqualTo(4);
         assertThat(grading.testNames()).containsExactlyInAnyOrderElementsOf(first.exactTestNames());
         assertThat(grading.failures()).isZero();
+    }
+
+    @Test
+    void reviewUsesWarmProcessesForMutantsAndWitnessesAndRestoresTheDraft() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        var restore = candidateRestorer(session, seed);
+        installVerifyScript(session, exercise);
+        assertThat(build(session, "solution", "behavior-isolated").failures()).isZero();
+        restore.run();
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "rm", "/opt/aiworker/verify.sh").isSuccess()).isTrue();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var witness = new ContractWitness("R1", "high", "@Test void high() { assertEquals(1, ScoreCalculator.countPassing(new int[]{150})); }", "rejects high scores");
+        String path = "src/de/tum/cit/aet/reference/ScoreCalculator.java";
+        var solution = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION);
+        String original = solution.get(path);
+        var mutant = new SemanticMutant("R1", path, original, original.replace("score >= 50", "score >= 50 && score <= 100"), witness);
+        var mutants = verifier.evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(), solution, SeededStructuralTests.EMPTY, List.of(mutant), restore);
+        assertThat(mutants).singleElement()
+                .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(SemanticMutantOutcome.Disposition.SURVIVED_GRADED_SUITE));
+        var processes = feedbackProcesses(session);
+        assertCandidateRestored(session, seed);
+
+        var witnesses = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(witness), restore);
+        assertThat(witnesses).singleElement()
+                .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED));
+        assertCandidateRestored(session, seed);
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/opt/aiworker/verify.sh").isSuccess()).isTrue();
     }
 
     private String feedbackProcesses(String session) {

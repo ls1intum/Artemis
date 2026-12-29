@@ -362,9 +362,10 @@ final class ExecutableEvidenceLedger {
         Set<String> pendingReferenceAdjudicationNames = referenceWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> pendingAdoptionAdjudicationNames = positiveWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> approvedAdoptionNames = contractWitnessesPendingAdoption.stream().map(ContractWitness::testName).collect(Collectors.toSet());
+        List<ContractWitness> proposed = specFidelityCritic.authorContractWitnesses(specDocumentSnapshot, GenerationReviewSupport.renderArtifactSources(testsFiles),
+                GenerationReviewSupport.renderArtifactSources(solutionFiles), usageSink, cancelled);
         List<ContractWitness> candidates = ReferenceWitnessEvidence.candidates(referenceWitnessesAwaitingPass, referenceWitnessesAwaitingAdjudication,
-                positiveWitnessesAwaitingAdjudication, contractWitnessesPendingAdoption, specFidelityCritic.authorContractWitnesses(specDocumentSnapshot,
-                        GenerationReviewSupport.renderArtifactSources(testsFiles), GenerationReviewSupport.renderArtifactSources(solutionFiles), usageSink, cancelled));
+                positiveWitnessesAwaitingAdjudication, contractWitnessesPendingAdoption, ContractWitnessProbe.novelProposals(testsFiles, proposed));
         Set<String> mutatedRules = validatedMutants.stream().map(SemanticMutant::ruleId).collect(Collectors.toUnmodifiableSet());
         List<ContractWitnessOutcome> witnessOutcomes = verifier.evaluateContractWitnesses(sandbox, sessionId, exercise, testsFiles, seededStructuralTests, candidates,
                 restoreCandidate);

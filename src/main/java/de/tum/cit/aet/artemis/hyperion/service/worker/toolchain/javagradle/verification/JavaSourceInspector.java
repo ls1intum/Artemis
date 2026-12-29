@@ -52,6 +52,8 @@ final class JavaSourceInspector {
 
     private static final Pattern LIFECYCLE_ANNOTATION = Pattern.compile("@(?:[\\w.]+\\.)?(?:BeforeEach|BeforeAll|AfterEach|AfterAll)\\b");
 
+    private static final Pattern INTEGER_ASSERTION = Pattern.compile("assertEquals\\((-?\\d++,[\\w$]++\\.[\\w$]++\\(-?\\d++\\))(?:,\"[^\"\\\\]*+\"(?:\\+\"[^\"\\\\]*+\")*+)?\\);");
+
     private static final Pattern VOID_TEST_DECLARATION = Pattern.compile("\\bvoid\\s+(\\w+)\\s*\\(\\s*\\)");
 
     private static final Pattern CONSTRUCTOR_NAME = Pattern.compile("(?:^|\\s)(?:(?:public|protected|private)\\s+)?([A-Za-z_$][\\w$]*)\\s*\\(");
@@ -99,6 +101,19 @@ final class JavaSourceInspector {
         String unchangedTemplate = rewriteJUnitBodies(template, junitTestBodies(template).orElse(List.of()), false);
         return bodies.isEmpty() || !unchangedSource.equals(unchangedTemplate) ? Optional.empty()
                 : Optional.of(rewriteJUnitBodies(source, bodies, _ -> "org.junit.jupiter.api.Assertions.fail(\"Learner test always fails\");"));
+    }
+
+    /** Compare only standalone calls with a literal input and expected value. Never infer coverage from a shared method name or a multi-step test. */
+    static List<String> integerAssertions(String source) {
+        String code = stripJavaComments(source);
+        List<String> assertions = new ArrayList<>();
+        for (JUnitTestBody body : junitTestBodies(source).orElse(List.of())) {
+            Matcher assertion = INTEGER_ASSERTION.matcher(code.substring(body.start(), body.end()).replaceAll("\\s++", ""));
+            if (assertion.matches()) {
+                assertions.add(assertion.group(1));
+            }
+        }
+        return assertions;
     }
 
     private static List<JUnitTestBody> changedJUnitTestBodies(String source, String template) {

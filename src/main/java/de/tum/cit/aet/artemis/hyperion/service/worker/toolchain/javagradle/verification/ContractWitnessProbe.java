@@ -75,6 +75,28 @@ public final class ContractWitnessProbe {
         return source.append("}\n").toString();
     }
 
+    /**
+     * @param tests    graded test sources
+     * @param proposed newly authored optional tests, excluding retained evidence
+     * @return proposals that do not repeat an existing simple integer assertion
+     */
+    public static List<ContractWitness> novelProposals(Map<String, String> tests, List<ContractWitness> proposed) {
+        Set<String> seen = new LinkedHashSet<>();
+        tests.forEach((path, source) -> {
+            if (path.endsWith(".java")) {
+                seen.addAll(JavaSourceInspector.integerAssertions(source));
+            }
+        });
+        List<ContractWitness> novel = new ArrayList<>();
+        for (ContractWitness witness : proposed) {
+            List<String> assertions = JavaSourceInspector.integerAssertions(buildProbeSource("", List.of(witness)));
+            if (assertions.size() != 1 || seen.add(assertions.getFirst())) {
+                novel.add(witness);
+            }
+        }
+        return List.copyOf(novel);
+    }
+
     private static ProbeFragment splitFragment(String code) {
         String masked = JavaSourceInspector.maskCommentsAndLiterals(code);
         Matcher method = METHOD_DECLARATION.matcher(masked);

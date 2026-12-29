@@ -176,7 +176,8 @@ Supplied APIs must record learner operations automatically. Grading must not dep
 learner calls to undeclared recorders or callbacks; a mechanically passing reference
 solution alone cannot establish that the student-facing task is sufficient.
 
-Authoring uses the structured `verify` tool. For standard Java Gradle generation, its fast feedback is advisory. Only an independent Gradle and Ares build can verify the draft. The server isolates sources during testing
+Authoring uses the structured `verify` tool. For standard Java Gradle generation, authoring and review share the same fast Java checks. Only an independent Gradle and Ares build can verify a draft.
+Review skips a new proposal when it repeats a standalone integer equality assertion with the same method, input and expected value. It still checks unresolved findings from earlier rounds. The server isolates sources during testing
 and restores the captured candidate afterward. Its internal build script is not seeded
 into the authoring workspace: invoking source-isolated verification directly through a
 shell can remove work without the required restoration. A missing verifier is a

@@ -14,6 +14,29 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.criti
 class ContractWitnessProbeTest {
 
     @Test
+    void skipsOnlyRepeatedSingleIntegerAssertionsInNewProposals() {
+        var tests = Map.of("PostageTest.java", """
+                class PostageTest {
+                    @Test @StrictTimeout(1) void standard() {
+                        assertEquals(400, ParcelPostage.postageCents(501), "first weight" + " in band");
+                    }
+                    // @Test void commented() { assertEquals(400, ParcelPostage.postageCents(600)); }
+                }
+                """);
+        var same = postage("renamed", "assertEquals(400, ParcelPostage.postageCents(501));");
+        var differentInput = postage("other", "assertEquals(400, ParcelPostage.postageCents(600));");
+        var sameInput = postage("again", "assertEquals(400, ParcelPostage.postageCents(600), \"another message\");");
+        var differentExpected = postage("unexpected", "assertEquals(401, ParcelPostage.postageCents(501));");
+        var history = postage("history", "ParcelPostage.postageCents(1); assertEquals(400, ParcelPostage.postageCents(501));");
+        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, history))).containsExactly(differentInput,
+                differentExpected, history);
+    }
+
+    private static ContractWitness postage(String name, String body) {
+        return new ContractWitness("R1", name, "@Test void " + name + "() { " + body + " }", "wrong rate");
+    }
+
+    @Test
     void adoptedWitnessRenamesOnlyItsDeclarationAndAvoidsExistingProbeNames() {
         String code = """
                 // void retained() must remain untouched here.

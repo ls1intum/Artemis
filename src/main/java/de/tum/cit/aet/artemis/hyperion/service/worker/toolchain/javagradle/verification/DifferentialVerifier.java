@@ -127,7 +127,7 @@ public class DifferentialVerifier {
     }
 
     /**
-     * @return whether the sandbox must discard the authoring JVMs before the next grading build
+     * @return whether the sandbox must discard the feedback JVMs before the next grading build
      */
     public boolean finishFeedback() {
         boolean active = feedback != null;
@@ -691,9 +691,8 @@ public class DifferentialVerifier {
             return ContractWitnessEvaluator.inconclusive(candidates, "No executable Java test host was available.");
         }
         return ContractWitnessEvaluator.evaluate(sandbox, sessionId, exercise.id(), producedTestsFiles, candidates, restoreCandidate,
-                () -> seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests),
-                () -> runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralSolutionBuildCommand(), GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION)),
-                () -> runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralTemplateBuildCommand(), GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE)));
+                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION),
+                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE));
     }
 
     /**
@@ -915,8 +914,18 @@ public class DifferentialVerifier {
             return BuildSummary.STOPPED;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
-                () -> seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests),
-                () -> runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralSolutionBuildCommand(), GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION)));
+                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION));
+    }
+
+    private BuildSummary runProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seeded, RepositoryRole role) {
+        String directory = GenerationWorkspace.directoryFor(role);
+        if (feedback != null && feedback.activeFor(sessionId) && seeded.testNames().isEmpty()) {
+            return feedback.execute(role, false, command -> runPristineBuild(sandbox, sessionId, command, directory));
+        }
+        seedPristineVerifyScript(sandbox, sessionId, exercise, seeded);
+        String command = role == RepositoryRole.SOLUTION ? sandboxBuildCommandService.behavioralSolutionBuildCommand()
+                : sandboxBuildCommandService.behavioralTemplateBuildCommand();
+        return runPristineBuild(sandbox, sessionId, command, directory);
     }
 
     /**

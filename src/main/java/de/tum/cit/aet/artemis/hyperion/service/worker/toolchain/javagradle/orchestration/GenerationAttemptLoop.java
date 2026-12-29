@@ -623,12 +623,12 @@ class GenerationAttemptLoop {
         return new CandidateArtifacts(candidateFiles, Set.copyOf(extractionFailed), verificationRequest, testPlanSnapshot);
     }
 
-    /** Discard advisory test processes and shell state once before trusting a build. Keep Gradle warm across subsequent grading checks. */
+    /** Restore probe inputs without discarding the Java processes between checks of the same draft. */
     private Runnable candidateRestorer(Map<RepositoryRole, Map<String, String>> files, @Nullable String spec, @Nullable String plan) {
         String statement = producedProblemStatement;
         return () -> {
             int shellCommands = context.baseTools().shellCommandCount();
-            if (verifier.finishFeedback() || exercise.buildTool() != GenerationBuildTool.GRADLE || shellCommands != shellCommandsAtLastReset) {
+            if (exercise.buildTool() != GenerationBuildTool.GRADLE || shellCommands != shellCommandsAtLastReset) {
                 sandbox.resetSession(sessionId);
                 shellCommandsAtLastReset = shellCommands;
             }
@@ -641,12 +641,20 @@ class GenerationAttemptLoop {
         Map<RepositoryRole, Map<String, String>> candidateFiles = artifacts.candidateFiles();
         String testPlanSnapshot = artifacts.testPlanJson();
         Runnable restoreCandidate = candidateRestorer(candidateFiles, specDocumentSnapshot, testPlanSnapshot);
+        // Only a grading decision needs a clean sandbox. A probe restores the files but keeps both Java processes warm.
+        if (verifier.finishFeedback()) {
+            sandbox.resetSession(sessionId);
+            shellCommandsAtLastReset = context.baseTools().shellCommandCount();
+        }
         VerificationResult result = verifyWithInfrastructureRetry(artifacts.verificationRequest(), restoreCandidate);
         if (result.mechanicallyVerified() && lastMechanicallyVerifiedCandidate == null) {
             checkpointMechanicallyVerifiedCandidate(artifacts, specDocumentSnapshot, result);
             emitPhase(Phase.REVIEWING, "The draft passed the build checks. Reviewing learning-goal coverage and testing deliberately broken solutions");
         }
         if (result.mechanicallyVerified()) {
+            if (mode == Mode.GENERATE && seededStructuralTests.testNames().isEmpty()) {
+                verifier.prepareFeedback(sandbox, sessionId, exercise, context.testsSeedSnapshot());
+            }
             result = executableEvidence.recheckAfterVerification(result, candidateFiles, testPlanSnapshot, candidateBeforeCurrentRepair != null, seededStructuralTests,
                     restoreCandidate);
         }

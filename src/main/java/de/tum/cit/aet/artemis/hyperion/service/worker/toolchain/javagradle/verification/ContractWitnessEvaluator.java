@@ -26,7 +26,7 @@ final class ContractWitnessEvaluator {
     }
 
     static List<ContractWitnessOutcome> evaluate(InteractiveSandbox sandbox, String sessionId, Long exerciseId, Map<String, String> producedTestsFiles,
-            List<ContractWitness> candidates, Runnable restoreCandidate, Runnable seedVerifyScript, Supplier<BuildSummary> solutionBuild, Supplier<BuildSummary> templateBuild) {
+            List<ContractWitness> candidates, Runnable restoreCandidate, Supplier<BuildSummary> solutionBuild, Supplier<BuildSummary> templateBuild) {
         Set<String> duplicateNames = candidates.stream().collect(Collectors.groupingBy(ContractWitness::testName, Collectors.counting())).entrySet().stream()
                 .filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).collect(Collectors.toSet());
         List<ContractWitnessOutcome> outcomes = new ArrayList<>();
@@ -66,7 +66,6 @@ final class ContractWitnessEvaluator {
                 String probeSource = ContractWitnessProbe.buildProbeSource(host.get().getValue(), List.of(execution));
                 Map<String, String> overlay = ContractWitnessProbe.workspaceOverlay(producedTestsFiles, probePath, probeSource);
                 sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
-                seedVerifyScript.run();
                 BuildSummary solution = solutionBuild.get();
                 if (ContractWitnessProbe.executed(execution, solution.testNames()) && ContractWitnessProbe.failed(execution, solution.testFailedNames()) && !solution.timedOut()) {
                     outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, solution));
@@ -80,11 +79,10 @@ final class ContractWitnessEvaluator {
                     outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, solution.buildDiagnostic()));
                     continue;
                 }
-                // Source-isolated execution removes every live Java source before Surefire starts. Rebuild the exact probe workspace before the starter run rather than letting
+                // Source-isolated execution removes every live Java source before tests start. Rebuild the exact probe workspace before the starter run rather than letting
                 // the second half observe the source-deleted residue of the reference run.
                 restoreCandidate.run();
                 sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
-                seedVerifyScript.run();
                 BuildSummary template = templateBuild.get();
                 if (ContractWitnessProbe.executed(execution, template.testNames()) && ContractWitnessProbe.failed(execution, template.testFailedNames()) && !template.timedOut()) {
                     outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, template));

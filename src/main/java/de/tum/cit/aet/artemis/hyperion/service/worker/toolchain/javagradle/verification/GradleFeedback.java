@@ -66,20 +66,26 @@ final class GradleFeedback {
         if (sameAssignment && last.tests().equals(sources.testsFiles())) {
             return last.result();
         }
-        checks.remove(role);
-        String command = COMMAND + (role == RepositoryRole.SOLUTION ? "solution" : "template") + (sameAssignment ? " tests" : " all");
         BuildSummary result;
         try {
-            result = build.apply(command);
+            result = execute(role, sameAssignment, build);
         }
         finally {
             restoreSources.run();
         }
-        if (result.exitCode() == 3) {
-            throw VerificationInfrastructureException.sessionLost("The authoring JVM stopped or exceeded its deadline");
-        }
         if (result.tests() > 0 && !result.timedOut() && result.exitCode() == (result.failures() == 0 ? 0 : 1)) {
             checks.put(role, new Check(sources.testsFiles(), assignment, result));
+        }
+        return result;
+    }
+
+    // Probes overlay temporary files outside the editor. Always compile them and invalidate the affected side before a repair can reuse it.
+    BuildSummary execute(RepositoryRole role, boolean testsOnly, Function<String, BuildSummary> build) {
+        checks.remove(role);
+        String command = COMMAND + (role == RepositoryRole.SOLUTION ? "solution" : "template") + (testsOnly ? " tests" : " all");
+        BuildSummary result = build.apply(command);
+        if (result.exitCode() == 3) {
+            throw VerificationInfrastructureException.sessionLost("The feedback JVM stopped or exceeded its deadline");
         }
         return result;
     }
