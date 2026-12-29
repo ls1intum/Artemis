@@ -31,23 +31,23 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	c, err := config.Read(revision)
+	settings, err := config.Read(revision)
 	if err != nil {
 		return err
 	}
-	store := redisson.New(c.Redis, c.Member)
+	store := redisson.New(settings.Redis, settings.Member)
 	defer store.Close()
-	r, err := runner.New(ctx, c)
+	buildRunner, err := runner.New(ctx, settings)
 	if err != nil {
 		return err
 	}
-	defer r.Close()
-	a := agent.New(c, store, r)
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", c.Port))
+	defer buildRunner.Close()
+	buildAgent := agent.New(settings, store, buildRunner)
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", settings.Port))
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: health(a.Ready), ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	server := &http.Server{Handler: health(buildAgent.Ready), ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("health server stopped", "error", err)
@@ -69,25 +69,25 @@ func run(ctx context.Context) error {
 		case <-time.After(5 * time.Second):
 		}
 	}
-	stopMaintenance, err := r.StartMaintenance(ctx, store)
+	stopMaintenance, err := buildRunner.StartMaintenance(ctx, store)
 	if err != nil {
 		return err
 	}
 	defer stopMaintenance()
-	return a.Run(ctx)
+	return buildAgent.Run(ctx)
 }
 
 func health(ready func() bool) http.Handler {
 	mux := http.NewServeMux()
 	for _, endpoint := range []string{"/management/health", "/management/health/readiness", "/management/health/liveness"} {
-		mux.HandleFunc("GET "+endpoint, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
+		mux.HandleFunc("GET "+endpoint, func(response http.ResponseWriter, _ *http.Request) {
+			response.Header().Set("Content-Type", "application/json")
 			if endpoint != "/management/health/liveness" && !ready() {
-				w.WriteHeader(http.StatusServiceUnavailable)
-				fmt.Fprintln(w, `{"status":"DOWN"}`)
+				response.WriteHeader(http.StatusServiceUnavailable)
+				fmt.Fprintln(response, `{"status":"DOWN"}`)
 				return
 			}
-			fmt.Fprintln(w, `{"status":"UP"}`)
+			fmt.Fprintln(response, `{"status":"UP"}`)
 		})
 	}
 	return mux

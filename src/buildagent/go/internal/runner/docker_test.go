@@ -29,17 +29,17 @@ func TestDockerBuild(t *testing.T) {
 	defer cancel()
 	root := t.TempDir()
 	run := func(name string, args ...string) string {
-		cmd := exec.CommandContext(ctx, name, args...)
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=test@example.org", "GIT_COMMITTER_NAME=Fixture", "GIT_COMMITTER_EMAIL=test@example.org")
-		out, err := cmd.CombinedOutput()
+		command := exec.CommandContext(ctx, name, args...)
+		command.Dir = root
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=test@example.org", "GIT_COMMITTER_NAME=Fixture", "GIT_COMMITTER_EMAIL=test@example.org")
+		output, err := command.CombinedOutput()
 		if err != nil {
-			t.Fatalf("%s: %v: %s", name, err, out)
+			t.Fatalf("%s: %v: %s", name, err, output)
 		}
-		return strings.TrimSpace(string(out))
+		return strings.TrimSpace(string(output))
 	}
-	write := func(name, s string) {
-		if err := os.WriteFile(filepath.Join(root, "work", name), []byte(s), 0644); err != nil {
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(root, "work", name), []byte(content), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,31 +62,31 @@ func TestDockerBuild(t *testing.T) {
 
 	handler := &cgi.Handler{Path: filepath.Join(run("git", "--exec-path"), "git-http-backend"), Root: "/git",
 		Env: []string{"GIT_PROJECT_ROOT=" + filepath.Join(root, "git"), "GIT_HTTP_EXPORT_ALL=1"}}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, pass, ok := r.BasicAuth()
-		if !ok || user != "agent" || pass != "synthetic" {
-			http.Error(w, "unauthorized", 401)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		user, password, ok := request.BasicAuth()
+		if !ok || user != "agent" || password != "synthetic" {
+			http.Error(response, "unauthorized", 401)
 			return
 		}
-		handler.ServeHTTP(w, r)
+		handler.ServeHTTP(response, request)
 	}))
 	defer server.Close()
 	origin, _ := url.Parse(server.URL)
-	cfg := config.Config{Name: "agent", Git: config.Git{URL: origin, Path: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
+	settings := config.Config{Name: "agent", Git: config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
 			Prefix: "artemis-it-", Architecture: runtime.GOARCH, AllowedNetworks: []string{"none"}, PullTimeout: time.Minute, StallTimeout: 30 * time.Second},
 		LogLines: 10000, LogChars: 1024, FeedbackChars: 20000}
 	// Checkouts of a killed process, and those of another agent.
 	for _, dir := range []string{"agent/job-old-1", "agent-2/job-1"} {
-		if err := os.MkdirAll(filepath.Join(cfg.Git.Path, dir), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Join(settings.Git.CheckoutPath, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r, err := New(ctx, cfg)
+	runner, err := New(ctx, settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer runner.Close()
 	job := exampleJob()
 	job.ID = fmt.Sprintf("fixture-%d", time.Now().UnixNano())
 	job.RepositoryInfo.AssignmentRepositoryURI = server.URL + "/git/P/p-sub.git"
@@ -96,7 +96,7 @@ func TestDockerBuild(t *testing.T) {
 	job.BuildConfig.AssignmentCommitHash = &first
 	job.BuildConfig.DockerImage = "bash:5.3"
 	job.BuildConfig.DockerRunConfig = &model.DockerRunConfig{Network: new("none"), Env: []string{"FOO=bar"}}
-	job.BuildConfig.ResultPaths = []string{testingDir + "/**/*.xml"}
+	job.BuildConfig.ResultPaths = []string{testingDirectory + "/**/*.xml"}
 	job.BuildConfig.BuildScript = `set -eu
 cd /var/tmp/testing-dir
 test "$FOO" = bar
@@ -111,15 +111,15 @@ if grep -qiE 'synthetic|authorization|extraheader' assignment/.git/config; then 
 echo 'script ran'
 echo '<testsuite><testcase classname="Fixture" name="works"/></testsuite>' > result.xml
 `
-	out := r.Run(ctx, job, &Progress{})
-	if out.Err != nil {
-		t.Fatalf("build: %v, logs: %v", out.Err, out.Logs)
+	outcome := runner.Run(ctx, job, &Progress{})
+	if outcome.Err != nil {
+		t.Fatalf("build: %v, logs: %v", outcome.Err, outcome.Logs)
 	}
-	if model.Value(out.Result.TestsRepoCommitHash) != second || model.Value(out.Result.AssignmentRepoCommitHash) != first ||
-		out.Result.BuildScriptExitCode == nil || *out.Result.BuildScriptExitCode != 0 {
-		t.Fatalf("incorrect checkout or exit code: %+v", out.Logs)
+	if model.Value(outcome.Result.TestsRepoCommitHash) != second || model.Value(outcome.Result.AssignmentRepoCommitHash) != first ||
+		outcome.Result.BuildScriptExitCode == nil || *outcome.Result.BuildScriptExitCode != 0 {
+		t.Fatalf("incorrect checkout or exit code: %+v", outcome.Logs)
 	}
-	passed := out.Result.Jobs[0].SuccessfulTests
+	passed := outcome.Result.Jobs[0].SuccessfulTests
 	if len(passed) != 1 || passed[0].Name != "works" {
 		t.Fatalf("unexpected test reports: %+v", passed)
 	}
@@ -130,9 +130,9 @@ echo '<testsuite><testcase classname="Fixture" name="works"/></testsuite>' > res
 	job.RepositoryInfo.TriggeredByPushTo = "TESTS"
 	job.BuildConfig.TestCommitHash = &first
 	job.BuildConfig.BuildScript = strings.Replace(job.BuildConfig.BuildScript, `"$(cat version)" = second`, `"$(cat version)" = first`, 1)
-	out = r.Run(ctx, job, &Progress{})
-	if out.Err != nil || model.Value(out.Result.BuildScriptExitCode) != 0 || model.Value(out.Result.TestsRepoCommitHash) != first || model.Value(out.Result.AssignmentRepoCommitHash) != first {
-		t.Fatalf("recorded commits were not built: %v, logs: %+v", out.Err, out.Logs)
+	outcome = runner.Run(ctx, job, &Progress{})
+	if outcome.Err != nil || model.Value(outcome.Result.BuildScriptExitCode) != 0 || model.Value(outcome.Result.TestsRepoCommitHash) != first || model.Value(outcome.Result.AssignmentRepoCommitHash) != first {
+		t.Fatalf("recorded commits were not built: %v, logs: %+v", outcome.Err, outcome.Logs)
 	}
 
 	// A container that does not list the tests must not receive them.
@@ -146,15 +146,15 @@ test "$(cat assignment/version)" = first
 test "$(cat aux/version)" = second
 echo '<testsuite><testcase classname="Fixture" name="student"/></testsuite>' > result.xml
 `
-	out = r.Run(ctx, job, &Progress{})
-	if out.Err != nil || model.Value(out.Result.BuildScriptExitCode) != 0 || out.Result.TestsRepoCommitHash != nil {
-		t.Fatalf("container without tests: %v, logs: %+v", out.Err, out.Logs)
+	outcome = runner.Run(ctx, job, &Progress{})
+	if outcome.Err != nil || model.Value(outcome.Result.BuildScriptExitCode) != 0 || outcome.Result.TestsRepoCommitHash != nil {
+		t.Fatalf("container without tests: %v, logs: %+v", outcome.Err, outcome.Logs)
 	}
-	if passed = out.Result.Jobs[0].SuccessfulTests; len(passed) != 1 || passed[0].Name != "student" {
+	if passed = outcome.Result.Jobs[0].SuccessfulTests; len(passed) != 1 || passed[0].Name != "student" {
 		t.Fatalf("unexpected test reports: %+v", passed)
 	}
 	for dir, want := range map[string]int{"agent": 0, "agent-2": 1} {
-		if entries, err := os.ReadDir(filepath.Join(cfg.Git.Path, dir)); err != nil || len(entries) != want {
+		if entries, err := os.ReadDir(filepath.Join(settings.Git.CheckoutPath, dir)); err != nil || len(entries) != want {
 			t.Fatalf("repository cleanup left %d checkouts of %s: %v", len(entries), dir, err)
 		}
 	}
@@ -165,13 +165,13 @@ func TestIsolationCheck(t *testing.T) {
 	ctx := t.Context()
 	docker := func(args ...string) string {
 		// Docker reports the download of an image on stderr.
-		cmd := exec.CommandContext(ctx, "docker", args...)
-		cmd.Stderr = os.Stderr
-		out, err := cmd.Output()
+		command := exec.CommandContext(ctx, "docker", args...)
+		command.Stderr = os.Stderr
+		output, err := command.Output()
 		if err != nil {
 			t.Fatalf("docker %v: %v", args, err)
 		}
-		return strings.TrimSpace(string(out))
+		return strings.TrimSpace(string(output))
 	}
 	network := fmt.Sprintf("artemis-go-isolation-%d", time.Now().UnixNano())
 	docker("network", "create", network)
@@ -185,12 +185,12 @@ func TestIsolationCheck(t *testing.T) {
 	silent := start("service", "sleep 300")
 	listening := start("service", "nc -lk -p 6379 -e true")
 	start("closed", "sleep 300")
-	r, err := New(ctx, config.Config{Git: config.Git{Path: t.TempDir()}, Docker: config.Docker{URI: docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}"), ProbeImage: image}})
+	runner, err := New(ctx, config.Config{Git: config.Git{CheckoutPath: t.TempDir()}, Docker: config.Docker{URI: docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}"), ProbeImage: image}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	for _, c := range []struct {
+	defer runner.Close()
+	for _, test := range []struct {
 		name, host       string
 		reached, refused bool
 	}{
@@ -200,11 +200,11 @@ func TestIsolationCheck(t *testing.T) {
 		{"name that only the build network knows", "closed", false, false},
 		{"unknown name", "unknown.invalid", false, false},
 	} {
-		if reached, refused := r.checkTarget(ctx, network, c.host, "6379"); reached != c.reached || refused != c.refused {
-			t.Errorf("%s: reached %v, refused %v", c.name, reached, refused)
+		if reached, refused := runner.checkTarget(ctx, network, test.host, "6379"); reached != test.reached || refused != test.refused {
+			t.Errorf("%s: reached %v, refused %v", test.name, reached, refused)
 		}
 	}
-	if reached, refused := r.checkTarget(ctx, "missing-network", listening, "6379"); reached || refused {
+	if reached, refused := runner.checkTarget(ctx, "missing-network", listening, "6379"); reached || refused {
 		t.Errorf("missing network: reached %v, refused %v", reached, refused)
 	}
 }
@@ -220,18 +220,18 @@ func TestSSHPreparationIsRetried(t *testing.T) {
 	address := listener.Addr().String()
 	listener.Close()
 	origin, _ := url.Parse("http://" + address)
-	settings := config.Git{URL: origin, Timeout: 5 * time.Second, SSH: true, KeyDir: t.TempDir(), Template: "ssh://git@" + address + "/"}
+	settings := config.Git{URL: origin, Timeout: 5 * time.Second, SSH: true, KeyDirectory: t.TempDir(), CloneURLTemplate: "ssh://git@" + address + "/"}
 	identity, err := makeIdentity(t.Context(), settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Runner{c: config.Config{Git: settings}, ssh: identity}
+	runner := &Runner{config: config.Config{Git: settings}, ssh: identity}
 	repos, err := repositories(origin, exampleJob())
 	if err != nil {
 		t.Fatal(err)
 	}
 	logs := &buildLogs{limit: 10, width: 200}
-	if _, _, err = r.checkout(t.Context(), t.TempDir(), exampleJob(), repos, logs); err == nil || len(logs.entries) != 2 || !strings.Contains(logs.entries[1].Log, "Attempt 2 to clone repository p-sub failed") {
+	if _, _, err = runner.checkout(t.Context(), t.TempDir(), exampleJob(), repos, logs); err == nil || len(logs.entries) != 2 || !strings.Contains(logs.entries[1].Log, "Attempt 2 to clone repository p-sub failed") {
 		t.Fatalf("expected two retries, got %v and %+v", err, logs.entries)
 	}
 }
@@ -239,10 +239,10 @@ func TestSSHPreparationIsRetried(t *testing.T) {
 // The limit is about silence. A slow clone may take longer in total.
 func TestCloneStall(t *testing.T) {
 	release := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		select {
 		case <-release:
-		case <-r.Context().Done():
+		case <-request.Context().Done():
 		}
 	}))
 	defer server.Close()

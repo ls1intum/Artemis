@@ -22,17 +22,17 @@ var tools = map[string]model.Tool{
 // tool includes a category with each finding.
 //
 //go:embed lint-categories.txt
-var groups string
+var lintCategories string
 
 var categories = func() map[string]string {
-	out := map[string]string{}
-	for line := range strings.Lines(groups) {
+	result := map[string]string{}
+	for line := range strings.Lines(lintCategories) {
 		fields := strings.Fields(line)
 		for _, rule := range fields[2:] {
-			out[fields[0]+"/"+rule] = fields[1]
+			result[fields[0]+"/"+rule] = fields[1]
 		}
 	}
-	return out
+	return result
 }()
 
 type analysisXML struct {
@@ -47,24 +47,24 @@ type analysisXML struct {
 			Source   string  `xml:"source,attr"`
 		} `xml:"error"`
 		Violations []struct {
-			Rule     *string `xml:"rule,attr"`
-			Set      *string `xml:"ruleset,attr"`
-			Priority *string `xml:"priority,attr"`
-			Start    int     `xml:"beginline,attr"`
-			End      int     `xml:"endline,attr"`
-			Column   int     `xml:"begincolumn,attr"`
-			Last     int     `xml:"endcolumn,attr"`
-			Message  string  `xml:",chardata"`
+			Rule        *string `xml:"rule,attr"`
+			RuleSet     *string `xml:"ruleset,attr"`
+			Priority    *string `xml:"priority,attr"`
+			StartLine   int     `xml:"beginline,attr"`
+			EndLine     int     `xml:"endline,attr"`
+			StartColumn int     `xml:"begincolumn,attr"`
+			EndColumn   int     `xml:"endcolumn,attr"`
+			Message     string  `xml:",chardata"`
 		} `xml:"violation"`
 	} `xml:"file"`
 	Duplications []struct {
 		Lines int `xml:"lines,attr"`
 		Files []struct {
-			Path   string `xml:"path,attr"`
-			Start  int    `xml:"line,attr"`
-			End    int    `xml:"endline,attr"`
-			Column int    `xml:"column,attr"`
-			Last   int    `xml:"endcolumn,attr"`
+			Path        string `xml:"path,attr"`
+			StartLine   int    `xml:"line,attr"`
+			EndLine     int    `xml:"endline,attr"`
+			StartColumn int    `xml:"column,attr"`
+			EndColumn   int    `xml:"endcolumn,attr"`
 		} `xml:"file"`
 	} `xml:"duplication"`
 	Sources []string `xml:"Project>SrcDir"`
@@ -74,14 +74,14 @@ type analysisXML struct {
 		Priority *string `xml:"priority,attr"`
 		Message  *string `xml:"LongMessage"`
 		Lines    []struct {
-			Path  string `xml:"sourcepath,attr"`
-			Start int    `xml:"start,attr"`
-			End   int    `xml:"end,attr"`
+			Path      string `xml:"sourcepath,attr"`
+			StartLine int    `xml:"start,attr"`
+			EndLine   int    `xml:"end,attr"`
 		} `xml:"SourceLine"`
 	} `xml:"BugInstance"`
 }
 
-func unix(s string) string { return strings.ReplaceAll(s, "\\", "/") }
+func unixPath(filePath string) string { return strings.ReplaceAll(filePath, "\\", "/") }
 
 func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 	report := model.Report{Tool: tool, Issues: []model.Issue{}}
@@ -102,54 +102,54 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 			}
 		}
 	case "PMD":
-		for _, f := range doc.Files {
-			file := unix(f.Name)
-			for _, v := range f.Violations {
+		for _, sourceFile := range doc.Files {
+			filePath := unixPath(sourceFile.Name)
+			for _, violation := range sourceFile.Violations {
 				report.Issues = append(report.Issues, model.Issue{
-					FilePath: &file, StartLine: &v.Start, EndLine: &v.End, StartColumn: &v.Column, EndColumn: &v.Last,
-					Rule: v.Rule, Category: v.Set, Message: new(strings.TrimSpace(v.Message)), Priority: v.Priority,
+					FilePath: &filePath, StartLine: &violation.StartLine, EndLine: &violation.EndLine, StartColumn: &violation.StartColumn, EndColumn: &violation.EndColumn,
+					Rule: violation.Rule, Category: violation.RuleSet, Message: new(strings.TrimSpace(violation.Message)), Priority: violation.Priority,
 				})
 			}
 		}
 	case "PMD_CPD":
 		category := "Copy/Paste Detection"
-		for _, dup := range doc.Duplications {
-			var msg strings.Builder
-			fmt.Fprintf(&msg, "Code duplication of %d lines in the following files:", dup.Lines)
-			for _, f := range dup.Files {
-				fmt.Fprintf(&msg, "\n - %s: Lines %d to %d", path.Base(unix(f.Path)), f.Start, f.End)
+		for _, duplication := range doc.Duplications {
+			var description strings.Builder
+			fmt.Fprintf(&description, "Code duplication of %d lines in the following files:", duplication.Lines)
+			for _, occurrence := range duplication.Files {
+				fmt.Fprintf(&description, "\n - %s: Lines %d to %d", path.Base(unixPath(occurrence.Path)), occurrence.StartLine, occurrence.EndLine)
 			}
-			text := msg.String()
-			for _, f := range dup.Files {
-				report.Issues = append(report.Issues, model.Issue{FilePath: new(unix(f.Path)), StartLine: &f.Start, EndLine: &f.End,
-					StartColumn: &f.Column, EndColumn: &f.Last, Rule: &category, Category: &category, Message: &text})
+			text := description.String()
+			for _, occurrence := range duplication.Files {
+				report.Issues = append(report.Issues, model.Issue{FilePath: new(unixPath(occurrence.Path)), StartLine: &occurrence.StartLine, EndLine: &occurrence.EndLine,
+					StartColumn: &occurrence.StartColumn, EndColumn: &occurrence.EndColumn, Rule: &category, Category: &category, Message: &text})
 			}
 		}
 	case "SPOTBUGS":
-		dir := ""
+		directory := ""
 		if len(doc.Sources) > 0 {
-			dir = doc.Sources[0]
+			directory = doc.Sources[0]
 		}
-		dir = strings.TrimSuffix(dir, "/") + "/"
+		directory = strings.TrimSuffix(directory, "/") + "/"
 		// Every finding repeats the directory. Stop as soon as the paths alone
 		// exceed the text limit. The caller refuses such a report, but it would
 		// be too late if all of them were in memory first.
-		left := maxTotal
+		remaining := maxTotalSize
 		for _, bug := range doc.Bugs {
-			for _, line := range bug.Lines {
-				if left < 0 {
+			for _, location := range bug.Lines {
+				if remaining < 0 {
 					return report, nil
 				}
-				file := unix(dir + line.Path)
-				left -= len(file)
-				report.Issues = append(report.Issues, model.Issue{FilePath: &file, StartLine: &line.Start, EndLine: &line.End,
+				filePath := unixPath(directory + location.Path)
+				remaining -= len(filePath)
+				report.Issues = append(report.Issues, model.Issue{FilePath: &filePath, StartLine: &location.StartLine, EndLine: &location.EndLine,
 					Rule: bug.Rule, Category: bug.Category, Message: bug.Message, Priority: bug.Priority})
 			}
 		}
 	case "CHECKSTYLE", "SWIFTLINT":
-		for _, f := range doc.Files {
-			for _, e := range f.Errors {
-				parts := strings.Split(e.Source, ".")
+		for _, sourceFile := range doc.Files {
+			for _, violation := range sourceFile.Errors {
+				parts := strings.Split(violation.Source, ".")
 				rule, category := parts[len(parts)-1], "Unknown"
 				if len(parts) > 1 {
 					category = parts[len(parts)-2]
@@ -166,8 +166,8 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 						category = "miscellaneous"
 					}
 				}
-				report.Issues = append(report.Issues, model.Issue{FilePath: &f.Name, StartLine: e.Line, EndLine: e.Line, StartColumn: e.Column, EndColumn: e.Column,
-					Rule: &rule, Category: &category, Message: e.Message, Priority: e.Severity})
+				report.Issues = append(report.Issues, model.Issue{FilePath: &sourceFile.Name, StartLine: violation.Line, EndLine: violation.Line, StartColumn: violation.Column, EndColumn: violation.Column,
+					Rule: &rule, Category: &category, Message: violation.Message, Priority: violation.Severity})
 			}
 		}
 	}
@@ -177,19 +177,19 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 var gccPattern = regexp.MustCompile(`^(.+?):(\d+):(\d+):\s*(warning|error|note):\s*(.+?)(?:\s+\[(-W[^\]]+)\])?$`)
 
 func gccWarning(line string) (model.Issue, bool) {
-	m := gccPattern.FindStringSubmatch(line)
-	if m == nil {
+	match := gccPattern.FindStringSubmatch(line)
+	if match == nil {
 		return model.Issue{}, false
 	}
-	l, err := strconv.Atoi(m[2])
-	col, err2 := strconv.Atoi(m[3])
-	if err != nil || err2 != nil {
+	lineNumber, err := strconv.Atoi(match[2])
+	column, columnErr := strconv.Atoi(match[3])
+	if err != nil || columnErr != nil {
 		return model.Issue{}, false
 	}
-	rule, category := m[6], "Misc"
+	rule, category := match[6], "Misc"
 	switch {
 	case rule == "":
-		rule = "compiler-" + m[4]
+		rule = "compiler-" + match[4]
 	case strings.HasPrefix(rule, "-Wunused"):
 		category = "BadPractice"
 	case strings.Contains(rule, "implicit") || strings.Contains(rule, "declaration"):
@@ -199,6 +199,6 @@ func gccWarning(line string) (model.Issue, bool) {
 	case strings.Contains(rule, "uninitialized"):
 		category = "UndefinedBehavior"
 	}
-	return model.Issue{FilePath: new(unix(m[1])), StartLine: &l, EndLine: &l, StartColumn: &col, EndColumn: &col,
-		Rule: &rule, Category: &category, Message: new(strings.TrimSpace(m[5])), Priority: &m[4]}, true
+	return model.Issue{FilePath: new(unixPath(match[1])), StartLine: &lineNumber, EndLine: &lineNumber, StartColumn: &column, EndColumn: &column,
+		Rule: &rule, Category: &category, Message: new(strings.TrimSpace(match[5])), Priority: &match[4]}, true
 }

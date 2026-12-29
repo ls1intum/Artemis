@@ -15,11 +15,11 @@ func NewAgent(name, member, display string) Agent {
 	return Agent{&name, &member, &display}
 }
 
-func Value[T any](p *T) (v T) {
-	if p != nil {
-		return *p
+func Value[T any](pointer *T) (value T) {
+	if pointer != nil {
+		return *pointer
 	}
-	return v
+	return value
 }
 
 type Job struct {
@@ -90,43 +90,43 @@ const (
 	Timeout    BuildStatus = "TIMEOUT"
 )
 
-func (j Job) Start(agent Agent, now time.Time) Job {
-	j.BuildAgent, j.Status, j.SubmissionResult = agent, "", nil
-	estimate := now.Add(time.Second * time.Duration(max(0, j.JobTimingInfo.EstimatedDuration)))
-	j.JobTimingInfo.BuildStartDate = &now
-	j.JobTimingInfo.EstimatedCompletionDate = &estimate
-	j.JobTimingInfo.BuildCompletionDate = nil
-	return j
+func (job Job) Start(agent Agent, now time.Time) Job {
+	job.BuildAgent, job.Status, job.SubmissionResult = agent, "", nil
+	estimate := now.Add(time.Second * time.Duration(max(0, job.JobTimingInfo.EstimatedDuration)))
+	job.JobTimingInfo.BuildStartDate = &now
+	job.JobTimingInfo.EstimatedCompletionDate = &estimate
+	job.JobTimingInfo.BuildCompletionDate = nil
+	return job
 }
 
-func (j Job) Finish(status BuildStatus, now time.Time) Job {
-	j.Status, j.JobTimingInfo.BuildCompletionDate = status, &now
-	j.CloneToken, j.SubmissionResult = nil, nil
-	return j
+func (job Job) Finish(status BuildStatus, now time.Time) Job {
+	job.Status, job.JobTimingInfo.BuildCompletionDate = status, &now
+	job.CloneToken, job.SubmissionResult = nil, nil
+	return job
 }
 
-func (j Job) Retry(now time.Time) Job {
-	j = j.Start(NewAgent("", "", ""), now)
-	j.JobTimingInfo.EstimatedCompletionDate = nil
-	j.RetryCount++
-	return j
+func (job Job) Retry(now time.Time) Job {
+	job = job.Start(NewAgent("", "", ""), now)
+	job.JobTimingInfo.EstimatedCompletionDate = nil
+	job.RetryCount++
+	return job
 }
 
 // Compare follows BuildJobQueueItem.compareTo and ZonedDateTime.compareTo.
-func (j Job) Compare(other Job) int {
-	a, b := j.JobTimingInfo.SubmissionDate, other.JobTimingInfo.SubmissionDate
-	_, ao := a.Zone()
-	_, bo := b.Zone()
-	return cmp.Or(cmp.Compare(j.Priority, other.Priority), a.Compare(b),
-		cmp.Compare(ao, bo), cmp.Compare(a.Location().String(), b.Location().String()))
+func (job Job) Compare(other Job) int {
+	submitted, otherSubmitted := job.JobTimingInfo.SubmissionDate, other.JobTimingInfo.SubmissionDate
+	_, offset := submitted.Zone()
+	_, otherOffset := otherSubmitted.Zone()
+	return cmp.Or(cmp.Compare(job.Priority, other.Priority), submitted.Compare(otherSubmitted),
+		cmp.Compare(offset, otherOffset), cmp.Compare(submitted.Location().String(), otherSubmitted.Location().String()))
 }
 
-func (j Job) SameAttempt(other Job) bool {
-	a, b := Value(j.JobTimingInfo.BuildStartDate), Value(other.JobTimingInfo.BuildStartDate)
-	return j.ID == other.ID && j.RetryCount == other.RetryCount &&
-		Value(j.BuildAgent.Name) == Value(other.BuildAgent.Name) &&
-		Value(j.BuildAgent.MemberAddress) == Value(other.BuildAgent.MemberAddress) &&
-		a.Equal(b) && a.Location().String() == b.Location().String()
+func (job Job) SameAttempt(other Job) bool {
+	started, otherStarted := Value(job.JobTimingInfo.BuildStartDate), Value(other.JobTimingInfo.BuildStartDate)
+	return job.ID == other.ID && job.RetryCount == other.RetryCount &&
+		Value(job.BuildAgent.Name) == Value(other.BuildAgent.Name) &&
+		Value(job.BuildAgent.MemberAddress) == Value(other.BuildAgent.MemberAddress) &&
+		started.Equal(otherStarted) && started.Location().String() == otherStarted.Location().String()
 }
 
 type AgentStatus string

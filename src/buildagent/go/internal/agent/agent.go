@@ -41,32 +41,32 @@ type Runner interface {
 }
 
 type Agent struct {
-	c        config.Config
+	config   config.Config
 	store    DistributedDataProvider
 	runner   Runner
 	identity model.Agent
 	details  model.Details
 	ready    atomic.Bool
-	active   map[string]*attempt
+	active   map[string]*buildAttempt
 	finished chan completion
 	paused   model.AgentStatus
 	grace    <-chan time.Time
 }
 
-type attempt struct {
-	job      model.Job
-	ctx      context.Context
-	cancel   context.CancelCauseFunc
-	progress runner.Progress
-	stale    int
-	timeout  time.Duration
-	pending  *completion
-	ended    chan struct{} // closed when the runner has returned
-	canceled bool          // Core has canceled the job
+type buildAttempt struct {
+	job         model.Job
+	ctx         context.Context
+	cancel      context.CancelCauseFunc
+	progress    runner.Progress
+	staleChecks int
+	timeout     time.Duration
+	pending     *completion
+	ended       chan struct{} // closed when the runner has returned
+	canceled    bool          // Core has canceled the job
 }
 
 type completion struct {
-	attempt *attempt
+	attempt *buildAttempt
 	outcome runner.Outcome
 	item    *model.Result
 	missing time.Time // since when the job is not registered
@@ -74,91 +74,91 @@ type completion struct {
 
 var errRequeue = errors.New("internal requeue")
 
-func New(c config.Config, p DistributedDataProvider, r Runner) *Agent {
+func New(settings config.Config, provider DistributedDataProvider, buildRunner Runner) *Agent {
 	return &Agent{
-		c: c, store: p, runner: r, identity: model.NewAgent(c.Name, c.Member, c.DisplayName),
-		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &c.Revision, BuildRunner: "Docker",
+		config: settings, store: provider, runner: buildRunner, identity: model.NewAgent(settings.Name, settings.Member, settings.DisplayName),
+		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &settings.Revision, BuildRunner: "Docker",
 			OperatingSystem: new(readOperatingSystem("/etc/os-release"))},
-		active: map[string]*attempt{}, finished: make(chan completion),
+		active: map[string]*buildAttempt{}, finished: make(chan completion),
 	}
 }
 
-func (a *Agent) Ready() bool { return a.ready.Load() }
+func (agent *Agent) Ready() bool { return agent.ready.Load() }
 
-func (a *Agent) register(ctx context.Context) error {
-	jobs := make([]model.Job, 0, len(a.active))
-	for _, att := range a.active {
-		jobs = append(jobs, att.job)
+func (agent *Agent) register(ctx context.Context) error {
+	jobs := make([]model.Job, 0, len(agent.active))
+	for _, attempt := range agent.active {
+		jobs = append(jobs, attempt.job)
 	}
-	slices.SortFunc(jobs, func(a, b model.Job) int { return strings.Compare(a.ID, b.ID) })
-	status := a.paused
+	slices.SortFunc(jobs, func(first, second model.Job) int { return strings.Compare(first.ID, second.ID) })
+	status := agent.paused
 	if status == "" {
 		status = model.Idle
 		if len(jobs) != 0 {
 			status = model.Active
 		}
 	}
-	reg := model.Registration{BuildAgent: a.identity, BuildAgentDetails: &a.details, PublicSSHKey: a.runner.PublicKey(),
-		MaxNumberOfConcurrentBuildJobs: a.c.Slots, NumberOfCurrentBuildJobs: len(jobs), RunningBuildJobs: jobs,
-		Status: status, PauseAfterConsecutiveBuildFailures: a.c.FailureLimit}
-	err := a.store.Register(ctx, reg)
-	a.ready.Store(err == nil && a.details.DockerVersion != nil)
+	registration := model.Registration{BuildAgent: agent.identity, BuildAgentDetails: &agent.details, PublicSSHKey: agent.runner.PublicKey(),
+		MaxNumberOfConcurrentBuildJobs: agent.config.Slots, NumberOfCurrentBuildJobs: len(jobs), RunningBuildJobs: jobs,
+		Status: status, PauseAfterConsecutiveBuildFailures: agent.config.FailureLimit}
+	err := agent.store.Register(ctx, registration)
+	agent.ready.Store(err == nil && agent.details.DockerVersion != nil)
 	return err
 }
 
-func (a *Agent) refreshDocker(ctx context.Context) {
-	version, err := a.runner.Version(ctx)
+func (agent *Agent) refreshDocker(ctx context.Context) {
+	version, err := agent.runner.Version(ctx)
 	if err != nil {
 		slog.Warn("Docker is unavailable", "error", err)
-		a.details.DockerVersion, a.details.BuildRunnerVersion = nil, nil
+		agent.details.DockerVersion, agent.details.BuildRunnerVersion = nil, nil
 		return
 	}
-	a.details.DockerVersion, a.details.BuildRunnerVersion = &version, &version
-	system, err := a.runner.OperatingSystem(ctx)
+	agent.details.DockerVersion, agent.details.BuildRunnerVersion = &version, &version
+	system, err := agent.runner.OperatingSystem(ctx)
 	if err != nil {
 		// Only informational, so the agent stays available with the last known value.
 		slog.Debug("could not determine the operating system of the Docker host", "error", err)
 	}
 	if system != "" {
-		a.details.OperatingSystem = &system
+		agent.details.OperatingSystem = &system
 	}
 }
 
-func (a *Agent) report(ctx context.Context) {
-	address, err := a.runner.ObservedAddress(ctx)
+func (agent *Agent) report(ctx context.Context) {
+	address, err := agent.runner.ObservedAddress(ctx)
 	if err == nil {
-		err = a.store.Report(ctx, a.c.Name, &model.AddressReport{AgentName: a.c.Name, Addresses: model.Addresses{address}, ObservedAt: time.Now().UTC(), WithinAllowlist: true})
+		err = agent.store.Report(ctx, agent.config.Name, &model.AddressReport{AgentName: agent.config.Name, Addresses: model.Addresses{address}, ObservedAt: time.Now().UTC(), WithinAllowlist: true})
 	}
 	if err != nil {
 		slog.Warn("could not report observed LocalVC address", "error", err)
 	}
 }
 
-func (a *Agent) Run(parent context.Context) error {
+func (agent *Agent) Run(parent context.Context) error {
 	// Keep the store available while SIGTERM drains or requeues workers.
 	ctx, stop := context.WithCancel(context.WithoutCancel(parent))
 	defer stop()
-	cmds, err := a.store.Subscribe(ctx)
+	commands, err := agent.store.Subscribe(ctx)
 	if err != nil {
 		return err
 	}
-	a.refreshDocker(ctx)
-	if err = a.register(ctx); err != nil {
+	agent.refreshDocker(ctx)
+	if err = agent.register(ctx); err != nil {
 		return err
 	}
 	// A replacement container may have a different IP while the previous
 	// process's five-minute address report is still in the map. Refresh it
 	// before the first clone, then retry after the normal startup delay.
-	a.report(ctx)
+	agent.report(ctx)
 	defer func() {
-		a.ready.Store(false)
+		agent.ready.Store(false)
 		shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		if err := a.store.Withdraw(shutdown, a.c.Name); err != nil {
+		if err := agent.store.Withdraw(shutdown, agent.config.Name); err != nil {
 			slog.Warn("withdrawal failed", "error", err)
 		}
 	}()
-	slog.Info("registered build agent", "name", a.c.Name, "slots", a.c.Slots, "docker", model.Value(a.details.DockerVersion))
+	slog.Info("registered build agent", "name", agent.config.Name, "slots", agent.config.Slots, "docker", model.Value(agent.details.DockerVersion))
 	heartbeat := time.NewTicker(10 * time.Second)
 	poll := time.NewTicker(5 * time.Second)
 	refresh := time.NewTicker(time.Minute)
@@ -171,92 +171,92 @@ func (a *Agent) Run(parent context.Context) error {
 	shuttingDown := false
 	var retry <-chan time.Time
 	handoff := func(done *completion) {
-		if finishErr := a.finish(ctx, done); finishErr != nil {
+		if finishErr := agent.finish(ctx, done); finishErr != nil {
 			// Stop claiming work on an uncertain handoff. Withdrawing
 			// leaves still-owned attempts recoverable by the core.
 			err = finishErr
 			shuttingDown = true
-			a.pause(model.Paused)
+			agent.pause(model.Paused)
 		} else if done.attempt.pending != nil && retry == nil {
 			retry = time.After(time.Second)
 		}
 	}
 	for {
-		if shuttingDown && len(a.active) == 0 {
+		if shuttingDown && len(agent.active) == 0 {
 			return err
 		}
-		if !shuttingDown && a.ready.Load() && a.paused == "" && len(a.active) < a.c.Slots {
-			a.fill(ctx)
+		if !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
+			agent.fill(ctx)
 		}
 		update := false
 		select {
 		case <-quit:
 			quit = nil
 			shuttingDown = true
-			a.pause(model.Paused)
+			agent.pause(model.Paused)
 			update = true
-		case command, ok := <-cmds:
+		case command, ok := <-commands:
 			if !ok {
-				cmds = nil
+				commands = nil
 				shuttingDown = true
 				err = errors.New("lost agent control subscription")
-				a.pause(model.Paused)
+				agent.pause(model.Paused)
 				update = true
 			} else if !shuttingDown || command.Action == model.Cancel {
 				// Core has already removed a canceled job and still waits for
 				// its result, also while the agent shuts down.
-				update = a.control(command)
+				update = agent.control(command)
 			}
-		case <-a.grace:
-			a.grace = nil
-			if a.paused != "" {
-				for _, att := range a.active {
-					att.interrupt()
+		case <-agent.grace:
+			agent.grace = nil
+			if agent.paused != "" {
+				for _, attempt := range agent.active {
+					attempt.interrupt()
 				}
 			}
-		case done := <-a.finished:
+		case done := <-agent.finished:
 			handoff(&done)
 			update = true
 		case <-retry:
 			retry = nil
-			for _, att := range a.active {
-				if att.pending != nil {
-					handoff(att.pending)
+			for _, attempt := range agent.active {
+				if attempt.pending != nil {
+					handoff(attempt.pending)
 				}
 			}
 			update = true
 		case <-heartbeat.C:
-			if err := a.store.Sweep(ctx); err != nil {
+			if err := agent.store.Sweep(ctx); err != nil {
 				slog.Warn("membership check failed", "error", err)
 			}
 			update = true
 		case <-poll.C:
-			if a.paused == "" {
-				a.checkStale(ctx)
+			if agent.paused == "" {
+				agent.checkStale(ctx)
 			}
 		case <-refresh.C:
-			a.refreshDocker(ctx)
+			agent.refreshDocker(ctx)
 			update = true
 		case <-report.C:
-			a.report(ctx)
+			agent.report(ctx)
 			report.Reset(time.Minute)
 		}
 		if update {
-			if regErr := a.register(ctx); regErr != nil {
-				slog.Warn("registration update failed", "error", regErr)
+			if registrationErr := agent.register(ctx); registrationErr != nil {
+				slog.Warn("registration update failed", "error", registrationErr)
 			}
 		}
 	}
 }
 
-func (a *Agent) fill(ctx context.Context) {
-	for len(a.active) < a.c.Slots {
-		job, err := a.store.Claim(ctx, a.identity)
+func (agent *Agent) fill(ctx context.Context) {
+	for len(agent.active) < agent.config.Slots {
+		job, err := agent.store.Claim(ctx, agent.identity)
 		if err != nil {
 			if !errors.Is(err, model.ErrContended) {
 				// An unreadable head stays queued for a compatible agent.
 				// Retry after the next heartbeat instead of on every ADD.
-				a.ready.Store(false)
+				agent.ready.Store(false)
 				slog.Error("claim failed, agent unavailable until next heartbeat", "error", err)
 			}
 			return
@@ -264,32 +264,32 @@ func (a *Agent) fill(ctx context.Context) {
 		if job == nil {
 			return
 		}
-		budget := a.c.Timeout
+		budget := agent.config.Timeout
 		if limit := time.Duration(job.BuildConfig.TimeoutSeconds) * time.Second; limit > 0 {
 			budget = min(budget, limit)
 		}
-		run, cancel := context.WithCancelCause(ctx)
-		att := &attempt{job: *job, ctx: run, cancel: cancel, timeout: budget, ended: make(chan struct{})}
-		old := a.active[job.ID]
-		if old != nil {
+		buildContext, cancel := context.WithCancelCause(ctx)
+		attempt := &buildAttempt{job: *job, ctx: buildContext, cancel: cancel, timeout: budget, ended: make(chan struct{})}
+		previous := agent.active[job.ID]
+		if previous != nil {
 			// During an outage Core has given up on this agent and has queued
 			// its job again. finish discards the result of the old attempt.
-			old.cancel(context.Canceled)
+			previous.cancel(context.Canceled)
 		}
-		a.active[job.ID] = att
-		if err = a.register(ctx); err != nil {
+		agent.active[job.ID] = attempt
+		if err = agent.register(ctx); err != nil {
 			slog.Warn("could not register active job", "error", err)
 		}
 		slog.Info("claimed job", "id", job.ID, "retry", job.RetryCount)
 		go func() {
-			if old != nil {
+			if previous != nil {
 				// Both attempts use the same container name.
-				<-old.ended
+				<-previous.ended
 			}
-			go att.enforceTimeout(att.ended)
-			out := a.runner.Run(run, *job, &att.progress)
-			close(att.ended)
-			a.finished <- completion{attempt: att, outcome: out}
+			go attempt.enforceTimeout(attempt.ended)
+			outcome := agent.runner.Run(buildContext, *job, &attempt.progress)
+			close(attempt.ended)
+			agent.finished <- completion{attempt: attempt, outcome: outcome}
 		}()
 		if err != nil {
 			return
@@ -297,118 +297,118 @@ func (a *Agent) fill(ctx context.Context) {
 	}
 }
 
-func (a *Agent) control(cmd model.Command) bool {
-	if cmd.Action == model.Cancel {
-		if att := a.active[cmd.Target]; att != nil {
-			att.canceled = true
-			if att.pending != nil {
-				att.pending.item = nil // publish replaces the finished result
+func (agent *Agent) control(command model.Command) bool {
+	if command.Action == model.Cancel {
+		if attempt := agent.active[command.Target]; attempt != nil {
+			attempt.canceled = true
+			if attempt.pending != nil {
+				attempt.pending.item = nil // publish replaces the finished result
 			}
-			att.cancel(context.Canceled)
+			attempt.cancel(context.Canceled)
 		}
 		return false
 	}
-	if cmd.Target != a.c.Name {
+	if command.Target != agent.config.Name {
 		return false
 	}
-	switch cmd.Action {
+	switch command.Action {
 	case model.Pause:
-		a.pause(model.Paused)
+		agent.pause(model.Paused)
 	case model.Resume:
-		if a.paused == "" {
+		if agent.paused == "" {
 			return false
 		}
-		a.paused = ""
-		a.details.ConsecutiveBuildFailures = 0
-		a.grace = nil
+		agent.paused = ""
+		agent.details.ConsecutiveBuildFailures = 0
+		agent.grace = nil
 	default:
 		return false
 	}
 	return true
 }
 
-func (a *Agent) pause(status model.AgentStatus) {
-	if a.paused != "" {
+func (agent *Agent) pause(status model.AgentStatus) {
+	if agent.paused != "" {
 		return
 	}
-	a.paused = status
-	if len(a.active) > 0 {
-		a.grace = time.After(a.c.PauseGrace)
+	agent.paused = status
+	if len(agent.active) > 0 {
+		agent.grace = time.After(agent.config.PauseGrace)
 	}
 }
 
-func (att *attempt) interrupt() {
-	if att.job.RetryCount < 5 {
-		att.cancel(errRequeue)
+func (attempt *buildAttempt) interrupt() {
+	if attempt.job.RetryCount < 5 {
+		attempt.cancel(errRequeue)
 	} else {
-		att.cancel(context.Canceled)
+		attempt.cancel(context.Canceled)
 	}
 }
 
-func (att *attempt) enforceTimeout(done <-chan struct{}) {
+func (attempt *buildAttempt) enforceTimeout(done <-chan struct{}) {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
-	remaining := att.timeout
+	remaining := attempt.timeout
 	last := time.Now()
 	for {
 		select {
 		case <-done:
 			return
-		case <-att.ctx.Done():
+		case <-attempt.ctx.Done():
 			return
 		case now := <-ticker.C:
-			if !att.progress.Fetching.Load() {
+			if !attempt.progress.Fetching.Load() {
 				remaining -= now.Sub(last)
 			}
 			last = now
 			if remaining <= 0 {
-				att.cancel(context.DeadlineExceeded)
+				attempt.cancel(context.DeadlineExceeded)
 				return
 			}
 		}
 	}
 }
 
-func (a *Agent) checkStale(ctx context.Context) {
-	if time.Since(a.details.StartDate) < 120*time.Second {
+func (agent *Agent) checkStale(ctx context.Context) {
+	if time.Since(agent.details.StartDate) < 120*time.Second {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	jobs, err := a.store.Processing(ctx)
+	jobs, err := agent.store.Processing(ctx)
 	if err != nil {
 		slog.Warn("could not check processing jobs", "error", err)
 		return
 	}
 	for id, job := range jobs {
-		if model.Value(job.BuildAgent.MemberAddress) != a.c.Member || job.JobTimingInfo.BuildStartDate == nil || time.Since(*job.JobTimingInfo.BuildStartDate) < 120*time.Second {
+		if model.Value(job.BuildAgent.MemberAddress) != agent.config.Member || job.JobTimingInfo.BuildStartDate == nil || time.Since(*job.JobTimingInfo.BuildStartDate) < 120*time.Second {
 			continue
 		}
-		if att := a.active[id]; att != nil {
-			if att.pending != nil || !att.job.SameAttempt(job) {
+		if attempt := agent.active[id]; attempt != nil {
+			if attempt.pending != nil || !attempt.job.SameAttempt(job) {
 				continue
 			}
-			if a.runner.Active(ctx, &att.progress) {
-				att.stale = 0
+			if agent.runner.Active(ctx, &attempt.progress) {
+				attempt.staleChecks = 0
 				continue
 			}
-			att.stale++
-			if att.stale >= 6 {
-				att.interrupt()
+			attempt.staleChecks++
+			if attempt.staleChecks >= 6 {
+				attempt.interrupt()
 			}
-		} else if err = a.store.RemoveAttempt(ctx, job); err != nil {
+		} else if err = agent.store.RemoveAttempt(ctx, job); err != nil {
 			slog.Warn("stale attempt removal failed", "id", id, "error", err)
 		}
 	}
 }
 
-func (a *Agent) finish(ctx context.Context, done *completion) error {
+func (agent *Agent) finish(ctx context.Context, done *completion) error {
 	id := done.attempt.job.ID
-	if a.active[id] != done.attempt {
+	if agent.active[id] != done.attempt {
 		slog.Info("discarded result of a replaced attempt", "id", id)
 		return nil
 	}
-	err := a.publish(ctx, done)
+	err := agent.publish(ctx, done)
 	if !errors.Is(err, model.ErrMissing) {
 		done.missing = time.Time{}
 	} else if done.missing.IsZero() {
@@ -426,23 +426,23 @@ func (a *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	done.attempt.pending = nil
-	delete(a.active, id)
+	delete(agent.active, id)
 	done.attempt.cancel(nil)
 	return err
 }
 
-func (a *Agent) publish(ctx context.Context, done *completion) error {
-	att := done.attempt
-	job := att.job
-	cause := context.Cause(att.ctx)
-	if att.canceled {
+func (agent *Agent) publish(ctx context.Context, done *completion) error {
+	attempt := done.attempt
+	job := attempt.job
+	cause := context.Cause(attempt.ctx)
+	if attempt.canceled {
 		// This holds even if the build has ended before. Core cancels a job by
 		// its ID only, so the command can be meant for a later attempt on another
 		// agent. No other result of this attempt may count then.
 		cause = context.Canceled
 	}
 	if done.item == nil && errors.Is(cause, errRequeue) {
-		requeued, err := a.store.Requeue(ctx, job)
+		requeued, err := agent.store.Requeue(ctx, job)
 		if err != nil {
 			return fmt.Errorf("requeue job %s: %w", job.ID, err)
 		}
@@ -454,11 +454,11 @@ func (a *Agent) publish(ctx context.Context, done *completion) error {
 		cause = context.Canceled
 	}
 	if done.item == nil {
-		item := a.result(att, done.outcome, cause)
+		item := agent.result(attempt, done.outcome, cause)
 		done.item = &item
 	}
 	item := done.item
-	sent, err := a.store.Complete(ctx, *item, att.canceled)
+	sent, err := agent.store.Complete(ctx, *item, attempt.canceled)
 	if err != nil {
 		return fmt.Errorf("complete job %s: %w", job.ID, err)
 	}
@@ -468,9 +468,9 @@ func (a *Agent) publish(ctx context.Context, done *completion) error {
 	}
 	status := item.BuildJobQueueItem.Status
 	slog.Info("published result", "id", job.ID, "status", status)
-	a.record(item.BuildJobQueueItem, done.outcome.Err)
-	if a.details.ConsecutiveBuildFailures >= a.c.FailureLimit {
-		a.pause(model.SelfPaused)
+	agent.record(item.BuildJobQueueItem, done.outcome.Err)
+	if agent.details.ConsecutiveBuildFailures >= agent.config.FailureLimit {
+		agent.pause(model.SelfPaused)
 	}
 	return nil
 }

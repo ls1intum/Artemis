@@ -16,7 +16,7 @@ func TestNestedJUnit(t *testing.T) {
 	 <testsuite name="first"><testsuite name="nested"><testcase name="passes" classname="Outer$Inner"/>
 	 <testcase name="fails"><failure message="🔧abc">detail</failure></testcase></testsuite></testsuite>
 	 <testsuite name="second"><testcase name="skipped"><skipped/></testcase><testcase name="errors"><error>oops</error></testcase></testsuite>
-	 </testsuites>`), &tests, 4, new(maxTotal))
+	 </testsuites>`), &tests, 4, new(maxTotalSize))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestNestedJUnit(t *testing.T) {
 func TestEncodings(t *testing.T) {
 	for _, prefix := range []string{"\uFEFF", `<?xml version="1.0" encoding="ISO-8859-1"?>`, "\n<?xml version='1.1' encoding='UTF-16'?>\n"} {
 		var tests model.Tests
-		if err := parseJUnit([]byte(prefix+"<testsuite><testcase name='x'><failure message='caf\xe9'/></testcase></testsuite>"), &tests, 100, new(maxTotal)); err != nil {
+		if err := parseJUnit([]byte(prefix+"<testsuite><testcase name='x'><failure message='caf\xe9'/></testcase></testsuite>"), &tests, 100, new(maxTotalSize)); err != nil {
 			t.Fatal(err)
 		}
 		if len(tests.FailedTests) != 1 || tests.FailedTests[0].TestMessages[0] != "caf\uFFFD" {
@@ -43,55 +43,55 @@ func TestEncodings(t *testing.T) {
 
 func TestInvalidXMLDoesNotResolveEntities(t *testing.T) {
 	var tests model.Tests
-	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100, new(maxTotal)) == nil || len(tests.FailedTests) > 0 {
+	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100, new(maxTotalSize)) == nil || len(tests.FailedTests) > 0 {
 		t.Fatal("external XML entity accepted")
 	}
 }
 
 func TestMixedArchive(t *testing.T) {
-	var b bytes.Buffer
-	w := tar.NewWriter(&b)
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
 	for _, item := range [][2]string{{"pom.xml", "<testsuite><testcase name='pom'/></testsuite>"}, {"x/bad.xml", "<broken>"}, {"x/result.xml", "<testsuites><testsuite name='suite'><testcase name='ok'/></testsuite></testsuites>"}, {"custom.json", `{"name":"custom","successful":false,"message":"oops"}`}, {"invalid.json", `{"name":"invalid"}`}, {"gcc.xml", `<root>src/a.c:31:12: warning: unused field [-Wunused-field]</root>`}} {
-		if err := w.WriteHeader(&tar.Header{Name: item[0], Size: int64(len(item[1]))}); err != nil {
+		if err := writer.WriteHeader(&tar.Header{Name: item[0], Size: int64(len(item[1]))}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write([]byte(item[1])); err != nil {
+		if _, err := writer.Write([]byte(item[1])); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.WriteHeader(&tar.Header{Name: "link.xml", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink}); err != nil {
+	if err := writer.WriteHeader(&tar.Header{Name: "link.xml", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Close(); err != nil {
+	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
 	logs := &buildLogs{limit: 10, width: 1000}
-	res := model.BuildResult{Jobs: []model.Tests{{}}}
-	if err := readReports(&b, &res, logs, 3); err != nil {
+	result := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&archive, &result, logs, 3); err != nil {
 		t.Fatal(err)
 	}
 	if len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, "bad.xml") {
 		t.Fatal("invalid report did not produce a warning")
 	}
-	tests := res.Jobs[0]
+	tests := result.Jobs[0]
 	if len(tests.FailedTests) != 1 || tests.FailedTests[0].TestMessages[0] != "oop" || len(tests.SuccessfulTests) != 1 || tests.SuccessfulTests[0].Name != "ok" {
 		t.Fatalf("unexpected tests: %+v", tests)
 	}
-	issues := res.StaticCodeAnalysisReports[0].Issues
+	issues := result.StaticCodeAnalysisReports[0].Issues
 	if len(issues) != 1 || model.Value(issues[0].Category) != "BadPractice" || model.Value(issues[0].StartLine) != 31 {
 		t.Fatal("unexpected GCC issue")
 	}
 }
 
 func TestLimits(t *testing.T) {
-	var b bytes.Buffer
-	w := tar.NewWriter(&b)
-	if err := w.WriteHeader(&tar.Header{Name: "checkstyle-result.xml", Size: maxFile + 1}); err != nil {
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
+	if err := writer.WriteHeader(&tar.Header{Name: "checkstyle-result.xml", Size: maxFileSize + 1}); err != nil {
 		t.Fatal(err)
 	}
 	logs := &buildLogs{width: 5, limit: 2}
-	res := model.BuildResult{Jobs: []model.Tests{{}}}
-	if err := readReports(&b, &res, logs, 20000); err == nil || !strings.Contains(err.Error(), "too large") {
+	result := model.BuildResult{Jobs: []model.Tests{{}}}
+	if err := readReports(&archive, &result, logs, 20000); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatal("oversized SCA report must fail the job")
 	}
 	fmt.Fprint(logs, "123456789\nextra\n")
@@ -107,7 +107,7 @@ func TestLimits(t *testing.T) {
 
 func TestWhitespaceAndLineBreaks(t *testing.T) {
 	var tests model.Tests
-	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100, new(maxTotal)); err != nil {
+	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100, new(maxTotalSize)); err != nil {
 		t.Fatal(err)
 	}
 	if len(tests.SuccessfulTests) != 0 || len(tests.FailedTests) != 2 || tests.FailedTests[0].TestMessages[0] != "    " || tests.FailedTests[1].TestMessages[0] != "   " {
@@ -136,19 +136,19 @@ func TestRepeatedText(t *testing.T) {
 		return "<testsuite><testsuite name=\"" + long + "\">" + strings.Repeat("<testcase name=\"a\"/>", tests) + "</testsuite></testsuite>"
 	}
 	read := func(name, data string) (model.BuildResult, error) {
-		var b bytes.Buffer
-		w := tar.NewWriter(&b)
-		if err := w.WriteHeader(&tar.Header{Name: name, Size: int64(len(data))}); err != nil {
+		var archive bytes.Buffer
+		writer := tar.NewWriter(&archive)
+		if err := writer.WriteHeader(&tar.Header{Name: name, Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write([]byte(data)); err != nil {
+		if _, err := writer.Write([]byte(data)); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.Close(); err != nil {
+		if err := writer.Close(); err != nil {
 			t.Fatal(err)
 		}
 		result := model.BuildResult{Jobs: []model.Tests{{}}}
-		err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000)
+		err := readReports(&archive, &result, &buildLogs{limit: 10, width: 100}, 20000)
 		return result, err
 	}
 	spotbugs := func(findings int) string {
@@ -175,7 +175,7 @@ func TestRepeatedText(t *testing.T) {
 func TestRepeatedPaths(t *testing.T) {
 	long := strings.Repeat("x", 1<<20)
 	report, err := analysisReport("SPOTBUGS", []byte("<BugCollection><Project><SrcDir>"+long+"</SrcDir></Project><BugInstance>"+strings.Repeat("<SourceLine sourcepath='A.java'/>", 1000)+"</BugInstance></BugCollection>"))
-	if err != nil || len(report.Issues) > maxTotal>>20 {
+	if err != nil || len(report.Issues) > maxTotalSize>>20 {
 		t.Fatalf("%d findings with a long directory: %v", len(report.Issues), err)
 	}
 	report, err = analysisReport("PMD", []byte("<pmd><file name='src\\A.java'><violation/><violation/></file></pmd>"))
@@ -197,22 +197,22 @@ func TestTextLimitIncludesCustomTests(t *testing.T) {
 
 // Findings behind the limit must not stay in memory with the result.
 func TestIssueLimitDropsFindings(t *testing.T) {
-	var b bytes.Buffer
-	w := tar.NewWriter(&b)
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
 	for i, findings := range []int{maxIssues - 1, 3, 3} {
 		data := "<BugCollection><BugInstance>" + strings.Repeat("<SourceLine sourcepath='A.java'/>", findings) + "</BugInstance></BugCollection>"
-		if err := w.WriteHeader(&tar.Header{Name: fmt.Sprintf("%d/spotbugsXml.xml", i), Size: int64(len(data))}); err != nil {
+		if err := writer.WriteHeader(&tar.Header{Name: fmt.Sprintf("%d/spotbugsXml.xml", i), Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write([]byte(data)); err != nil {
+		if _, err := writer.Write([]byte(data)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(); err != nil {
+	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
 	result := model.BuildResult{Jobs: []model.Tests{{}}}
-	if err := readReports(&b, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
+	if err := readReports(&archive, &result, &buildLogs{limit: 10, width: 100}, 20000); err != nil {
 		t.Fatal(err)
 	}
 	reports := result.StaticCodeAnalysisReports

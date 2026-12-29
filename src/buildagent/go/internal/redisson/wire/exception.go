@@ -11,84 +11,84 @@ import (
 // the three stackless RuntimeException shapes consumed by
 // LocalCIResultProcessingService. The UIDs and handle order are checked
 // against the real ObjectOutputStream in testdata/Oracle.java.
-func (e *encoder) failure(f model.Failure) {
-	text := func(s string) {
+func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
+	writeText := func(text string) {
 		// All descriptor strings and generated error messages are ASCII.
-		if len(s) > 65535 {
-			e.err = fmt.Errorf("exception text too long")
+		if len(text) > 65535 {
+			encoder.err = fmt.Errorf("exception text too long")
 			return
 		}
-		for i := range len(s) {
-			if s[i] == 0 || s[i] > 127 {
-				e.err = fmt.Errorf("invalid exception text")
+		for i := range len(text) {
+			if text[i] == 0 || text[i] > 127 {
+				encoder.err = fmt.Errorf("invalid exception text")
 				return
 			}
 		}
-		e.data = binary.BigEndian.AppendUint16(e.data, uint16(len(s)))
-		e.data = append(e.data, s...)
+		encoder.data = binary.BigEndian.AppendUint16(encoder.data, uint16(len(text)))
+		encoder.data = append(encoder.data, text...)
 	}
-	class := func(name string, uid uint64) {
-		e.put(tcClassDesc)
-		text(name)
-		e.data = binary.BigEndian.AppendUint64(e.data, uid)
+	writeClassDescription := func(name string, serialVersionUID uint64) {
+		encoder.writeByte(tcClassDesc)
+		writeText(name)
+		encoder.data = binary.BigEndian.AppendUint64(encoder.data, serialVersionUID)
 		if name != "java.lang.Throwable" {
-			e.data = append(e.data, 2, 0, 0, tcEnd)
+			encoder.data = append(encoder.data, 2, 0, 0, tcEnd)
 		}
 	}
-	ref := func(id byte) { e.data = append(e.data, tcReference, 0, 0x7e, 0, id) }
-	emptyTrace := func() {
-		e.put(tcArray)
-		class("[Ljava.lang.StackTraceElement;", 0x02462a3c3cfd2239)
-		e.data = append(e.data, tcNull, 0, 0, 0, 0, tcObject)
-		class("java.util.Collections$EmptyList", 0x7ab817b43ca79ede)
-		e.put(tcNull)
-		e.put(tcEnd)
+	writeReference := func(handle byte) { encoder.data = append(encoder.data, tcReference, 0, 0x7e, 0, handle) }
+	writeEmptyTrace := func() {
+		encoder.writeByte(tcArray)
+		writeClassDescription("[Ljava.lang.StackTraceElement;", 0x02462a3c3cfd2239)
+		encoder.data = append(encoder.data, tcNull, 0, 0, 0, 0, tcObject)
+		writeClassDescription("java.util.Collections$EmptyList", 0x7ab817b43ca79ede)
+		encoder.writeByte(tcNull)
+		encoder.writeByte(tcEnd)
 	}
 
-	e.data = append(e.data, 0xac, 0xed, 0, 5, tcObject)
-	class("java.lang.RuntimeException", 0x9e5f06470a3483e5)
-	class("java.lang.Exception", 0xd0fd1f3e1a3b1cc4)
-	class("java.lang.Throwable", 0xd5c635273977b8cb)
-	e.data = append(e.data, 3, 0, 4)
+	encoder.data = append(encoder.data, 0xac, 0xed, 0, 5, tcObject)
+	writeClassDescription("java.lang.RuntimeException", 0x9e5f06470a3483e5)
+	writeClassDescription("java.lang.Exception", 0xd0fd1f3e1a3b1cc4)
+	writeClassDescription("java.lang.Throwable", 0xd5c635273977b8cb)
+	encoder.data = append(encoder.data, 3, 0, 4)
 	for _, field := range [][2]string{{"cause", "Ljava/lang/Throwable;"}, {"detailMessage", "Ljava/lang/String;"}, {"stackTrace", "[Ljava/lang/StackTraceElement;"}, {"suppressedExceptions", "Ljava/util/List;"}} {
-		e.put(field[1][0])
-		text(field[0])
-		e.put(tcString)
-		text(field[1])
+		encoder.writeByte(field[1][0])
+		writeText(field[0])
+		encoder.writeByte(tcString)
+		writeText(field[1])
 	}
-	e.put(tcEnd)
-	e.put(tcNull)
+	encoder.writeByte(tcEnd)
+	encoder.writeByte(tcNull)
 
 	var cause byte
-	switch f.Status {
+	switch failure.Status {
 	case model.Cancelled:
-		e.put(tcObject)
-		class("java.util.concurrent.CancellationException", 0x804b5067c84f2819)
-		class("java.lang.IllegalStateException", 0xe65755e69a46f248)
-		ref(0)
+		encoder.writeByte(tcObject)
+		writeClassDescription("java.util.concurrent.CancellationException", 0x804b5067c84f2819)
+		writeClassDescription("java.lang.IllegalStateException", 0xe65755e69a46f248)
+		writeReference(0)
 		cause = 10
 	case model.Timeout:
-		e.put(tcObject)
-		class("java.util.concurrent.TimeoutException", 0x1a6172bddbe4f56a)
-		ref(1)
+		encoder.writeByte(tcObject)
+		writeClassDescription("java.util.concurrent.TimeoutException", 0x1a6172bddbe4f56a)
+		writeReference(1)
 		cause = 9
 	default:
-		e.put(tcNull)
+		encoder.writeByte(tcNull)
 	}
 	if cause != 0 {
-		ref(cause)
-		e.put(tcNull)
-		emptyTrace()
+		writeReference(cause)
+		encoder.writeByte(tcNull)
+		writeEmptyTrace()
 	}
-	e.put(tcString)
-	text(f.Message)
+	encoder.writeByte(tcString)
+	writeText(failure.Message)
 	if cause == 0 {
-		emptyTrace()
+		writeEmptyTrace()
 	} else {
-		e.put(tcArray)
-		ref(cause + 1)
-		e.data = append(e.data, 0, 0, 0, 0)
-		ref(cause + 4)
-		e.put(tcEnd)
+		encoder.writeByte(tcArray)
+		writeReference(cause + 1)
+		encoder.data = append(encoder.data, 0, 0, 0, 0)
+		writeReference(cause + 4)
+		encoder.writeByte(tcEnd)
 	}
 }

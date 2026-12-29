@@ -19,15 +19,15 @@ import (
 // registry of an image. As in the Java agent they come from the auths of the
 // Docker configuration. Credential helpers are not supported.
 func registryAuth(image string) string {
-	dir := os.Getenv("DOCKER_CONFIG")
-	if dir == "" {
+	directory := os.Getenv("DOCKER_CONFIG")
+	if directory == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return ""
 		}
-		dir = filepath.Join(home, ".docker")
+		directory = filepath.Join(home, ".docker")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	data, err := os.ReadFile(filepath.Join(directory, "config.json"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}

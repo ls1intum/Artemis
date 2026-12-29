@@ -53,8 +53,8 @@ func TestReadOperatingSystem(t *testing.T) {
 }
 
 // host is a Docker daemon whose answers change while the agent runs.
-type host struct {
-	*lab
+type dockerHost struct {
+	*testLab
 	atomic.Pointer[answers]
 }
 
@@ -63,15 +63,15 @@ type answers struct {
 	system, want  string
 }
 
-func (h *host) Version(context.Context) (string, error) { return "29", h.Load().down }
-func (h *host) OperatingSystem(context.Context) (string, error) {
-	return h.Load().system, h.Load().infoErr
+func (host *dockerHost) Version(context.Context) (string, error) { return "29", host.Load().down }
+func (host *dockerHost) OperatingSystem(context.Context) (string, error) {
+	return host.Load().system, host.Load().infoErr
 }
 
 func TestPublishedOperatingSystem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := &host{lab: newLab()}
-		a := New(config.Config{Name: "local", Slots: 1, FailureLimit: 2}, h, h)
+		host := &dockerHost{testLab: newLab()}
+		agent := New(config.Config{Name: "local", Slots: 1, FailureLimit: 2}, host, host)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
 		for i, step := range []answers{
@@ -83,19 +83,19 @@ func TestPublishedOperatingSystem(t *testing.T) {
 			{down: errors.New("Docker is unavailable"), system: "third", want: "second"},
 			{system: "third", want: "third"},
 		} {
-			h.Store(&step)
+			host.Store(&step)
 			if i == 0 {
-				go func() { stopped <- a.Run(ctx) }()
+				go func() { stopped <- agent.Run(ctx) }()
 			} else {
 				time.Sleep(time.Minute)
 			}
 			synctest.Wait()
 			var last model.Registration
-			for len(h.registrations) > 0 {
-				last = <-h.registrations
+			for len(host.registrations) > 0 {
+				last = <-host.registrations
 			}
-			if got := model.Value(last.BuildAgentDetails.OperatingSystem); got != step.want || a.Ready() != (step.down == nil) {
-				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, a.Ready(), step.want)
+			if got := model.Value(last.BuildAgentDetails.OperatingSystem); got != step.want || agent.Ready() != (step.down == nil) {
+				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, agent.Ready(), step.want)
 			}
 		}
 		cancel()

@@ -21,26 +21,26 @@ import (
 
 // Stage only the checked-out repositories. In particular the parent job
 // directory may contain SSH metadata and must never be copied.
-func writeRepositories(ctx context.Context, w io.Writer, repos []repository) error {
-	tw := tar.NewWriter(w)
+func writeRepositories(ctx context.Context, output io.Writer, repos []repository) error {
+	archive := tar.NewWriter(output)
 	seen := map[string]bool{}
 	for _, repo := range repos {
-		if seen[repo.dir] {
+		if seen[repo.directory] {
 			continue
 		}
-		seen[repo.dir] = true
-		root, err := os.OpenRoot(repo.dir)
+		seen[repo.directory] = true
+		root, err := os.OpenRoot(repo.directory)
 		if err != nil {
 			return err
 		}
-		err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			info, err := d.Info()
+			info, err := entry.Info()
 			if err != nil {
 				return err
 			}
@@ -60,25 +60,25 @@ func writeRepositories(ctx context.Context, w io.Writer, repos []repository) err
 				header.Mode = 0755
 			}
 			header.Name = path.Join(repo.slug, name)
-			if err = tw.WriteHeader(header); err != nil {
+			if err = archive.WriteHeader(header); err != nil {
 				return err
 			}
 			if info.IsDir() {
 				return nil
 			}
-			src, err := root.Open(name)
+			source, err := root.Open(name)
 			if err != nil {
 				return err
 			}
-			_, err = io.Copy(tw, src)
-			return errors.Join(err, src.Close())
+			_, err = io.Copy(archive, source)
+			return errors.Join(err, source.Close())
 		})
 		root.Close()
 		if err != nil {
 			return err
 		}
 	}
-	return tw.Close()
+	return archive.Close()
 }
 
 func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) error {
@@ -97,12 +97,12 @@ func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) err
 	return err
 }
 
-func (r *Runner) populate(ctx context.Context, id string, repos []repository, logs *buildLogs) error {
+func (runner *Runner) populate(ctx context.Context, id string, repos []repository, logs *buildLogs) error {
 	// Copy tests first so an assignment checkout nested below the test
 	// project wins collisions. Paths are arguments, never shell source.
 	repos = slices.Clone(repos)
-	slices.SortStableFunc(repos, func(a, b repository) int {
-		return cmp.Compare(copyOrder(a.role), copyOrder(b.role))
+	slices.SortStableFunc(repos, func(first, second repository) int {
+		return cmp.Compare(copyOrder(first.role), copyOrder(second.role))
 	})
 	err := retryCopy(ctx, logs, func() error {
 		reader, writer := io.Pipe()
@@ -112,7 +112,7 @@ func (r *Runner) populate(ctx context.Context, id string, repos []repository, lo
 			writer.CloseWithError(err)
 			done <- err
 		}()
-		_, err := r.docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/var/tmp", Content: reader})
+		_, err := runner.docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/var/tmp", Content: reader})
 		reader.Close()
 		return errors.Join(err, <-done)
 	})
@@ -123,11 +123,11 @@ func (r *Runner) populate(ctx context.Context, id string, repos []repository, lo
 	for _, repo := range repos {
 		args = append(args, "/var/tmp/"+repo.slug, repo.checkout)
 	}
-	return r.setup(ctx, id, args...)
+	return runner.setup(ctx, id, args...)
 }
 
-func copyOrder(r role) int {
-	switch r {
+func copyOrder(role repositoryRole) int {
+	switch role {
 	case testRole:
 		return 0
 	case assignmentRole:
@@ -173,15 +173,15 @@ if [ -e /var/tmp/.build-start ]; then
     find /var/tmp/results -mindepth 1 ! -type d ! -newer /var/tmp/.build-start -delete
 fi`
 
-func (r *Runner) collect(ctx context.Context, id string, patterns []string, result *model.BuildResult, logs *buildLogs) error {
+func (runner *Runner) collect(ctx context.Context, id string, patterns []string, result *model.BuildResult, logs *buildLogs) error {
 	args := append([]string{"bash", "-c", collectScript, "collect"}, patterns...)
-	if err := r.setup(ctx, id, args...); err != nil {
+	if err := runner.setup(ctx, id, args...); err != nil {
 		return err
 	}
 	var archive client.CopyFromContainerResult
 	err := retryCopy(ctx, logs, func() error {
 		var err error
-		archive, err = r.docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: "/var/tmp/results"})
+		archive, err = runner.docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: "/var/tmp/results"})
 		return err
 	})
 	if errdefs.IsNotFound(err) {
@@ -192,5 +192,5 @@ func (r *Runner) collect(ctx context.Context, id string, patterns []string, resu
 		return err
 	}
 	defer archive.Content.Close()
-	return readReports(archive.Content, result, logs, r.c.FeedbackChars)
+	return readReports(archive.Content, result, logs, runner.config.FeedbackChars)
 }

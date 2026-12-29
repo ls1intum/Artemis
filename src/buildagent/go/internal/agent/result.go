@@ -10,13 +10,13 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
-func (a *Agent) result(att *attempt, out runner.Outcome, cause error) model.Result {
+func (agent *Agent) result(attempt *buildAttempt, outcome runner.Outcome, cause error) model.Result {
 	now := time.Now().UTC()
-	job := att.job
+	job := attempt.job
 	status := model.Successful
-	result := model.Result{BuildLogs: out.Logs, BuildResult: out.Result}
+	result := model.Result{BuildLogs: outcome.Logs, BuildResult: outcome.Result}
 	appendLog := func(text string) {
-		if len(result.BuildLogs) < a.c.LogLines {
+		if len(result.BuildLogs) < agent.config.LogLines {
 			result.BuildLogs = append(result.BuildLogs, model.Log{Time: now, Log: text + "\n"})
 		}
 	}
@@ -29,10 +29,10 @@ func (a *Agent) result(att *attempt, out runner.Outcome, cause error) model.Resu
 	case errors.Is(cause, context.DeadlineExceeded):
 		status = model.Timeout
 		message = "java.util.concurrent.TimeoutException"
-		seconds := int(att.timeout.Seconds())
+		seconds := int(attempt.timeout.Seconds())
 		appendLog(fmt.Sprintf("Timed out after %d seconds. This may be due to an infinite loop or inefficient code. Please review your code for potential issues. If the problem persists, contact your instructor for assistance. (Build job ID: %s)", seconds, job.ID))
 		appendLog(fmt.Sprintf("Executing build job with id %s timed out after %d seconds.This may be due to strict timeout settings. Consider increasing the exercise timeout and applying stricter timeout constraints within the test cases using @StrictTimeout.", job.ID, seconds))
-	case out.Err != nil:
+	case outcome.Err != nil:
 		status = model.Failed
 		message = "Build failed"
 	}
@@ -50,28 +50,28 @@ func (a *Agent) result(att *attempt, out runner.Outcome, cause error) model.Resu
 
 // Agent statistics measure infrastructure outcomes. A compile error or a
 // failed assignment test is a valid, successfully processed submission.
-func (a *Agent) record(job model.Job, err error) {
-	d := &a.details
+func (agent *Agent) record(job model.Job, err error) {
+	details := &agent.details
 	timing := job.JobTimingInfo
-	d.LastBuildDate = timing.BuildStartDate
+	details.LastBuildDate = timing.BuildStartDate
 	duration := int64(timing.BuildCompletionDate.Sub(*timing.BuildStartDate) / time.Second)
 	if duration > 0 {
-		d.AverageBuildDuration = (d.AverageBuildDuration*d.TotalBuilds + duration) / (d.TotalBuilds + 1)
+		details.AverageBuildDuration = (details.AverageBuildDuration*details.TotalBuilds + duration) / (details.TotalBuilds + 1)
 	}
-	d.TotalBuilds++
+	details.TotalBuilds++
 	switch job.Status {
 	case model.Successful:
-		d.SuccessfulBuilds++
-		d.ConsecutiveBuildFailures = 0
+		details.SuccessfulBuilds++
+		details.ConsecutiveBuildFailures = 0
 	case model.Cancelled:
-		d.CancelledBuilds++
+		details.CancelledBuilds++
 	case model.Timeout:
-		d.TimedOutBuild++
-		d.ConsecutiveBuildFailures++
+		details.TimedOutBuild++
+		details.ConsecutiveBuildFailures++
 	case model.Failed:
-		d.FailedBuilds++
+		details.FailedBuilds++
 		if !errors.Is(err, runner.ErrImage) && !errors.Is(err, runner.ErrNetwork) {
-			d.ConsecutiveBuildFailures++
+			details.ConsecutiveBuildFailures++
 		}
 	}
 }

@@ -23,23 +23,23 @@ import (
 )
 
 const (
-	schema      = "artemis:distributed-data-schema"
-	version     = "3"
-	prefix      = "artemis:v" + version + ":"
-	queue       = prefix + "{buildJobQueue}"
-	queueLock   = "redisson_sortedset_lock:" + queue
-	comparator  = queue + ":redisson_sortedset_comparator"
-	processing  = prefix + "{processingJobs}"
-	results     = prefix + "{buildResultQueue}"
-	agents      = prefix + "{buildAgentInformation}"
-	addresses   = prefix + "{buildAgentReportedAddresses}"
-	expiry      = "redisson__timeout__set:" + addresses
-	images      = prefix + "{dockerImageCleanupInfo}"
-	queueEvents = ":queue_notification"
-	mapEvents   = ":map_notification"
-	pause       = prefix + "{pauseBuildAgentTopic}"
-	resume      = prefix + "{resumeBuildAgentTopic}"
-	cancel      = prefix + "{canceledBuildJobsTopic}"
+	schemaKey       = "artemis:distributed-data-schema"
+	schemaVersion   = "3"
+	prefix          = "artemis:v" + schemaVersion + ":"
+	queue           = prefix + "{buildJobQueue}"
+	queueLock       = "redisson_sortedset_lock:" + queue
+	queueComparator = queue + ":redisson_sortedset_comparator"
+	processing      = prefix + "{processingJobs}"
+	results         = prefix + "{buildResultQueue}"
+	agents          = prefix + "{buildAgentInformation}"
+	addresses       = prefix + "{buildAgentReportedAddresses}"
+	addressExpiry   = "redisson__timeout__set:" + addresses
+	images          = prefix + "{dockerImageCleanupInfo}"
+	queueEvents     = ":queue_notification"
+	mapEvents       = ":map_notification"
+	pauseTopic      = prefix + "{pauseBuildAgentTopic}"
+	resumeTopic     = prefix + "{resumeBuildAgentTopic}"
+	cancelTopic     = prefix + "{canceledBuildJobsTopic}"
 )
 
 type Provider struct {
@@ -47,50 +47,50 @@ type Provider struct {
 	member string
 }
 
-func New(c config.Redis, member string) *Provider {
+func New(settings config.Redis, member string) *Provider {
 	options := &redis.Options{
-		Addr: c.Address, Username: c.Username, Password: c.Password, DB: c.DB, ClientName: member,
+		Addr: settings.Address, Username: settings.Username, Password: settings.Password, DB: settings.Database, ClientName: member,
 		// Never replay a mutation after an ambiguous connection failure.
 		MaxRetries: -1, MinIdleConns: 1, Protocol: 2, ContextTimeoutEnabled: true,
 		// A result holds up to 64 MB of reports. An expired timeout leaves the
 		// write ambiguous and stops the agent.
 		ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second,
 	}
-	if c.TLS {
+	if settings.TLS {
 		options.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	return &Provider{client: redis.NewClient(options), member: member}
 }
 
-func (p *Provider) Close() error { return p.client.Close() }
+func (provider *Provider) Close() error { return provider.client.Close() }
 
 var ErrIncompatible = errors.New("incompatible distributed data configuration")
 
 // The atomic claim spans two different hash tags. A Redis Cluster would
 // reject it. The core owns migrations and the natural-order priority queue.
-func (p *Provider) Check(ctx context.Context) error {
-	info, err := p.client.Info(ctx, "server").Result()
+func (provider *Provider) Check(ctx context.Context) error {
+	info, err := provider.client.Info(ctx, "server").Result()
 	if err != nil {
 		return err
 	}
 	if !strings.Contains(info, "redis_mode:standalone") && !strings.Contains(info, "server_mode:standalone") {
 		return fmt.Errorf("%w: expected standalone Redis or Valkey", ErrIncompatible)
 	}
-	v, err := p.client.Get(ctx, schema).Result()
+	currentVersion, err := provider.client.Get(ctx, schemaKey).Result()
 	if errors.Is(err, redis.Nil) {
 		return errors.New("waiting for Artemis to initialize distributed data")
 	}
 	if err != nil {
 		return err
 	}
-	if v != version {
-		return fmt.Errorf("%w: expected schema %s", ErrIncompatible, version)
+	if currentVersion != schemaVersion {
+		return fmt.Errorf("%w: expected schema %s", ErrIncompatible, schemaVersion)
 	}
-	n, err := p.client.Exists(ctx, comparator).Result()
+	comparators, err := provider.client.Exists(ctx, queueComparator).Result()
 	if err != nil {
 		return err
 	}
-	if n != 0 {
+	if comparators != 0 {
 		return fmt.Errorf("%w: custom queue comparator", ErrIncompatible)
 	}
 	return nil
@@ -101,22 +101,22 @@ func (p *Provider) Check(ctx context.Context) error {
 // in Netty's Unpooled.copyLong. The hash input includes Kryo's class byte.
 func mapLock(name string, key []byte) string {
 	var secret [32]byte
-	for i, n := range []int64{-7046029254386353131, -892627106017720268, 1189556596181725777, -545944830069338475} {
-		binary.LittleEndian.PutUint64(secret[8*i:], uint64(n))
+	for i, word := range []int64{-7046029254386353131, -892627106017720268, 1189556596181725777, -545944830069338475} {
+		binary.LittleEndian.PutUint64(secret[8*i:], uint64(word))
 	}
-	h := highwayhash.Sum128(key, secret[:])
+	hash := highwayhash.Sum128(key, secret[:])
 	for i := 0; i < 16; i += 8 {
-		binary.LittleEndian.PutUint64(h[i:], bits.ReverseBytes64(binary.LittleEndian.Uint64(h[i:])))
+		binary.LittleEndian.PutUint64(hash[i:], bits.ReverseBytes64(binary.LittleEndian.Uint64(hash[i:])))
 	}
-	return name + ":" + base64.RawStdEncoding.EncodeToString(h[:]) + ":lock"
+	return name + ":" + base64.RawStdEncoding.EncodeToString(hash[:]) + ":lock"
 }
 
 // A script checks the exact Redisson lock names *inside* the atomic write.
 // We never acquire a lease or need to wake Java lock waiters. Bounded waits
 // let the event loop return to cancellation and pause even under contention.
-func retry(ctx context.Context, fn func() error) error {
+func retry(ctx context.Context, operation func() error) error {
 	for i := 0; i < 8; i++ {
-		err := fn()
+		err := operation()
 		if !errors.Is(err, model.ErrContended) {
 			return err
 		}
@@ -129,12 +129,12 @@ func retry(ctx context.Context, fn func() error) error {
 	return model.ErrContended
 }
 
-func (p *Provider) commit(ctx context.Context, script *redis.Script, keys []string, args ...any) error {
-	n, err := script.Run(ctx, p.client, keys, args...).Int()
+func (provider *Provider) commit(ctx context.Context, script *redis.Script, keys []string, args ...any) error {
+	status, err := script.Run(ctx, provider.client, keys, args...).Int()
 	if err != nil {
 		return err
 	}
-	switch n {
+	switch status {
 	case 1:
 		return nil
 	case -1:
@@ -144,50 +144,50 @@ func (p *Provider) commit(ctx context.Context, script *redis.Script, keys []stri
 	}
 }
 
-func (p *Provider) Subscribe(ctx context.Context) (<-chan model.Command, error) {
-	sub := p.client.Subscribe(ctx, pause, resume, cancel, queue+queueEvents)
-	if _, err := sub.Receive(ctx); err != nil {
-		sub.Close()
+func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, error) {
+	subscription := provider.client.Subscribe(ctx, pauseTopic, resumeTopic, cancelTopic, queue+queueEvents)
+	if _, err := subscription.Receive(ctx); err != nil {
+		subscription.Close()
 		return nil, err
 	}
-	out := make(chan model.Command, 64)
+	commands := make(chan model.Command, 64)
 	go func() {
-		defer close(out)
-		defer sub.Close()
-		in := sub.Channel()
-		actions := map[string]model.Action{pause: model.Pause, resume: model.Resume, cancel: model.Cancel}
+		defer close(commands)
+		defer subscription.Close()
+		messages := subscription.Channel()
+		actions := map[string]model.Action{pauseTopic: model.Pause, resumeTopic: model.Resume, cancelTopic: model.Cancel}
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case msg, ok := <-in:
+			case message, ok := <-messages:
 				if !ok {
 					return
 				}
-				cmd := model.Command{Action: actions[msg.Channel]}
-				if cmd.Action == model.JobAvailable {
+				command := model.Command{Action: actions[message.Channel]}
+				if command.Action == model.JobAvailable {
 					// Queue notifications contain the whole job. Only the ADD
 					// is a wakeup, never trust the payload as a claim.
-					if !wire.IsQueueAdd([]byte(msg.Payload)) {
+					if !wire.IsQueueAdd([]byte(message.Payload)) {
 						continue
 					}
 					select {
-					case out <- cmd:
+					case commands <- command:
 					default:
 					}
 					continue
 				}
-				if err := wire.Decode([]byte(msg.Payload), &cmd.Target); err != nil {
+				if err := wire.Decode([]byte(message.Payload), &command.Target); err != nil {
 					slog.Warn("invalid agent command", "error", err)
 					continue
 				}
 				select {
-				case out <- cmd:
+				case commands <- command:
 				case <-ctx.Done():
 					return
 				}
 			}
 		}
 	}()
-	return out, nil
+	return commands, nil
 }

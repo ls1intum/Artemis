@@ -11,19 +11,19 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
-type message struct {
+type sarifMessage struct {
 	ID   string
 	Text *string
 }
 
-type rule struct {
+type sarifRule struct {
 	ID                   string
-	MessageStrings       map[string]message
+	MessageStrings       map[string]sarifMessage
 	DefaultConfiguration struct{ Level string }
 	Properties           struct{ Category, Kind, Type string }
 }
 
-type finding struct {
+type sarifFinding struct {
 	RuleID    string
 	RuleIndex *int
 	Rule      struct {
@@ -31,7 +31,7 @@ type finding struct {
 		Index *int
 	}
 	Level     string
-	Message   message
+	Message   sarifMessage
 	Locations []struct {
 		PhysicalLocation struct {
 			ArtifactLocation struct{ URI string }
@@ -47,11 +47,11 @@ func sarif(tool model.Tool, data []byte) (model.Report, error) {
 		Runs []struct {
 			Tool struct {
 				Driver struct {
-					Rules                []rule
-					GlobalMessageStrings map[string]message
+					Rules                []sarifRule
+					GlobalMessageStrings map[string]sarifMessage
 				}
 			}
-			Results []finding
+			Results []sarifFinding
 		}
 	}
 	report := model.Report{Tool: tool, Issues: []model.Issue{}}
@@ -63,81 +63,81 @@ func sarif(tool model.Tool, data []byte) (model.Report, error) {
 	}
 	run := doc.Runs[0]
 	driver := run.Tool.Driver
-	rules := map[string]rule{}
-	for _, r := range driver.Rules {
-		if _, ok := rules[r.ID]; !ok {
-			rules[r.ID] = r
+	rules := map[string]sarifRule{}
+	for _, rule := range driver.Rules {
+		if _, ok := rules[rule.ID]; !ok {
+			rules[rule.ID] = rule
 		}
 	}
-	for _, f := range run.Results {
-		id := cmp.Or(f.RuleID, f.Rule.ID)
-		if len(f.Locations) == 0 || id == "" {
+	for _, finding := range run.Results {
+		ruleID := cmp.Or(finding.RuleID, finding.Rule.ID)
+		if len(finding.Locations) == 0 || ruleID == "" {
 			continue
 		}
-		loc := f.Locations[0].PhysicalLocation
-		region := loc.Region
-		file, err := url.Parse(loc.ArtifactLocation.URI)
+		location := finding.Locations[0].PhysicalLocation
+		region := location.Region
+		file, err := url.Parse(location.ArtifactLocation.URI)
 		if err != nil || file.Path == "" || region.StartLine == nil {
 			continue
 		}
-		idx := cmp.Or(f.RuleIndex, f.Rule.Index)
-		r, ok := rules[id]
-		if idx != nil && *idx >= 0 && *idx < len(driver.Rules) {
-			r, ok = driver.Rules[*idx], true
+		index := cmp.Or(finding.RuleIndex, finding.Rule.Index)
+		rule, ok := rules[ruleID]
+		if index != nil && *index >= 0 && *index < len(driver.Rules) {
+			rule, ok = driver.Rules[*index], true
 		} else if !ok {
-			if i := strings.LastIndexByte(id, '/'); i >= 0 {
-				r, ok = rules[id[:i]]
+			if separator := strings.LastIndexByte(ruleID, '/'); separator >= 0 {
+				rule, ok = rules[ruleID[:separator]]
 			}
 		}
-		text := cmp.Or(f.Message.Text, r.MessageStrings[f.Message.ID].Text, driver.GlobalMessageStrings[f.Message.ID].Text)
+		text := cmp.Or(finding.Message.Text, rule.MessageStrings[finding.Message.ID].Text, driver.GlobalMessageStrings[finding.Message.ID].Text)
 		if text == nil {
 			continue
 		}
 		if tool == "RUBOCOP" && ok {
-			text = new(strings.TrimPrefix(*text, r.ID+": "))
+			text = new(strings.TrimPrefix(*text, rule.ID+": "))
 		}
-		level := cmp.Or(f.Level, r.DefaultConfiguration.Level, "warning")
-		r.ID = cmp.Or(r.ID, id)
-		col := cmp.Or(region.StartColumn, new(1))
+		level := cmp.Or(finding.Level, rule.DefaultConfiguration.Level, "warning")
+		rule.ID = cmp.Or(rule.ID, ruleID)
+		column := cmp.Or(region.StartColumn, new(1))
 		report.Issues = append(report.Issues, model.Issue{
 			FilePath: &file.Path, StartLine: region.StartLine, EndLine: cmp.Or(region.EndLine, region.StartLine),
-			StartColumn: col, EndColumn: cmp.Or(region.EndColumn, new(*col+1)), Rule: &id,
-			Category: new(category(tool, r)), Message: text, Priority: &level,
+			StartColumn: column, EndColumn: cmp.Or(region.EndColumn, new(*column+1)), Rule: &ruleID,
+			Category: new(category(tool, rule)), Message: text, Priority: &level,
 		})
 	}
 	return report, nil
 }
 
-func category(tool model.Tool, r rule) string {
+func category(tool model.Tool, rule sarifRule) string {
 	switch tool {
 	case "CLIPPY":
-		if c := categories["rust/"+r.ID]; c != "" {
-			return c
+		if group := categories["rust/"+rule.ID]; group != "" {
+			return group
 		}
-		if strings.HasPrefix(r.ID, "clippy::") {
+		if strings.HasPrefix(rule.ID, "clippy::") {
 			return "clippy_other"
 		}
 		return "rust_other"
 	case "DART_ANALYZE":
-		return cmp.Or(r.Properties.Type, "UNKNOWN")
+		return cmp.Or(rule.Properties.Type, "UNKNOWN")
 	case "RUFF":
-		return cmp.Or(r.Properties.Kind, "Unknown")
+		return cmp.Or(rule.Properties.Kind, "Unknown")
 	case "RUBOCOP":
-		name, _, _ := strings.Cut(r.ID, "/")
+		name, _, _ := strings.Cut(rule.ID, "/")
 		return name
 	case "DETEKT":
-		parts := strings.SplitN(r.ID, ".", 3)
+		parts := strings.SplitN(rule.ID, ".", 3)
 		if len(parts) == 3 && parts[0] == "detekt" && slices.Contains([]string{"complexity", "coroutines", "empty-blocks", "exceptions", "naming", "performance", "potential-bugs", "style"}, parts[1]) {
 			return parts[1]
 		}
 		return "other"
 	case "ROSLYN":
-		c := r.Properties.Category
-		if c == "" && strings.HasPrefix(r.ID, "CS") {
+		group := rule.Properties.Category
+		if group == "" && strings.HasPrefix(rule.ID, "CS") {
 			return "Compiler"
 		}
-		if slices.Contains([]string{"Compiler", "Design", "Documentation", "Globalization", "Interoperability", "Maintainability", "Naming", "Performance", "Reliability", "Security", "Style", "Usage"}, c) {
-			return c
+		if slices.Contains([]string{"Compiler", "Design", "Documentation", "Globalization", "Interoperability", "Maintainability", "Naming", "Performance", "Reliability", "Security", "Style", "Usage"}, group) {
+			return group
 		}
 		return "Other"
 	default:

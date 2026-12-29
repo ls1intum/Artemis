@@ -32,14 +32,14 @@ func TestAttemptLifecycle(t *testing.T) {
 }
 func TestQueueOrder(t *testing.T) {
 	when := time.Now().UTC()
-	a := Job{Priority: 2, JobTimingInfo: Timing{SubmissionDate: when}}
-	b := a
-	b.JobTimingInfo.SubmissionDate = when.Add(time.Nanosecond)
-	if a.Compare(b) >= 0 {
+	first := Job{Priority: 2, JobTimingInfo: Timing{SubmissionDate: when}}
+	second := first
+	second.JobTimingInfo.SubmissionDate = when.Add(time.Nanosecond)
+	if first.Compare(second) >= 0 {
 		t.Fatal("time priority")
 	}
-	b.Priority = 1
-	if a.Compare(b) <= 0 {
+	second.Priority = 1
+	if first.Compare(second) <= 0 {
 		t.Fatal("explicit priority")
 	}
 }

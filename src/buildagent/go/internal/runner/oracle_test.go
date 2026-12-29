@@ -19,8 +19,8 @@ import (
 )
 
 func TestJavaReports(t *testing.T) {
-	cp := os.Getenv("ARTEMIS_TEST_CLASSPATH")
-	if cp == "" {
+	classpath := os.Getenv("ARTEMIS_TEST_CLASSPATH")
+	if classpath == "" {
 		t.Fatal("missing classpath of extracted Java build agent")
 	}
 	root := filepath.Join("..", "..", "..", "..", "test", "resources", "test-data")
@@ -38,18 +38,18 @@ func TestJavaReports(t *testing.T) {
 		files = append(files, names...)
 	}
 	slices.Sort(files)
-	args := append([]string{"-cp", cp, "testdata/ReportOracle.java"}, files...)
-	cmd := exec.Command("java", args...)
-	cmd.Stderr = os.Stderr
-	b, err := cmd.Output()
+	args := append([]string{"-cp", classpath, "testdata/ReportOracle.java"}, files...)
+	command := exec.Command("java", args...)
+	command.Stderr = os.Stderr
+	output, err := command.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var rows []string
 	groups := map[string]string{}
 	var limitsMatch bool
-	for line := range strings.Lines(string(b)) {
-		if strings.TrimSpace(line) == fmt.Sprintf("limits %d %d", maxFile, maxTotal) {
+	for line := range strings.Lines(string(output)) {
+		if strings.TrimSpace(line) == fmt.Sprintf("limits %d %d", maxFileSize, maxTotalSize) {
 			limitsMatch = true
 		}
 		if row, ok := strings.CutPrefix(line, "oracle "); ok {
@@ -80,7 +80,7 @@ func TestJavaReports(t *testing.T) {
 				if err = json.Unmarshal([]byte(rows[i]), &reference); err != nil {
 					t.Fatal(err)
 				}
-				if err = parseJUnit(bytes.ReplaceAll(data, []byte("\n\t"), nil), &actual, 20000, new(maxTotal)); err != nil {
+				if err = parseJUnit(bytes.ReplaceAll(data, []byte("\n\t"), nil), &actual, 20000, new(maxTotalSize)); err != nil {
 					t.Fatal(err)
 				}
 				if len(reference.FailedTests) == 0 {
@@ -106,9 +106,9 @@ func TestJavaReports(t *testing.T) {
 				}
 				for i, want := range reference.Issues {
 					if !reflect.DeepEqual(want, actual.Issues[i]) {
-						a, _ := json.Marshal(want)
-						b, _ := json.Marshal(actual.Issues[i])
-						t.Fatalf("issue %d: Java %s, Go %s", i, a, b)
+						expectedJSON, _ := json.Marshal(want)
+						actualJSON, _ := json.Marshal(actual.Issues[i])
+						t.Fatalf("issue %d: Java %s, Go %s", i, expectedJSON, actualJSON)
 					}
 				}
 			}
@@ -120,18 +120,18 @@ func TestJavaReports(t *testing.T) {
 // per-file boundary. Only that suite should disappear from the result.
 func TestJUnitFileSizeBoundary(t *testing.T) {
 	var archive bytes.Buffer
-	data := bytes.Repeat([]byte(" "), maxFile+1)
+	data := bytes.Repeat([]byte(" "), maxFileSize+1)
 	copy(data, "<testsuite><testcase name='history'><failure message='missing'/></testcase></testsuite>")
-	w := tar.NewWriter(&archive)
-	for _, size := range []int{maxFile + 1, maxFile} {
-		if err := w.WriteHeader(&tar.Header{Name: fmt.Sprintf("report-%d.xml", size), Size: int64(size)}); err != nil {
+	writer := tar.NewWriter(&archive)
+	for _, size := range []int{maxFileSize + 1, maxFileSize} {
+		if err := writer.WriteHeader(&tar.Header{Name: fmt.Sprintf("report-%d.xml", size), Size: int64(size)}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write(data[:size]); err != nil {
+		if _, err := writer.Write(data[:size]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(); err != nil {
+	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
 	result := model.BuildResult{Jobs: []model.Tests{{}}}
@@ -140,7 +140,7 @@ func TestJUnitFileSizeBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if failures := result.Jobs[0].FailedTests; len(failures) != 1 || failures[0].Name != "history" ||
-		len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, fmt.Sprintf("report-%d.xml", maxFile+1)) {
+		len(logs.entries) != 1 || !strings.Contains(logs.entries[0].Log, fmt.Sprintf("report-%d.xml", maxFileSize+1)) {
 		t.Fatal("expected only the oversized suite to be skipped")
 	}
 }

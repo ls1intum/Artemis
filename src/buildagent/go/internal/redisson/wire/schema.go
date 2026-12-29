@@ -13,51 +13,51 @@ import (
 )
 
 const (
-	base        = "de.tum.cit.aet.artemis."
-	agent       = base + "buildagent.dto."
-	programming = base + "programming.dto."
-	exercise    = base + "exercise.dto."
-	events      = base + "core.service.distributed.redisson."
-	stringClass = "java.lang.String"
-	immutable   = "java.util.ImmutableCollections$"
-	arrayList   = "java.util.ArrayList"
+	artemisPackage       = "de.tum.cit.aet.artemis."
+	agentPackage         = artemisPackage + "buildagent.dto."
+	programmingPackage   = artemisPackage + "programming.dto."
+	exercisePackage      = artemisPackage + "exercise.dto."
+	eventPackage         = artemisPackage + "core.service.distributed.redisson."
+	stringClass          = "java.lang.String"
+	immutableCollections = "java.util.ImmutableCollections$"
+	arrayList            = "java.util.ArrayList"
 )
 
 var (
-	timeType    = reflect.TypeFor[time.Time]()
-	arrayType   = reflect.TypeFor[model.StringArray]()
-	setType     = reflect.TypeFor[model.Addresses]()
-	failureType = reflect.TypeFor[model.Failure]()
+	timeType        = reflect.TypeFor[time.Time]()
+	stringArrayType = reflect.TypeFor[model.StringArray]()
+	addressesType   = reflect.TypeFor[model.Addresses]()
+	failureType     = reflect.TypeFor[model.Failure]()
 )
 
 var classes = map[reflect.Type]string{
 	reflect.TypeFor[string]():                stringClass,
 	timeType:                                 "java.time.ZonedDateTime",
 	failureType:                              "java.lang.RuntimeException",
-	reflect.TypeFor[model.Job]():             agent + "BuildJobQueueItem",
-	reflect.TypeFor[model.BuildGroup]():      agent + "BuildJobQueueItem$BuildGroupMembership",
-	reflect.TypeFor[model.BuildConfig]():     agent + "BuildConfig",
-	reflect.TypeFor[model.DockerRunConfig](): agent + "DockerRunConfig",
-	reflect.TypeFor[model.Timing]():          agent + "JobTimingInfo",
-	reflect.TypeFor[model.RepositoryInfo]():  agent + "RepositoryInfo",
-	reflect.TypeFor[model.Agent]():           agent + "BuildAgentDTO",
-	reflect.TypeFor[model.Registration]():    agent + "BuildAgentInformation",
-	reflect.TypeFor[model.Details]():         agent + "BuildAgentDetailsDTO",
-	reflect.TypeFor[model.AddressReport]():   agent + "BuildAgentAddressInfo",
-	reflect.TypeFor[model.Result]():          agent + "ResultQueueItem",
-	reflect.TypeFor[model.BuildResult]():     agent + "BuildResult",
-	reflect.TypeFor[model.Log]():             agent + "BuildLogDTO",
-	reflect.TypeFor[model.Tests]():           agent + "LocalCIJobDTO",
-	reflect.TypeFor[model.Test]():            agent + "LocalCITestJobDTO",
-	reflect.TypeFor[model.Report]():          programming + "StaticCodeAnalysisReportDTO",
-	reflect.TypeFor[model.Issue]():           programming + "StaticCodeAnalysisIssue",
-	reflect.TypeFor[model.ResultDTO]():       programming + "ResultDTO",
-	reflect.TypeFor[model.Feedback]():        programming + "ResultDTO$FeedbackDTO",
-	reflect.TypeFor[model.TestCase]():        programming + "ResultDTO$TestCaseDTO",
-	reflect.TypeFor[model.Submission]():      exercise + "SubmissionDTO",
-	reflect.TypeFor[model.Participation]():   exercise + "ParticipationDTO",
-	reflect.TypeFor[model.Exercise]():        exercise + "ParticipationDTO$ParticipationExerciseDTO",
-	reflect.TypeFor[model.Course]():          exercise + "ParticipationDTO$CourseDTO",
+	reflect.TypeFor[model.Job]():             agentPackage + "BuildJobQueueItem",
+	reflect.TypeFor[model.BuildGroup]():      agentPackage + "BuildJobQueueItem$BuildGroupMembership",
+	reflect.TypeFor[model.BuildConfig]():     agentPackage + "BuildConfig",
+	reflect.TypeFor[model.DockerRunConfig](): agentPackage + "DockerRunConfig",
+	reflect.TypeFor[model.Timing]():          agentPackage + "JobTimingInfo",
+	reflect.TypeFor[model.RepositoryInfo]():  agentPackage + "RepositoryInfo",
+	reflect.TypeFor[model.Agent]():           agentPackage + "BuildAgentDTO",
+	reflect.TypeFor[model.Registration]():    agentPackage + "BuildAgentInformation",
+	reflect.TypeFor[model.Details]():         agentPackage + "BuildAgentDetailsDTO",
+	reflect.TypeFor[model.AddressReport]():   agentPackage + "BuildAgentAddressInfo",
+	reflect.TypeFor[model.Result]():          agentPackage + "ResultQueueItem",
+	reflect.TypeFor[model.BuildResult]():     agentPackage + "BuildResult",
+	reflect.TypeFor[model.Log]():             agentPackage + "BuildLogDTO",
+	reflect.TypeFor[model.Tests]():           agentPackage + "LocalCIJobDTO",
+	reflect.TypeFor[model.Test]():            agentPackage + "LocalCITestJobDTO",
+	reflect.TypeFor[model.Report]():          programmingPackage + "StaticCodeAnalysisReportDTO",
+	reflect.TypeFor[model.Issue]():           programmingPackage + "StaticCodeAnalysisIssue",
+	reflect.TypeFor[model.ResultDTO]():       programmingPackage + "ResultDTO",
+	reflect.TypeFor[model.Feedback]():        programmingPackage + "ResultDTO$FeedbackDTO",
+	reflect.TypeFor[model.TestCase]():        programmingPackage + "ResultDTO$TestCaseDTO",
+	reflect.TypeFor[model.Submission]():      exercisePackage + "SubmissionDTO",
+	reflect.TypeFor[model.Participation]():   exercisePackage + "ParticipationDTO",
+	reflect.TypeFor[model.Exercise]():        exercisePackage + "ParticipationDTO$ParticipationExerciseDTO",
+	reflect.TypeFor[model.Course]():          exercisePackage + "ParticipationDTO$CourseDTO",
 }
 
 // Kryo's enum serializer uses ordinal + 1 and reserves zero for null.
@@ -85,18 +85,18 @@ type component struct {
 // declaration/constructor order. Resolve Go's initialisms once at startup.
 var records = func() map[reflect.Type][]component {
 	result := map[reflect.Type][]component{}
-	names := strings.NewReplacer("ID", "Id", "URI", "Uri", "CPU", "Cpu", "SSH", "Ssh")
-	for t := range classes {
-		if t.Kind() != reflect.Struct || t == timeType || t == failureType {
+	javaSpelling := strings.NewReplacer("ID", "Id", "URI", "Uri", "CPU", "Cpu", "SSH", "Ssh")
+	for recordType := range classes {
+		if recordType.Kind() != reflect.Struct || recordType == timeType || recordType == failureType {
 			continue
 		}
-		fields := make([]component, t.NumField())
+		fields := make([]component, recordType.NumField())
 		for i := range fields {
-			name := names.Replace(t.Field(i).Name)
+			name := javaSpelling.Replace(recordType.Field(i).Name)
 			fields[i] = component{i, strings.ToLower(name[:1]) + name[1:]}
 		}
-		slices.SortFunc(fields, func(a, b component) int { return strings.Compare(a.name, b.name) })
-		result[t] = fields
+		slices.SortFunc(fields, func(first, second component) int { return strings.Compare(first.name, second.name) })
+		result[recordType] = fields
 	}
 	return result
 }()

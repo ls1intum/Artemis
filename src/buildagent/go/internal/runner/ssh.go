@@ -23,100 +23,100 @@ import (
 // The private key belongs to one agent process. Neither it nor the host
 // key file is under a directory copied to a build container.
 type sshIdentity struct {
-	cfg               config.Git
-	private, public   string
-	template          *url.URL
-	mu                sync.Mutex
-	keys              map[string]bool
-	refreshed, failed time.Time
+	settings                  config.Git
+	privateKeyPath, publicKey string
+	template                  *url.URL
+	mutex                     sync.Mutex
+	knownKeys                 map[string]bool
+	refreshed, failed         time.Time
 }
 
-func makeIdentity(ctx context.Context, c config.Git) (*sshIdentity, error) {
-	u, err := url.Parse(c.Template)
-	if err != nil || u.Scheme != "ssh" || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "-") || u.RawQuery != "" || u.Fragment != "" {
+func makeIdentity(ctx context.Context, settings config.Git) (*sshIdentity, error) {
+	template, err := url.Parse(settings.CloneURLTemplate)
+	if err != nil || template.Scheme != "ssh" || template.Hostname() == "" || strings.HasPrefix(template.Hostname(), "-") || template.RawQuery != "" || template.Fragment != "" {
 		return nil, errors.New("invalid SSH clone URL template")
 	}
-	if _, ok := u.User.Password(); ok {
+	if _, ok := template.User.Password(); ok {
 		return nil, errors.New("password in SSH template")
 	}
-	dir, err := filepath.Abs(c.KeyDir)
+	directory, err := filepath.Abs(settings.KeyDirectory)
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err = os.MkdirAll(directory, 0700); err != nil {
 		return nil, err
 	}
-	temp, err := os.MkdirTemp(dir, ".build-agent-key-")
+	temporary, err := os.MkdirTemp(directory, ".build-agent-key-")
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(temp)
-	key := filepath.Join(temp, "id")
-	if err = exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ecdsa", "-b", "521", "-N", "", "-C", "", "-f", key).Run(); err != nil {
+	defer os.RemoveAll(temporary)
+	keyPath := filepath.Join(temporary, "id")
+	if err = exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ecdsa", "-b", "521", "-N", "", "-C", "", "-f", keyPath).Run(); err != nil {
 		return nil, err
 	}
-	pub, err := os.ReadFile(key + ".pub")
+	publicKey, err := os.ReadFile(keyPath + ".pub")
 	if err != nil {
 		return nil, err
 	}
-	dst := filepath.Join(dir, "artemis-build-agent-ecdsa-p521")
-	if err = os.Rename(key, dst); err != nil {
+	destination := filepath.Join(directory, "artemis-build-agent-ecdsa-p521")
+	if err = os.Rename(keyPath, destination); err != nil {
 		return nil, err
 	}
-	return &sshIdentity{cfg: c, private: dst, public: string(pub), template: u}, nil
+	return &sshIdentity{settings: settings, privateKeyPath: destination, publicKey: string(publicKey), template: template}, nil
 }
 
-func (s *sshIdentity) fingerprints(ctx context.Context, refresh bool) map[string]bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cfg.URL.Scheme != "https" || !refresh && time.Since(s.refreshed) < 5*time.Minute || time.Since(s.failed) < 30*time.Second {
-		return s.keys
+func (identity *sshIdentity) fingerprints(ctx context.Context, refresh bool) map[string]bool {
+	identity.mutex.Lock()
+	defer identity.mutex.Unlock()
+	if identity.settings.URL.Scheme != "https" || !refresh && time.Since(identity.refreshed) < 5*time.Minute || time.Since(identity.failed) < 30*time.Second {
+		return identity.knownKeys
 	}
 	var reply struct {
 		HostKeys []struct{ Fingerprint string }
 	}
-	err := getPublic(ctx, s.cfg.URL.JoinPath("api/localvc/public/ssh-fingerprints"), &reply)
+	err := getPublic(ctx, identity.settings.URL.JoinPath("api/localvc/public/ssh-fingerprints"), &reply)
 	if err != nil || len(reply.HostKeys) == 0 {
 		if ctx.Err() == nil {
-			s.failed = time.Now()
+			identity.failed = time.Now()
 		}
-		return s.keys
+		return identity.knownKeys
 	}
-	s.keys = make(map[string]bool)
-	for _, k := range reply.HostKeys {
-		s.keys[k.Fingerprint] = true
+	identity.knownKeys = make(map[string]bool)
+	for _, hostKey := range reply.HostKeys {
+		identity.knownKeys[hostKey.Fingerprint] = true
 	}
-	s.refreshed = time.Now()
-	return s.keys
+	identity.refreshed = time.Now()
+	return identity.knownKeys
 }
 
 // Only keys observed from the configured SSH endpoint and matching a
 // published fingerprint are written to this job's private known_hosts file.
-func (s *sshIdentity) verify(ctx context.Context, scan string) (string, error) {
+func (identity *sshIdentity) verify(ctx context.Context, scan string) (string, error) {
 	for _, refresh := range []bool{false, true} {
-		keys := s.fingerprints(ctx, refresh)
+		keys := identity.fingerprints(ctx, refresh)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
 		if len(keys) == 0 {
-			if s.cfg.Verification == "required" {
+			if identity.settings.HostKeyVerification == "required" {
 				return "", errors.New("no published SSH fingerprints")
 			}
 			slog.Warn("LocalVC SSH host key could not be compared to published fingerprints")
 		}
 		var hosts strings.Builder
 		for line := range strings.SplitSeq(scan, "\n") {
-			f := strings.Fields(line)
-			if len(f) != 3 || strings.HasPrefix(f[0], "#") {
+			fields := strings.Fields(line)
+			if len(fields) != 3 || strings.HasPrefix(fields[0], "#") {
 				continue
 			}
-			pub, err := base64.StdEncoding.DecodeString(f[2])
-			if err != nil || len(pub) == 0 {
+			hostKey, err := base64.StdEncoding.DecodeString(fields[2])
+			if err != nil || len(hostKey) == 0 {
 				continue
 			}
-			sum := sha256.Sum256(pub)
-			fp := "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
-			if len(keys) == 0 || keys[fp] {
+			hash := sha256.Sum256(hostKey)
+			fingerprint := "SHA256:" + base64.RawStdEncoding.EncodeToString(hash[:])
+			if len(keys) == 0 || keys[fingerprint] {
 				hosts.WriteString(line + "\n")
 			}
 		}
@@ -127,56 +127,56 @@ func (s *sshIdentity) verify(ctx context.Context, scan string) (string, error) {
 	return "", errors.New("LocalVC SSH host key does not match published fingerprints")
 }
 
-func (s *sshIdentity) prepare(ctx context.Context, root string, repos []repository) ([]string, error) {
-	port := s.template.Port()
+func (identity *sshIdentity) prepare(ctx context.Context, root string, repos []repository) ([]string, error) {
+	port := identity.template.Port()
 	if port == "" {
 		port = "22"
 	}
-	scanCtx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	scanCtx, cancel := context.WithTimeout(ctx, identity.settings.Timeout)
 	defer cancel()
-	scan, err := exec.CommandContext(scanCtx, "ssh-keyscan", "-T", "5", "-p", port, s.template.Hostname()).Output()
+	scan, err := exec.CommandContext(scanCtx, "ssh-keyscan", "-T", "5", "-p", port, identity.template.Hostname()).Output()
 	if err != nil {
 		return nil, errors.New("could not read LocalVC SSH host keys")
 	}
-	hosts, err := s.verify(ctx, string(scan))
+	hosts, err := identity.verify(ctx, string(scan))
 	if err != nil {
 		return nil, err
 	}
-	known := filepath.Join(root, "known_hosts")
-	if err = os.WriteFile(known, []byte(hosts), 0600); err != nil {
+	knownHosts := filepath.Join(root, "known_hosts")
+	if err = os.WriteFile(knownHosts, []byte(hosts), 0600); err != nil {
 		return nil, err
 	}
 	for i := range repos {
-		u := *s.template
-		u.Path, u.RawPath = repos[i].uri.Path, ""
-		repos[i].uri = &u
+		address := *identity.template
+		address.Path, address.RawPath = repos[i].uri.Path, ""
+		repos[i].uri = &address
 	}
-	return []string{"AGENT_KEY=" + s.private, "AGENT_HOSTS=" + known, "GIT_SSH_VARIANT=ssh",
+	return []string{"AGENT_KEY=" + identity.privateKeyPath, "AGENT_HOSTS=" + knownHosts, "GIT_SSH_VARIANT=ssh",
 		`GIT_SSH_COMMAND=ssh -F /dev/null -i "$AGENT_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$AGENT_HOSTS"`}, nil
 }
 
-func getPublic(ctx context.Context, u *url.URL, target any) error {
+func getPublic(ctx context.Context, address *url.URL, target any) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 	if err != nil {
 		return err
 	}
 	client := http.Client{CheckRedirect: func(next *http.Request, via []*http.Request) error {
 		// Accept a LocalVC HTTP-to-HTTPS upgrade, never a downgrade
 		// or a redirect to another host for the trusted fingerprints.
-		if len(via) >= 5 || next.URL.User != nil || next.URL.Scheme != "https" || !strings.EqualFold(next.URL.Hostname(), u.Hostname()) {
+		if len(via) >= 5 || next.URL.User != nil || next.URL.Scheme != "https" || !strings.EqualFold(next.URL.Hostname(), address.Hostname()) {
 			return http.ErrUseLastResponse
 		}
 		return nil
 	}}
-	res, err := client.Do(req)
+	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
 		return errors.New("LocalVC endpoint unavailable")
 	}
-	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(target)
+	return json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(target)
 }

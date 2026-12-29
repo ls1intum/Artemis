@@ -12,283 +12,283 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
-type encoder struct {
-	data  []byte
-	names map[string]uint64
-	err   error
+type kryoEncoder struct {
+	data     []byte
+	classIDs map[string]uint64
+	err      error
 }
 
 func Encode(value any) ([]byte, error) {
-	var e encoder
-	e.object(value)
-	return e.data, e.err
+	var encoder kryoEncoder
+	encoder.writeObject(value)
+	return encoder.data, encoder.err
 }
 
 func QueueEvent(added bool, item any) ([]byte, error) {
-	var e encoder
-	e.class(events + "QueueItemEvent")
+	var encoder kryoEncoder
+	encoder.writeClass(eventPackage + "QueueItemEvent")
 	if added {
-		e.put(1)
+		encoder.writeByte(1)
 	} else {
-		e.put(2)
+		encoder.writeByte(2)
 	}
-	e.object(item)
-	return e.data, e.err
+	encoder.writeObject(item)
+	return encoder.data, encoder.err
 }
 
 func MapEvent(key string, old, next any) ([]byte, error) {
-	var e encoder
-	e.class(events + "MapItemEvent")
+	var encoder kryoEncoder
+	encoder.writeClass(eventPackage + "MapItemEvent")
 	switch {
 	case next == nil:
-		e.put(3)
+		encoder.writeByte(3)
 	case old == nil:
-		e.put(1)
+		encoder.writeByte(1)
 	default:
-		e.put(2)
+		encoder.writeByte(2)
 	}
-	e.object(key)
-	e.object(old)
-	e.object(next)
-	return e.data, e.err
+	encoder.writeObject(key)
+	encoder.writeObject(old)
+	encoder.writeObject(next)
+	return encoder.data, encoder.err
 }
 
-func (e *encoder) put(b byte) { e.data = append(e.data, b) }
+func (encoder *kryoEncoder) writeByte(value byte) { encoder.data = append(encoder.data, value) }
 
-func (e *encoder) uint(n uint64) {
+func (encoder *kryoEncoder) writeVarLong(number uint64) {
 	// Kryo uses at most nine bytes for a long. Byte nine carries eight bits.
-	for i := 0; n >= 128 && i < 8; i++ {
-		e.put(byte(n) | 128)
-		n >>= 7
+	for i := 0; number >= 128 && i < 8; i++ {
+		encoder.writeByte(byte(number) | 128)
+		number >>= 7
 	}
-	e.put(byte(n))
+	encoder.writeByte(byte(number))
 }
 
-func (e *encoder) flagged(n int) {
-	if n < 64 {
-		e.put(0x80 | byte(n))
+func (encoder *kryoEncoder) writeFlaggedLength(length int) {
+	if length < 64 {
+		encoder.writeByte(0x80 | byte(length))
 		return
 	}
-	e.put(0xc0 | byte(n&63))
-	e.uint(uint64(n >> 6))
+	encoder.writeByte(0xc0 | byte(length&63))
+	encoder.writeVarLong(uint64(length >> 6))
 }
 
-func (e *encoder) class(name string) {
+func (encoder *kryoEncoder) writeClass(name string) {
 	switch name {
 	case "":
-		e.err = fmt.Errorf("unsupported wire type")
+		encoder.err = fmt.Errorf("unsupported wire type")
 		return
 	case stringClass:
-		e.put(3)
+		encoder.writeByte(3)
 		return
 	}
-	e.put(1)
-	if id, ok := e.names[name]; ok {
-		e.uint(id)
+	encoder.writeByte(1)
+	if id, ok := encoder.classIDs[name]; ok {
+		encoder.writeVarLong(id)
 		return
 	}
-	if e.names == nil {
-		e.names = make(map[string]uint64)
+	if encoder.classIDs == nil {
+		encoder.classIDs = make(map[string]uint64)
 	}
-	id := uint64(len(e.names))
-	e.names[name] = id
-	e.uint(id)
+	id := uint64(len(encoder.classIDs))
+	encoder.classIDs[name] = id
+	encoder.writeVarLong(id)
 	// DefaultClassResolver uses writeAscii for class names of any length.
-	e.data = append(e.data, name...)
-	e.data[len(e.data)-1] |= 0x80
+	encoder.data = append(encoder.data, name...)
+	encoder.data[len(encoder.data)-1] |= 0x80
 }
 
 // Kryo writes short ASCII strings with the high bit on the last byte.
 // Other strings use a flagged UTF-16 length and encode surrogate pairs as
 // two three-byte sequences (the same code units as a Java String).
-func (e *encoder) str(s string) {
+func (encoder *kryoEncoder) writeString(text string) {
 	ascii := true
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 128 {
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 128 {
 			ascii = false
 			break
 		}
 	}
 	if ascii {
-		if len(s) >= 2 && len(s) <= 32 {
-			e.data = append(e.data, s...)
-			e.data[len(e.data)-1] |= 128
+		if len(text) >= 2 && len(text) <= 32 {
+			encoder.data = append(encoder.data, text...)
+			encoder.data[len(encoder.data)-1] |= 128
 			return
 		}
-		e.flagged(len(s) + 1)
-		e.data = append(e.data, s...)
+		encoder.writeFlaggedLength(len(text) + 1)
+		encoder.data = append(encoder.data, text...)
 		return
 	}
-	units := utf16.Encode([]rune(s))
-	e.flagged(len(units) + 1)
-	for _, c := range units {
+	units := utf16.Encode([]rune(text))
+	encoder.writeFlaggedLength(len(units) + 1)
+	for _, unit := range units {
 		switch {
-		case c < 128:
-			e.put(byte(c))
-		case c < 2048:
-			e.put(0xc0 | byte(c>>6))
-			e.put(0x80 | byte(c&63))
+		case unit < 128:
+			encoder.writeByte(byte(unit))
+		case unit < 2048:
+			encoder.writeByte(0xc0 | byte(unit>>6))
+			encoder.writeByte(0x80 | byte(unit&63))
 		default:
-			e.put(0xe0 | byte(c>>12))
-			e.put(0x80 | byte(c>>6&63))
-			e.put(0x80 | byte(c&63))
+			encoder.writeByte(0xe0 | byte(unit>>12))
+			encoder.writeByte(0x80 | byte(unit>>6&63))
+			encoder.writeByte(0x80 | byte(unit&63))
 		}
 	}
 }
 
-func (e *encoder) date(t time.Time) {
-	e.uint(uint64(t.Year()))
-	e.put(byte(t.Month()))
-	e.put(byte(t.Day()))
-	h, m, s := byte(t.Hour()), byte(t.Minute()), byte(t.Second())
+func (encoder *kryoEncoder) writeDateTime(dateTime time.Time) {
+	encoder.writeVarLong(uint64(dateTime.Year()))
+	encoder.writeByte(byte(dateTime.Month()))
+	encoder.writeByte(byte(dateTime.Day()))
+	hour, minute, second := byte(dateTime.Hour()), byte(dateTime.Minute()), byte(dateTime.Second())
 	switch {
-	case t.Nanosecond() != 0:
-		e.put(h)
-		e.put(m)
-		e.put(s)
-		e.uint(uint64(t.Nanosecond()))
-	case s != 0:
-		e.put(h)
-		e.put(m)
-		e.put(^s)
-	case m != 0:
-		e.put(h)
-		e.put(^m)
+	case dateTime.Nanosecond() != 0:
+		encoder.writeByte(hour)
+		encoder.writeByte(minute)
+		encoder.writeByte(second)
+		encoder.writeVarLong(uint64(dateTime.Nanosecond()))
+	case second != 0:
+		encoder.writeByte(hour)
+		encoder.writeByte(minute)
+		encoder.writeByte(^second)
+	case minute != 0:
+		encoder.writeByte(hour)
+		encoder.writeByte(^minute)
 	default:
-		e.put(^h)
+		encoder.writeByte(^hour)
 	}
-	e.str(t.Location().String())
+	encoder.writeString(dateTime.Location().String())
 }
 
-func (e *encoder) object(item any) {
-	v := reflect.ValueOf(item)
-	if !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
-		e.put(0)
+func (encoder *kryoEncoder) writeObject(item any) {
+	value := reflect.ValueOf(item)
+	if !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
+		encoder.writeByte(0)
 		return
 	}
-	if v.Kind() == reflect.Pointer {
-		v = v.Elem()
+	if value.Kind() == reflect.Pointer {
+		value = value.Elem()
 	}
-	e.class(classes[v.Type()])
-	e.value(v)
+	encoder.writeClass(classes[value.Type()])
+	encoder.writeValue(value)
 }
 
-func (e *encoder) field(v reflect.Value) {
-	t := v.Type()
-	if t.Kind() == reflect.Pointer {
-		if t.Elem() == failureType {
-			e.object(v.Interface())
+func (encoder *kryoEncoder) writeField(value reflect.Value) {
+	valueType := value.Type()
+	if valueType.Kind() == reflect.Pointer {
+		if valueType.Elem() == failureType {
+			encoder.writeObject(value.Interface())
 			return
 		}
-		if v.IsNil() {
-			if t.Elem().Kind() == reflect.String {
-				e.put(0x80)
+		if value.IsNil() {
+			if valueType.Elem().Kind() == reflect.String {
+				encoder.writeByte(0x80)
 			} else {
-				e.put(0)
+				encoder.writeByte(0)
 			}
 			return
 		}
-		v = v.Elem()
-		if v.Kind() != reflect.String {
-			e.put(1)
+		value = value.Elem()
+		if value.Kind() != reflect.String {
+			encoder.writeByte(1)
 		}
-	} else if t.Kind() == reflect.Struct {
-		e.put(1)
+	} else if valueType.Kind() == reflect.Struct {
+		encoder.writeByte(1)
 	}
-	e.value(v)
+	encoder.writeValue(value)
 }
 
-func (e *encoder) value(v reflect.Value) {
-	if e.err != nil {
+func (encoder *kryoEncoder) writeValue(value reflect.Value) {
+	if encoder.err != nil {
 		return
 	}
-	t := v.Type()
-	switch t {
+	valueType := value.Type()
+	switch valueType {
 	case timeType:
-		e.date(v.Interface().(time.Time))
+		encoder.writeDateTime(value.Interface().(time.Time))
 		return
 	case failureType:
-		e.failure(v.Interface().(model.Failure))
+		encoder.writeFailure(value.Interface().(model.Failure))
 		return
-	case arrayType:
-		if v.IsNil() {
-			e.put(0)
+	case stringArrayType:
+		if value.IsNil() {
+			encoder.writeByte(0)
 			return
 		}
-		e.uint(uint64(v.Len() + 1))
-		for i := 0; i < v.Len(); i++ {
-			e.str(v.Index(i).String())
+		encoder.writeVarLong(uint64(value.Len() + 1))
+		for i := 0; i < value.Len(); i++ {
+			encoder.writeString(value.Index(i).String())
 		}
 		return
 	}
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Int, reflect.Int64:
-		n := v.Int()
-		e.uint(uint64(n<<1) ^ uint64(n>>63))
+		number := value.Int()
+		encoder.writeVarLong(uint64(number<<1) ^ uint64(number>>63))
 	case reflect.Bool:
-		if v.Bool() {
-			e.put(1)
+		if value.Bool() {
+			encoder.writeByte(1)
 		} else {
-			e.put(0)
+			encoder.writeByte(0)
 		}
 	case reflect.Float64:
-		e.data = binary.LittleEndian.AppendUint64(e.data, math.Float64bits(v.Float()))
+		encoder.data = binary.LittleEndian.AppendUint64(encoder.data, math.Float64bits(value.Float()))
 	case reflect.String:
-		if names, ok := enums[t]; ok {
-			if v.String() == "" {
-				e.put(0)
+		if names, ok := enums[valueType]; ok {
+			if value.String() == "" {
+				encoder.writeByte(0)
 				return
 			}
-			idx := slices.Index(names, v.String())
-			if idx < 0 {
-				e.err = fmt.Errorf("unknown %s", t)
+			index := slices.Index(names, value.String())
+			if index < 0 {
+				encoder.err = fmt.Errorf("unknown %s", valueType)
 				return
 			}
-			e.uint(uint64(idx + 1))
+			encoder.writeVarLong(uint64(index + 1))
 		} else {
-			e.str(v.String())
+			encoder.writeString(value.String())
 		}
 	case reflect.Struct:
-		fields, ok := records[t]
+		fields, ok := records[valueType]
 		if !ok {
-			e.err = fmt.Errorf("unsupported record %s", t)
+			encoder.err = fmt.Errorf("unsupported record %s", valueType)
 			return
 		}
-		for _, f := range fields {
-			e.field(v.Field(f.index))
+		for _, field := range fields {
+			encoder.writeField(value.Field(field.index))
 		}
 	case reflect.Slice:
-		if v.IsNil() {
-			e.put(0)
+		if value.IsNil() {
+			encoder.writeByte(0)
 			return
 		}
 		// All agent lists are homogeneous. ArrayList has one extra byte
 		// indicating whether elements can be null.
-		if t == setType {
-			e.class("java.util.HashSet")
+		if valueType == addressesType {
+			encoder.writeClass("java.util.HashSet")
 		} else {
-			e.class(arrayList)
+			encoder.writeClass(arrayList)
 		}
-		if v.Len() == 0 {
-			e.put(1)
+		if value.Len() == 0 {
+			encoder.writeByte(1)
 			return
 		}
-		e.flagged(v.Len() + 1)
-		e.class(classes[t.Elem()])
-		e.put(0)
-		for i := 0; i < v.Len(); i++ {
-			e.value(v.Index(i))
+		encoder.writeFlaggedLength(value.Len() + 1)
+		encoder.writeClass(classes[valueType.Elem()])
+		encoder.writeByte(0)
+		for i := 0; i < value.Len(); i++ {
+			encoder.writeValue(value.Index(i))
 		}
 	default:
-		e.err = fmt.Errorf("unsupported field %s", t)
+		encoder.err = fmt.Errorf("unsupported field %s", valueType)
 	}
 }
 
 // IsQueueAdd checks only the envelope. The job itself must be read from
 // the queue under a fresh attempt guard.
 func IsQueueAdd(data []byte) bool {
-	var e encoder
-	e.class(events + "QueueItemEvent")
-	e.put(1)
-	return len(data) >= len(e.data) && string(data[:len(e.data)]) == string(e.data)
+	var expected kryoEncoder
+	expected.writeClass(eventPackage + "QueueItemEvent")
+	expected.writeByte(1)
+	return len(data) >= len(expected.data) && string(data[:len(expected.data)]) == string(expected.data)
 }
