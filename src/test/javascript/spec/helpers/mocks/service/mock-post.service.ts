@@ -1,7 +1,8 @@
 import { Observable, of } from 'rxjs';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
-import { DisplayPriority, PostContextFilter } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { messagesBetweenUser1User2, communicationCoursePosts, communicationPostExerciseUser1, communicationTags } from '../../sample/communication-sample-data';
 
 export class MockPostService {

@@ -6,7 +6,8 @@ import dayjs from 'dayjs/esm';
 import { PlagiarismPostService } from 'app/plagiarism/shared/services/plagiarism-post.service';
 import { PlagiarismPostCreationDtoModel } from 'app/plagiarism/shared/entities/plagiarism-post-creation-dto.model';
 import { PlagiarismPostCreationResponseDtoModel } from 'app/plagiarism/shared/entities/plagiarism-post-creation-response-dto.model';
-import { DisplayPriority, UserRole } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { Post } from 'app/communication/shared/entities/post.model';
 
@@ -29,9 +30,9 @@ describe('PlagiarismPostService', () => {
         visibleForStudents: true,
         creationDate: '2026-03-10T12:00:00Z',
         author: { id: 3, login: 'instructor' },
-        authorRole: UserRole.INSTRUCTOR,
+        authorRole: UserRole.Instructor,
         resolved: false,
-        displayPriority: DisplayPriority.NONE,
+        displayPriority: DisplayPriority.None,
         plagiarismCase: { id: 7, verdict: PlagiarismVerdict.WARNING, studentId: 5 },
     } as PlagiarismPostCreationResponseDtoModel;
 
@@ -63,8 +64,8 @@ describe('PlagiarismPostService', () => {
             visibleForStudents: true,
             creationDate: dayjs('2026-03-10T12:00:00Z'),
             resolved: false,
-            displayPriority: DisplayPriority.NONE,
-            authorRole: UserRole.INSTRUCTOR,
+            displayPriority: DisplayPriority.None,
+            authorRole: UserRole.Instructor,
             author: { id: 3, login: 'instructor' },
             answers: [],
             reactions: [],

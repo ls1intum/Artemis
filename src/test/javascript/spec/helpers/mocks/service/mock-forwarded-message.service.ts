@@ -1,7 +1,7 @@
 import { Observable, of } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 import { ForwardedMessage } from 'app/communication/shared/entities/forwarded-message.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 
 export class MockForwardedMessageService {
     private forwardedMessages: Map<number, ForwardedMessage[]> = new Map();

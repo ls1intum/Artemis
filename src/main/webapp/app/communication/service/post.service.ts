@@ -7,7 +7,8 @@ import { map } from 'rxjs/operators';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { PostingService } from 'app/communication/service/posting.service';
-import { DisplayPriority, PostContextFilter } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 
 type EntityResponseType = HttpResponse<Post>;

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { take } from 'rxjs/operators';
 import { Reaction, ReactionDTO } from 'app/communication/shared/entities/reaction.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ReactionService } from 'app/communication/service/reaction.service';
@@ -47,11 +47,11 @@ describe('Reaction Service', () => {
             // denotes one of each and the server cannot tell them apart without being told.
             const post = { id: 42 } as Post;
             const reactionOnPost = { emojiId: 'smiley', post } as Reaction;
-            expect(ReactionDTO.fromReaction(reactionOnPost)).toEqual(new ReactionDTO('smiley', 42, PostingType.POST));
+            expect(ReactionDTO.fromReaction(reactionOnPost)).toEqual(new ReactionDTO('smiley', 42, PostingType.Post));
 
             const answerPost = { id: 42 } as AnswerPost;
             const reactionOnAnswer = { emojiId: 'smiley', answerPost } as Reaction;
-            expect(ReactionDTO.fromReaction(reactionOnAnswer)).toEqual(new ReactionDTO('smiley', 42, PostingType.ANSWER));
+            expect(ReactionDTO.fromReaction(reactionOnAnswer)).toEqual(new ReactionDTO('smiley', 42, PostingType.Answer));
         });
 
         it('should delete a Reaction', () => {

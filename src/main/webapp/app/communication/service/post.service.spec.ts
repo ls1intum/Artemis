@@ -4,7 +4,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { take } from 'rxjs/operators';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { PostService } from 'app/communication/service/post.service';
-import { DisplayPriority, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { communicationCourse, communicationCoursePosts, communicationPostExerciseUser1, communicationPostToCreateUser1 } from 'test/helpers/sample/communication-sample-data';
 import { provideHttpClient } from '@angular/common/http';
 
@@ -53,7 +55,7 @@ describe('Post Service', () => {
         });
 
         it('should pin a Post', () => {
-            const newDisplayPriority = DisplayPriority.PINNED;
+            const newDisplayPriority = DisplayPriority.Pinned;
             const returnedFromService = { ...communicationPostExerciseUser1, displayPriority: newDisplayPriority };
             const expected = { ...returnedFromService };
             service
@@ -66,7 +68,7 @@ describe('Post Service', () => {
         });
 
         it('should archive a Post', () => {
-            const newDisplayPriority = DisplayPriority.ARCHIVED;
+            const newDisplayPriority = DisplayPriority.Archived;
             const returnedFromService = { ...communicationPostExerciseUser1, displayPriority: newDisplayPriority };
             const expected = { ...returnedFromService };
             service
@@ -146,15 +148,15 @@ describe('Post Service', () => {
         });
 
         it('should include postSortCriterion in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { postSortCriterion: PostSortCriterion.CREATION_DATE }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('postSortCriterion') === PostSortCriterion.CREATION_DATE);
+            service.getPosts(communicationCourse.id!, { postSortCriterion: PostSortCriterion.CreationDate }).pipe(take(1)).subscribe();
+            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('postSortCriterion') === PostSortCriterion.CreationDate);
             req.flush([]);
             vi.advanceTimersByTime(0);
         });
 
         it('should include sortingOrder in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { sortingOrder: SortDirection.DESCENDING }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('sortingOrder') === SortDirection.DESCENDING);
+            service.getPosts(communicationCourse.id!, { sortingOrder: SortingOrder.Descending }).pipe(take(1)).subscribe();
+            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('sortingOrder') === SortingOrder.Descending);
             req.flush([]);
             vi.advanceTimersByTime(0);
         });

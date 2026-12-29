@@ -16,7 +16,8 @@ import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { MockCommunicationService } from 'test/helpers/mocks/service/mock-communication.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { Posting, PostingType } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Conversation } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -300,7 +301,7 @@ describe('AnswerPostComponent', () => {
                 internal: false,
             },
             content: 'Test Content',
-            postingType: PostingType.ANSWER,
+            postingType: PostingType.Answer,
         };
         // @ts-ignore method is private
         const spy = vi.spyOn(component, 'assignPostingToAnswerPost');

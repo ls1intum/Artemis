@@ -10,7 +10,8 @@ import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/
 import { asSentByServer, generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
 import { MockComponent, MockDirective, MockInstance, MockPipe, MockProvider } from 'ng-mocks';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
-import { CommunicationCrudAction, SortDirection } from 'app/communication/communication.util';
+import { CommunicationCrudAction } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { LoadingIndicatorContainerStubComponent } from 'test/helpers/stubs/shared/loading-indicator-container-stub.component';
 import { LoadingIndicatorContainerComponent } from 'app/shared-ui/loading-indicator-container/loading-indicator-container.component';
 import { ConversationHeaderComponent } from 'app/communication/course-conversations-components/layout/conversation-header/conversation-header.component';
@@ -42,7 +43,8 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { ChannelsCreateDialogComponent } from 'app/communication/course-conversations-components/dialogs/channels-create-dialog/channels-create-dialog.component';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { ElementRef, computed, signal } from '@angular/core';
 import {
     ChannelAction,
@@ -649,7 +651,7 @@ examples.forEach((activeConversation) => {
         it('should show the newest messages of the course first when no search is active', () => {
             fixture.detectChanges();
             component.initializeCourseWideSearchConfig();
-            expect(component.courseWideSearchConfig.sortingOrder).toBe(SortDirection.DESCENDING);
+            expect(component.courseWideSearchConfig.sortingOrder).toBe(SortingOrder.Descending);
         });
 
         it('should toggle isNavbarCollapsed when toggleCollapseState is called', () => {
@@ -1086,7 +1088,7 @@ examples.forEach((activeConversation) => {
             it('should handle answer post navigation correctly', () => {
                 const answerPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     conversation: {
                         id: 456,
                     },
@@ -1102,7 +1104,7 @@ examples.forEach((activeConversation) => {
             it('should handle question post navigation correctly', () => {
                 const questionPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {
                         id: 456,
                     },
@@ -1117,7 +1119,7 @@ examples.forEach((activeConversation) => {
 
             it('should not process navigation when referencePostId is undefined', () => {
                 const invalidPost: Posting = {
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {
                         id: 456,
                     },
@@ -1131,7 +1133,7 @@ examples.forEach((activeConversation) => {
             it('should not process navigation when conversation id is undefined', () => {
                 const invalidPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {},
                 };
 
@@ -1235,7 +1237,7 @@ examples.forEach((activeConversation) => {
             it('should set openThreadOnFocus = true if postingType is ANSWER', () => {
                 const post = {
                     id: 1,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     post: { id: 2 } as Post,
                 } as Posting;
 
@@ -1246,7 +1248,7 @@ examples.forEach((activeConversation) => {
             it('should set openThreadOnFocus = false if postingType is POST (question post)', () => {
                 const post = {
                     id: 1,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: { id: 1 } as Conversation,
                 } as Posting;
 
@@ -1280,7 +1282,7 @@ examples.forEach((activeConversation) => {
                 const post = {
                     id: 10,
                     referencePostId: 888,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     conversation: {
                         id: 444,
                     },

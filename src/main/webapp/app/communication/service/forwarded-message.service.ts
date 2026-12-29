@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
 import { ForwardedMessage, ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 
 type EntityResponseType = HttpResponse<ForwardedMessageDTO>;
 
@@ -32,7 +32,7 @@ export class ForwardedMessageService {
      * Retrieves forwarded messages for a given set of IDs and message type.
      *
      * @param postingIds - An array of numeric IDs for which forwarded messages should be retrieved.
-     * @param type - The type of messages to retrieve (PostingType.POST or PostingType.ANSWER).
+     * @param type - The type of messages to retrieve (PostingType.Post or PostingType.Answer).
      * @returns An observable containing a list of objects where each object includes an ID and its corresponding messages (as DTOs), wrapped in an HttpResponse.
      */
     getForwardedMessages(postingIds: number[], type: PostingType): Observable<HttpResponse<ForwardedMessagesGroupDTO[]>> {

@@ -7,14 +7,14 @@ import {
     CommunicationCrudAction,
     CommunicationWebsocketChannelPrefix,
     ContextInformation,
-    DisplayPriority,
     PageType,
     PostContextFilter,
-    PostSortCriterion,
     RouteComponents,
-    SortDirection,
     getUnreadPostsByLastReadDate,
 } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { PostService } from 'app/communication/service/post.service';
 import { ReactionService } from 'app/communication/service/reaction.service';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
@@ -29,7 +29,8 @@ import { Faq } from 'app/communication/shared/entities/faq.model';
 import { ForwardedMessage, ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
 import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -460,8 +461,8 @@ export class CommunicationService implements OnDestroy {
         const pinnedFilter: PostContextFilter = {
             courseId: this.courseId,
             conversationIds: [conversationId],
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
-            sortingOrder: SortDirection.DESCENDING,
+            postSortCriterion: PostSortCriterion.CreationDate,
+            sortingOrder: SortingOrder.Descending,
             pinnedOnly: true,
             pagingEnabled: false,
         };
@@ -884,7 +885,7 @@ export class CommunicationService implements OnDestroy {
                 // prevent adding the same post multiple times
                 const existingPostIndex = this.cachedPosts.findIndex((post) => post.id === postDTO.post.id);
                 if (existingPostIndex === -1) {
-                    if (this.currentPostContextFilter.sortingOrder === SortDirection.ASCENDING) {
+                    if (this.currentPostContextFilter.sortingOrder === SortingOrder.Ascending) {
                         this.cachedPosts.push(postDTO.post);
                     } else {
                         this.cachedPosts = [postDTO.post, ...this.cachedPosts];
@@ -914,7 +915,7 @@ export class CommunicationService implements OnDestroy {
                     });
                     this.cachedPosts[indexToUpdate] = postDTO.post;
                 }
-                if (postDTO.post.displayPriority === DisplayPriority.PINNED) {
+                if (postDTO.post.displayPriority === DisplayPriority.Pinned) {
                     const currentPinnedPosts = this.pinnedPosts$.getValue();
                     const indexPinned = currentPinnedPosts.findIndex((pinnedPost) => pinnedPost.id === postDTO.post.id);
                     if (indexPinned > -1) {
@@ -1056,9 +1057,9 @@ export class CommunicationService implements OnDestroy {
         };
 
         // Determine whether the forwarded items are posts or answers
-        let sourceType = PostingType.POST;
+        let sourceType: PostingType = PostingType.Post;
         if (isAnswer) {
-            sourceType = PostingType.ANSWER;
+            sourceType = PostingType.Answer;
         }
 
         // Create the new post on the server

@@ -17,7 +17,9 @@ import { AnswerPost } from 'app/communication/shared/entities/answer-post.model'
 import { ReactionService } from 'app/communication/service/reaction.service';
 import { MockReactionService } from 'test/helpers/mocks/service/mock-reaction.service';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
-import { CommunicationCrudAction, DisplayPriority, PageType, PostContextFilter, UserRole } from 'app/communication/communication.util';
+import { CommunicationCrudAction, PageType, PostContextFilter } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
@@ -50,7 +52,8 @@ import { Conversation, ConversationDTO, ConversationType } from 'app/communicati
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
 import { MockForwardedMessageService } from 'test/helpers/mocks/service/mock-forwarded-message.service';
 import { ForwardedMessage } from 'app/communication/shared/entities/forwarded-message.model';
@@ -115,7 +118,7 @@ describe('CommunicationService', () => {
         setIsSavedAndStatusOfPostSpy = vi.spyOn(communicationService, 'setIsSavedAndStatusOfPost');
 
         post = communicationPostExerciseUser1;
-        post.displayPriority = DisplayPriority.PINNED;
+        post.displayPriority = DisplayPriority.Pinned;
         answerPost = communicationResolvingAnswerPostUser1;
         reaction = communicationReactionUser2;
         course = communicationCourse;
@@ -1116,7 +1119,7 @@ describe('CommunicationService', () => {
             });
 
             const pinnedPostDTO: PostBroadcastDTO = {
-                post: { id: 42, displayPriority: DisplayPriority.PINNED, authorRole: UserRole.USER, conversation: { id: 22 } as Conversation } as Post,
+                post: { id: 42, displayPriority: DisplayPriority.Pinned, authorRole: UserRole.User, conversation: { id: 22 } as Conversation } as Post,
                 action: CommunicationCrudAction.UPDATE,
             };
 
@@ -1129,13 +1132,13 @@ describe('CommunicationService', () => {
 
             expect(pinnedPostsResult).toHaveLength(1);
             expect(pinnedPostsResult[0].id).toBe(42);
-            expect(pinnedPostsResult[0].displayPriority).toBe(DisplayPriority.PINNED);
+            expect(pinnedPostsResult[0].displayPriority).toBe(DisplayPriority.Pinned);
 
             pinnedPostsSubscription.unsubscribe();
         });
 
         it('should unpin a post and remove it from pinnedPosts$ when receiving a WebSocket update', () => {
-            const pinnedPost = { id: 42, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 42, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -1144,7 +1147,7 @@ describe('CommunicationService', () => {
             });
 
             const unpinnedPostDTO: PostBroadcastDTO = {
-                post: { id: 42, displayPriority: DisplayPriority.NONE, conversation: { id: 22 } as Conversation } as Post,
+                post: { id: 42, displayPriority: DisplayPriority.None, conversation: { id: 22 } as Conversation } as Post,
                 action: CommunicationCrudAction.UPDATE,
             };
 
@@ -1159,7 +1162,7 @@ describe('CommunicationService', () => {
         });
 
         it('should fetch pinned posts from server and update pinnedPosts$', () => {
-            const pinnedPostsMock: Post[] = [{ id: 100, displayPriority: DisplayPriority.PINNED } as Post, { id: 101, displayPriority: DisplayPriority.PINNED } as Post];
+            const pinnedPostsMock: Post[] = [{ id: 100, displayPriority: DisplayPriority.Pinned } as Post, { id: 101, displayPriority: DisplayPriority.Pinned } as Post];
             const getPostsSpy = vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: pinnedPostsMock })));
 
             let pinnedPostsResult: Post[] = [];
@@ -1195,8 +1198,8 @@ describe('CommunicationService', () => {
 
         it('should archive a post', () => {
             const postServiceSpy = vi.spyOn(postService, 'updatePostDisplayPriority');
-            const updatedPostSub = communicationService.updatePostDisplayPriority(post.id!, DisplayPriority.ARCHIVED).subscribe((updatedPost) => {
-                expect(updatedPost).toEqual({ id: post.id, displayPriority: DisplayPriority.ARCHIVED });
+            const updatedPostSub = communicationService.updatePostDisplayPriority(post.id!, DisplayPriority.Archived).subscribe((updatedPost) => {
+                expect(updatedPost).toEqual({ id: post.id, displayPriority: DisplayPriority.Archived });
             });
             expect(postServiceSpy).toHaveBeenCalledOnce();
             vi.advanceTimersByTime(0);
@@ -1690,25 +1693,25 @@ describe('CommunicationService', () => {
         const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
         const postIds = [1, 2, 3];
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.POST);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.POST);
+        communicationService.getForwardedMessagesByIds(postIds, PostingType.Post);
+        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.Post);
         forwardedMessageServiceSpy.mockClear();
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.ANSWER);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.ANSWER);
+        communicationService.getForwardedMessagesByIds(postIds, PostingType.Answer);
+        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.Answer);
         vi.advanceTimersByTime(0);
     });
 
     it('should not call ForwardedMessageService.getForwardedMessages if IDs array is empty or undefined', () => {
         const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
 
-        communicationService.getForwardedMessagesByIds([], PostingType.POST);
+        communicationService.getForwardedMessagesByIds([], PostingType.Post);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
 
-        communicationService.getForwardedMessagesByIds([], PostingType.ANSWER);
+        communicationService.getForwardedMessagesByIds([], PostingType.Answer);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
 
-        communicationService.getForwardedMessagesByIds(undefined as any, PostingType.POST);
+        communicationService.getForwardedMessagesByIds(undefined as any, PostingType.Post);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
         vi.advanceTimersByTime(0);
     });
@@ -1885,7 +1888,7 @@ describe('CommunicationService', () => {
         expect(createFwSpy).toHaveBeenCalledTimes(originalAnswerPosts.length);
 
         createFwSpy.mock.calls.forEach(([argForwardedMessage]) => {
-            expect(argForwardedMessage.sourceType).toBe(PostingType.ANSWER.toString());
+            expect(argForwardedMessage.sourceType).toBe(PostingType.Answer.toString());
         });
 
         expect(result).toHaveLength(originalAnswerPosts.length);
@@ -1950,7 +1953,7 @@ describe('CommunicationService', () => {
         });
 
         it('should remove pinned post from pinnedPosts$ when WebSocket DELETE action is received', () => {
-            const pinnedPost = { id: 123, displayPriority: DisplayPriority.PINNED, conversation: { id: 22 } } as Post;
+            const pinnedPost = { id: 123, displayPriority: DisplayPriority.Pinned, conversation: { id: 22 } } as Post;
             const mockDeleteDTO: PostBroadcastDTO = {
                 action: CommunicationCrudAction.DELETE,
                 post: { ...pinnedPost },
@@ -1971,7 +1974,7 @@ describe('CommunicationService', () => {
         });
 
         it('should remove a post from pinnedPosts$ if the given post ID exists in the pinned list', () => {
-            const pinnedPost = { id: 999, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 999, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -1986,7 +1989,7 @@ describe('CommunicationService', () => {
         });
 
         it('should not modify pinnedPosts$ if the given post ID is not in the pinned list', () => {
-            const pinnedPost = { id: 999, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 999, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -2005,9 +2008,9 @@ describe('CommunicationService', () => {
         it('should update a pinned post when receiving a WebSocket update', () => {
             const pinnedPost = {
                 id: 42,
-                displayPriority: DisplayPriority.PINNED,
+                displayPriority: DisplayPriority.Pinned,
                 content: 'Old Content',
-                authorRole: UserRole.USER,
+                authorRole: UserRole.User,
                 tags: [],
                 conversation: { id: 22 },
             } as Post;
@@ -2017,7 +2020,7 @@ describe('CommunicationService', () => {
 
             const updatedPost = {
                 id: 42,
-                displayPriority: DisplayPriority.PINNED,
+                displayPriority: DisplayPriority.Pinned,
                 content: 'Updated Content',
                 tags: ['newTag'],
                 conversation: { id: 22 },

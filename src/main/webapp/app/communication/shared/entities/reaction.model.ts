@@ -2,7 +2,7 @@ import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 
 export class Reaction {
     public id?: number;
@@ -32,7 +32,7 @@ export class ReactionDTO {
      */
     static fromReaction(reaction: Reaction): ReactionDTO {
         return reaction.post
-            ? new ReactionDTO(reaction.emojiId, reaction.post.id, PostingType.POST)
-            : new ReactionDTO(reaction.emojiId, reaction.answerPost?.id, PostingType.ANSWER);
+            ? new ReactionDTO(reaction.emojiId, reaction.post.id, PostingType.Post)
+            : new ReactionDTO(reaction.emojiId, reaction.answerPost?.id, PostingType.Answer);
     }
 }

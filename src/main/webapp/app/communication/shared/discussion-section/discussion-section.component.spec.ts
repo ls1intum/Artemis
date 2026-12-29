@@ -38,7 +38,8 @@ import {
 } from 'test/helpers/sample/communication-sample-data';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { PostContextFilter, SortDirection } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -525,12 +526,12 @@ describe('DiscussionSectionComponent', () => {
 
     it('should change sort direction', () => {
         fixture.detectChanges();
-        component.currentSortDirection.set(SortDirection.ASCENDING);
+        component.currentSortDirection.set(SortingOrder.Ascending);
         fixture.changeDetectorRef.detectChanges();
         component.onChangeSortDir();
-        expect(component.currentSortDirection()).toBe(SortDirection.DESCENDING);
+        expect(component.currentSortDirection()).toBe(SortingOrder.Descending);
         component.onChangeSortDir();
-        expect(component.currentSortDirection()).toBe(SortDirection.ASCENDING);
+        expect(component.currentSortDirection()).toBe(SortingOrder.Ascending);
     });
 
     it('fetches new messages on scroll up if more messages are available', () => {

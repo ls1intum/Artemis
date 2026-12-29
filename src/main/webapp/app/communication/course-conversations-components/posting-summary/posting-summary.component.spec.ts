@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PostingSummaryComponent } from 'app/communication/course-conversations-components/posting-summary/posting-summary.component';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import dayjs from 'dayjs/esm';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -28,7 +29,7 @@ describe('PostingSummaryComponent', () => {
             internal: false,
         },
         content: 'Test Content',
-        postingType: PostingType.POST,
+        postingType: PostingType.Post,
         creationDate: dayjs(),
         conversation: {
             id: 1,
@@ -108,7 +109,7 @@ describe('PostingSummaryComponent', () => {
 
     describe('PostingType detection', () => {
         it('should detect answer post', () => {
-            const answerPost = { ...mockPost, postingType: PostingType.ANSWER.valueOf() };
+            const answerPost = { ...mockPost, postingType: PostingType.Answer.valueOf() };
 
             fixture.componentRef.setInput('post', answerPost);
             fixture.detectChanges();

@@ -25,7 +25,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ForwardedMessage, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingType } from '../../../shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { InfiniteScrollDirective } from 'app/shared-ui/infinite-scroll/infinite-scroll.directive';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -781,7 +781,7 @@ examples.forEach((activeConversation) => {
             expect(component.page).toBe(2);
 
             container.scrollTop = 330; // Reader movement while forwarded metadata is still loading.
-            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: delaySources ? [{ sourceType: PostingType.POST, sourceId: 10 }] : [] }] }));
+            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: delaySources ? [{ sourceType: PostingType.Post, sourceId: 10 }] : [] }] }));
             forwarded.complete();
             if (delaySources) {
                 fixture.detectChanges();
@@ -813,7 +813,7 @@ examples.forEach((activeConversation) => {
             component.setPosts();
             const currentGroups = component.groupedPosts();
 
-            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: [{ sourceType: PostingType.POST, sourceId: 10 }] }] }));
+            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: [{ sourceType: PostingType.Post, sourceId: 10 }] }] }));
             forwarded.complete();
 
             expect(sources).not.toHaveBeenCalled();
@@ -970,7 +970,7 @@ examples.forEach((activeConversation) => {
 
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(mockResponse));
 
-            communicationService.getForwardedMessagesByIds([1], PostingType.POST)?.subscribe((response) => {
+            communicationService.getForwardedMessagesByIds([1], PostingType.Post)?.subscribe((response) => {
                 expect(response.body).toEqual(mockResponse.body);
             });
         });
@@ -1004,7 +1004,7 @@ examples.forEach((activeConversation) => {
         it('should publish forwarded sources when they finish loading for an already open thread', () => {
             const sources = new Subject<Post[]>();
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(
-                of(new HttpResponse({ body: [{ id: 1, messages: [{ sourceId: 10, sourceType: PostingType.POST }] }] })),
+                of(new HttpResponse({ body: [{ id: 1, messages: [{ sourceId: 10, sourceType: PostingType.Post }] }] })),
             );
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(sources);
             const wrapper = new Post();
@@ -1148,8 +1148,8 @@ examples.forEach((activeConversation) => {
                             {
                                 id: 1,
                                 messages: [
-                                    { id: 101, sourceId: 10, sourceType: PostingType.POST },
-                                    { id: 102, sourceId: 11, sourceType: PostingType.ANSWER },
+                                    { id: 101, sourceId: 10, sourceType: PostingType.Post },
+                                    { id: 102, sourceId: 11, sourceType: PostingType.Answer },
                                 ],
                             },
                         ],
