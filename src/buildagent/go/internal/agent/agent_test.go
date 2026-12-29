@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -156,6 +159,21 @@ func (lab *testLab) status(t *testing.T, status model.AgentStatus) model.Registr
 	}
 }
 
+// captureLog returns a buffer that receives the log of the agent until the test ends. Read it
+// after the agent has stopped, because the agent writes to it at any time before.
+func captureLog(t *testing.T) *bytes.Buffer {
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		// SetDefault also redirects the package log, but only in one direction.
+		slog.SetDefault(logger)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
+	text := &bytes.Buffer{}
+	slog.SetDefault(slog.New(slog.NewTextHandler(text, nil)))
+	return text
+}
+
 // The third job has to wait until the canceled one has freed its slot.
 func TestSlotsAndExternalCancellation(t *testing.T) {
 	lab, _ := startLab(t, 2, time.Minute)
@@ -277,6 +295,32 @@ func TestFailureThresholdAndRecovery(t *testing.T) {
 	lab.commands <- model.Command{Action: model.Resume, Target: "local"}
 	if lab.status(t, model.Idle).BuildAgentDetails.ConsecutiveBuildFailures != 0 {
 		t.Fatal("failure counter not reset")
+	}
+}
+
+// The administrator finds the reason of a failed build in the log of the agent. The store
+// refuses the first attempt to publish, which must not repeat the reason.
+func TestReasonOfFailedBuildIsLoggedOnce(t *testing.T) {
+	text := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		store := &lockedStore{testLab: lab, responses: []error{model.ErrContended, nil, nil}}
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, FailureLimit: 2}, store, lab)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		for _, outcome := range []runner.Outcome{{Err: errors.New("no space left on device")}, {}} {
+			lab.submit("job")
+			receive(t, lab.started)
+			lab.returns <- outcome
+			time.Sleep(2 * time.Second)
+		}
+		if cancel(); receive(t, stopped) != nil || len(store.observed) != 3 {
+			t.Fatal("did not publish both results")
+		}
+	})
+	if strings.Count(text.String(), "build failed") != 1 || !strings.Contains(text.String(), `level=WARN msg="build failed" id=job error="no space left on device"`) {
+		t.Fatalf("the reason is not logged once:\n%s", text)
 	}
 }
 

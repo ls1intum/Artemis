@@ -547,6 +547,10 @@ func (agent *Agent) publish(ctx context.Context, done *completion) error {
 	}
 	status := item.BuildJobQueueItem.Status
 	slog.Info("published result", "id", job.ID, "status", status)
+	if status == model.Failed {
+		// The log of the agent is the only place that always has the technical reason.
+		slog.Warn("build failed", "id", job.ID, "error", done.outcome.Err)
+	}
 	agent.record(item.BuildJobQueueItem, done.outcome.Err)
 	if agent.details.ConsecutiveBuildFailures >= agent.config.FailureLimit {
 		agent.pause(model.SelfPaused)
