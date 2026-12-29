@@ -231,14 +231,14 @@ describe('ExamRoomsComponent', () => {
 
         it('shows only the problems of a preview whose empty list of rooms the server left out', () => {
             adminExamRoomApi.previewExamRoomUpload.mockReturnValue(
-                of({ errors: [{ fileName: 'b.json', errorKey: 'invalidJson', params: { roomNumber: 'b', details: 'x' } }] } as unknown as ExamRoomImportPreview),
+                of({ errors: [{ fileName: 'b.json', errorKey: 'room.invalidJson', params: { roomNumber: 'b', details: 'x' } }] } as unknown as ExamRoomImportPreview),
             );
 
             component.openImportDialog();
             component.onFilesSelected(fileSelection([new File(['{'], 'b.json')]));
             fixture.detectChanges();
 
-            expect(document.querySelector('[data-testid="exam-room-import-errors"]')).not.toBeNull();
+            expect(document.querySelector('[data-testid="exam-room-import-errors"]')?.textContent).toContain('error.room.invalidJson');
             expect(document.querySelector('[data-testid="exam-room-import-preview"]')).toBeNull();
             expect(component.canSave()).toBe(false);
         });
@@ -308,7 +308,7 @@ describe('ExamRoomsComponent', () => {
             adminExamRoomApi.previewExamRoomUpload.mockReturnValue(
                 of({
                     rooms: [{ fileName: 'a.json', room: AUDIMAX, replacesExistingRoom: false }],
-                    errors: [{ fileName: 'b.json', errorKey: 'invalidJson', params: { roomNumber: 'b', details: 'Unrecognized field "seat"' } }],
+                    errors: [{ fileName: 'b.json', errorKey: 'room.invalidJson', params: { roomNumber: 'b', details: 'Unrecognized field "seat"' } }],
                 }),
             );
 

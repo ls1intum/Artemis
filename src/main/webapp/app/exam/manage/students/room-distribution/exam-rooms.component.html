@@ -354,7 +354,7 @@
                             @for (problem of previewErrors(); track $index) {
                                 <li>
                                     <strong>{{ problem.fileName }}:</strong>
-                                    {{ 'error.room.' + problem.errorKey | artemisTranslate: problem.params }}
+                                    {{ 'error.' + problem.errorKey | artemisTranslate: problem.params }}
                                 </li>
                             }
                         </ul>
