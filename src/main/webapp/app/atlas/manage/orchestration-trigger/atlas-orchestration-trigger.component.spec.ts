@@ -54,6 +54,16 @@ describe('AtlasOrchestrationTriggerComponent', () => {
         vi.restoreAllMocks();
     });
 
+    /** Checks the open dialog as the instructor sees it: the summary and one row with the applied action. */
+    function expectResultDialog(summary: string, actionCells: string[]) {
+        const dialog = fixture.debugElement.query(By.directive(OrchestrationResultDialogComponent)).componentInstance as OrchestrationResultDialogComponent;
+        expect(dialog.visible()).toBe(true);
+        expect(document.querySelector('[data-testid="orchestration-summary"]')?.textContent).toBe(summary);
+        const rows = document.querySelectorAll('[data-testid="orchestration-actions"] tbody tr');
+        expect(rows).toHaveLength(1);
+        expect(Array.from(rows[0].querySelectorAll('td')).map((cell) => cell.textContent?.replace(/\s+/g, ' ').trim())).toEqual(actionCells);
+    }
+
     it('should open the orchestration result dialog with applied actions when the run succeeds', async () => {
         vi.spyOn(apiService, 'runForExercise').mockReturnValue(
             of({
@@ -212,22 +222,54 @@ describe('AtlasOrchestrationTriggerComponent', () => {
         expect(runSpy).not.toHaveBeenCalled();
     });
 
-    it('should trigger an exercise run when configured with an exercise', async () => {
+    it('should trigger an exercise run and show its result when configured with an exercise', async () => {
+        fixture.detectChanges();
         const run = comp.triggerAtlasOrchestrator();
 
         const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/atlas/orchestrator/exercises/123/run' });
-        request.flush({ status: CompetencyOrchestrationStatus.Success });
+        expect(request.request.body).toBeNull();
+        request.flush({
+            status: CompetencyOrchestrationStatus.Success,
+            summary: 'Assigned this exercise to Recursion.',
+            appliedActions: [
+                { type: AppliedActionType.Assign, competencyId: 42, competencyTitle: 'Recursion', detail: 'Linked exercise to Recursion.', justification: 'Tests recursion.' },
+            ],
+        });
         await run;
+        fixture.detectChanges();
+
+        expectResultDialog('Assigned this exercise to Recursion.', [
+            'artemisApp.atlasOrchestrator.resultDialog.types.ASSIGN',
+            'Recursion #42',
+            'Linked exercise to Recursion.',
+            'Tests recursion.',
+        ]);
     });
 
-    it('should trigger a lecture-unit run when configured with a lectureUnitId', async () => {
+    it('should trigger a lecture-unit run and show its result when configured with a lectureUnitId', async () => {
         fixture.componentRef.setInput('exercise', undefined);
         fixture.componentRef.setInput('lectureUnitId', 55);
+        fixture.detectChanges();
         const run = comp.triggerAtlasOrchestrator();
 
         const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/atlas/orchestrator/lecture-units/55/run' });
-        request.flush({ status: CompetencyOrchestrationStatus.Success, summary: 'Already correct.' });
+        expect(request.request.body).toBeNull();
+        request.flush({
+            status: CompetencyOrchestrationStatus.Success,
+            summary: 'Created Loops for this unit.',
+            appliedActions: [
+                { type: AppliedActionType.Create, competencyId: 7, competencyTitle: 'Loops', detail: 'Created competency Loops.', justification: 'Unit teaches loops.' },
+            ],
+        });
         await run;
+        fixture.detectChanges();
+
+        expectResultDialog('Created Loops for this unit.', [
+            'artemisApp.atlasOrchestrator.resultDialog.types.CREATE',
+            'Loops #7',
+            'Created competency Loops.',
+            'Unit teaches loops.',
+        ]);
     });
 
     it('should keep an accessible name when hiding the compact action label', () => {

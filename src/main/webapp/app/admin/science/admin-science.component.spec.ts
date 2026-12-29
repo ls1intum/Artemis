@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockProvider } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
@@ -324,5 +325,35 @@ describe('AdminScienceComponent', () => {
 
             expect(alertSpy).toHaveBeenCalledWith('error.unexpectedError', { error: '500' });
         });
+    });
+});
+
+describe('AdminScienceComponent with the real API', () => {
+    it('requests the export audits and shows each one as a row', async () => {
+        await TestBed.configureTestingModule({
+            imports: [AdminScienceComponent],
+            providers: [provideHttpClient(), provideHttpClientTesting(), MockProvider(AlertService), { provide: TranslateService, useClass: MockTranslateService }],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(AdminScienceComponent);
+        fixture.detectChanges();
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/admin/science/export-audits' });
+        request.flush([
+            {
+                id: 7,
+                createdDate: '2026-03-01T12:00:00Z',
+                createdBy: 'science-admin',
+                purpose: 'Study on lecture use',
+                filter: { courseIds: [42, 43], dateFrom: null, dateTo: null, eventTypes: [ScienceEventType.LectureOpen, ScienceEventType.ExerciseOpen] },
+                fileChecksum: 'abc123',
+            },
+        ]);
+        fixture.detectChanges();
+
+        const table: HTMLElement = fixture.nativeElement.querySelector('[data-testid="science-export-audit-table"]');
+        const cells = Array.from(table.querySelectorAll('tbody td')).map((cell) => cell.textContent?.trim());
+        // The date text depends on the time zone of the machine, so only its year is checked.
+        expect(cells[0]).toContain('2026');
+        expect(cells.slice(1)).toEqual(['science-admin', '42, 43', '', '', 'LECTURE__OPEN, EXERCISE__OPEN', 'Study on lecture use', 'abc123']);
     });
 });

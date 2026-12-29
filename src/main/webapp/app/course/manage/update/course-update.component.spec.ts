@@ -2560,7 +2560,6 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(profileInfo);
         vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
 
-        comp.ngOnInit();
         fixture.detectChanges();
         await Promise.resolve();
     }
@@ -2685,6 +2684,23 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
 
         expect(comp.debounceWindowSecondsDefault()).toBe(1800);
         expect(comp.maxDailyOrchestrationDefault()).toBe(10);
+    });
+
+    it('should request the global orchestration defaults and show them as the placeholders of the empty overrides', async () => {
+        vi.mocked(CompetencyOrchestrationApi.prototype.getDefaults).mockRestore();
+        await setupWithCourse(buildCourse(true));
+        // The mock returns only the key, so the value that the instructor reads has to be added here.
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key, params) => (params ? `${key} ${JSON.stringify(params)}` : String(key)));
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/orchestrator/defaults' });
+        request.flush({ debounceWindowSeconds: 2700, maxDailyOrchestrations: 4 });
+        await Promise.resolve();
+        await Promise.resolve();
+        fixture.detectChanges();
+
+        const placeholder = (id: string) => (fixture.nativeElement.querySelector(id) as HTMLInputElement).placeholder;
+        expect(placeholder('#field_debounceWindowSecondsOverride')).toBe('artemisApp.course.autoOrchestration.overridePlaceholderWithValue {"value":2700}');
+        expect(placeholder('#field_maxDailyOrchestrationOverride')).toBe('artemisApp.course.autoOrchestration.overridePlaceholderWithValue {"value":4}');
     });
 
     it('should not ask for the orchestration defaults when Atlas is active but AtlasLLM is not', async () => {
