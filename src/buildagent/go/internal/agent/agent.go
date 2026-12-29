@@ -33,6 +33,7 @@ type DistributedDataProvider interface {
 
 type Runner interface {
 	Version(context.Context) (string, error)
+	OperatingSystem(context.Context) (string, error)
 	PublicKey() *string
 	ObservedAddress(context.Context) (string, error)
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
@@ -76,8 +77,9 @@ var errRequeue = errors.New("internal requeue")
 func New(c config.Config, p DistributedDataProvider, r Runner) *Agent {
 	return &Agent{
 		c: c, store: p, runner: r, identity: model.NewAgent(c.Name, c.Member, c.DisplayName),
-		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &c.Revision, BuildRunner: "Docker"},
-		active:  map[string]*attempt{}, finished: make(chan completion),
+		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &c.Revision, BuildRunner: "Docker",
+			OperatingSystem: new(readOperatingSystem("/etc/os-release"))},
+		active: map[string]*attempt{}, finished: make(chan completion),
 	}
 }
 
@@ -112,6 +114,14 @@ func (a *Agent) refreshDocker(ctx context.Context) {
 		return
 	}
 	a.details.DockerVersion, a.details.BuildRunnerVersion = &version, &version
+	system, err := a.runner.OperatingSystem(ctx)
+	if err != nil {
+		// Only informational, so the agent stays available with the last known value.
+		slog.Debug("could not determine the operating system of the Docker host", "error", err)
+	}
+	if system != "" {
+		a.details.OperatingSystem = &system
+	}
 }
 
 func (a *Agent) report(ctx context.Context) {

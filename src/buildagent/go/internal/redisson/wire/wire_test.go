@@ -57,6 +57,9 @@ func TestJavaMessages(t *testing.T) {
 	if len(registration.RunningBuildJobs) != 1 || !reflect.DeepEqual(job, registration.RunningBuildJobs[0]) {
 		t.Fatal("Java map and Kryo payload differ")
 	}
+	if model.Value(registration.BuildAgentDetails.OperatingSystem) != "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)" {
+		t.Fatal("wrong operating system")
+	}
 	var address model.AddressReport
 	if err := Decode(f["jdkAddress"], &address); err != nil {
 		t.Fatal(err)

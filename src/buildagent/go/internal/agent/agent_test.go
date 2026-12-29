@@ -59,6 +59,7 @@ func (*lab) Sweep(context.Context) error                              { return n
 func (*lab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
 func (*lab) RemoveAttempt(context.Context, model.Job) error           { return nil }
 func (*lab) Version(context.Context) (string, error)                  { return "1.0", nil }
+func (*lab) OperatingSystem(context.Context) (string, error)          { return "", nil }
 func (*lab) PublicKey() *string                                       { return nil }
 func (*lab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
 func (*lab) Active(context.Context, *runner.Progress) bool            { return true }

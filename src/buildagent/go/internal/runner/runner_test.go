@@ -7,7 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -236,5 +239,36 @@ func TestSSHHostVerification(t *testing.T) {
 	cancel()
 	if _, err := s.verify(ctx, scan); err == nil {
 		t.Fatal("interrupted check must not allow the key")
+	}
+}
+
+func TestOperatingSystemOfDockerHost(t *testing.T) {
+	status, answer := http.StatusOK, ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/info") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			fmt.Fprint(w, answer)
+		}
+	}))
+	defer server.Close()
+	r, err := New(t.Context(), config.Config{Git: config.Git{Path: t.TempDir()}, Docker: config.Docker{URI: "tcp://" + server.Listener.Addr().String()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, c := range []struct {
+		status       int
+		answer, want string
+	}{
+		{200, `{"OperatingSystem":"Ubuntu 26.04.1 LTS","KernelVersion":"7.0.0-56-generic"}`, "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)"},
+		{200, `{"KernelVersion":"7.0.0-56-generic"}`, ""},
+		{500, `{"message":"info failed"}`, ""},
+	} {
+		status, answer = c.status, c.answer
+		got, err := r.OperatingSystem(t.Context())
+		if got != c.want || (err != nil) != (c.status != 200) {
+			t.Errorf("%s: got %q, %v", c.answer, got, err)
+		}
 	}
 }

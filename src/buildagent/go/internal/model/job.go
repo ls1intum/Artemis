@@ -156,7 +156,7 @@ type Details struct {
 	ConsecutiveBuildFailures                                                                          int
 	DockerVersion                                                                                     *string
 	BuildRunner                                                                                       string
-	BuildRunnerVersion                                                                                *string
+	BuildRunnerVersion, OperatingSystem                                                               *string
 }
 
 type Addresses []string

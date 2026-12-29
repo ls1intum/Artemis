@@ -87,6 +87,19 @@ func (r *Runner) Version(ctx context.Context) (string, error) {
 	return v.Version, err
 }
 
+// OperatingSystem asks the Docker daemon for the system of its host. Unlike the
+// files of the agent, this is also correct if the agent runs in a container.
+// The result is empty if the daemon does not name a system.
+func (r *Runner) OperatingSystem(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	info, err := r.docker.Info(ctx, client.InfoOptions{})
+	if err != nil || info.Info.OperatingSystem == "" {
+		return "", err
+	}
+	return info.Info.OperatingSystem + " (Linux " + info.Info.KernelVersion + ")", nil
+}
+
 func (r *Runner) ObservedAddress(ctx context.Context) (string, error) {
 	var data struct{ Address string }
 	uri := r.c.Git.URL.ResolveReference(&url.URL{Path: "/api/localvc/public/observed-client-address"})

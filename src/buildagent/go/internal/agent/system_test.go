@@ -1,0 +1,106 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/config"
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
+)
+
+func TestReadOperatingSystem(t *testing.T) {
+	out, err := exec.Command("uname", "-sr").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kernel := strings.TrimSpace(string(out))
+	file := filepath.Join(t.TempDir(), "os-release")
+	if got := readOperatingSystem(file); got != kernel {
+		t.Errorf("missing file: got %q, want %q", got, kernel)
+	}
+	for line, name := range map[string]string{
+		`PRETTY_NAME="Ubuntu 26.04.1 LTS"`:             "Ubuntu 26.04.1 LTS",
+		`PRETTY_NAME='Ubuntu 22.04 LTS'  `:             "Ubuntu 22.04 LTS",
+		`PRETTY_NAME=Alpine`:                           "Alpine",
+		`PRETTY_NAME=Alpine\$`:                         "Alpine$",
+		`PRETTY_NAME="The \"Best\" OS"`:                `The "Best" OS`,
+		`PRETTY_NAME='The \"Best\" OS'`:                `The \"Best\" OS`,
+		`PRETTY_NAME="Bob's Linux"`:                    "Bob's Linux",
+		`PRETTY_NAME="Bob's`:                           `"Bob's`,
+		"PRETTY_NAME=\" \"\r\nPRETTY_NAME=\"Later\"\r": "Later",
+		`PRETTY_NAME=""`:                               "",
+		`VERSION="1"`:                                  "",
+	} {
+		if err := os.WriteFile(file, []byte("NAME=Other\n"+line+"\nID=other\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		want := kernel
+		if name != "" {
+			want = name + " (" + kernel + ")"
+		}
+		if got := readOperatingSystem(file); got != want {
+			t.Errorf("%s: got %q, want %q", line, got, want)
+		}
+	}
+}
+
+// host is a Docker daemon whose answers change while the agent runs.
+type host struct {
+	*lab
+	atomic.Pointer[answers]
+}
+
+type answers struct {
+	down, infoErr error
+	system, want  string
+}
+
+func (h *host) Version(context.Context) (string, error) { return "29", h.Load().down }
+func (h *host) OperatingSystem(context.Context) (string, error) {
+	return h.Load().system, h.Load().infoErr
+}
+
+func TestPublishedOperatingSystem(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := &host{lab: newLab()}
+		a := New(config.Config{Name: "local", Slots: 1, FailureLimit: 2}, h, h)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		for i, step := range []answers{
+			{down: errors.New("Docker is starting"), system: "first", want: readOperatingSystem("/etc/os-release")},
+			{system: "first", want: "first"},
+			{system: "second", want: "second"},
+			{want: "second"},
+			{infoErr: errors.New("info failed"), want: "second"},
+			{down: errors.New("Docker is unavailable"), system: "third", want: "second"},
+			{system: "third", want: "third"},
+		} {
+			h.Store(&step)
+			if i == 0 {
+				go func() { stopped <- a.Run(ctx) }()
+			} else {
+				time.Sleep(time.Minute)
+			}
+			synctest.Wait()
+			var last model.Registration
+			for len(h.registrations) > 0 {
+				last = <-h.registrations
+			}
+			if got := model.Value(last.BuildAgentDetails.OperatingSystem); got != step.want || a.Ready() != (step.down == nil) {
+				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, a.Ready(), step.want)
+			}
+		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

@@ -89,7 +89,7 @@ class Oracle {
                 new RepositoryInfo("slug", RepositoryType.USER, RepositoryType.USER, "https://core/git/P/assignment.git", null, null, new String[0], new String[0]), timing,
                 new BuildConfig("true", "image", null, null, null, null, ProgrammingLanguage.JAVA, null, false, false, new ArrayList<>(List.of("res/*.xml")), 0, null, null, null, null), null,
                 group, "SYNTHETIC");
-        var details = new BuildAgentDetailsDTO(2, 3, 4, 5, 6, 7, null, WHEN, "rev", 2, "docker", "Docker", "ver");
+        var details = new BuildAgentDetailsDTO(2, 3, 4, 5, 6, 7, null, WHEN, "rev", 2, "docker", "Docker", "ver", "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)");
         var registration = new BuildAgentInformation(agent, 3, 1, List.of(job), BuildAgentStatus.ACTIVE, null, details, 100);
         var address = new BuildAgentAddressInfo("test-agent", Set.of("10.0.0.1"), WHEN, true);
         var log = new BuildLogDTO(WHEN, "build log");
