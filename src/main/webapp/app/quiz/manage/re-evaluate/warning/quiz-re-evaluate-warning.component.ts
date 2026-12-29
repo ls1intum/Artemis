@@ -1,7 +1,7 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
+import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
 import { toQuizExerciseReEvaluate } from 'app/quiz/shared/util/quiz-exercise-reevaluate-request.util';
 import { toNamedFiles } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
@@ -29,7 +29,7 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     private dialogRef = inject(TumAetUiDialogRef<boolean>);
     private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File>; includeCategories: boolean }>);
     private quizExerciseService = inject(QuizExerciseService);
-    private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
+    private quizExerciseCreationUpdateApi = inject(QuizExerciseCreationUpdateApi);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
 
     isSaving = false;
@@ -263,8 +263,8 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     confirmChange(): void {
         this.busy.set(true);
 
-        this.quizExerciseEvaluationApi
-            .reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.includeCategories), toNamedFiles(this.files))
+        this.quizExerciseCreationUpdateApi
+            .updateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.includeCategories), undefined, toNamedFiles(this.files))
             .subscribe({
                 next: () => {
                     this.busy.set(false);

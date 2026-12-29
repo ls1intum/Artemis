@@ -15,6 +15,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.QuizQuestionReEvaluateDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
 
 /**
  * The changes an instructor may make to a quiz exercise after it has ended. A field that is {@code null} keeps its current value, so a request that only changes the categories
@@ -26,9 +28,12 @@ import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.QuizQuestionReEvaluat
  * @param quizQuestions          the questions with their corrections
  * @param categories             the new categories of a course quiz, each serialized as a JSON document. Ignored for exam quizzes.
  */
+@Schema(requiredProperties = { "type" })
+@SchemaProperty(name = "type", schema = @Schema(type = "string", allowableValues = { "re-evaluate" }, defaultValue = "re-evaluate"))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record QuizExerciseReEvaluateDTO(@Nullable @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*") String title, @Nullable IncludedInOverallScore includedInOverallScore,
-        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions, @Nullable Set<String> categories) {
+        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions, @Nullable Set<String> categories)
+        implements QuizExerciseEditDTO {
 
     public static QuizExerciseReEvaluateDTO of(QuizExercise quizExercise) {
         Set<String> categories = Hibernate.isInitialized(quizExercise.getCategories()) ? quizExercise.getCategories() : null;

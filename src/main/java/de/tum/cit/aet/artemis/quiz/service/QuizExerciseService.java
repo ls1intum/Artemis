@@ -1500,6 +1500,22 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
+     * Checks whether the quiz is over. An exam quiz never has a due date of its own: it is over once all students of a real exam have finished their exam, including individual
+     * working time extensions.
+     *
+     * @param quizExercise the quiz exercise to check
+     * @return true if the quiz (or, for an exam quiz, the exam of all students) has ended
+     */
+    public boolean hasQuizEnded(QuizExercise quizExercise) {
+        if (!quizExercise.isExamExercise()) {
+            return quizExercise.isQuizEnded();
+        }
+        ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
+        ZonedDateTime latestIndividualExamEndDate = api.getLatestIndividualExamEndDate(quizExercise.getExerciseGroup().getExam());
+        return latestIndividualExamEndDate != null && !latestIndividualExamEndDate.isAfter(ZonedDateTime.now());
+    }
+
+    /**
      * Checks if the given quiz exercise is editable and throws an appropriate exception if not.
      * For exam exercises, uses ExamDateApi to distinguish between "during exam" and "after exam end".
      * For course exercises, checks quiz batches and due date.

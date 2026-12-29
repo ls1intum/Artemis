@@ -1832,7 +1832,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testReEvaluateQuizAsNonInstructorForbidden() throws Exception {
-        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().plusDays(2),
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().minusDays(1),
                 QuizMode.SYNCHRONIZED);
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), FORBIDDEN);
@@ -2935,7 +2935,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).containsExactly("Week 1");
 
         // The DTO leaves an empty set out of its JSON, which keeps the categories. The client sends an empty array to remove them.
-        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[]}", OK);
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[]}", OK);
 
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).isEmpty();
     }
@@ -2951,7 +2951,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
         List<Double> correctedScores = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).stream().map(Result::getScore).toList();
 
-        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[\"Week 1\"]}", OK);
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[\"Week 1\"]}", OK);
 
         QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
         assertThat(updatedQuizExercise.getCategories()).containsExactly("Week 1");
@@ -2963,9 +2963,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{\"title\":\" \"}", "{\"quizQuestions\":[]}" })
+    @ValueSource(strings = { "{\"type\":\"re-evaluate\",\"title\":\" \"}", "{\"type\":\"re-evaluate\",\"quizQuestions\":[]}", "{\"categories\":[]}" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testReEvaluateWithBlankTitleOrWithoutQuestions_badRequest(String json) throws Exception {
+    void testReEvaluateWithBlankTitleOrWithoutQuestionsOrWithoutType_badRequest(String json) throws Exception {
         QuizExercise quizExercise = createEndedQuizWithResult(42D);
         reevalQuizExercise(quizExercise.getId(), json, BAD_REQUEST);
     }
@@ -2994,7 +2994,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     }
 
     private void reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId + "/re-evaluate")
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId)
                 .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
         request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
         request.restoreSecurityContext();

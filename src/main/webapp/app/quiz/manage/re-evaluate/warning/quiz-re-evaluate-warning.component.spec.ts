@@ -15,7 +15,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
+import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
 import { QuizQuestionType, ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 
@@ -23,7 +23,7 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
     let comp: QuizReEvaluateWarningComponent;
     let fixture: ComponentFixture<QuizReEvaluateWarningComponent>;
     let quizService: QuizExerciseService;
-    let quizExerciseEvaluationApi: QuizExerciseEvaluationApi;
+    let quizExerciseCreationUpdateApi: QuizExerciseCreationUpdateApi;
     let dialogRef: TumAetUiDialogRef;
     let navigationUtilService: ArtemisNavigationUtilService;
 
@@ -80,7 +80,7 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
             providers: [
                 MockProvider(TumAetUiDialogRef),
                 { provide: TumAetUiDialogConfig, useValue: dialogConfig },
-                MockProvider(QuizExerciseEvaluationApi),
+                MockProvider(QuizExerciseCreationUpdateApi),
                 MockProvider(ArtemisNavigationUtilService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
@@ -91,7 +91,7 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
         fixture = TestBed.createComponent(QuizReEvaluateWarningComponent);
         comp = fixture.componentInstance;
         quizService = TestBed.inject(QuizExerciseService);
-        quizExerciseEvaluationApi = TestBed.inject(QuizExerciseEvaluationApi);
+        quizExerciseCreationUpdateApi = TestBed.inject(QuizExerciseCreationUpdateApi);
         dialogRef = TestBed.inject(TumAetUiDialogRef);
         navigationUtilService = TestBed.inject(ArtemisNavigationUtilService);
 
@@ -327,10 +327,17 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
     });
 
     it('should confirm change successfully', () => {
-        vi.spyOn(quizExerciseEvaluationApi, 'reEvaluateQuizExercise').mockReturnValue(of(undefined));
-        comp.files = new Map();
+        vi.spyOn(quizExerciseCreationUpdateApi, 'updateQuizExercise').mockReturnValue(of({}));
+        comp.files = new Map([['new.png', new File(['image'], 'new.png')]]);
 
         comp.confirmChange();
+
+        expect(quizExerciseCreationUpdateApi.updateQuizExercise).toHaveBeenCalledExactlyOnceWith(
+            comp.quizExercise.id,
+            expect.objectContaining({ type: 're-evaluate', title: comp.quizExercise.title }),
+            undefined,
+            [expect.objectContaining({ name: 'new.png' })],
+        );
 
         expect(comp.busy()).toBe(false);
         expect(comp.successful()).toBe(true);
@@ -338,7 +345,7 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
     });
 
     it('should handle confirm change error', () => {
-        vi.spyOn(quizExerciseEvaluationApi, 'reEvaluateQuizExercise').mockReturnValue(throwError(() => new Error('error')));
+        vi.spyOn(quizExerciseCreationUpdateApi, 'updateQuizExercise').mockReturnValue(throwError(() => new Error('error')));
         comp.files = new Map();
 
         comp.confirmChange();

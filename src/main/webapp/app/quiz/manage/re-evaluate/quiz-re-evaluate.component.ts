@@ -37,7 +37,7 @@ import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-ev
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
-import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
+import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -76,7 +76,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 })
 export class QuizReEvaluateComponent extends QuizExerciseValidationDirective implements OnInit, OnDestroy {
     private quizExerciseService = inject(QuizExerciseService);
-    private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
+    private quizExerciseCreationUpdateApi = inject(QuizExerciseCreationUpdateApi);
     private route = inject(ActivatedRoute);
     private quizExercisePopupService = inject(QuizExercisePopupService);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -214,17 +214,19 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     private saveCategories(): void {
         this.isSaving.set(true);
         const sentQuizExercise = deepClone(this.quizExercise());
-        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(sentQuizExercise.id!, { categories: toCategoryStrings(sentQuizExercise.categories) ?? [] }).subscribe({
-            next: () => {
-                this.isSaving.set(false);
-                this.savedEntity = sentQuizExercise;
-                this.alertService.success('artemisApp.quizExercise.edit.saved');
-            },
-            error: (error: HttpErrorResponse) => {
-                this.isSaving.set(false);
-                onError(this.alertService, error);
-            },
-        });
+        this.quizExerciseCreationUpdateApi
+            .updateQuizExercise(sentQuizExercise.id!, { type: 're-evaluate', categories: toCategoryStrings(sentQuizExercise.categories) ?? [] })
+            .subscribe({
+                next: () => {
+                    this.isSaving.set(false);
+                    this.savedEntity = sentQuizExercise;
+                    this.alertService.success('artemisApp.quizExercise.edit.saved');
+                },
+                error: (error: HttpErrorResponse) => {
+                    this.isSaving.set(false);
+                    onError(this.alertService, error);
+                },
+            });
     }
 
     /**

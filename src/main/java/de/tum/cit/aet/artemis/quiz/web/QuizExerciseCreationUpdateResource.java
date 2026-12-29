@@ -26,7 +26,9 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -40,11 +42,14 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVariantGroupService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseCreateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDetailsDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseEditDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.UpdateQuizExerciseDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
@@ -77,12 +82,16 @@ public class QuizExerciseCreationUpdateResource {
 
     private final ExerciseVariantGroupService exerciseVariantGroupService;
 
+    private final ExerciseService exerciseService;
+
+    private final UserRepository userRepository;
+
     @Value("${jhipster.clientApp.name}")
     private String applicationName;
 
     public QuizExerciseCreationUpdateResource(QuizExerciseService quizExerciseService, QuizExerciseRepository quizExerciseRepository, CourseService courseService,
             AuthorizationCheckService authCheckService, CourseRepository courseRepository, ExerciseVersionService exerciseVersionService,
-            ExerciseVariantGroupService exerciseVariantGroupService) {
+            ExerciseVariantGroupService exerciseVariantGroupService, ExerciseService exerciseService, UserRepository userRepository) {
         this.quizExerciseService = quizExerciseService;
         this.quizExerciseRepository = quizExerciseRepository;
         this.courseService = courseService;
@@ -90,6 +99,8 @@ public class QuizExerciseCreationUpdateResource {
         this.courseRepository = courseRepository;
         this.exerciseVersionService = exerciseVersionService;
         this.exerciseVariantGroupService = exerciseVariantGroupService;
+        this.exerciseService = exerciseService;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -172,26 +183,31 @@ public class QuizExerciseCreationUpdateResource {
     }
 
     /**
-     * PUT /quiz-exercises/:exerciseId : Update an existing quizExercise with a
-     * DTO.
+     * PUT /quiz-exercises/:exerciseId : Edit an existing quizExercise. Before the quiz starts, editors can update everything. After it has ended, instructors can correct it, which
+     * recalculates the results if a change affects them.
      *
-     * @param exerciseId            the id of the quizExercise to save
-     * @param updateQuizExerciseDTO the quizExercise to update
-     * @param files                 the new files for drag and drop questions to
-     *                                  upload (optional). The original file name
-     *                                  must equal the file path of the image in
-     *                                  {@code updateQuizExerciseDTO}
-     * @param notificationText      about the quiz exercise update that should
-     *                                  be displayed to the students
-     * @return the ResponseEntity with status 200 (OK) and with body the updated
-     *         quizExercise, or with status 400 (Bad Request) if the quizExercise is
-     *         not valid, or with status 500
-     *         (Internal Server Error) if the quizExercise couldn't be updated
+     * @param exerciseId       the id of the quizExercise to edit
+     * @param quizExerciseDTO  the update or the re-evaluation of the quizExercise
+     * @param files            the new files for drag and drop questions to upload (optional). The original file name must equal the file path of the image in
+     *                             {@code quizExerciseDTO}
+     * @param notificationText about the quiz exercise update that should be displayed to the students, ignored for a re-evaluation
+     * @return the ResponseEntity with status 200 (OK) and with body the edited quizExercise, with status 400 (Bad Request) if the quizExercise is not valid or a quiz that has not
+     *         ended should be re-evaluated, or with status 403 (Forbidden) if the user may not make this edit or a quiz that has started should be updated
      */
     @PutMapping(value = "quiz-exercises/{exerciseId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @EnforceAtLeastEditorInExercise
-    public ResponseEntity<QuizExerciseDetailsDTO> updateQuizExercise(@PathVariable Long exerciseId, @RequestPart("exercise") @Valid UpdateQuizExerciseDTO updateQuizExerciseDTO,
+    public ResponseEntity<QuizExerciseDetailsDTO> updateQuizExercise(@PathVariable Long exerciseId, @RequestPart("exercise") @Valid QuizExerciseEditDTO quizExerciseDTO,
             @RequestPart(value = "files", required = false) List<MultipartFile> files, @RequestParam(value = "notificationText", required = false) String notificationText)
+            throws IOException {
+        List<MultipartFile> nullsafeFiles = files != null ? files : List.of();
+        QuizExerciseDetailsDTO resultDTO = switch (quizExerciseDTO) {
+            case UpdateQuizExerciseDTO updateDTO -> updateBeforeStart(exerciseId, updateDTO, nullsafeFiles, notificationText);
+            case QuizExerciseReEvaluateDTO reEvaluateDTO -> reEvaluateAfterEnd(exerciseId, reEvaluateDTO, nullsafeFiles);
+        };
+        return ResponseEntity.ok(resultDTO);
+    }
+
+    private QuizExerciseDetailsDTO updateBeforeStart(Long exerciseId, UpdateQuizExerciseDTO updateQuizExerciseDTO, List<MultipartFile> files, String notificationText)
             throws IOException {
         log.info("REST request to update quiz exercise : {}", exerciseId);
         QuizExercise quizBase = quizExerciseRepository.findByIdWithQuestionsAndCompetenciesAndBatchesAndGradingCriteriaElseThrow(exerciseId);
@@ -208,13 +224,35 @@ public class QuizExerciseCreationUpdateResource {
         // cycle (examService -> exerciseDeletionService -> quizExerciseService -> ... -> examService).
         exerciseVariantGroupService.applyOwningGroupTimeline(quizBase);
 
-        var result = quizExerciseService.performUpdate(originalQuiz, quizBase, updateQuizExerciseDTO.channelName(), files != null ? files : List.of(), notificationText,
-                originalProgress);
+        var result = quizExerciseService.performUpdate(originalQuiz, quizBase, updateQuizExerciseDTO.channelName(), files, notificationText, originalProgress);
 
         exerciseVersionService.createExerciseVersion(result.quizExercise());
 
-        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result.quizExercise(), result.channelName());
+        return QuizExerciseDetailsDTO.of(result.quizExercise(), result.channelName());
+    }
 
-        return ResponseEntity.ok(resultDTO);
+    private QuizExerciseDetailsDTO reEvaluateAfterEnd(Long exerciseId, QuizExerciseReEvaluateDTO reEvaluateDTO, List<MultipartFile> files) throws IOException {
+        log.info("REST request to re-evaluate quiz exercise : {}", exerciseId);
+        authCheckService.checkIsAtLeastRoleInExerciseElseThrow(Role.INSTRUCTOR, exerciseId);
+        QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsAndBatchesElseThrow(exerciseId);
+
+        if (!quizExerciseService.hasQuizEnded(quizExercise)) {
+            if (quizExercise.isExamExercise()) {
+                throw new BadRequestAlertException("The exam of the quiz exercise has not ended yet. Re-evaluation is only allowed after an exam has ended.", ENTITY_NAME,
+                        "examOfQuizExerciseNotEnded");
+            }
+            throw new BadRequestAlertException("The quiz exercise has not ended yet. Re-evaluation is only allowed after a quiz has ended.", ENTITY_NAME, "quizExerciseNotEnded");
+        }
+
+        var user = userRepository.getUserWithAuthorities();
+
+        quizExercise = quizExerciseService.reEvaluate(reEvaluateDTO, quizExercise, files);
+        exerciseService.logUpdate(quizExercise, quizExercise.getCourseViaExerciseGroupOrCourseMember(), user);
+
+        quizExercise.validateScoreSettings();
+        if (reEvaluateDTO.categories() != null && quizExercise.isCourseExercise()) {
+            exerciseVersionService.createExerciseVersion(quizExercise, user);
+        }
+        return QuizExerciseDetailsDTO.of(quizExercise);
     }
 }

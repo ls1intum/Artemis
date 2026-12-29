@@ -6,7 +6,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
-import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
+import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -399,7 +399,7 @@ describe('QuizExercise Re-evaluate Component', () => {
             vi.advanceTimersByTime(0);
         };
 
-        const spyOnSave = () => vi.spyOn(TestBed.inject(QuizExerciseEvaluationApi), 'reEvaluateQuizExercise') as unknown as Mock;
+        const spyOnSave = () => vi.spyOn(TestBed.inject(QuizExerciseCreationUpdateApi), 'updateQuizExercise') as unknown as Mock;
 
         it('saves only changed categories without a confirmation', () => {
             initWithCategories();
@@ -411,7 +411,7 @@ describe('QuizExercise Re-evaluate Component', () => {
             expect(comp.onlyCategoriesChanged()).toBe(true);
             comp.save();
 
-            expect(save).toHaveBeenCalledExactlyOnceWith(456, { categories: [JSON.stringify(newCategories[0])] });
+            expect(save).toHaveBeenCalledExactlyOnceWith(456, { type: 're-evaluate', categories: [JSON.stringify(newCategories[0])] });
             expect(open).not.toHaveBeenCalled();
             expect(comp.pendingChanges()).toBe(false);
             expect(comp.isSaving()).toBe(false);
