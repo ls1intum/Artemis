@@ -2375,6 +2375,27 @@ paths:
         '403': {description: 'The caller lacks the required role in the course, or
             the course does not exist and the caller is no administrator.'}
         '404': {description: The FAQ does not exist.}
+  /api/communication/courses/{courseId}/enable:
+    put:
+      tags: [conversation]
+      summary: Enable communication in a course
+      description: Also enables direct messages if withMessaging is true, and disables
+        them otherwise.
+      operationId: Conversation_enableCommunication
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: withMessaging
+        in: query
+        required: false
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course does not exist. Only administrators get this
+            answer.}
   /api/communication/courses/{courseId}/channels/{channelId}:
     put:
       tags: [channel]
@@ -5753,6 +5774,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/communication/courses/{courseId}/one-to-one-chats:
+    post:
+      tags: [one-to-one-chat]
+      summary: Start a one-to-one chat
+      description: Returns the existing chat if the two users already have one in
+        this course.
+      operationId: OneToOneChat_startOneToOneChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OneToOneChatCreation'}
+      responses:
+        '201':
+          description: The one-to-one chat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OneToOneChat'}
+        '400': {description: 'The request names no partner, the caller as the partner,
+            or a login outside the course.'}
+        '403': {description: 'The caller is not a member of the course, has too many
+            chats, or messaging is disabled in the course.'}
+        '404': {description: 'The course does not exist, or the user ID does not belong
+            to a member of the course.'}
   /api/communication/courses/{courseId}/group-chats:
     post:
       tags: [group-chat]
@@ -5955,6 +6004,84 @@ paths:
             is disabled, or the course does not exist.'}
         '404': {description: The course does not exist. Only an administrator gets
             this answer.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/muted:
+    post:
+      tags: [conversation]
+      summary: Mute a conversation or unmute it
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsMuted
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isMuted
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/hidden:
+    post:
+      tags: [conversation]
+      summary: Hide a conversation or show it again
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsHidden
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isHidden
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/favorite:
+    post:
+      tags: [conversation]
+      summary: Mark a conversation as favorite or remove the mark
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsFavorite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isFavorite
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
   /api/communication/courses/{courseId}/channels:
     post:
       tags: [channel]
@@ -7302,6 +7429,87 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread:
+    patch:
+      tags: [conversation]
+      summary: Mark a message as unread
+      description: Marks this message and all later messages of the conversation as
+        unread for the caller.
+      operationId: Conversation_markMessageAsUnread
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The conversation belongs to another course, or the caller
+            wrote the message.'}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation or the message does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read:
+    patch:
+      tags: [conversation]
+      summary: Mark a conversation as read
+      description: Marks all messages of the conversation as read for the caller.
+      operationId: Conversation_markAsRead
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/code-of-conduct/agreement:
+    get:
+      tags: [conversation]
+      summary: Check whether the caller accepted the code of conduct
+      operationId: Conversation_isCodeOfConductAccepted
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the caller accepted the code of conduct of the course
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
+    patch:
+      tags: [conversation]
+      summary: Accept the code of conduct
+      operationId: Conversation_acceptCodeOfConduct
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
   /api/atlas/learning-paths/{learningPathId}/start:
     patch:
       tags: [learning-path]
@@ -11495,6 +11703,24 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/communication/courses/{courseId}/unread-messages:
+    get:
+      tags: [conversation]
+      summary: Check for unread messages
+      operationId: Conversation_hasUnreadMessages
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the caller has unread messages in the course
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
   /api/communication/courses/{courseId}/lectures/{lectureId}/channel:
     get:
       tags: [channel]
@@ -11744,6 +11970,148 @@ paths:
             the channel is not visible to students yet, or communication is disabled
             in the course.'}
         '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/conversations:
+    get:
+      tags: [conversation]
+      summary: List the caller's conversations
+      description: Returns the channels, group chats and one-to-one chats the caller
+        can see. If messaging is disabled in the course, the list has only channels.
+      operationId: Conversation_getConversationsOfUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  oneOf:
+                  - {$ref: '#/components/schemas/Channel'}
+                  - {$ref: '#/components/schemas/GroupChat'}
+                  - {$ref: '#/components/schemas/OneToOneChat'}
+                  title: Conversation
+        '403': {description: 'The caller is not a member of the course, or communication
+            is disabled in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/members/search:
+    get:
+      tags: [conversation]
+      summary: Search the members of a conversation
+      description: Matches login and name. Instructors may also search conversations
+        they are not a member of.
+      operationId: Conversation_searchMembersOfConversation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: loginOrName
+        in: query
+        required: true
+        schema: {type: string}
+      - name: filter
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/ConversationMemberSearchFilters'}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: One page of matching members
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConversationUser'}
+        '400': {description: 'The page size is greater than 20, the filter is unknown,
+            the search term is missing, or the conversation belongs to another course.'}
+        '403': {description: 'The caller may not search the members of this conversation,
+            or communication is disabled in the course.'}
+        '404': {description: The course or the conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/members/mentions:
+    get:
+      tags: [conversation-mention]
+      summary: Suggest users to mention
+      description: Matches the start of the login or any part of the name. Returns
+        at most 10 members, the most recently active first.
+      operationId: ConversationMention_suggestMentionRecipients
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: loginOrName
+        in: query
+        required: false
+        schema: {type: string, default: ''}
+      responses:
+        '200':
+          description: The suggested members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserNameAndLogin'}
+        '403': {description: 'The caller may not search the members of this conversation,
+            communication is disabled in the course, or the conversation belongs to
+            another course.'}
+        '404': {description: The course or the conversation does not exist.}
+  /api/communication/courses/{courseId}/code-of-conduct/responsible-users:
+    get:
+      tags: [conversation]
+      summary: List the contacts for the code of conduct
+      description: Returns the name and email address of every instructor of the course.
+      operationId: Conversation_getResponsibleUsersForCodeOfConduct
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The instructors of the course
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ResponsibleUser'}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
   /api/communication/courses/{courseId}/channels/public-overview:
     get:
       tags: [channel]
@@ -16989,8 +17357,10 @@ components:
     GroupChat:
       type: object
       properties:
-        type: {type: string, description: 'Kind of conversation: channel, groupChat
-            or oneToOneChat. The server refuses a request without it.'}
+        type:
+          type: string
+          description: Always groupChat. The server refuses a request without it.
+          enum: [groupChat]
         id: {type: integer, format: int64}
         creationDate: {type: string, format: date-time}
         lastMessageDate: {type: string, format: date-time, description: 'Time of the
@@ -17046,8 +17416,10 @@ components:
     Channel:
       type: object
       properties:
-        type: {type: string, description: 'Kind of conversation: channel, groupChat
-            or oneToOneChat. The server refuses a request without it.'}
+        type:
+          type: string
+          description: Always channel. The server refuses a request without it.
+          enum: [channel]
         id: {type: integer, format: int64}
         creationDate: {type: string, format: date-time}
         lastMessageDate: {type: string, format: date-time, description: 'Time of the
@@ -19570,6 +19942,41 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    OneToOneChatCreation:
+      type: object
+      properties:
+        userId: {type: integer, format: int64, description: 'ID of the partner. Send
+            this or the login. If both are set, the server ignores the login.'}
+        login: {type: string, description: Login of the partner. Send this or the
+            userId.}
+    OneToOneChat:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Always oneToOneChat. The server refuses a request without it.
+          enum: [oneToOneChat]
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        lastMessageDate: {type: string, format: date-time, description: 'Time of the
+            last message, if one exists'}
+        creator: {$ref: '#/components/schemas/ConversationUser', description: 'User
+            who created the conversation, if it has a creator'}
+        lastReadDate: {type: string, format: date-time, description: 'Last read time,
+            when set for the requesting participant'}
+        unreadMessagesCount: {type: integer, format: int64, description: 'Unread message
+            count for the requesting participant, when available'}
+        isFavorite: {type: boolean}
+        isHidden: {type: boolean}
+        isMuted: {type: boolean}
+        isCreator: {type: boolean}
+        isMember: {type: boolean}
+        numberOfMembers: {type: integer, format: int32}
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/ConversationUser'}
+          uniqueItems: true
+      required: [type]
     GroupChatCreation:
       type: object
       properties:
@@ -23380,6 +23787,14 @@ components:
         numberOfPages: {type: integer, format: int32}
         totalElements: {type: integer, format: int64}
       required: [numberOfPages, totalElements]
+    ConversationMemberSearchFilters:
+      type: string
+      enum: [INSTRUCTOR, EDITOR, TUTOR, STUDENT, CHANNEL_MODERATOR]
+    ResponsibleUser:
+      type: object
+      properties:
+        name: {type: string}
+        email: {type: string}
     ChannelIdAndName:
       type: object
       properties:

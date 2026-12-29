@@ -12,8 +12,8 @@ import type { ChannelSubType } from './channel-sub-type';
 import type { ConversationUser } from './conversation-user';
 
 export interface Channel {
-    /** Kind of conversation: channel, groupChat or oneToOneChat. The server refuses a request without it. */
-    type: string;
+    /** Always channel. The server refuses a request without it. */
+    type: ChannelTypeEnum;
     id?: number;
     creationDate?: string;
     /** Time of the last message, if one exists */
@@ -51,3 +51,11 @@ export interface Channel {
     /** Exercise due, lecture end or exam end. Present in channel overviews when the referenced date exists. */
     subTypeReferenceEndDate?: string;
 }
+
+export type ChannelTypeEnum = 'channel';
+
+export const ChannelTypeEnum = {
+    Channel: 'channel' as const,
+} as const;
+
+export const ChannelTypeEnumValues = ['channel'] as const;
