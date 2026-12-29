@@ -234,6 +234,15 @@ func TestChangingValuesAreRefused(t *testing.T) {
 			"def changed = Files.getLastModifiedTime(path)",
 			"def start = ManagementFactory.runtimeMXBean.startTime",
 			"def start = ProcessHandle.current().info()",
+			`def deadline = java.time.Instant.parse("2030-01-01T00:00:00Z")
+test {
+    if (GregorianCalendar.getInstance().toInstant().isBefore(deadline)) {
+        exclude "**/Hidden*"
+    }
+}`,
+			"def start = java.text.DateFormat.getInstance().calendar.time",
+			"def today = use(groovy.time.TimeCategory) { 0.days.ago }",
+			"def today = java.time.InstantSource.system().instant()",
 		},
 		"random value": {
 			"def seed = Math.random()", "def seed = ThreadLocalRandom.current().nextInt()",
@@ -245,7 +254,11 @@ func TestChangingValuesAreRefused(t *testing.T) {
 			"InetAddress.localHost", "HttpClient.newHttpClient()",
 			"resources.text.fromUri('https://example.org')",
 			"ant.get(src: 'https://example.org')", "Socket socket = ['host', 80]",
-			"NetworkInterface.networkInterfaces",
+			"NetworkInterface.networkInterfaces", "Inet4Address.localHost",
+			"java.nio.channels.SocketChannel.open(address)",
+			"javax.net.SocketFactory.default.createSocket('host', 80)",
+			"project.getAnt().get(src: 'https://example.org')",
+			"createAntBuilder().get(src: 'https://example.org')",
 		},
 		"own program": {"'date'.execute().text", "providers.exec { args 'date' }", "evaluate(file('other.txt'))"},
 	} {

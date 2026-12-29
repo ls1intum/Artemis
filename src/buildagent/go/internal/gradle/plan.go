@@ -87,16 +87,18 @@ var (
 	// changingValue finds build files that can decide something else without a changed
 	// file. Gradle keeps such a decision in the configuration cache. A deadline in a build
 	// file would then stay open or closed for as long as the prepared state is valid. The
-	// names of packages do not count, because the template opens them for Ares.
+	// names of packages do not count, because the template opens them for Ares. Some
+	// classes offer the same under a longer name, such as GregorianCalendar.
 	changingValue = regexp.MustCompile(`\b(?:` +
 		// time
-		`now|Date|Calendar|Clock|Timestamp|currentTimeMillis|currentTimeSeconds|` +
-		`nanoTime|ManagementFactory|ProcessHandle|\w*[lL]astModified\w*|` +
+		`now|Date|\w*[cC]alendar|Clock|InstantSource|TimeCategory|Timestamp|` +
+		`currentTimeMillis|currentTimeSeconds|nanoTime|` +
+		`ManagementFactory|ProcessHandle|\w*[lL]astModified\w*|` +
 		// random values
 		`random|\w*Random\w*|UUID|shuffled?|` +
 		// network
-		`URL|toURL|openStream|openConnection|HttpClient|Socket|InetAddress|` +
-		`NetworkInterface|from(?:Insecure)?Uri|ant|` +
+		`URL|toURL|openStream|openConnection|HttpClient|\w*Socket\w*|Inet\w*Address|` +
+		`NetworkInterface|from(?:Insecure)?Uri|ant|getAnt|createAntBuilder|` +
 		// other programs and scripts
 		`exec|execute|javaexec|evaluate)\b`)
 	// standardApply is the only file that a build file may apply. Its content is part of
