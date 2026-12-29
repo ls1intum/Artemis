@@ -567,7 +567,7 @@ public class ProgrammingExerciseRepositoryService {
 
         final Map<String, Boolean> sectionsMap = new HashMap<>();
         // Keep or delete static code analysis configuration in the build configuration file
-        sectionsMap.put("static-code-analysis", Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled()));
+        sectionsMap.put("static-code-analysis", programmingExercise.isStaticCodeAnalysisEnabled());
         // Keep or delete the Maven Central mirror declarations, depending on whether this instance configured one
         mavenCentralMirrorService.addTemplateSections(sectionsMap);
 
@@ -655,7 +655,7 @@ public class ProgrammingExerciseRepositoryService {
         }
 
         // Copy static code analysis config files
-        if (Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled())) {
+        if (programmingExercise.isStaticCodeAnalysisEnabled()) {
             setupStaticCodeAnalysisConfigFiles(resources, templatePath, repoLocalPath);
         }
     }

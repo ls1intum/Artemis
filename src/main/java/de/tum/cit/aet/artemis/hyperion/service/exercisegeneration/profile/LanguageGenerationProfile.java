@@ -67,7 +67,7 @@ public final class LanguageGenerationProfile {
     }
 
     public static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
-        return profileFor(exercise) != null && !Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && (buildConfig != null && !buildConfig.hasSequentialTestRuns());
+        return profileFor(exercise) != null && !exercise.isStaticCodeAnalysisEnabled() && (buildConfig != null && !buildConfig.hasSequentialTestRuns());
     }
 
     @Nullable

@@ -1376,7 +1376,7 @@ public class ProgrammingExerciseGradingService {
         double penalty = 0;
         var exercise = scoreCalculationData.exercise();
         int maxStaticCodeAnalysisPenalty = Optional.ofNullable(exercise.getMaxStaticCodeAnalysisPenalty()).orElse(100);
-        if (Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && maxStaticCodeAnalysisPenalty > 0) {
+        if (exercise.isStaticCodeAnalysisEnabled() && maxStaticCodeAnalysisPenalty > 0) {
             penalty += calculateStaticCodeAnalysisPenalty(scoreCalculationData.staticCodeAnalysisFeedback(), exercise);
         }
 

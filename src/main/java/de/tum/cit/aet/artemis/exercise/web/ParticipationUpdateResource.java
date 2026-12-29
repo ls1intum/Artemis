@@ -124,8 +124,7 @@ public class ParticipationUpdateResource {
         String participantLabel = hideParticipant ? existingParticipation.getId().toString() : existingParticipation.getParticipant().getName();
         Double newPresentationScore = dto.presentationScore();
 
-        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled() != null
-                && existingParticipation.getExercise().getPresentationScoreEnabled()) {
+        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled()) {
             Optional<GradingScale> gradingScale = gradingScaleService.findGradingScaleByCourseId(course.getId());
 
             // Presentation Score is only valid for non practice participations

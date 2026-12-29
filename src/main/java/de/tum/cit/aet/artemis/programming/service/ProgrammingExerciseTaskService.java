@@ -300,7 +300,7 @@ public class ProgrammingExerciseTaskService {
         else {
             // New name references use active candidates; stored ID references above retain their historical links.
             String storedTestName = ProgrammingExerciseTestCase.normalizeTestName(testName);
-            var activeTestCases = testCases.stream().filter(testCase -> Boolean.TRUE.equals(testCase.isActive())).toList();
+            var activeTestCases = testCases.stream().filter(ProgrammingExerciseTestCase::isActive).toList();
             var exactMatch = activeTestCases.stream().filter(tc -> tc.getTestName().equals(storedTestName)).findFirst();
             if (exactMatch.isPresent()) {
                 return exactMatch;

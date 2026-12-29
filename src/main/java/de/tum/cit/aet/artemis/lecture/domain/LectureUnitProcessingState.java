@@ -231,8 +231,8 @@ public class LectureUnitProcessingState extends DomainObject {
      * True when the next dispatch is a quality re-ingestion: Iris bypasses its structural skip
      * checks so unchanged content is genuinely re-processed. Cleared on terminal success.
      */
-    @Column(name = "force_reingest")
-    private Boolean forceReingest;
+    @Column(name = "force_reingest", nullable = false)
+    private boolean forceReingest = false;
 
     /**
      * Newest ingestion pipeline version a quality requeue was already issued for.
@@ -414,10 +414,10 @@ public class LectureUnitProcessingState extends DomainObject {
     }
 
     public boolean isForceReingest() {
-        return Boolean.TRUE.equals(forceReingest);
+        return forceReingest;
     }
 
-    public void setForceReingest(Boolean forceReingest) {
+    public void setForceReingest(boolean forceReingest) {
         this.forceReingest = forceReingest;
     }
 

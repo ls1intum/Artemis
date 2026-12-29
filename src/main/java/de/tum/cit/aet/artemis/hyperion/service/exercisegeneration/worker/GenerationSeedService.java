@@ -88,13 +88,11 @@ public class GenerationSeedService {
         String statement = requests.isAuthoritativeProblemStatement(readable) ? readable.getProblemStatement() : "";
         files.add(new WorkspaceFile("problem-statement.md", statement.getBytes(StandardCharsets.UTF_8), false));
         var savedTests = testCases.findByExerciseId(exercise.getId());
-        var baseline = savedTests.stream().filter(test -> Boolean.TRUE.equals(test.isActive()) && !test.isInvisible())
-                .filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
+        var baseline = savedTests.stream().filter(test -> test.isActive() && !test.isInvisible()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
                 .filter(test -> test.getBonusPoints() > 0 || (test.getWeight() != null && test.getWeight() > 0 && test.getBonusMultiplier() > 0)).map(test -> test.getTestName())
                 .filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
-        var hidden = savedTests.stream().filter(test -> Boolean.TRUE.equals(test.isActive()) && test.isAfterDueDate())
-                .filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL).map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank())
-                .collect(Collectors.toSet());
+        var hidden = savedTests.stream().filter(test -> test.isActive() && test.isAfterDueDate()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
+                .map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
         return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden));
     }
 

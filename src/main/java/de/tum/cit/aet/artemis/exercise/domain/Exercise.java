@@ -72,7 +72,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @Column(name = "created_date")
     private ZonedDateTime createdDate;
 
-    @Column(name = "allow_complaints_for_automatic_assessments")
+    @Column(name = "allow_complaints_for_automatic_assessments", nullable = false)
     private boolean allowComplaintsForAutomaticAssessments;
 
     @Enumerated(EnumType.STRING)
@@ -96,13 +96,11 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<Team> teams = new HashSet<>();
 
-    @Nullable
-    @Column(name = "presentation_score_enabled")
-    private Boolean presentationScoreEnabled = false;
+    @Column(name = "presentation_score_enabled", nullable = false)
+    private boolean presentationScoreEnabled = false;
 
-    @Nullable
-    @Column(name = "second_correction_enabled")
-    private Boolean secondCorrectionEnabled = false;
+    @Column(name = "second_correction_enabled", nullable = false)
+    private boolean secondCorrectionEnabled = false;
 
     @ManyToOne
     @Parent(enforcedBy = "CHECK_EXERCISE_COURSE_OR_EXERCISE_GROUP")
@@ -435,17 +433,16 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
     }
 
-    @Nullable
-    public Boolean getPresentationScoreEnabled() {
+    public boolean getPresentationScoreEnabled() {
         return presentationScoreEnabled;
     }
 
-    public void setPresentationScoreEnabled(@Nullable Boolean presentationScoreEnabled) {
+    public void setPresentationScoreEnabled(boolean presentationScoreEnabled) {
         this.presentationScoreEnabled = presentationScoreEnabled;
     }
 
     public boolean getSecondCorrectionEnabled() {
-        return Boolean.TRUE.equals(secondCorrectionEnabled);
+        return secondCorrectionEnabled;
     }
 
     public void setSecondCorrectionEnabled(boolean secondCorrectionEnabled) {

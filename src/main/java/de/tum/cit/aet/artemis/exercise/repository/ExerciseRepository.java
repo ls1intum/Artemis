@@ -144,7 +144,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             FROM Exercise exercise
             WHERE exercise.course.id = :courseId
                 AND (:includeUnreleased = TRUE OR exercise.releaseDate IS NULL OR exercise.releaseDate <= :calculationTime)
-                AND (:includeUnreleased = TRUE OR COALESCE(exercise.course.onlineCourse, FALSE) = FALSE OR EXISTS (
+                AND (:includeUnreleased = TRUE OR exercise.course.onlineCourse = FALSE OR EXISTS (
                     SELECT launch
                     FROM LtiResourceLaunch launch
                     WHERE launch.exercise = exercise

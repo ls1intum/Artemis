@@ -60,7 +60,7 @@ public class EnrollmentService {
         if (allowedCourseEnrollmentUsernamePattern != null && !allowedCourseEnrollmentUsernamePattern.matcher(user.getLogin()).matches()) {
             return EnrollmentAuthorization.USERNAME_PATTERN;
         }
-        if (!Boolean.TRUE.equals(course.isEnrollmentEnabled())) {
+        if (!course.isEnrollmentEnabled()) {
             return EnrollmentAuthorization.ENROLLMENT_STATUS;
         }
         if (!course.enrollmentIsActive()) {

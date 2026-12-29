@@ -58,13 +58,13 @@ public record AnswerPostResponseDTO(Long id, @Nullable UserSummaryDTO author, @N
         Set<ReactionResponseDTO> reactions = answerPost.getReactions() == null ? Set.of()
                 : answerPost.getReactions().stream().map(ReactionResponseDTO::from).collect(Collectors.toUnmodifiableSet());
         return new AnswerPostResponseDTO(answerPost.getId(), UserSummaryDTO.from(answerPost.getAuthor()), details.authorRole(answerPost), answerPost.getCreationDate(),
-                answerPost.getUpdatedDate(), answerPost.getContent(), Boolean.TRUE.equals(answerPost.doesResolvePost()), details.savedAnswerIds().contains(answerPost.getId()),
+                answerPost.getUpdatedDate(), answerPost.getContent(), answerPost.doesResolvePost(), details.savedAnswerIds().contains(answerPost.getId()),
                 answerPost.getHasForwardedMessages(), AnswerParentPostRefDTO.from(answerPost.getPost()), reactions, answerPost.isVerified());
     }
 
     /** Returns the intentionally shared message without private conversation metadata, reactions, or thread contents. */
     public static AnswerPostResponseDTO fromForwardedSource(AnswerPost post) {
         return new AnswerPostResponseDTO(post.getId(), UserSummaryDTO.from(post.getAuthor()), null, post.getCreationDate(), post.getUpdatedDate(), post.getContent(),
-                Boolean.TRUE.equals(post.doesResolvePost()), false, false, null, Set.of(), post.isVerified());
+                post.doesResolvePost(), false, false, null, Set.of(), post.isVerified());
     }
 }

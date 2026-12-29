@@ -111,7 +111,7 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
      * @return a new list with the remaining items
      */
     public static List<FeedbackItemDTO> filterForStudents(Collection<FeedbackItemDTO> items, boolean hideAfterDueDate, Exercise exercise) {
-        boolean hideTestNames = exercise instanceof ProgrammingExercise programmingExercise && !Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents());
+        boolean hideTestNames = exercise instanceof ProgrammingExercise programmingExercise && !programmingExercise.getShowTestNamesToStudents();
         return items.stream().filter(item -> item.visibility() != Visibility.NEVER).filter(item -> !hideAfterDueDate || item.visibility() != Visibility.AFTER_DUE_DATE)
                 .map(item -> hideTestNames ? item.withoutTestName() : item).toList();
     }

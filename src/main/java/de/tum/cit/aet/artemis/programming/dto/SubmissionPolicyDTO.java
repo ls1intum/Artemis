@@ -97,7 +97,7 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
         };
         policy.setId(id);
         policy.setSubmissionLimit(submissionLimit);
-        policy.setActive(active);
+        policy.setActive(Boolean.TRUE.equals(active));
         return policy;
     }
 }

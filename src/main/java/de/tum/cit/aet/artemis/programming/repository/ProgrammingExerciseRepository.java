@@ -152,8 +152,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * Deliberately a modifying query. The flag is a single boolean, and reading the exercise in order to change it
      * meant fetching the whole exercise together with the course it eagerly brings along, then merging all of it back,
      * which is two wide statements for one column. Guarding on the current value inside the statement also means the
-     * previous value does not have to be read: the affected row count answers whether anything changed. A null in the
-     * column counts as false, which is how {@link ProgrammingExercise#getTestCasesChanged()} reads it.
+     * previous value does not have to be read: the affected row count answers whether anything changed.
      *
      * @param exerciseId       the exercise whose flag should be set
      * @param testCasesChanged the value to set the flag to
@@ -165,7 +164,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             UPDATE ProgrammingExercise exercise
             SET exercise.testCasesChanged = :testCasesChanged
             WHERE exercise.id = :exerciseId
-                AND COALESCE(exercise.testCasesChanged, FALSE) <> :testCasesChanged
+                AND exercise.testCasesChanged <> :testCasesChanged
             """)
     int updateTestCasesChanged(@Param("exerciseId") long exerciseId, @Param("testCasesChanged") boolean testCasesChanged);
 
