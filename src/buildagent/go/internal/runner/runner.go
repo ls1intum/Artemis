@@ -214,7 +214,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		return result, fmt.Errorf("%w: %s (%v)", ErrImage, options.Config.Image, err)
 	}
 
-	created, err := runner.create(ctx, options, job)
+	created, err := runner.create(ctx, options)
 	if err != nil {
 		return result, err
 	}

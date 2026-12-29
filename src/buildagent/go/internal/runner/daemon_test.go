@@ -237,20 +237,19 @@ func TestImagePullLimits(t *testing.T) {
 	}
 }
 
-// An interrupted attempt can leave its container behind, and the retry needs the same name. A
-// container that does not belong to an earlier attempt must stay.
-func TestRetryReplacesContainerWithSameName(t *testing.T) {
+// An interrupted attempt can leave its container behind, and the next one needs the same name.
+// The container of another agent or program must stay.
+func TestLeftoverWithSameNameIsReplaced(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		retries int
-		command string
+		labels  map[string]string
 		removed int
 	}{
-		{"container of an earlier attempt", 1, waitScript, 1},
-		{"first attempt", 0, waitScript, 0},
-		{"container of another program", 1, "sleep 60", 0},
+		{"container of this agent", map[string]string{agentLabel: "agent"}, 1},
+		{"container of another agent", map[string]string{agentLabel: "agent-2"}, 0},
+		{"container without the label", nil, 0},
 	} {
-		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", test.command}}})
+		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", waitScript}, "Labels": test.labels}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,12 +267,11 @@ func TestRetryReplacesContainerWithSameName(t *testing.T) {
 				removed.Store(true)
 			},
 		})
-		job.RetryCount = test.retries
 		options, err := containerOptions(runner.config.Docker, job)
 		if err != nil {
 			t.Fatal(err)
 		}
-		created, err := runner.create(t.Context(), options, job)
+		created, err := runner.create(t.Context(), options)
 		if daemon.count("DELETE /containers/old") != test.removed {
 			t.Errorf("%s: unexpected requests: %v", test.name, daemon.requests)
 		}

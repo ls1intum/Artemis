@@ -184,13 +184,14 @@ func (runner *Runner) pullImage(ctx context.Context, image, architecture string)
 }
 
 // create creates the container of a job without starting it.
-func (runner *Runner) create(ctx context.Context, options client.ContainerCreateOptions, job model.Job) (client.ContainerCreateResult, error) {
+func (runner *Runner) create(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
 	created, err := runner.docker.ContainerCreate(ctx, options)
-	if errdefs.IsConflict(err) && job.RetryCount > 0 {
-		// A previously interrupted attempt can still own the name. Never
-		// remove an unrelated container on a shared daemon.
+	if errdefs.IsConflict(err) {
+		// An earlier attempt can still own the name. A container with the name of this
+		// job and the label of this agent is always a leftover, because no other attempt
+		// of the job runs here now. Never remove another one on a shared daemon.
 		existing, lookupErr := runner.docker.ContainerInspect(ctx, options.Name, client.ContainerInspectOptions{})
-		if lookupErr == nil && existing.Container.Config != nil && slices.Equal(existing.Container.Config.Cmd, options.Config.Cmd) && existing.Container.Name == "/"+options.Name {
+		if lookupErr == nil && existing.Container.Config != nil && existing.Container.Config.Labels[agentLabel] == runner.config.Name && existing.Container.Name == "/"+options.Name {
 			runner.remove(existing.Container.ID)
 			return runner.docker.ContainerCreate(ctx, options)
 		}
