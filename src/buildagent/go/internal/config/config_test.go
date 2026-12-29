@@ -23,8 +23,8 @@ func TestProfileDefaults(t *testing.T) {
 	}
 }
 
-// A forgotten address must stop an agent that clones over HTTP. With SSH the clones use another
-// setting, so the default is enough.
+// A forgotten address must stop an agent that clones over HTTP. With SSH the clones go to the
+// address of another setting, so the agent still starts with the default.
 func TestLocalVCAddressIsRequiredForHTTP(t *testing.T) {
 	name := versionControlPrefix + "URL"
 	for _, environment := range []map[string]string{nil, {name: ""}, {versionControlPrefix + "BUILDAGENTUSESSH": "false"}} {
