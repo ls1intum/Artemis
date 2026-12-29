@@ -108,9 +108,7 @@
                     "title": "Alte Versionen löschen?",
                     "message": "{{ count }} ältere Raumversion(en), die keine Prüfung verwendet, werden gelöscht. Die neueste Version jedes Raums bleibt erhalten. Dies kann nicht rückgängig gemacht werden.",
                     "deleted": "{{ count }} alte Version(en) gelöscht."
-                },
-                "delete": "Löschen",
-                "cancel": "Abbrechen"
+                }
             }
         }
     }

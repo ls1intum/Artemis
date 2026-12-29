@@ -342,8 +342,8 @@ export class ExamRoomsComponent {
             key: 'examRooms',
             header: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteRoom.title`),
             message: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteRoom.message`, { name: row.name, roomNumber: row.roomNumber }),
-            acceptLabel: this.translateService.instant(`${TRANSLATION_PREFIX}.delete`),
-            rejectLabel: this.translateService.instant(`${TRANSLATION_PREFIX}.cancel`),
+            acceptLabel: this.translateService.instant('entity.action.delete'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
             acceptSeverity: 'danger',
             accept: () => this.deleteRoom(row),
         });
@@ -370,8 +370,8 @@ export class ExamRoomsComponent {
             key: 'examRooms',
             header: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.title`),
             message: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.message`, { count }),
-            acceptLabel: this.translateService.instant(`${TRANSLATION_PREFIX}.delete`),
-            rejectLabel: this.translateService.instant(`${TRANSLATION_PREFIX}.cancel`),
+            acceptLabel: this.translateService.instant('entity.action.delete'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
             acceptSeverity: 'danger',
             accept: () => this.deleteOldVersions(),
         });

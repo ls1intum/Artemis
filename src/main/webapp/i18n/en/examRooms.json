@@ -108,9 +108,7 @@
                     "title": "Delete Old Versions?",
                     "message": "{{ count }} older room version(s) that no exam uses will be deleted. The newest version of each room is kept. This cannot be undone.",
                     "deleted": "Deleted {{ count }} old version(s)."
-                },
-                "delete": "Delete",
-                "cancel": "Cancel"
+                }
             }
         }
     }
