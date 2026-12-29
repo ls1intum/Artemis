@@ -149,10 +149,27 @@ func retry(ctx context.Context, operation func() error) error {
 	return model.ErrContended
 }
 
+// rejected tells whether the store has refused a script before it changed anything, for
+// example because its memory is full or it cannot save to its disk.
+//
+// The store checks these conditions before a script starts, or at its first write, but
+// never after one. Any other error can also come from the middle of a script.
+func rejected(err error) bool {
+	for _, code := range []string{"OOM ", "MISCONF ", "READONLY ", "LOADING ", "MASTERDOWN ", "NOREPLICAS ", "BUSY "} {
+		if redis.HasErrorPrefix(err, code) {
+			return true
+		}
+	}
+	return false
+}
+
 // commit runs a script. All scripts here return 1 for success, 0 if somebody else
 // holds a lock or has changed the data, and -1 if the store does not fit this agent.
 func (provider *Provider) commit(ctx context.Context, script *redis.Script, keys []string, args ...any) error {
 	status, err := script.Run(ctx, provider.client, keys, args...).Int()
+	if rejected(err) {
+		return fmt.Errorf("%w: %w", model.ErrUnavailable, err)
+	}
 	if err != nil {
 		return err
 	}

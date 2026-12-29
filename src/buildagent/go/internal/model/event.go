@@ -10,8 +10,9 @@ import "errors"
 // before any change was made. It is safe to retry the same transition.
 var ErrContended = errors.New("concurrent distributed data update")
 
-// ErrUnavailable means that reading failed before anything was written, for
-// example while the data store restarts. It is safe to try again later.
+// ErrUnavailable means that nothing was written, because reading failed or the data
+// store has refused the write. This happens for example while it restarts or when its
+// memory is full. It is safe to try again later.
 var ErrUnavailable = errors.New("distributed data is unavailable")
 
 // ErrMissing means that a finished job is no longer registered. Core has
