@@ -37,7 +37,7 @@ import { TeamResponse } from 'app/openapi/model/team-response';
 export interface AssessmentQueueTeam {
     participationId: number;
     id: number;
-    shortName: string;
+    shortName?: string;
     submission: Submission;
 }
 

@@ -187,7 +187,7 @@ export function adaptFinding(issueContent: ConsistencyIssueCommentContent, locat
         tagSeverity: adaptFindingTagSeverity(issueContent.severity),
         locationLabel,
         description: issueContent.text,
-        suggestedFix: issueContent.suggestedFix ?? undefined,
+        suggestedFix: issueContent.suggestedFix,
     };
 }
 

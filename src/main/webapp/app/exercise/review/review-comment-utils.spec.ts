@@ -268,8 +268,8 @@ describe('adaptFinding', () => {
         });
     });
 
-    it('should coerce a null suggestedFix to undefined', () => {
-        const issue = { severity: Severity.Low, category: ConsistencyIssueCategory.VisibilityMismatch, text: 't', suggestedFix: null } as any;
+    it('should have no suggested fix if the issue has none', () => {
+        const issue = { severity: Severity.Low, category: ConsistencyIssueCategory.VisibilityMismatch, text: 't' } as any;
         expect(adaptFinding(issue, undefined).suggestedFix).toBeUndefined();
     });
 });
