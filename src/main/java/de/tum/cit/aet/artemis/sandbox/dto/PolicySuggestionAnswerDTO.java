@@ -1,11 +1,14 @@
-package de.tum.cit.aet.artemis.sandbox.domain;
+package de.tum.cit.aet.artemis.sandbox.dto;
 
 import java.util.List;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+
+import de.tum.cit.aet.artemis.sandbox.domain.FindingVerdict;
 
 /**
  * What the language model answers when it is asked which resource accesses the tests of a programming exercise need. The answer is untrusted input: every
@@ -14,13 +17,14 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription;
  * @param tests    the resource accesses each test needs
  * @param findings the blocked accesses that the model does not permit
  */
-public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource accesses each test needs. Leave out a test that needs none.") List<TestPermissions> tests,
-        @JsonPropertyDescription("The blocked accesses that are not permitted, each with the reason.") List<Finding> findings) {
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record PolicySuggestionAnswerDTO(@JsonPropertyDescription("The resource accesses each test needs. Leave out a test that needs none.") List<TestPermissionsDTO> tests,
+        @JsonPropertyDescription("The blocked accesses that are not permitted, each with the reason.") List<AnswerFindingDTO> findings) {
 
     /**
      * Replaces omitted lists by empty ones.
      */
-    public PolicySuggestionAnswer {
+    public PolicySuggestionAnswerDTO {
         tests = Objects.requireNonNullElse(tests, List.of());
         findings = Objects.requireNonNullElse(findings, List.of());
     }
@@ -35,14 +39,15 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param threads  the threads it has to create
      * @param packages the packages it has to import that are forbidden otherwise
      */
-    public record TestPermissions(
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record TestPermissionsDTO(
             @JsonPropertyDescription("The fully qualified name of a test class for all of its test cases, or Class#method for a single test case, exactly as listed in the tests.") String test,
-            List<FileAccess> files, List<NetworkAccess> network, List<CommandAccess> commands, List<ThreadAccess> threads, List<PackageAccess> packages) {
+            List<FileAccessDTO> files, List<NetworkAccessDTO> network, List<CommandAccessDTO> commands, List<ThreadAccessDTO> threads, List<PackageAccessDTO> packages) {
 
         /**
          * Replaces omitted lists by empty ones.
          */
-        public TestPermissions {
+        public TestPermissionsDTO {
             files = Objects.requireNonNullElse(files, List.of());
             network = Objects.requireNonNullElse(network, List.of());
             commands = Objects.requireNonNullElse(commands, List.of());
@@ -62,8 +67,9 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param delete    whether files are deleted
      * @param reason    why the test needs the access
      */
-    public record FileAccess(@JsonPropertyDescription("A file or a directory, which includes everything below it. Never a wildcard.") String path, boolean read, boolean overwrite,
-            boolean create, boolean execute, boolean delete, @JsonPropertyDescription("One sentence: why the test needs this access.") @Nullable String reason) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record FileAccessDTO(@JsonPropertyDescription("A file or a directory, which includes everything below it. Never a wildcard.") String path, boolean read,
+            boolean overwrite, boolean create, boolean execute, boolean delete, @JsonPropertyDescription("One sentence: why the test needs this access.") @Nullable String reason) {
     }
 
     /**
@@ -76,7 +82,8 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param receive whether data is received
      * @param reason  why the test needs the connection
      */
-    public record NetworkAccess(@JsonPropertyDescription("A host name or an IP address. Never a wildcard.") String host,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record NetworkAccessDTO(@JsonPropertyDescription("A host name or an IP address. Never a wildcard.") String host,
             @JsonPropertyDescription("The port, from 1 to 65535.") int port, boolean open, boolean send, boolean receive,
             @JsonPropertyDescription("One sentence: why the test needs this connection.") @Nullable String reason) {
     }
@@ -88,14 +95,15 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param arguments its arguments, which must match exactly and in this order
      * @param reason    why the test needs the command
      */
-    public record CommandAccess(@JsonPropertyDescription("The command without its arguments.") String command,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record CommandAccessDTO(@JsonPropertyDescription("The command without its arguments.") String command,
             @JsonPropertyDescription("The arguments, exactly and in this order.") List<String> arguments,
             @JsonPropertyDescription("One sentence: why the test needs this command.") @Nullable String reason) {
 
         /**
          * Replaces omitted arguments by an empty list.
          */
-        public CommandAccess {
+        public CommandAccessDTO {
             arguments = Objects.requireNonNullElse(arguments, List.of());
         }
     }
@@ -107,7 +115,8 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param maxThreads  how many of them are created at most
      * @param reason      why the test needs the threads
      */
-    public record ThreadAccess(@JsonPropertyDescription("The fully qualified class of the threads, as the blocked access names it.") String threadClass,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ThreadAccessDTO(@JsonPropertyDescription("The fully qualified class of the threads, as the blocked access names it.") String threadClass,
             @JsonPropertyDescription("How many threads of this class are created at most.") int maxThreads,
             @JsonPropertyDescription("One sentence: why the test needs these threads.") @Nullable String reason) {
     }
@@ -118,30 +127,22 @@ public record PolicySuggestionAnswer(@JsonPropertyDescription("The resource acce
      * @param packageName the package
      * @param reason      why the test needs the package
      */
-    public record PackageAccess(@JsonPropertyDescription("The fully qualified package.") String packageName,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record PackageAccessDTO(@JsonPropertyDescription("The fully qualified package.") String packageName,
             @JsonPropertyDescription("One sentence: why the test needs this package.") @Nullable String reason) {
     }
 
     /**
      * A blocked access that the model does not permit.
      *
-     * @param test        the test in which the access was blocked, like {@link TestPermissions#test()}; null if it concerns no single test
+     * @param test        the test in which the access was blocked, like {@link TestPermissionsDTO#test()}; null if it concerns no single test
      * @param access      what was blocked, e.g. {@code read /etc/passwd}
      * @param verdict     why it is not permitted
      * @param explanation what the instructor should know or do about it
      */
-    public record Finding(@JsonPropertyDescription("The test in which the access was blocked, written like the tests above, or null.") @Nullable String test,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record AnswerFindingDTO(@JsonPropertyDescription("The test in which the access was blocked, written like the tests above, or null.") @Nullable String test,
             @JsonPropertyDescription("What was blocked, e.g. \"read /etc/passwd\".") String access, FindingVerdict verdict,
             @JsonPropertyDescription("One or two sentences: what the instructor should know or do about it.") @Nullable String explanation) {
-    }
-
-    /**
-     * Why a blocked access is not permitted.
-     */
-    public enum FindingVerdict {
-        /** A security policy could permit the access, but the test is meant to have it blocked or the code should not make it. */
-        SHOULD_NOT_BE_ALLOWED,
-        /** No security policy can permit the access, e.g. reflection, so the code or the test has to change. */
-        CANNOT_BE_ALLOWED
     }
 }

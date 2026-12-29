@@ -50,7 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.sandbox.AbstractSandboxIntegrationTest;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FindingVerdict;
+import de.tum.cit.aet.artemis.sandbox.domain.FindingVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
