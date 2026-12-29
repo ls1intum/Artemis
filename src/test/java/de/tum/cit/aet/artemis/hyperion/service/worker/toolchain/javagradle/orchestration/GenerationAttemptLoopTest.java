@@ -206,9 +206,9 @@ class GenerationAttemptLoopTest {
         GenerationWorkspace.WorkspaceSeed workspaceSeed = new GenerationWorkspace.WorkspaceSeed(Map.of(), Map.of(), Map.of(), Map.of());
         AuthoringStageCapture capture = new AuthoringStageCapture(service, workspace, sandbox, SESSION_ID,
                 new SandboxSessionLifecycle(SESSION_ID, () -> service.destroyQuietly(sandbox, SESSION_ID)), workspaceSeed, Map.of(), Map.of(), null);
-        GenerationAttemptLoop.RunContext context = new GenerationAttemptLoop.RunContext(exercise, mode, "job-1", sandbox, SESSION_ID, workspaceSeed, Map.of(), Map.of(), Map.of(),
-                null, Set.of(), "Build a bubble sort exercise.", true, true, "SYSTEM_PROMPT", "FIRST_PROMPT", baseTools, baseTools, cancelled, progressLines::add, usageSink,
-                capture, publishedSpecs::add, candidate -> {
+        GenerationAttemptLoop.RunContext context = new GenerationAttemptLoop.RunContext(exercise, mode, sandbox, SESSION_ID, workspaceSeed, Map.of(), Map.of(), null, Set.of(),
+                "Build a bubble sort exercise.", true, true, "SYSTEM_PROMPT", "FIRST_PROMPT", baseTools, baseTools, cancelled, progressLines::add, usageSink, capture,
+                publishedSpecs::add, candidate -> {
                 });
         return new GenerationAttemptLoop(service, dependencies, context);
     }

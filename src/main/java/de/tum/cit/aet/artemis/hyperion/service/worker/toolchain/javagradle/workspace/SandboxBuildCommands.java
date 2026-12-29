@@ -154,15 +154,15 @@ public class SandboxBuildCommands {
         String findExpression = buildFindExpression(recipe.reportGlobs());
         String assignmentDestination = "$BUILD_DIR/" + recipe.assignmentDir();
         String testDestination = recipe.testDir().isEmpty() ? "$BUILD_DIR" : "$BUILD_DIR/" + recipe.testDir();
-        String phaseSection = buildPhaseSection(recipe.phases());
-        String isolatedPhaseSection = maven ? buildIsolatedMavenPhaseSection(recipe) : buildIsolatedGradlePhaseSection(recipe);
-        // Each lane replaces the disposable Gradle cache. A persistent daemon would retain its deleted JARs in bounded tmpfs.
+        String isolatedPhaseSection = maven ? buildIsolatedMavenPhaseSection(recipe) : buildIsolatedGradlePhaseSection(recipe, readinessProbe);
+        String phaseSection = readinessProbe && !maven ? isolatedPhaseSection : buildPhaseSection(recipe.phases());
+        // The daemon and its private Gradle home have the same lifetime. Never replace the cache underneath a running daemon.
         // Maven runs offline against a fresh private repository chained to the image's read-only one; MAVEN_ARGS reaches every mvn invocation of the phases.
         String buildToolOptions = maven ? """
                 rm -rf "@@MAVEN_PRIVATE_REPOSITORY@@"
                 export MAVEN_ARGS="-o -Dmaven.repo.local=@@MAVEN_PRIVATE_REPOSITORY@@ -Dmaven.repo.local.tail=@@MAVEN_IMAGE_REPOSITORY@@"
                 """.replace("@@MAVEN_PRIVATE_REPOSITORY@@", MAVEN_PRIVATE_REPOSITORY).replace("@@MAVEN_IMAGE_REPOSITORY@@", MAVEN_IMAGE_REPOSITORY).strip()
-                : "export GRADLE_OPTS=\"${GRADLE_OPTS:-} -Dorg.gradle.daemon=false\"";
+                : "export GRADLE_OPTS=\"${GRADLE_OPTS:-} -Dorg.gradle.daemon=true\"";
         // The assignment build checks out no sibling solution/, so the solution placeholder collapses to the assignment directory.
         String testPlaceholderValue = recipe.testDir().isEmpty() ? "." : recipe.testDir();
         String solutionPlaceholderValue = "assignment";
@@ -215,21 +215,24 @@ public class SandboxBuildCommands {
                     # the image's offline Gradle home into private writable storage before any configured phase runs.
                     printf '%s\n' "$GRADLE_WRAPPERS" | while IFS= read -r wrapper; do chmod +x "$wrapper" || exit 74; done
                     export GRADLE_USER_HOME=/tmp/hyperion-gradle-home
-                    rm -rf "$GRADLE_USER_HOME"
-                    mkdir -p "$GRADLE_USER_HOME"
-                    for entry in /root/.gradle/* /root/.gradle/.[!.]*; do
-                        [ -e "$entry" ] || continue
-                        [ "$entry" = /root/.gradle/wrapper ] && continue
-                        cp -a "$entry" "$GRADLE_USER_HOME"/ || exit 74
-                    done
-                    # Unpacked wrapper distributions are only read, so they are linked in place; a copy of their largest JAR exceeds the file-size
-                    # limit of the agent's shell. Their lock and marker files are copied, because the wrapper locks them for writing.
-                    for entry in /root/.gradle/wrapper/dists/*/*/*; do
-                        [ -e "$entry" ] || continue
-                        target="$GRADLE_USER_HOME/${entry#/root/.gradle/}"
-                        mkdir -p "${target%/*}" || exit 74
-                        if [ -d "$entry" ]; then ln -s "$entry" "$target" || exit 74; else cp -a "$entry" "$target" || exit 74; fi
-                    done
+                    if [ ! -f "$GRADLE_USER_HOME/.hyperion-ready" ]; then
+                        rm -rf "$GRADLE_USER_HOME" || exit 74
+                        mkdir -p "$GRADLE_USER_HOME" || exit 74
+                        for entry in /root/.gradle/* /root/.gradle/.[!.]*; do
+                            [ -e "$entry" ] || continue
+                            [ "$entry" = /root/.gradle/wrapper ] && continue
+                            cp -a "$entry" "$GRADLE_USER_HOME"/ || exit 74
+                        done
+                        # Unpacked wrapper distributions are only read, so they are linked in place; a copy of their largest JAR exceeds the file-size
+                        # limit of the agent's shell. Their lock and marker files are copied, because the wrapper locks them for writing.
+                        for entry in /root/.gradle/wrapper/dists/*/*/*; do
+                            [ -e "$entry" ] || continue
+                            target="$GRADLE_USER_HOME/${entry#/root/.gradle/}"
+                            mkdir -p "${target%/*}" || exit 74
+                            if [ -d "$entry" ]; then ln -s "$entry" "$target" || exit 74; else cp -a "$entry" "$target" || exit 74; fi
+                        done
+                        touch "$GRADLE_USER_HOME/.hyperion-ready" || exit 74
+                    fi
                 fi
                 if [ "$LANE" = "behavior-isolated" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
                     TRUSTED_MANIFEST="$BUILD_DIR/.hyperion-trusted-structural-files"
@@ -335,7 +338,7 @@ public class SandboxBuildCommands {
      * Precompiles every Gradle test source set before generated sources are removed, then runs the already compiled tests
      * with their producer tasks excluded. Generated behavioral tests cannot read the authored source files.
      */
-    private static String buildIsolatedGradlePhaseSection(BuildRecipe recipe) {
+    private static String buildIsolatedGradlePhaseSection(BuildRecipe recipe, boolean compileOnly) {
         List<String> setupPhases = new ArrayList<>();
         List<String> compilePhases = new ArrayList<>();
         List<String> executePhases = new ArrayList<>();
@@ -360,7 +363,20 @@ public class SandboxBuildCommands {
         if (executePhases.isEmpty()) {
             return "run_phase 'echo \"Source-isolated verification requires a standalone Gradle test phase\" >&2; exit 65'";
         }
-        return buildPhaseSection(setupPhases) + "\n" + buildPhaseSection(compilePhases) + """
+        String compilation = buildPhaseSection(setupPhases) + "\n" + buildPhaseSection(compilePhases);
+        if (compileOnly) {
+            // A successful no-op (e.g. a misconfigured source set) is not evidence that the trusted fixture compiled.
+            return compilation + """
+
+                    for fixture in ScoreCalculator ScoreCalculatorTest ScoreCalculatorStructureTest; do
+                        if [ -z "$(find "$BUILD_DIR" -type f -name "$fixture.class" -print -quit)" ]; then
+                            echo "Missing compiled readiness fixture $fixture.class" >&2
+                            exit 65
+                        fi
+                    done
+                    """;
+        }
+        return compilation + """
 
                 if [ "$rc" -eq 0 ]; then
                     find "$BUILD_DIR" "$WORKSPACE" -type f -name '*.java' -delete 2>/dev/null || exit 74

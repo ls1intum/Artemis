@@ -53,7 +53,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
+import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationProgress.RepairRound;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
@@ -67,6 +69,7 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.Repos
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentSystemPrompt;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentTranscriptWriter;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.GenerationStage;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.SandboxAgentTools;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.ContractWitness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SemanticMutant;
@@ -1208,7 +1211,28 @@ class GenerationOrchestratorTest {
     }
 
     @Test
-    void largeRootArtifactsSurviveCandidateCaptureAndPristineRestoration() {
+    void gradleRestartsOnceAfterShellAccessAndReusesTheDaemonAcrossSubsequentChecks() {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
+        when(sandbox.exec(eq(SESSION_ID), any(), eq("sh"), eq("-c"), anyString())).thenReturn(new SandboxExecResultDTO(0, "__HYP_META__ rc=0 bytes=0 lines=0\n", "", false));
+        when(agentLoopRunner.runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any())).thenAnswer(invocation -> {
+            invocation.getArgument(3, SandboxAgentTools.class).bash("pwd");
+            return loopSession(completed());
+        });
+        when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenAnswer(invocation -> {
+            Runnable restore = invocation.getArgument(4);
+            restore.run();
+            restore.run();
+            return accepted();
+        });
+
+        assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
+        verify(sandbox).resetSession(SESSION_ID);
+        verify(workspace, times(2)).materializeRepositoryFiles(eq(sandbox), eq(SESSION_ID), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void largeRootArtifactsSurviveWarmGradleWorkspaceRestoration() {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
         acceptedCandidateWithSpecAndTests();
         String spec = "## Rules\n| R1 | preserve the opening contract |\n" + "specification detail\n".repeat(4_000);
         String plan = "{\"tests\":[{\"name\":\"testFoo\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}" + " ".repeat(60_000);
@@ -1225,7 +1249,7 @@ class GenerationOrchestratorTest {
 
         assertThat(outcome.isMechanicallyVerified()).isTrue();
         assertThat(outcome.specDocument()).isEqualTo(spec);
-        verify(sandbox).resetSession(SESSION_ID);
+        verify(sandbox, never()).resetSession(SESSION_ID);
         verify(workspace).materializeRepositoryFiles(eq(sandbox), eq(SESSION_ID), eq(exercise), eq(Mode.GENERATE), any(), any(), any(), anyString(), eq(spec), eq(plan));
     }
 
@@ -1439,7 +1463,12 @@ class GenerationOrchestratorTest {
     }
 
     @Test
-    void acceptedOutcome_reusesVerificationExtractions_soPersistDoesNotReReadTheSandbox() {
+    void acceptedMavenOutcomeResetsTheSessionAndReusesExtractedFilesForPersistence() throws IOException {
+        testsHarness.clear();
+        for (String path : List.of("pom.xml", "SecurityPolicy.yaml")) {
+            testsHarness.put(path, new ClassPathResource("templates/java/test/maven/projectTemplate/" + path).getContentAsString(StandardCharsets.UTF_8));
+        }
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.MAVEN);
         when(agentLoopRunner.runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any())).thenReturn(loopSession(completed()));
         when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenReturn(accepted());
         when(workspace.extractRepository(sandbox, SESSION_ID, RepositoryRole.TESTS, GenerationWorkspace.RepositorySeedMetadata.EMPTY))

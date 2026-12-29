@@ -507,6 +507,11 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         return latestMutationContent;
     }
 
+    /** Counts shell calls that can leave processes or changes outside the editable workspace. */
+    public int shellCommandCount() {
+        return bashSequence;
+    }
+
     /**
      * Runs a shell command in the workspace root.
      *

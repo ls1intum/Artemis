@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.veri
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -275,11 +274,8 @@ class DockerGradleBuildTest {
     }
 
     private Runnable candidateRestorer(String session, GenerationWorkspace.WorkspaceSeed seed) {
-        return () -> {
-            sandbox.resetSession(session);
-            workspace.materializeRepositoryFiles(sandbox, session, exercise, Mode.ADAPT, seed.repositoryTextFiles(), seed.repositoryMetadata(), seed.repositoryBinaryFiles(),
-                    exercise.problemStatement(), null, null);
-        };
+        return () -> workspace.materializeRepositoryFiles(sandbox, session, exercise, Mode.ADAPT, seed.repositoryTextFiles(), seed.repositoryMetadata(),
+                seed.repositoryBinaryFiles(), exercise.problemStatement(), null, null);
     }
 
     private void assertCandidateRestored(String session, GenerationWorkspace.WorkspaceSeed seed) {
@@ -539,19 +535,37 @@ class DockerGradleBuildTest {
     }
 
     @Test
-    void verificationDoesNotLeaveADaemonHoldingTheDisposableGradleCache() throws IOException {
+    void oneGradleDaemonSurvivesFixtureCompilationAndFreshBuildsWithChangedSources() throws IOException {
         String session = sandbox.createSession();
-        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(new DifferentialVerifier(commands, _ -> true).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        try (var tar = sandbox.copyOut(session, SandboxBuildCommands.reportsDirectoryFor("solution"))) {
+            assertThat(CollectedReports.read(tar, "solution")).isEmpty();
+        }
+        String daemon = gradleDaemonPid(session);
         installVerifyScript(session, exercise);
+        var passing = build(session, "solution");
+        assertThat(passing.exitCode()).as(passing.buildDiagnostic()).isZero();
+        assertThat(passing.tests()).isEqualTo(4);
 
-        assertThat(build(session, "solution").exitCode()).isZero();
+        writeWorkspaceFiles(session, Map.of("solution/src/Removed.java", "class Removed { invalid }"));
+        var broken = build(session, "solution");
+        assertThat(broken.exitCode()).isNotZero();
+        assertThat(broken.tests()).isZero();
 
-        // A daemon can keep deleted JARs mapped when the next lane replaces the cache, exhausting bounded tmpfs.
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            var processes = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo args | grep '[o]rg.gradle.launcher.daemon.bootstrap.GradleDaemon' || true");
-            assertThat(processes.timedOut()).isFalse();
-            assertThat(processes.combinedOutput()).isBlank();
-        });
+        candidateRestorer(session, seed).run();
+        var restored = build(session, "solution");
+        assertThat(restored.exitCode()).as(restored.buildDiagnostic()).isZero();
+        assertThat(restored.testNames()).containsExactlyInAnyOrderElementsOf(passing.testNames());
+        assertThat(gradleDaemonPid(session)).isEqualTo(daemon);
+    }
+
+    private String gradleDaemonPid(String session) {
+        var result = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo pid,args | awk '/[o]rg.gradle.launcher.daemon.bootstrap.GradleDaemon/ {print $1}'");
+        assertThat(result.isSuccess()).as(result.combinedOutput()).isTrue();
+        assertThat(result.stdout().strip()).matches("[0-9]+");
+        return result.stdout().strip();
     }
 
     /** A mirror ahead of the Plugin Portal and Maven Central must not block the readiness probe before authoring. */

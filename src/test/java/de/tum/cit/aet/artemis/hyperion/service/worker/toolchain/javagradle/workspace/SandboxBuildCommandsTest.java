@@ -105,14 +105,21 @@ class SandboxBuildCommandsTest {
         assertThat(Files.isRegularFile(lock, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isTrue();
         assertThat(Files.readString(privateHome.resolve("caches/modules-2/entry"))).isEqualTo("cached");
         assertThat(Files.isExecutable(buildDirectory.resolve("gradlew"))).isTrue();
+
+        FileUtils.writeStringToFile(privateHome.resolve("caches/modules-2/entry").toFile(), "warm", StandardCharsets.UTF_8);
+        Process repeated = new ProcessBuilder("/bin/sh", "-c", command).redirectErrorStream(true).start();
+        String repeatedOutput = new String(repeated.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(repeated.waitFor()).as(repeatedOutput).isZero();
+        assertThat(Files.readString(privateHome.resolve("caches/modules-2/entry"))).isEqualTo("warm");
     }
 
     @Test
-    void disposableGradleCachesNeverUsePersistentDaemons() {
+    void onlyCompileTheReadinessFixtureAndKeepTheGradleDaemonForGeneratedTests() {
         var commands = new SandboxBuildCommands(new GenerationResources());
 
-        assertThat(commands.verifyScriptContent(input)).contains("-Dorg.gradle.daemon=false");
-        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=false");
+        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew clean compileJava compileTestJava")
+                .doesNotContain("./gradlew test'", "./gradlew test -x");
+        assertThat(commands.verifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew test -x", "find \"$BUILD_DIR\" \"$WORKSPACE\"");
     }
 
     @Test

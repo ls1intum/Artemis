@@ -28,6 +28,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationProgress.RepairRound;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
@@ -80,11 +81,11 @@ class GenerationAttemptLoop {
         }
     }
 
-    record RunContext(GenerationInput exercise, Mode mode, String jobId, InteractiveSandbox sandbox, String sessionId, GenerationWorkspace.WorkspaceSeed workspaceSeed,
-            Map<String, String> testsSeedSnapshot, Map<String, String> placeholderReplacements, Map<RepositoryRole, Map<String, String>> baselineRepositoryFiles,
-            @Nullable String baselineProblemStatement, Set<String> baselineGradedTestNames, String sourceBrief, boolean specStageApplies, boolean conceptSelectionApplies,
-            String systemPrompt, String firstPrompt, SandboxAgentTools baseTools, SubmitVetoAware tools, BooleanSupplier cancelled, @Nullable GenerationProgressSink progress,
-            Consumer<ChatResponse> usageSink, AuthoringStageCapture capture, Consumer<String> specObserver, Consumer<GenerationOutcome> checkpointObserver) {
+    record RunContext(GenerationInput exercise, Mode mode, InteractiveSandbox sandbox, String sessionId, GenerationWorkspace.WorkspaceSeed workspaceSeed,
+            Map<String, String> testsSeedSnapshot, Map<RepositoryRole, Map<String, String>> baselineRepositoryFiles, @Nullable String baselineProblemStatement,
+            Set<String> baselineGradedTestNames, String sourceBrief, boolean specStageApplies, boolean conceptSelectionApplies, String systemPrompt, String firstPrompt,
+            SandboxAgentTools baseTools, SubmitVetoAware tools, BooleanSupplier cancelled, @Nullable GenerationProgressSink progress, Consumer<ChatResponse> usageSink,
+            AuthoringStageCapture capture, Consumer<String> specObserver, Consumer<GenerationOutcome> checkpointObserver) {
     }
 
     private record CandidateArtifacts(Map<RepositoryRole, Map<String, String>> candidateFiles, Set<String> extractionFailed, VerificationRequest verificationRequest,
@@ -109,9 +110,7 @@ class GenerationAttemptLoop {
 
     private final GenerationOrchestrator service;
 
-    private final Consumer<String> specObserver;
-
-    private final Consumer<GenerationOutcome> checkpointObserver;
+    private final RunContext context;
 
     private final GenerationWorkspace workspace;
 
@@ -139,34 +138,22 @@ class GenerationAttemptLoop {
 
     private final Mode mode;
 
-    private final String jobId;
-
     private final InteractiveSandbox sandbox;
 
     private final String sessionId;
 
     private final GenerationWorkspace.WorkspaceSeed workspaceSeed;
 
-    private final Map<String, String> testsSeedSnapshot;
-
-    private final Map<String, String> placeholderReplacements;
-
     private final Map<RepositoryRole, Map<String, String>> baselineRepositoryFiles;
 
     @Nullable
     private final String baselineProblemStatement;
 
-    private final Set<String> baselineGradedTestNames;
-
     private final String reviewBrief;
 
     private final String authoringBrief;
 
-    private final String systemPrompt;
-
-    private final SandboxAgentTools baseTools;
-
-    private final SubmitVetoAware tools;
+    private int shellCommandsAtLastReset;
 
     private final BooleanSupplier cancelled;
 
@@ -175,17 +162,8 @@ class GenerationAttemptLoop {
 
     private final Consumer<ChatResponse> usageSink;
 
-    /** The run's guarded workspace read-back: it holds the sandbox teardown gate and the latest authoring-stage snapshot this loop falls back to. */
-    private final AuthoringStageCapture capture;
-
     // Java/GENERATE is the only contract StagedGenerationRunner supports (see its javadoc); every other mode and language uses the single, open-ended agent-loop call.
     private final boolean useStagedGeneration;
-
-    // GENERATE always compiles a reviewed internal contract. An authoritative statement fixes that contract's content but does not make its operational seams implicit.
-    private final boolean specStageApplies;
-
-    // Concept invention is distinct from contract compilation: an authoritative statement already fixes the concept, while a brief-only run still needs selection.
-    private final boolean conceptSelectionApplies;
 
     // The gate-approved SPEC.md snapshot: instructor-visible immediately, fed to the critic's grounding, and appended to every repair prompt so scope-cutting under repair
     // pressure faces the contract it is cutting.
@@ -264,6 +242,7 @@ class GenerationAttemptLoop {
 
     GenerationAttemptLoop(GenerationOrchestrator service, Dependencies dependencies, RunContext context) {
         this.service = service;
+        this.context = context;
         this.workspace = dependencies.workspace();
         this.agentLoopRunner = dependencies.agentLoopRunner();
         this.verifier = dependencies.verifier();
@@ -274,32 +253,20 @@ class GenerationAttemptLoop {
         this.transcriptWriter = dependencies.transcriptWriter();
         this.remainingAuthoringTurns = dependencies.maxTurns();
         this.maxGenerationAttempts = dependencies.maxGenerationAttempts();
-        this.specObserver = context.specObserver();
-        this.checkpointObserver = context.checkpointObserver();
         this.exercise = context.exercise();
         this.mode = context.mode();
-        this.jobId = context.jobId();
         this.sandbox = context.sandbox();
         this.sessionId = context.sessionId();
         this.workspaceSeed = context.workspaceSeed();
-        this.testsSeedSnapshot = context.testsSeedSnapshot();
-        this.placeholderReplacements = context.placeholderReplacements();
         this.baselineRepositoryFiles = context.baselineRepositoryFiles();
         this.baselineProblemStatement = context.baselineProblemStatement();
-        this.baselineGradedTestNames = context.baselineGradedTestNames();
         this.reviewBrief = context.sourceBrief();
         this.authoringBrief = GenerationOrchestrator.renderAuthoringBrief(context.sourceBrief(), context.mode());
         this.repairPrompts = new RepairPromptComposer(maxGenerationAttempts, mode, authoringBrief, specFidelityCritic);
-        this.systemPrompt = context.systemPrompt();
-        this.baseTools = context.baseTools();
-        this.tools = context.tools();
         this.cancelled = context.cancelled();
         this.progress = context.progress();
         this.usageSink = context.usageSink();
-        this.capture = context.capture();
         this.useStagedGeneration = dependencies.stagedGenerationEnabled() && context.mode() == Mode.GENERATE;
-        this.specStageApplies = context.specStageApplies();
-        this.conceptSelectionApplies = context.conceptSelectionApplies();
         this.currentPrompt = context.firstPrompt();
         // An adaptation gets a single semantic round whatever the configured generation budget is: its scope is one requested change, not an open authoring task.
         this.repairScheduler = new RepairRoundScheduler(context.mode() == Mode.GENERATE ? dependencies.maxSemanticRepairs() : 1);
@@ -524,17 +491,17 @@ class GenerationAttemptLoop {
                                     : "Completing the approved redesigned assessment from its current workspace");
             Consumer<String> publishSpec = spec -> {
                 specSnapshot.set(spec);
-                specObserver.accept(spec);
+                context.specObserver().accept(spec);
             };
             StagedGenerationRunner boundedStages = stagedGenerationRunner.withTurnLimit(remainingAuthoringTurns);
             StagedGenerationRunner.StagedRunOutcome stagedOutcome = stagedContinuation == null
-                    ? boundedStages.run(exercise, baseTools, tools, currentPrompt, reviewBrief, testsSeedSnapshot, sandbox, sessionId, cancelled, usageSink, progress,
-                            () -> structuralOracleSeeder.seedIfStructuralDiff(sandbox, sessionId, exercise), specStageApplies, conceptSelectionApplies, publishSpec,
-                            capture::recordStageBoundary)
-                    : boundedStages.resume(stagedContinuation, exercise, baseTools, tools, stagedContinuation.stage() == GenerationStage.SPEC ? reviewBrief : currentPrompt,
-                            reviewBrief, testsSeedSnapshot, sandbox, sessionId, cancelled, usageSink, progress,
-                            () -> structuralOracleSeeder.seedIfStructuralDiff(sandbox, sessionId, exercise), specStageApplies, conceptSelectionApplies, publishSpec,
-                            capture::recordStageBoundary);
+                    ? boundedStages.run(exercise, context.baseTools(), context.tools(), currentPrompt, reviewBrief, context.testsSeedSnapshot(), sandbox, sessionId, cancelled,
+                            usageSink, progress, () -> structuralOracleSeeder.seedIfStructuralDiff(sandbox, sessionId, exercise), context.specStageApplies(),
+                            context.conceptSelectionApplies(), publishSpec, context.capture()::recordStageBoundary)
+                    : boundedStages.resume(stagedContinuation, exercise, context.baseTools(), context.tools(),
+                            stagedContinuation.stage() == GenerationStage.SPEC ? reviewBrief : currentPrompt, reviewBrief, context.testsSeedSnapshot(), sandbox, sessionId,
+                            cancelled, usageSink, progress, () -> structuralOracleSeeder.seedIfStructuralDiff(sandbox, sessionId, exercise), context.specStageApplies(),
+                            context.conceptSelectionApplies(), publishSpec, context.capture()::recordStageBoundary);
             stagedContinuation = stagedOutcome.assessmentContinuation();
             loopResult = stagedOutcome.result();
             stagedTerminationReason = stagedOutcome.terminationReason();
@@ -555,19 +522,19 @@ class GenerationAttemptLoop {
             pendingSemanticRepair = null;
             if (repairBatchForAttempt != null) {
                 lastSemanticRepair = repairBatchForAttempt;
-                baseTools.enterRepairScope(repairBatchForAttempt.writableRoots());
+                context.baseTools().enterRepairScope(repairBatchForAttempt.writableRoots());
             }
             try {
                 // Repairs start from durable workspace/server state; replaying a failed trajectory buries current evidence and grows quadratically. Checkpoints keep the audit.
-                AgentLoopRunner.AgentLoopSession session = agentLoopRunner.runSession(systemPrompt, null, currentPrompt, tools, remainingAuthoringTurns, cancelled, usageSink,
-                        progress);
+                AgentLoopRunner.AgentLoopSession session = agentLoopRunner.runSession(context.systemPrompt(), null, currentPrompt, context.tools(), remainingAuthoringTurns,
+                        cancelled, usageSink, progress);
                 loopResult = session.result();
                 carriedConversation = session.conversation();
                 transcriptWriter.write(exercise.id(), "attempt-" + attempt + (attempt == 1 ? "-single-loop-" : "-repair-") + loopResult.status().name().toLowerCase(Locale.ROOT),
                         carriedConversation);
             }
             finally {
-                baseTools.exitRepairScope();
+                context.baseTools().exitRepairScope();
             }
         }
         remainingAuthoringTurns = Math.max(0, remainingAuthoringTurns - loopResult.turns());
@@ -578,7 +545,7 @@ class GenerationAttemptLoop {
         }
         if (stagedAttempt) {
             // A later single-loop repair must not inherit the staged run's final dispatch scope.
-            baseTools.exitStagedGeneration();
+            context.baseTools().exitStagedGeneration();
         }
         log.info("Exercise generation attempt {} took {} turn(s); {} turn(s) total so far", attempt, loopResult.turns(), totalAgentTurns);
     }
@@ -603,7 +570,7 @@ class GenerationAttemptLoop {
             if (terminationReason == TerminationReason.NO_ADMISSIBLE_CONCEPT) {
                 return GenerationOutcome.error(loopResult, "No generated exercise concept satisfied the instructor brief and learning-fit review.");
             }
-            GenerationOutcome partial = capture.partialOutcome(loopResult, "The agent stopped before verification; the partial candidate requires manual review.");
+            GenerationOutcome partial = context.capture().partialOutcome(loopResult, "The agent stopped before verification; the partial candidate requires manual review.");
             if (partial != null) {
                 return partial;
             }
@@ -637,7 +604,7 @@ class GenerationAttemptLoop {
 
     /** Reads all candidate artifacts back and preserves extraction failures so verification can distinguish them from empty repositories. */
     private CandidateArtifacts captureArtifacts(SeededStructuralTests seededStructuralTests) {
-        AuthoringStageCapture.CandidateReadBack readBack = capture.readBackCandidate();
+        AuthoringStageCapture.CandidateReadBack readBack = context.capture().readBackCandidate();
         producedProblemStatement = readBack.problemStatement();
         Set<String> extractionFailed = new LinkedHashSet<>();
         readBack.repositories().forEach((type, extraction) -> {
@@ -649,23 +616,31 @@ class GenerationAttemptLoop {
             lastExtractedCandidate = new ExtractedCandidate(loopResult, candidateFiles, producedProblemStatement);
         }
         String testPlanSnapshot = readBack.testPlanJson();
-        VerificationRequest verificationRequest = new VerificationRequest(testsSeedSnapshot, baselineRepositoryFiles.getOrDefault(RepositoryRole.TEMPLATE, Map.of()),
+        VerificationRequest verificationRequest = new VerificationRequest(context.testsSeedSnapshot(), baselineRepositoryFiles.getOrDefault(RepositoryRole.TEMPLATE, Map.of()),
                 baselineRepositoryFiles.getOrDefault(RepositoryRole.SOLUTION, Map.of()), candidateFiles.getOrDefault(RepositoryRole.TESTS, Map.of()),
                 candidateFiles.getOrDefault(RepositoryRole.TEMPLATE, Map.of()), candidateFiles.getOrDefault(RepositoryRole.SOLUTION, Map.of()), Set.copyOf(extractionFailed),
-                seededStructuralTests, baselineGradedTestNames, producedProblemStatement, testPlanSnapshot, mode == Mode.ADAPT);
+                seededStructuralTests, context.baselineGradedTestNames(), producedProblemStatement, testPlanSnapshot, mode == Mode.ADAPT);
         return new CandidateArtifacts(candidateFiles, Set.copyOf(extractionFailed), verificationRequest, testPlanSnapshot);
     }
 
-    /** Runs the authoritative differential build from fresh directories, restoring the candidate after every sandbox reset. */
+    /** Reuse Gradle across checks. After arbitrary shell commands, discard any out-of-workspace state once before trusting a build. */
+    private Runnable candidateRestorer(Map<RepositoryRole, Map<String, String>> files, @Nullable String spec, @Nullable String plan) {
+        String statement = producedProblemStatement;
+        return () -> {
+            int shellCommands = context.baseTools().shellCommandCount();
+            if (exercise.buildTool() != GenerationBuildTool.GRADLE || shellCommands != shellCommandsAtLastReset) {
+                sandbox.resetSession(sessionId);
+                shellCommandsAtLastReset = shellCommands;
+            }
+            workspace.materializeRepositoryFiles(sandbox, sessionId, exercise, mode, files, workspaceSeed.repositoryMetadata(), workspaceSeed.repositoryBinaryFiles(), statement,
+                    spec, plan);
+        };
+    }
+
     private ExecutableEvidenceLedger.AssessmentVerdict verifyCandidate(CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot) {
         Map<RepositoryRole, Map<String, String>> candidateFiles = artifacts.candidateFiles();
-        String candidateProblemStatement = producedProblemStatement;
         String testPlanSnapshot = artifacts.testPlanJson();
-        Runnable restoreCandidate = () -> {
-            sandbox.resetSession(sessionId);
-            workspace.materializeRepositoryFiles(sandbox, sessionId, exercise, mode, candidateFiles, workspaceSeed.repositoryMetadata(), workspaceSeed.repositoryBinaryFiles(),
-                    candidateProblemStatement, specDocumentSnapshot, testPlanSnapshot);
-        };
+        Runnable restoreCandidate = candidateRestorer(candidateFiles, specDocumentSnapshot, testPlanSnapshot);
         VerificationResult result = verifyWithInfrastructureRetry(artifacts.verificationRequest(), restoreCandidate);
         if (result.mechanicallyVerified() && lastMechanicallyVerifiedCandidate == null) {
             checkpointMechanicallyVerifiedCandidate(artifacts, specDocumentSnapshot, result);
@@ -811,7 +786,7 @@ class GenerationAttemptLoop {
     }
 
     private void publishCheckpoint() {
-        checkpointObserver.accept(service.preserveCandidate(lastMechanicallyVerifiedCandidate, sandbox, sessionId, workspaceSeed));
+        context.checkpointObserver().accept(service.preserveCandidate(lastMechanicallyVerifiedCandidate, sandbox, sessionId, workspaceSeed));
     }
 
     /** Hands this review to the round accounting and puts the resulting counts on the round's progress event. */
@@ -904,12 +879,7 @@ class GenerationAttemptLoop {
         }
         try {
             Map<RepositoryRole, Map<String, String>> candidateFiles = copyProducedFiles(producedFilesByType);
-            String candidateProblemStatement = producedProblemStatement;
-            Runnable restoreCandidate = () -> {
-                sandbox.resetSession(sessionId);
-                workspace.materializeRepositoryFiles(sandbox, sessionId, exercise, mode, candidateFiles, workspaceSeed.repositoryMetadata(), workspaceSeed.repositoryBinaryFiles(),
-                        candidateProblemStatement, specDocumentSnapshot, artifacts.testPlanJson());
-            };
+            Runnable restoreCandidate = candidateRestorer(candidateFiles, specDocumentSnapshot, artifacts.testPlanJson());
             return executableEvidence.review(report, producedFilesByType, candidateFiles, artifacts.testPlanJson(), specDocumentSnapshot, seededStructuralTests, restoreCandidate);
         }
         catch (DifferentialVerifier.VerificationInfrastructureException exception) {
@@ -954,7 +924,7 @@ class GenerationAttemptLoop {
         if (lastMechanicallyVerifiedCandidate != null) {
             return service.preserveCandidate(lastMechanicallyVerifiedCandidate, sandbox, sessionId, workspaceSeed);
         }
-        return service.stopOrPreserve(sandbox, sessionId, capture, cancelledResult);
+        return service.stopOrPreserve(sandbox, sessionId, context.capture(), cancelledResult);
     }
 
     private void emit(String message) {

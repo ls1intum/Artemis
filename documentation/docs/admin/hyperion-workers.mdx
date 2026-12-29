@@ -46,8 +46,11 @@ class list from the test sources before every build; the agent cannot edit the f
 only permission generation adds is the `org.junit.jupiter` package import, when the
 approved specification assigns test classes to students. The supervised package and
 all other resource permissions stay as seeded.
-The pre-provider readiness build rejects incompatible exercise harnesses before
-model authoring starts. The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
+Before the first model call, Gradle compiles a sample solution and its tests. Ares 2 runs when the first generated tests execute, so a runtime policy error can surface after authoring starts. Maven still runs the sample tests before authoring.
+
+During a Gradle job, the worker reuses the Gradle daemon and dependency cache. Each check gets fresh source files and test results. After the agent uses the shell, the worker restarts the sandbox before verification to discard processes and changes outside the workspace. Jobs never share a daemon.
+
+The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
 against that snapshot before persisting them, and checks repository heads and
 exercise metadata again before writing.
 

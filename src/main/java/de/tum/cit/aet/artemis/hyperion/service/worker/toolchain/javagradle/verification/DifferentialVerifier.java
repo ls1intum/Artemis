@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.GeneratedTestPlan;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationInput;
@@ -373,21 +374,21 @@ public class DifferentialVerifier {
     }
 
     /**
-     * Validates the immutable build harness and offline sandbox image before any provider call, using the same pristine script and build phases as final verification, so an
-     * environment defect that authoring cannot repair is caught before tokens are spent on it.
+     * Compiles the trusted Gradle fixture before authoring, leaving the Ares test JVM for the generated tests. Maven still runs the full fixture.
      *
      * @param sandbox   the sandbox that will host the generation job
      * @param sessionId its active session id
      * @param exercise  the exercise whose immutable build harness and phases are checked
-     * @return an operator-actionable failure, or empty when the build emitted a JUnit report successfully
+     * @return an operator-actionable failure, or empty when the build tool passed its readiness check
      */
     public Optional<String> checkBuildEnvironment(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise) {
         try {
             PristineBuildExecution execution = runPristineBuildWithExecution(sandbox, sessionId, seedReadinessProbe(sandbox, sessionId, exercise),
                     GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
             BuildSummary result = execution.summary();
-            boolean trustedTestsRan = READINESS_TEST_NAMES.stream().allMatch(expected -> result.testNames().stream().anyMatch(name -> readinessNameMatches(name, expected)));
-            if (!result.timedOut() && result.exitCode() == 0 && result.failures() == 0 && trustedTestsRan) {
+            boolean ready = exercise.buildTool() == GenerationBuildTool.GRADLE
+                    || READINESS_TEST_NAMES.stream().allMatch(expected -> result.testNames().stream().anyMatch(name -> readinessNameMatches(name, expected)));
+            if (!result.timedOut() && result.exitCode() == 0 && result.failures() == 0 && ready) {
                 return Optional.empty();
             }
             log.warn("Sandbox build-environment readiness probe failed for the Java Gradle harness (exit {}, parsed tests {}, failures {}). Build output: {}", result.exitCode(),

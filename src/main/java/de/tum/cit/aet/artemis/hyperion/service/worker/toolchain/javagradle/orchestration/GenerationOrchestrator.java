@@ -223,9 +223,9 @@ public class GenerationOrchestrator {
             String firstPrompt = prependWorkspaceLayout(workspace.probeWorkspaceLayout(sandbox, sessionId), renderAuthoringBrief(sourceBrief, mode));
 
             attemptLoop = new GenerationAttemptLoop(this, runDependencies,
-                    new GenerationAttemptLoop.RunContext(exercise, mode, jobId, sandbox, sessionId, workspaceSeed, testsSeedSnapshot, placeholderReplacements,
-                            baselineRepositoryFiles, baselineProblemStatement, baselineGradedTestNames, sourceBrief, mode == Mode.GENERATE, !statementAuthoritative, systemPrompt,
-                            firstPrompt, baseTools, tools, cancelled, progress, effectiveUsageSink, capture, specObserver, checkpointObserver));
+                    new GenerationAttemptLoop.RunContext(exercise, mode, sandbox, sessionId, workspaceSeed, testsSeedSnapshot, baselineRepositoryFiles, baselineProblemStatement,
+                            baselineGradedTestNames, sourceBrief, mode == Mode.GENERATE, !statementAuthoritative, systemPrompt, firstPrompt, baseTools, tools, cancelled, progress,
+                            effectiveUsageSink, capture, specObserver, checkpointObserver));
             GenerationOutcome decidedInLoop = attemptLoop.run();
             if (decidedInLoop != null) {
                 return decidedInLoop.withTermination(attemptLoop.terminationReason());
