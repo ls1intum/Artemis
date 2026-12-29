@@ -83,6 +83,17 @@ describe('Example Submission Component', () => {
         expect(component.exercise()).toBeDefined();
     });
 
+    it('should show for which example submissions an assessment exists', () => {
+        exercise.exampleSubmissions = [
+            { id: 1, submission: { id: 3, results: [{ id: 5 }] } },
+            { id: 2, submission: { id: 4 } },
+        ] as ExampleSubmission[];
+
+        component.ngOnInit();
+
+        expect(component.createdExampleAssessment()).toEqual([true, false]);
+    });
+
     it('should delete an example submission', () => {
         component.exercise.set(exercise);
         component.createdExampleAssessment.set([false, false]);

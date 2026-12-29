@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -269,6 +270,40 @@ class SharedQueueLifecycleTest {
         verify(information).updateLocalBuildAgentInformationWithRecentJob(any(), argThat(isPaused -> !isPaused.getAsBoolean()), eq(false), eq(count));
         verify(management).releaseBuildJob(future);
         assertThat(service.isPaused()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void agentTakesNextJobAfterResultCouldNotBeStored(boolean buildSucceeds) {
+        CompletableFuture<BuildResult> future = new CompletableFuture<>();
+        when(management.executeBuildJob(any())).thenReturn(future, new CompletableFuture<>());
+        when(distributed.getDistributedBuildResultQueue()).thenThrow(new IllegalStateException("store refuses writes"));
+        service.init();
+        submit(buildJob(0));
+        if (buildSucceeds) {
+            future.complete(new BuildResult("main", "assignment", "tests", List.of(), true));
+        }
+        else {
+            future.completeExceptionally(new IllegalStateException("build failed"));
+        }
+        verify(management).releaseBuildJob(future);
+
+        submit(buildJob(0));
+
+        verify(management, times(2)).executeBuildJob(any());
+        assertThat(queuedJobs).isEmpty();
+    }
+
+    @Test
+    void agentTakesNextJobAfterRejectedJobCouldNotBeReturned() {
+        when(management.executeBuildJob(any())).thenThrow(new RejectedExecutionException("closed")).thenReturn(new CompletableFuture<>());
+        doThrow(new IllegalStateException("store refuses writes")).when(distributed).removeProcessingAttempt(any());
+        service.init();
+        assertThatThrownBy(() -> submit(buildJob(0))).hasMessage("store refuses writes");
+
+        submit(buildJob(0));
+
+        verify(management, times(2)).executeBuildJob(any());
     }
 
     @ParameterizedTest

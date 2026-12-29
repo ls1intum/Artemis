@@ -69,10 +69,8 @@ class TutorLeaderboardServiceIntegrationTest extends AbstractSpringIntegrationIn
         participationUtilService.addRatingToResult(result, 5);
 
         // An example keeps the tutor who assessed the original submission. It is no assessment of a student, so it must not count.
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("", exercise, true, true));
-        var exampleResult = participationUtilService.addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, tutor1, 90.0, true).getLatestResult();
-        exampleResult.setExampleResult(true);
-        resultRepository.save(exampleResult);
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("", exercise, true));
+        participationUtilService.addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, tutor1, 90.0, true);
     }
 
     private void assertLeaderboardData(List<TutorLeaderboardDTO> leaderboardData) {

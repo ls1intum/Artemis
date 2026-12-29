@@ -31,7 +31,6 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param submissionExerciseType the submission discriminator: {@code programming}, {@code modeling}, {@code quiz}, {@code text} or {@code file-upload}
  * @param submitted              whether the submission is submitted
  * @param type                   the submission type
- * @param exampleSubmission      whether it is an example submission
  * @param submissionDate         when it was submitted
  * @param durationInMinutes      the minutes between the start of the participation and the submission
  * @param empty                  whether the submission is empty; the quiz submission never serialized it
@@ -48,10 +47,10 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param quizBatch              the id of the batch, for quiz submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nullable Boolean submitted, @Nullable SubmissionType type, @Nullable Boolean exampleSubmission,
-        @Nullable ZonedDateTime submissionDate, @Nullable Long durationInMinutes, @Nullable Boolean empty, @Nullable List<DetailedResultDTO> results,
-        @Nullable DetailedParticipationDTO participation, @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText,
-        @Nullable String filePath, @Nullable String commitHash, @Nullable Boolean buildFailed, @Nullable Double scoreInPoints, @Nullable Long quizBatch) {
+public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nullable Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate,
+        @Nullable Long durationInMinutes, @Nullable Boolean empty, @Nullable List<DetailedResultDTO> results, @Nullable DetailedParticipationDTO participation,
+        @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText, @Nullable String filePath, @Nullable String commitHash,
+        @Nullable Boolean buildFailed, @Nullable Double scoreInPoints, @Nullable Long quizBatch) {
 
     /**
      * Maps an already filtered submission.
@@ -100,8 +99,8 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
         }
         // the response of a quiz submission has no value for "empty"
         Boolean empty = submission instanceof QuizSubmission ? null : submission.isEmpty();
-        return new DetailedSubmissionDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(),
-                submission.isExampleSubmission(), submission.getSubmissionDate(), submission.getDurationInMinutes(), empty, results, participation, text, language, model,
-                explanationText, filePath, commitHash, buildFailed, scoreInPoints, quizBatch);
+        return new DetailedSubmissionDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(), submission.getSubmissionDate(),
+                submission.getDurationInMinutes(), empty, results, participation, text, language, model, explanationText, filePath, commitHash, buildFailed, scoreInPoints,
+                quizBatch);
     }
 }

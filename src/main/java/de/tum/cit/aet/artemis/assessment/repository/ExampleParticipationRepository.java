@@ -101,8 +101,7 @@ public interface ExampleParticipationRepository extends ArtemisJpaRepository<Exa
 
         Result result = submission.getLatestResult();
 
-        // result.isExampleResult() can have 3 values: null, false, true. We return if it is not true
-        if (result == null || !Boolean.TRUE.equals(result.isExampleResult())) {
+        if (result == null) {
             return Set.of();
         }
 

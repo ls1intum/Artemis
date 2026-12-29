@@ -22,7 +22,6 @@ export interface TextSubmissionResponse {
     submitted?: boolean;
     submissionDate?: string;
     type?: SubmissionType;
-    exampleSubmission?: boolean;
     participation?: StudentParticipation;
     results?: Array<Result>;
     blocks?: Array<TextBlock>;

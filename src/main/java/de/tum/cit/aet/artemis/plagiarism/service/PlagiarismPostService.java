@@ -208,7 +208,7 @@ public class PlagiarismPostService extends PostingService {
         else {
             postRepository.deleteById(postId);
         }
-        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, findDetails(List.of(post), user.getId(), Map.of()));
+        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, PostingDetailsDTO.withoutBookmarks(Map.of()));
     }
 
     /**

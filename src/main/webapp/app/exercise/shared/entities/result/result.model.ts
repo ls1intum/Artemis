@@ -22,7 +22,6 @@ export class Result implements BaseEntity {
     public correctionRound?: number;
     public rated?: boolean;
     public hasComplaint?: boolean;
-    public exampleResult?: boolean;
     public assessmentNote?: AssessmentNote;
     public testCaseCount?: number;
     public passedTestCaseCount?: number;
