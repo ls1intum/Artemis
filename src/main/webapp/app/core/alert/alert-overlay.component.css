@@ -137,7 +137,7 @@
     position: relative;
     border: 1px solid;
     padding: 15px 20px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     flex: 0 auto;
     display: flex;
@@ -170,12 +170,20 @@
     }
 }
 
+/* Cuts the time bar off at the corners. The alert cannot do that itself, because its close button lies over the edge. */
+:host .alert-wrap .alert-inner .time-bar-area {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--radius-lg) - 1px);
+    pointer-events: none;
+}
+
 :host .alert-wrap .alert-inner .time-bar {
     position: absolute;
     bottom: 0;
     left: 0;
     height: 4px;
-    border-radius: 0 var(--radius) var(--radius);
     animation: scale-down cubic-bezier(0.79, 0.98, 0.79, 0.98);
 }
 

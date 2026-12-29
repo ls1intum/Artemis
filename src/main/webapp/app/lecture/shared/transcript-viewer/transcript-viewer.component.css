@@ -154,7 +154,7 @@
     background-color: color-mix(in srgb, var(--warning) 40%, transparent);
     color: inherit;
     padding: 0.1rem 0.2rem;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius);
     font-weight: 600;
 }
 

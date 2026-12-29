@@ -116,7 +116,7 @@
     background-color: var(--module-bg);
     color: var(--tumaet-ui-text-color);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     width: 29rem;
     padding: 1.4rem;
     box-shadow: var(--tumaet-ui-shadow-md);

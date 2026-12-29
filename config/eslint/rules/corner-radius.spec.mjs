@@ -50,9 +50,12 @@ const DECLARATION = /(?<![\w[-])border-?(?:(?:top|bottom|start|end)-?(?:left|rig
 const FRAME_CLASS =
     /(?<![\w-])(?:shell-title-bar|page-top-bar|page-bottom-bar|page-content-card|sidebar|scrollable(?:-communication)?-content|panel-surface|admin-body|exam-bar|exam-content)(?![\w-])/;
 const FRAME_RULE =
-    /\.(?:shell-title-bar|page-top-bar|page-bottom-bar|page-scroll-layout__content|form-page-panel|form-section|form-section-navigation|standalone-page__title-bar|sidebar)$/;
+    /\.(?:shell-title-bar|page-top-bar|page-bottom-bar|page-scroll-layout__content|form-page-panel|form-section|form-section-navigation|standalone-page__title-bar|page-content-card|sidebar|scrollable(?:-communication)?-content|panel-surface|admin-body|exam-bar|exam-content)$/;
 const LARGE_CLASS = /(?<![\w-])rounded(?:-[trblse]{1,2})?-lg(?![\w-])/;
 const SMALL_CLASS = /(?<![\w-])rounded(?:-[trblse]{1,2})?(?![\w-])/;
+const TAG = /<[a-z][\w-]*(?:[^>"]|"[^"]*")*>/g;
+/** Buttons and inputs, also a link that looks like a button. A checkbox and a radio button are too small for 8px. */
+const CONTROL = /^<(?:button|select|textarea)\b|^<input\b(?![^>]*\stype="(?:checkbox|radio)")|\stumAetUiButton(?![\w-])/;
 
 const files = (pattern) => globSync(pattern, { cwd: webapp }).filter((file) => !file.endsWith('.spec.ts') && !file.startsWith('app/openapi/'));
 const stylesheets = [...files('app/**/*.css'), ...files('content/css/**/*.css'), 'tailwind.css'];
@@ -100,11 +103,15 @@ function frameWithLargeCornersInStylesheet(file, css) {
 /** The parts of the frame with 8px, and the buttons and inputs with 4px, in one template or TypeScript file, as `file:line: classes`. */
 function swappedCornersOfCode(file, source) {
     const text = withoutComments(source);
-    const frame = [...text.matchAll(/"[^"]*"|'[^'\n]*'/g)].filter(([classes]) => FRAME_CLASS.test(classes) && LARGE_CLASS.test(classes));
-    const controls = [...text.matchAll(/<(?:button|input|select|textarea)\b(?:[^>"]|"[^"]*")*>/g)].filter(([tag]) =>
-        (tag.match(/"[^"]*"/g) ?? []).some((value) => SMALL_CLASS.test(value)),
-    );
-    return [...frame, ...controls].map(({ 0: match, index }) => `${file}:${text.slice(0, index).split('\n').length}: ${match.replace(/\s+/g, ' ')}`);
+    const isLargeFrame = (classes) => FRAME_CLASS.test(classes) && LARGE_CLASS.test(classes);
+    // The classes of an element can be in `class`, `[class]`, `[ngClass]` and `[class.rounded]`, so they are read together.
+    const tags = [...text.matchAll(TAG)].filter(([tag]) => {
+        const classes = [...tag.matchAll(/"([^"]*)"|\[class\.([\w-]+)\]/g)].map(([, value, name]) => value ?? name).join(' ');
+        return isLargeFrame(classes) || (CONTROL.test(tag) && SMALL_CLASS.test(classes));
+    });
+    // The class of a host element is a string outside of any tag.
+    const strings = [...text.replace(TAG, blank).matchAll(/"[^"]*"|'[^'\n]*'/g)].filter(([classes]) => isLargeFrame(classes));
+    return [...tags, ...strings].map(({ 0: match, index }) => `${file}:${text.slice(0, index).split('\n').length}: ${match.replace(/\s+/g, ' ')}`);
 }
 
 const ownCorners = (file) => (file.endsWith('.css') ? ownCornersOfStylesheet : ownCornersOfCode)(file, read(file));
@@ -219,6 +226,10 @@ describe('corners', () => {
         ['<div class="sidebar rounded"><p class="sidebar-card rounded-lg"></p></div>', 0],
         ['<button (click)="a > b" class="p-2 rounded"></button><input class="rounded-t" />', 2],
         ['<button class="rounded-lg"></button><select class="rounded-full"></select><button [rounded]="true" rounded></button><p class="rounded"></p>', 0],
+        ['<a tumAetUiButton class="rounded"></a><button [class.rounded]="x"></button>', 2],
+        [`<div class="panel-surface" [class]="x ? 'p-2' : 'rounded-lg'"></div><div class="sidebar" [class.rounded-lg]="x"></div>`, 2],
+        ['<input type="checkbox" class="rounded" /><input class="rounded" type="radio" />', 0],
+        ["host: { class: 'sidebar rounded-lg' }", 1],
     ])('have the radius of the element: %s', (template, number) => {
         expect(swappedCornersOfCode('a.html', template)).toHaveLength(number);
     });

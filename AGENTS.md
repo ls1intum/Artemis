@@ -112,7 +112,7 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   - **Buttons:** `tumAetUiButton` with a `severity`, also for a link that looks like a button. Never a height, a vertical padding or a
     text size on it, and no own `<button>` with a border or a background.
   - Do not add an exception to make a check pass. Use the existing colour or size, or ask.
-  - **Corners:** `rounded` or `var(--radius)` (4px) for the frame of a page: sidebars, title bars, footers and content panels. `rounded-lg` or `var(--radius-lg)` (8px) for
+  - **Corners:** `rounded` or `var(--radius)` (4px) for the frame of a page: sidebars, title bars, footers and content panels, and for checkboxes and small labels. `rounded-lg` or `var(--radius-lg)` (8px) for
     cards, boxes, dialogs, buttons and inputs. No other radius. `rounded-full` is for circles and pills.
 
 ### Everywhere

@@ -78,7 +78,7 @@
                 <div class="variant-grid">
                     @for (exercise of exercises(); track exercise.id) {
                         <div
-                            class="variant-card relative rounded"
+                            class="variant-card relative rounded-lg"
                             [class.variant-card--easy]="exercise.difficulty === DifficultyLevel.EASY"
                             [class.variant-card--medium]="exercise.difficulty === DifficultyLevel.MEDIUM"
                             [class.variant-card--hard]="exercise.difficulty === DifficultyLevel.HARD"
