@@ -330,9 +330,9 @@ public class ExerciseDeletionService {
 
         // clean up the many-to-many relationship to avoid problems when deleting the entities but not the relationship table
         progressListener.stepStarted(EntityDeletionWeights.STEP_EXAMPLE_SUBMISSIONS);
-        exercise = exerciseRepository.findByIdWithEagerExampleSubmissionsElseThrow(exerciseId);
-        exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmissionService.deleteById(exampleSubmission.getId()));
-        exercise.setExampleSubmissions(new HashSet<>());
+        exercise = exerciseRepository.findByIdWithEagerExampleParticipationsElseThrow(exerciseId);
+        exercise.getExampleParticipations().forEach(exampleParticipation -> exampleSubmissionService.deleteById(exampleParticipation.getId()));
+        exercise.setExampleParticipations(new HashSet<>());
 
         // make sure tutor participations are deleted before the exercise is deleted
         tutorParticipationRepository.deleteAllByAssessedExerciseId(exercise.getId());

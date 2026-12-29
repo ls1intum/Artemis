@@ -49,13 +49,13 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     List<ModelingExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
     // The plagiarism detection configuration is not part of the exercise: the edit form reads it from this endpoint, so the
-    // single caller attaches it with PlagiarismDetectionConfigRepository.attachTo, because without it the response omits a
+    // single caller loads it with PlagiarismDetectionConfigRepository.loadFor, because without it the response omits a
     // stored config, the form falls back to its defaults, and the next save overwrites the instructor's settings. The nested
-    // exampleSubmissions.submission.results path already fetches exampleSubmissions, so it is not listed on its own.
+    // exampleParticipations.submissions.results path already fetches exampleParticipations, so it is not listed on its own.
     // exerciseVariantGroup is deliberately not listed: a sixth path would cross the query-quality over-fetch threshold.
     // The single caller sets it from ExerciseVariantGroupService.findOwningGroup instead, the same by-id resolution the
     // write path uses.
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exampleSubmissions.submission.results" })
+    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exampleParticipations.submissions.results" })
     Optional<ModelingExercise> findWithEagerExampleSubmissionsAndCompetenciesById(Long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency" })
@@ -64,8 +64,8 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     @Query("""
             SELECT modelingExercise
             FROM ModelingExercise modelingExercise
-                LEFT JOIN FETCH modelingExercise.exampleSubmissions exampleSubmissions
-                LEFT JOIN FETCH exampleSubmissions.submission submission
+                LEFT JOIN FETCH modelingExercise.exampleParticipations exampleParticipations
+                LEFT JOIN FETCH exampleParticipations.submissions submission
                 LEFT JOIN FETCH submission.results results
                 LEFT JOIN FETCH results.feedbacks
                 LEFT JOIN FETCH results.assessor
@@ -78,8 +78,8 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
             SELECT DISTINCT modelingExercise
             FROM ModelingExercise modelingExercise
                 LEFT JOIN FETCH modelingExercise.course
-                LEFT JOIN FETCH modelingExercise.exampleSubmissions exampleSubmissions
-                LEFT JOIN FETCH exampleSubmissions.submission submission
+                LEFT JOIN FETCH modelingExercise.exampleParticipations exampleParticipations
+                LEFT JOIN FETCH exampleParticipations.submissions submission
                 LEFT JOIN FETCH submission.results results
                 LEFT JOIN FETCH results.feedbacks
                 LEFT JOIN FETCH results.assessor

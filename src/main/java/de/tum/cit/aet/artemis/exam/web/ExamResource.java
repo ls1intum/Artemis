@@ -301,9 +301,9 @@ public class ExamResource {
         // New exams don't have exercise groups, so no need to check
 
         Exam savedExam = examRepository.save(exam);
-        channelService.createExamChannel(savedExam, Optional.ofNullable(examDTO.channelName()));
+        Channel channel = channelService.createExamChannel(savedExam, Optional.ofNullable(examDTO.channelName()));
         searchableEntityWeaviateService.ifPresent(service -> service.upsertExamAsync(ExamSearchableEntityDTO.fromExam(savedExam)));
-        return ResponseEntity.created(new URI("/api/exam/courses/" + courseId + "/exams/" + savedExam.getId())).body(ExamDTO.of(savedExam));
+        return ResponseEntity.created(new URI("/api/exam/courses/" + courseId + "/exams/" + savedExam.getId())).body(ExamDTO.of(savedExam, channel.getName()));
     }
 
     /**
@@ -360,7 +360,7 @@ public class ExamResource {
         // the individual working time extensions further down, so the invariant has to hold for the PROJECTED state.
         checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration, originalExampleSolutionPublicationDate);
 
-        Channel updatedChannel = channelService.updateExamChannel(originalExam);
+        Channel updatedChannel = channelService.updateExamChannel(originalExam, examUpdateDTO.channelName());
 
         Exam savedExam = examRepository.save(originalExam);
         channelService.notifyExamChannelOfDateChange(originalVisibleDate, savedExam);
@@ -416,13 +416,9 @@ public class ExamResource {
 
         examService.syncExamExercisesMetadata(examWithExercises, visibleOrStartDateChanged, endDateChanged);
 
-        if (updatedChannel != null) {
-            savedExam.setChannelName(examUpdateDTO.channelName());
-        }
-
         searchableEntityWeaviateService.ifPresent(service -> service.upsertExamAsync(ExamSearchableEntityDTO.fromExam(savedExam)));
 
-        return ResponseEntity.ok(ExamDTO.of(savedExam));
+        return ResponseEntity.ok(ExamDTO.of(savedExam, updatedChannel == null ? null : updatedChannel.getName()));
     }
 
     /**
@@ -582,7 +578,7 @@ public class ExamResource {
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
-        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, importId, userRepository.getCurrentUserLogin());
+        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, examImportDTO.channelName(), importId, userRepository.getCurrentUserLogin());
         ExamIdAndTitleDTO examCopied = importResult.exam();
 
         // The exam is always created. Any exercises that could not be imported are reported in the response body, split
@@ -931,15 +927,11 @@ public class ExamResource {
         if (!withExerciseGroups) {
             Exam exam = examRepository.findByIdElseThrow(examId);
             Channel channel = channelRepository.findChannelByExamId(exam.getId());
-            if (channel != null) {
-                exam.setChannelName(channel.getName());
-            }
-            return ResponseEntity.ok(ExamDTO.of(exam));
+            return ResponseEntity.ok(ExamDTO.of(exam, channel == null ? null : channel.getName()));
         }
 
         Exam exam = examService.findByIdWithExerciseGroupsAndExercisesElseThrow(examId, true);
-        examService.setExamProperties(exam);
-        return ResponseEntity.ok(ExamWithExerciseGroupsDTO.ofDetailed(exam));
+        return ResponseEntity.ok(ExamWithExerciseGroupsDTO.ofDetailed(exam, examService.countUsersAndParticipations(exam)));
     }
 
     /**
@@ -1039,9 +1031,9 @@ public class ExamResource {
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
             @Valid @RequestBody ScorePageRequestDTO request) {
-        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
-                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+        var access = examAccessService.checkScoreAccess(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page(access.userId(), "exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, access.accuracyOfScores()),
                 ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
@@ -1076,8 +1068,8 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
             exercises.addAll(exerciseGroup.getExercises());
         }
-        var tutors = assessmentDashboardService.prepareDashboard(exercises, user.getId(), exam.getNumberOfCorrectionRoundsInExam());
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, tutors));
+        var dashboard = assessmentDashboardService.loadDashboard(exercises, user.getId(), exam.getNumberOfCorrectionRoundsInExam());
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, dashboard));
     }
 
     /**
@@ -1140,8 +1132,8 @@ public class ExamResource {
 
         // We need the exercise groups and exercises for the exam status now
         List<Exam> exams = examRepository.findByCourseIdWithExerciseGroupsAndExercises(courseId);
-        examRepository.setNumberOfExamUsersForExams(exams);
-        return ResponseEntity.ok(exams.stream().map(ExamWithExerciseGroupsDTO::ofExamManagementList).toList());
+        Map<Long, Long> examUsers = examRepository.countExamUsersByExam(exams);
+        return ResponseEntity.ok(exams.stream().map(exam -> ExamWithExerciseGroupsDTO.ofExamManagementList(exam, examUsers.get(exam.getId()))).toList());
     }
 
     /**
@@ -1232,9 +1224,8 @@ public class ExamResource {
 
         examDeletionService.reset(exam.getId());
         Exam returnExam = examService.findByIdWithExerciseGroupsAndExercisesElseThrow(examId, false);
-        examService.setExamProperties(returnExam);
 
-        return ResponseEntity.ok(ExamWithExerciseGroupsDTO.ofReset(returnExam));
+        return ResponseEntity.ok(ExamWithExerciseGroupsDTO.ofReset(returnExam, examService.countUsersAndParticipations(returnExam)));
     }
 
     /**
@@ -1466,7 +1457,6 @@ public class ExamResource {
     public ResponseEntity<StudentExamForConductionDTO> getOwnStudentExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.debug("REST request to get exam {} for conduction", examId);
         StudentExam exam = examAccessService.getOrCreateStudentExamElseThrow(courseId, examId);
-        exam.getUser().setVisibleRegistrationNumber();
         return ResponseEntity.ok(StudentExamForConductionDTO.of(exam));
     }
 
@@ -1484,8 +1474,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamForOverviewDTO>> getExamsForCourseOverview(@PathVariable long courseId) {
         log.debug("REST request to get the exams of course {} for the course overview", courseId);
-        User user = userRepository.getUser();
-        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, user.getId(), ZonedDateTime.now()));
+        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, userRepository.getCurrentUserLogin(), ZonedDateTime.now()));
     }
 
     /**
@@ -1500,8 +1489,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamSidebarDataDTO>> getSidebarDataForRealExams(@PathVariable long courseId) {
         log.debug("REST request to get sidebar data for exams in course {}", courseId);
-        User user = userRepository.getUser();
-        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), user.getId());
+        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), userRepository.getUserIdElseThrow());
         return ResponseEntity.ok(sidebarData);
     }
 

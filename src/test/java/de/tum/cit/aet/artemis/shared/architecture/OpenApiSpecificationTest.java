@@ -41,13 +41,40 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads of Atlas use the generated client so far, so {@code springdoc.paths-to-match} in
-     * {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, and the course competencies use the generated client, so
+     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
      */
     @Test
-    void applicationSpecificationExposesOnlyTheThreeStandardizedCompetencyReadsInAtlas() {
+    void applicationSpecificationExposesExactlyTheMigratedAtlasOperations() {
         assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
-                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources");
+                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
+                "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
+                "put /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/prerequisites/import",
+                "post /api/atlas/courses/{courseId}/prerequisites/import/bulk", "post /api/atlas/courses/{courseId}/prerequisites/import-standardized",
+                "post /api/atlas/courses/{courseId}/prerequisites/import-all", "post /api/atlas/courses/{courseId}/prerequisites/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import", "post /api/atlas/courses/{courseId}/competencies/import/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import-standardized", "post /api/atlas/courses/{courseId}/competencies/import-all",
+                "post /api/atlas/courses/{courseId}/competencies/generated-from-hyperion-checklist", "post /api/atlas/courses/{courseId}/competencies/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/bulk/generated-from-description", "get /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}",
+                "delete /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}", "get /api/atlas/courses/{courseId}/competencies/{competencyId}",
+                "delete /api/atlas/courses/{courseId}/competencies/{competencyId}", "put /api/atlas/courses/{courseId}/learning-paths/generate-missing",
+                "put /api/atlas/courses/{courseId}/learning-paths/enable", "post /api/atlas/courses/{courseId}/learning-path",
+                "patch /api/atlas/learning-paths/{learningPathId}/start", "get /api/atlas/learning-paths/{learningPathId}",
+                "get /api/atlas/learning-paths/{learningPathId}/relative-navigation", "get /api/atlas/learning-paths/{learningPathId}/navigation",
+                "get /api/atlas/learning-paths/{learningPathId}/navigation-overview", "get /api/atlas/learning-paths/{learningPathId}/competency-progress",
+                "get /api/atlas/learning-paths/{learningPathId}/competency-graph", "get /api/atlas/learning-paths/{learningPathId}/competencies",
+                "get /api/atlas/learning-paths/{learningPathId}/competencies/{competencyId}/learning-objects", "get /api/atlas/courses/{courseId}/learning-paths",
+                "get /api/atlas/courses/{courseId}/learning-path/me", "get /api/atlas/courses/{courseId}/learning-path/competency-instructor-graph",
+                "get /api/atlas/courses/{courseId}/learning-path/average-progress", "get /api/atlas/courses/{courseId}/learning-path-health",
+                "get /api/atlas/course-competencies/{competencyId}/title", "get /api/atlas/course-competencies/for-import", "get /api/atlas/courses/{courseId}/course-competencies",
+                "get /api/atlas/courses/{courseId}/course-competencies/titles", "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}",
+                "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}/student-progress",
+                "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}/course-progress", "get /api/atlas/courses/{courseId}/course-competencies/course-progress",
+                "post /api/atlas/courses/{courseId}/course-competencies/import-all", "get /api/atlas/courses/{courseId}/course-competencies/relations",
+                "post /api/atlas/courses/{courseId}/course-competencies/relations", "delete /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
+                "patch /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
+                "post /api/atlas/courses/{courseId}/course-competencies/generate-from-description", "get /api/atlas/exercises/{exerciseId}/contributions",
+                "get /api/atlas/lecture-units/{lectureUnitId}/contributions");
     }
 
     /**

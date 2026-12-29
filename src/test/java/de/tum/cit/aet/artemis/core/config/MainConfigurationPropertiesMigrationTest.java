@@ -38,9 +38,7 @@ import org.springframework.core.io.support.SpringFactoriesLoader;
  * fails the start on such a key ({@code spring.properties.migrator.fail}), and its error log names the key.
  * <p>
  * The test runs the migrator on an {@link org.springframework.core.env.Environment} that it fills with the configuration files, and
- * does not start a {@link SpringApplication}. The test JVM runs many other tests at the same time, and a started application changes
- * what they share: Spring Boot installs a turbo filter that denies all log events until its logging system is initialised, and a
- * test that does not finish that initialisation leaves every later log event, and every log assertion, without an event.
+ * does not start a {@link SpringApplication}.
  */
 class MainConfigurationPropertiesMigrationTest {
 

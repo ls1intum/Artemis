@@ -334,7 +334,7 @@ class SandboxConfigurationServiceTest {
 
     @Test
     void anEmptyTestsRepositoryIsInactive() throws Exception {
-        FileUtils.deleteDirectory(remote.toFile());
+        remote = root.resolve("empty.git");
         Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch("main").call().close();
 
         SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));

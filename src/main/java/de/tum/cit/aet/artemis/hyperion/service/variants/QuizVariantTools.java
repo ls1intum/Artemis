@@ -2,12 +2,15 @@ package de.tum.cit.aet.artemis.hyperion.service.variants;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,14 +24,26 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.domain.DomainObject;
+import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
+import de.tum.cit.aet.artemis.quiz.domain.DropLocation;
+import de.tum.cit.aet.artemis.quiz.domain.MultipleChoiceQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
-import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerMapping;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.AnswerOptionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.DragAndDropQuestionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.DragItemFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.DropLocationFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.MultipleChoiceQuestionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.QuizQuestionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.ShortAnswerQuestionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.ShortAnswerSolutionFromEditorDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.fromEditor.ShortAnswerSpotFromEditorDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 
@@ -36,11 +51,10 @@ import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
  * The quiz-exercise toolset for one agent round. One instance is created per round by
  * {@link QuizVariantAdapterService#createTools}; it is NOT a Spring bean.
  *
- * Questions are exchanged as the domain's own polymorphic JSON (the same format the quiz editor REST API
- * uses, discriminated by {@code "type": "multiple-choice" | "drag-and-drop" | "short-answer"}), so edits are
- * schema-checked simply by deserializing into the domain model. Validation errors are returned TO THE MODEL
- * as the tool result. DnD background/item images are carried over unchanged — image paths must not be added
- * or altered.
+ * Questions are exchanged as {@link QuizQuestionFromEditorDTO}, the format of the quiz editor (discriminated by
+ * {@code "type": "multiple-choice" | "drag-and-drop" | "short-answer"}), so edits are schema-checked simply by
+ * reading them. Validation errors are returned TO THE MODEL as the tool result. DnD background/item images are
+ * carried over unchanged — image paths must not be added or altered.
  *
  * Cancellation: once the cancel flag is set, every tool short-circuits with an instruction to stop and the
  * round's internal tool loop ends after that result; the pipeline performs the actual abort at the next round
@@ -98,7 +112,8 @@ class QuizVariantTools implements VariantToolset {
     }
 
     @Tool(description = "Get all questions of the variant quiz as a JSON array (the quiz editor format, discriminated by \"type\"). "
-            + "Array order is the question order; use the array index with updateQuestion. Preserve the ids of elements you keep.")
+            + "Array order is the question order; use the array index with updateQuestion. Preserve the ids of elements you keep. "
+            + "Mappings refer to spots, solutions, drag items and drop locations by their \"tempID\"; give an element you add a \"tempID\" of its own and no \"id\".")
     public String getQuestions() {
         String stop = stopNotice();
         if (stop != null) {
@@ -215,16 +230,18 @@ class QuizVariantTools implements VariantToolset {
             return "question index " + index + " is out of range — the quiz has " + questions.size() + " question(s) (indices 0-" + (questions.size() - 1) + ").";
         }
         QuizQuestion existing = questions.get(index);
+        QuizQuestionFromEditorDTO update;
         QuizQuestion updated;
         try {
-            updated = objectMapper.readValue(questionJson, QuizQuestion.class);
+            update = objectMapper.readValue(questionJson, QuizQuestionFromEditorDTO.class);
+            if (!update.getClass().equals(QuizQuestionFromEditorDTO.of(existing).getClass())) {
+                return "the question type must not change (existing question " + index + " is of type '" + existing.getClass().getSimpleName() + "').";
+            }
+            updated = update.toDomainObject();
         }
         catch (Exception parseError) {
-            // Schema violations go back to the model as the tool result.
+            // Schema violations and mappings to unknown elements go back to the model as the tool result.
             return "the question JSON is invalid: " + parseError.getMessage() + " Use exactly the format getQuestions returns, including the \"type\" field.";
-        }
-        if (!existing.getClass().equals(updated.getClass())) {
-            return "the question type must not change (existing question " + index + " is of type '" + existing.getClass().getSimpleName() + "').";
         }
         String imageError = checkImagesUnchanged(existing, updated);
         if (imageError != null) {
@@ -237,6 +254,7 @@ class QuizVariantTools implements VariantToolset {
         // source question rather than trusting the model to have left them alone.
         updated.setPoints(existing.getPoints());
         updated.setScoringType(existing.getScoringType());
+        keepInvalidMarks(existing, update, updated);
         if (!updated.isValid()) {
             return "the updated question is not valid (check: non-empty title/text, at least one correct multiple-choice option, "
                     + "consistent drag-and-drop/short-answer mappings, valid scoring type). Fix the question and try again.";
@@ -244,9 +262,6 @@ class QuizVariantTools implements VariantToolset {
         var replacements = new ArrayList<>(questions);
         replacements.set(index, updated);
         quiz.setQuizQuestions(replacements);
-        if (updated instanceof ShortAnswerQuestion shortAnswerQuestion) {
-            reconnectShortAnswerMappings(shortAnswerQuestion);
-        }
         return null;
     }
 
@@ -274,13 +289,13 @@ class QuizVariantTools implements VariantToolset {
     }
 
     /**
-     * Serializes questions with the DECLARED {@code List<QuizQuestion>} type: {@code writeValueAsString}'s
+     * Serializes questions with the DECLARED {@code List<QuizQuestionFromEditorDTO>} type: {@code writeValueAsString}'s
      * erased runtime type makes Jackson skip the {@code @JsonTypeInfo} discriminator, so the emitted JSON
      * would lack exactly the {@code "type"} field {@link #updateQuestion} requires the model to echo back.
      */
     static String serializeQuestions(JsonMapper objectMapper, List<QuizQuestion> questions) {
-        return objectMapper.writerWithDefaultPrettyPrinter().forType(new TypeReference<List<QuizQuestion>>() {
-        }).writeValueAsString(questions);
+        return objectMapper.writerWithDefaultPrettyPrinter().forType(new TypeReference<List<QuizQuestionFromEditorDTO>>() {
+        }).writeValueAsString(questions.stream().map(QuizQuestionFromEditorDTO::of).toList());
     }
 
     /**
@@ -313,9 +328,6 @@ class QuizVariantTools implements VariantToolset {
         }
         Map<Long, String> existingPathsByItemId = picturePathsByItemId(existingDnd);
         for (DragItem updatedItem : updatedDnd.getDragItems() == null ? List.<DragItem>of() : updatedDnd.getDragItems()) {
-            if (updatedItem == null) {
-                return "the drag item list must not contain null entries — send every drag item you keep as a full object.";
-            }
             // Identity, not membership: a path that merely still EXISTS somewhere may have been moved to another
             // item or attached to a newly invented one. A retained item that drops its path to null is the same
             // kind of change — removal is only permitted together with the item itself.
@@ -337,68 +349,34 @@ class QuizVariantTools implements VariantToolset {
         return pathsByItemId;
     }
 
-    /**
-     * Rebuilds the correct mappings of a replaced short-answer question the way the quiz editor does.
-     * <p>
-     * Two things are wrong with the mappings as they arrive from the model, and both break the save:
-     * <ul>
-     * <li>Each mapping carries the <em>id</em> it was serialized with. The editor's supported path
-     * ({@code ShortAnswerQuestionFromEditorDTO.toDomainObject}) never round-trips a mapping id — it always
-     * builds {@code new ShortAnswerMapping()} and lets {@code orphanRemoval} delete the superseded rows.
-     * Saving a mapping that has an id hands Hibernate a detached entity ("Detached entity passed to
-     * persist", and once the row has moved on, an optimistic-lock failure).</li>
-     * <li>The mapping's spot and solution arrive nested, so Jackson deserializes each as a separate
-     * instance rather than the one held in the question's own spots/solutions collections.</li>
-     * </ul>
-     * Spot and solution ids are kept, exactly as the editor keeps them; only the mapping is recreated.
-     * <p>
-     * A mapping whose spot or solution cannot be resolved is dropped rather than persisted: the quiz then
-     * fails {@code isValid()} with "spot has no mapped solution", which routes the problem back to the
-     * agent as repair feedback instead of aborting the save. The editor rejects the whole request there,
-     * but here the agent is mid-repair and a specific, recoverable complaint is worth more than a 400.
-     */
-    private static void reconnectShortAnswerMappings(ShortAnswerQuestion question) {
-        if (question.getCorrectMappings() == null || question.getCorrectMappings().isEmpty()) {
-            return;
-        }
-        List<ShortAnswerSpot> spots = question.getSpots() == null ? List.of() : question.getSpots();
-        List<ShortAnswerSolution> solutions = question.getSolutions() == null ? List.of() : question.getSolutions();
-
-        Set<ShortAnswerMapping> rebuilt = new HashSet<>();
-        for (ShortAnswerMapping incoming : question.getCorrectMappings()) {
-            ShortAnswerSpot spot = findSpot(spots, incoming.getSpot());
-            ShortAnswerSolution solution = findSolution(solutions, incoming.getSolution());
-            if (spot == null || solution == null) {
-                log.debug("Dropping a short-answer mapping whose spot or solution is not part of the replaced question");
-                continue;
+    /** The editor format has no "invalid" marks. Each part that stays keeps its mark, because an invalid part must not count towards the score of the variant. */
+    private static void keepInvalidMarks(QuizQuestion existing, QuizQuestionFromEditorDTO update, QuizQuestion updated) {
+        updated.setInvalid(existing.isInvalid());
+        switch (update) {
+            case MultipleChoiceQuestionFromEditorDTO multipleChoice ->
+                keepInvalidMarks(((MultipleChoiceQuestion) existing).getAnswerOptions(), multipleChoice.answerOptions().stream().map(AnswerOptionFromEditorDTO::id),
+                        ((MultipleChoiceQuestion) updated).getAnswerOptions(), AnswerOption::isInvalid, AnswerOption::setInvalid);
+            case DragAndDropQuestionFromEditorDTO dragAndDrop -> {
+                keepInvalidMarks(((DragAndDropQuestion) existing).getDropLocations(), dragAndDrop.dropLocations().stream().map(DropLocationFromEditorDTO::id),
+                        ((DragAndDropQuestion) updated).getDropLocations(), DropLocation::isInvalid, DropLocation::setInvalid);
+                keepInvalidMarks(((DragAndDropQuestion) existing).getDragItems(), dragAndDrop.dragItems().stream().map(DragItemFromEditorDTO::id),
+                        ((DragAndDropQuestion) updated).getDragItems(), DragItem::isInvalid, DragItem::setInvalid);
             }
-            // A fresh instance, never the incoming one: carrying the model-echoed id over is exactly what
-            // makes the save fail. orphanRemoval deletes the superseded rows.
-            ShortAnswerMapping mapping = new ShortAnswerMapping();
-            mapping.setSpot(spot);
-            mapping.setSolution(solution);
-            mapping.setInvalid(incoming.isInvalid());
-            rebuilt.add(mapping);
+            case ShortAnswerQuestionFromEditorDTO shortAnswer -> {
+                keepInvalidMarks(((ShortAnswerQuestion) existing).getSpots(), shortAnswer.spots().stream().map(ShortAnswerSpotFromEditorDTO::id),
+                        ((ShortAnswerQuestion) updated).getSpots(), ShortAnswerSpot::isInvalid, ShortAnswerSpot::setInvalid);
+                keepInvalidMarks(((ShortAnswerQuestion) existing).getSolutions(), shortAnswer.solutions().stream().map(ShortAnswerSolutionFromEditorDTO::id),
+                        ((ShortAnswerQuestion) updated).getSolutions(), ShortAnswerSolution::isInvalid, ShortAnswerSolution::setInvalid);
+            }
         }
-        question.setCorrectMappings(rebuilt);
     }
 
-    /** Matches by spot number first — the model may drop ids, but a spot without a number is meaningless. */
-    private static ShortAnswerSpot findSpot(List<ShortAnswerSpot> spots, ShortAnswerSpot target) {
-        if (target == null) {
-            return null;
-        }
-        return spots.stream().filter(spot -> Objects.equals(spot.getSpotNr(), target.getSpotNr())).findFirst()
-                .or(() -> spots.stream().filter(spot -> target.getId() != null && Objects.equals(spot.getId(), target.getId())).findFirst()).orElse(null);
-    }
-
-    /** Matches by id first, falling back to text for a solution the model added without one. */
-    private static ShortAnswerSolution findSolution(List<ShortAnswerSolution> solutions, ShortAnswerSolution target) {
-        if (target == null) {
-            return null;
-        }
-        return solutions.stream().filter(solution -> target.getId() != null && Objects.equals(solution.getId(), target.getId())).findFirst()
-                .or(() -> solutions.stream().filter(solution -> Objects.equals(solution.getText(), target.getText())).findFirst()).orElse(null);
+    /** Uses the ids that the update names, because a new part has none yet and can later get the id of a removed part. */
+    private static <T extends DomainObject> void keepInvalidMarks(List<T> existing, Stream<Long> idsInUpdate, List<T> updated, Predicate<T> isInvalid,
+            BiConsumer<T, Boolean> setInvalid) {
+        Set<Long> invalidIds = existing.stream().filter(isInvalid).map(DomainObject::getId).collect(Collectors.toSet());
+        Set<Long> keptInvalidIds = idsInUpdate.filter(invalidIds::contains).collect(Collectors.toSet());
+        updated.stream().filter(part -> keptInvalidIds.contains(part.getId())).forEach(part -> setInvalid.accept(part, true));
     }
 
     /** Cancellation / tool-budget check every tool except finish short-circuits on; see {@link VariantRoundBudget}. */

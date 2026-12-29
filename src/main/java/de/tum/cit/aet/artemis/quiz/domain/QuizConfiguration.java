@@ -12,20 +12,16 @@ public interface QuizConfiguration {
     List<QuizQuestion> getQuizQuestions();
 
     /**
-     * Set the parent of the given QuizQuestion to reconnect ignored JSON attributes.
+     * Set the parent of the given QuizQuestion.
      *
      * @param quizQuestion the QuizQuestion of which the parent to be set
      */
     void setQuestionParent(QuizQuestion quizQuestion);
 
     /**
-     * Recreate missing pointers from children to parents that were removed by {@code @JsonIgnore}.
-     * <p>
-     * All three question types store their components (answer options; drop locations, drag items, and correct mappings; or spots, solutions, and correct mappings) by id inside
-     * {@code quiz_question.content}. Those JSON values no longer have child-to-question back-references to reconnect. The remaining ignored pointer is the question's parent
-     * exercise or pool, restored through {@link #setQuestionParent(QuizQuestion)}.
+     * Sets the parent of every question, which a request does not name.
      */
-    default void reconnectJSONIgnoreAttributes() {
+    default void setParentOfChildren() {
         if (getQuizQuestions() == null) {
             return;
         }

@@ -21,8 +21,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.admin.domain.DataExport;
 import de.tum.cit.aet.artemis.admin.domain.DataExportState;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -123,7 +123,7 @@ class CourseExamExportServiceTest extends AbstractSpringIntegrationIndependentBa
         reply.addContent(new IrisTextMessageContent(replyText));
         session.setMessages(List.of(question, reply));
         irisSessionRepository.save(session);
-        var request = new LLMRequest("test-model", 100, 20, "IRIS_CHAT_COURSE_MESSAGE");
+        var request = new LLMRequestDTO("test-model", 100, 20, "IRIS_CHAT_COURSE_MESSAGE");
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         var errors = new ArrayList<String>();

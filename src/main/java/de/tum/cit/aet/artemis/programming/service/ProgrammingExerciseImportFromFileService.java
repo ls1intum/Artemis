@@ -35,10 +35,12 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.localci.service.LegacyBuildPlanConverterService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ExportedExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
@@ -130,10 +132,14 @@ public class ProgrammingExerciseImportFromFileService {
      * @param course                      the course to which the exercise should be added
      * @param user                        the user initiating the import
      * @param buildConfig                 the build configuration read out of the archive, which is stored as a row of its own
+     * @param buildScript                 the build script of an archive that an old version exported, which is converted into build phases, or null
+     * @param submissionPolicy            the submission policy read out of the archive, which is stored as a row of its own, or null if it has none
+     * @param settings                    the team assignment, plagiarism detection and channel settings read out of the archive, which are stored outside the exercise
      * @return the imported programming exercise
      **/
-    public ProgrammingExercise importProgrammingExerciseFromFile(ProgrammingExercise originalProgrammingExercise, ProgrammingExerciseBuildConfig buildConfig, MultipartFile zipFile,
-            Course course, User user) throws IOException, GitAPIException {
+    public ProgrammingExercise importProgrammingExerciseFromFile(ProgrammingExercise originalProgrammingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable String buildScript, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, MultipartFile zipFile, Course course, User user)
+            throws IOException, GitAPIException {
         if (!"zip".equals(FilenameUtils.getExtension(zipFile.getOriginalFilename()))) {
             throw new BadRequestAlertException("The file is not a zip file", "programmingExercise", "fileNotZip");
         }
@@ -148,15 +154,16 @@ public class ProgrammingExerciseImportFromFileService {
             checkDetailsJsonExists(importExerciseDir);
             checkRepositoriesExist(importExerciseDir);
 
-            handleLegacyLocalCIProgrammingExercise(buildConfig);
+            handleLegacyLocalCIProgrammingExercise(buildConfig, buildScript);
 
             if (!originalProgrammingExercise.isExamExercise()) {
                 originalProgrammingExercise.setCourse(course);
             }
             originalProgrammingExercise.setTestCasesChanged(false);
 
-            programmingExerciseValidationService.validateNewProgrammingExerciseSettings(originalProgrammingExercise, buildConfig, course);
-            newProgrammingExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(originalProgrammingExercise, buildConfig, false, true);
+            programmingExerciseValidationService.validateNewProgrammingExerciseSettings(originalProgrammingExercise, buildConfig, submissionPolicy, course);
+            newProgrammingExercise = programmingExerciseCreationUpdateService.createProgrammingExercise(originalProgrammingExercise, buildConfig, submissionPolicy, settings, false,
+                    true);
 
             if (Boolean.TRUE.equals(originalProgrammingExercise.isStaticCodeAnalysisEnabled())) {
                 staticCodeAnalysisService.createDefaultCategories(newProgrammingExercise);
@@ -307,14 +314,15 @@ public class ProgrammingExerciseImportFromFileService {
      * This handles the build config where the buildPlanConfiguration is still in the old format.
      *
      * @param buildConfig the build configuration to handle
+     * @param buildScript the build script of the old format, or null
      */
-    private void handleLegacyLocalCIProgrammingExercise(@Nullable ProgrammingExerciseBuildConfig buildConfig) {
+    private void handleLegacyLocalCIProgrammingExercise(@Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable String buildScript) {
         if (!profileService.isLocalCIActive() || buildConfig == null) {
             return;
         }
 
-        final Optional<BuildPlanPhasesDTO> buildPlanPhasesDTO = legacyBuildPlanConverterService.orElseThrow().convertLegacyBuildPlanConfiguration(buildConfig);
-        buildConfig.setBuildScript(null);
+        final Optional<BuildPlanPhasesDTO> buildPlanPhasesDTO = legacyBuildPlanConverterService.orElseThrow()
+                .convertLegacyBuildPlanConfiguration(buildConfig.getBuildPlanConfiguration(), buildScript);
 
         if (buildPlanPhasesDTO.isEmpty()) {
             try {

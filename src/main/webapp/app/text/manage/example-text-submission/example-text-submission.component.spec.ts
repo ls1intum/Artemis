@@ -148,15 +148,15 @@ describe('ExampleTextSubmissionComponent', () => {
     });
 
     it.each([
-        [false, false, false, true, 'for-staff', 'instructor'],
-        [true, false, false, true, 'for-exam-management', 'instructor'],
+        [false, false, false, true, 'for-staff', 'editor'],
+        [true, false, false, true, 'for-exam-management', 'editor'],
         [true, false, false, false, 'for-exam-management', 'training'],
         [false, false, false, false, 'for-staff', 'training'],
         [true, true, false, true, 'for-exam-assessment', 'training'],
         [true, false, true, true, 'for-exam-assessment', 'training'],
     ] as const)(
-        'should select the known source and viewing purpose before loading (exam=%s, readOnly=%s, complete=%s, instructor=%s)',
-        async (exam, readOnly, complete, instructor, suffix, purpose) => {
+        'should select the known source and viewing purpose before loading (exam=%s, readOnly=%s, complete=%s, editor=%s)',
+        async (exam, readOnly, complete, editor, suffix, purpose) => {
             const knownRoute = new MockActivatedRoute({
                 courseId: 7,
                 exerciseId: EXERCISE_ID,
@@ -166,7 +166,7 @@ describe('ExampleTextSubmissionComponent', () => {
                 ...(complete ? { toComplete: true } : {}),
             });
             TestBed.inject(ActivatedRoute).snapshot = activatedRouteSnapshot = knownRoute.snapshot;
-            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorInCourseWithId').mockReturnValue(instructor);
+            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastEditorInCourseWithId').mockReturnValue(editor);
             vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
             const getResult = vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
             await comp['initializeExampleTextSubmissionComponent']();
@@ -194,7 +194,7 @@ describe('ExampleTextSubmissionComponent', () => {
         // THEN
         expect(exerciseService.findForStaff).toHaveBeenCalledWith(EXERCISE_ID);
         expect(exampleSubmissionService.getExampleSubmission).toHaveBeenCalledWith(EXAMPLE_SUBMISSION_ID);
-        expect(assessmentsService.getExampleResult).toHaveBeenCalledWith(EXERCISE_ID, SUBMISSION_ID, 'instructor');
+        expect(assessmentsService.getExampleResult).toHaveBeenCalledWith(EXERCISE_ID, SUBMISSION_ID, 'editor');
         expect(comp.state.constructor.name).toBe('EditState');
     });
 
@@ -232,6 +232,25 @@ describe('ExampleTextSubmissionComponent', () => {
         verifyBlockIsInUnReferencedState(comp.textBlockRefs[0]);
         verifyBlockIsInUnReferencedState(comp.textBlockRefs[1]);
         verifyBlockIsInReferencedState(comp.textBlockRefs[2]);
+    });
+
+    it('should let tutors give general feedback although the training hides the id of the result', async () => {
+        // @ts-ignore
+        activatedRouteSnapshot.paramMap.params = { exerciseId: EXERCISE_ID, exampleSubmissionId: EXAMPLE_SUBMISSION_ID };
+        // @ts-ignore
+        activatedRouteSnapshot.queryParamMap.params = { toComplete: true };
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
+        result.id = undefined;
+        result.feedbacks = [];
+        vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
+
+        await comp['initializeExampleTextSubmissionComponent']();
+        fixture.changeDetectorRef.markForCheck();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('jhi-unreferenced-feedback')).not.toBeNull();
     });
 
     const verifyBlockIsInReferencedState = (block: TextBlockRef) => {
@@ -502,17 +521,20 @@ describe('ExampleTextSubmissionComponent', () => {
         textBlockRefB.feedback = feedbackB;
 
         comp.textBlockRefs = [textBlockRefA, textBlockRefB];
-
-        expect(feedbackA.correctionStatus).toBeUndefined();
-        expect(feedbackB.correctionStatus).toBeUndefined();
+        const generalFeedback = new Feedback();
+        generalFeedback.type = FeedbackType.MANUAL_UNREFERENCED;
+        generalFeedback.reference = 'general';
+        generalFeedback.detailText = 'general feedback';
+        comp.unreferencedFeedback.set([generalFeedback]);
 
         const tutorParticipationApi = TestBed.inject(TutorParticipationApi);
         const feedbackError = {
             reference: feedbackA.reference,
             type: FeedbackCorrectionErrorType.INCORRECT_SCORE,
         };
+        const generalFeedbackError = { reference: generalFeedback.reference, type: FeedbackCorrectionErrorType.INCORRECT_SCORE };
         const errorResponse = new HttpErrorResponse({
-            error: { errorKey: 'invalid_assessment', skipAlert: true, errors: [feedbackError] },
+            error: { errorKey: 'invalid_assessment', skipAlert: true, errors: [feedbackError, generalFeedbackError] },
             status: 400,
         });
 
@@ -526,8 +548,12 @@ describe('ExampleTextSubmissionComponent', () => {
         await fixture.whenStable();
 
         // THEN
-        expect(feedbackA.correctionStatus).toBe(FeedbackCorrectionErrorType.INCORRECT_SCORE);
-        expect(feedbackB.correctionStatus).toBe('CORRECT');
+        expect(comp.textBlockRefs.map((ref) => ref.feedback!.correctionStatus)).toEqual([FeedbackCorrectionErrorType.INCORRECT_SCORE, 'CORRECT']);
+        expect(comp.unreferencedFeedback()[0].correctionStatus).toBe(FeedbackCorrectionErrorType.INCORRECT_SCORE);
+        // The cards render a new status only when they get new objects. The text of a block stays the same object, so its card is not created again.
+        expect(comp.textBlockRefs[0]).not.toBe(textBlockRefA);
+        expect(comp.textBlockRefs[0].block).toBe(textBlockRefA.block);
+        expect(comp.unreferencedFeedback()[0]).not.toBe(generalFeedback);
     });
 
     it('should create new example submission', async () => {
@@ -538,11 +564,20 @@ describe('ExampleTextSubmissionComponent', () => {
         // Mock the navigation util to avoid window.location.href regex matching issues
         vi.spyOn(comp['navigationUtilService'], 'replaceNewWithIdInUrl').mockImplementation(() => {});
 
+        comp.onTitleChange(' Missing argument ');
         comp.createNewExampleTextSubmission();
         await fixture.whenStable();
 
         expect(createStub).toHaveBeenCalledOnce();
+        expect(createStub.mock.lastCall?.[1].title).toBe('Missing argument');
         expect(alertSuccessSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should treat a title of spaces as no title', () => {
+        comp.onTitleChange('   ');
+
+        expect(comp.exampleSubmission.title).toBeUndefined();
+        expect(comp.unsavedSubmissionChanges()).toBe(true);
     });
 
     it('should not create example submission', async () => {
@@ -641,6 +676,56 @@ describe('ExampleTextSubmissionComponent', () => {
         expect(comp.unsavedSubmissionChanges()).toBe(false);
         expect(alertSuccessSpy).toHaveBeenCalledOnce();
         expect(alertSuccessSpy).toHaveBeenCalledWith('artemisApp.exampleSubmission.saveSuccessful');
+    });
+
+    it('should keep a title typed while saving as an unsaved change', () => {
+        const response = new Subject<ExampleSubmissionDetail>();
+        const updateSpy = vi.spyOn(exampleSubmissionService, 'updateExampleSubmission').mockReturnValue(response);
+        comp.onTitleChange('First title');
+        comp.updateExampleTextSubmission();
+
+        comp.onTitleChange('Second title');
+        response.next({ ...detailOf(exampleSubmission), title: 'First title' });
+
+        expect(comp.exampleSubmission.title).toBe('Second title');
+        expect(comp.unsavedSubmissionChanges()).toBe(true);
+
+        comp.updateExampleTextSubmission();
+        expect(updateSpy).toHaveBeenCalledTimes(2);
+        expect(updateSpy.mock.lastCall?.[1].title).toBe('Second title');
+    });
+
+    it('should keep an unsaved title when an assessment is started', async () => {
+        const response = new Subject<ReturnType<typeof detailOf>>();
+        vi.spyOn(exampleSubmissionService, 'prepareExampleAssessment').mockReturnValue(of(undefined));
+        vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockReturnValue(response);
+        comp.exercise = exercise;
+        comp.exampleSubmission = exampleSubmission;
+        comp.submission = submission;
+
+        await comp.startAssessment();
+        comp.onTitleChange('Typed while loading');
+        response.next({ ...detailOf(exampleSubmission), title: 'Stored title' });
+
+        expect(comp.title()).toBe('Typed while loading');
+        expect(comp.exampleSubmission.title).toBe('Typed while loading');
+        expect(comp.unsavedSubmissionChanges()).toBe(true);
+    });
+
+    it('should keep a title typed while creating as an unsaved change', () => {
+        const response = new Subject<ExampleSubmissionDetail>();
+        vi.spyOn(exampleSubmissionService, 'createExampleSubmission').mockReturnValue(response);
+        vi.spyOn(comp['navigationUtilService'], 'replaceNewWithIdInUrl').mockImplementation(() => {});
+        comp.submission = submission;
+        comp.exercise = exercise;
+        comp.onTitleChange('First title');
+        comp.createNewExampleTextSubmission();
+
+        comp.onTitleChange('Second title');
+        response.next({ ...detailOf(exampleSubmission), title: 'First title' });
+
+        expect(comp.exampleSubmission.title).toBe('Second title');
+        expect(comp.unsavedSubmissionChanges()).toBe(true);
     });
 
     const detailOf = (example: ExampleSubmission): ExampleSubmissionDetail => ({

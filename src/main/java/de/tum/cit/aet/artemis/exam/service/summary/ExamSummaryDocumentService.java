@@ -25,11 +25,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
@@ -80,7 +80,7 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * <ul>
  * <li>Without published results (and without instructor profile or test run) the document contains no scores, no feedback and no quiz solutions.</li>
  * <li>Points, grade and bonus are the values of {@link ExamService#getStudentExamGradesForSummary(StudentExam, boolean, ExamReadAudience)}, the same computation as
- * the on-screen summary. Feedback is filtered by {@link ResultService#filterFeedbackForClient(Result)} for the current user.</li>
+ * the on-screen summary. Feedback is filtered by {@link ResultService#loadFeedbackForClient(Result)} for the current user.</li>
  * </ul>
  * The type specific content of the submissions is built by {@link ExamSummarySubmissionDetailsBuilder}; it is a summary of what was graded, not the work itself (a file upload is
  * identified by name, size and hash, a programming submission by its commit).
@@ -341,14 +341,13 @@ public class ExamSummaryDocumentService {
         if (result.getCompletionDate() == null) {
             return PrintedFeedback.NONE;
         }
-        feedbackSynthesizerService.attachSynthesizedFeedback(result);
         boolean instructorCopy = profile == ExamSummaryViewProfile.INSTRUCTOR;
-        List<Feedback> feedbacks = instructorCopy ? List.copyOf(result.getFeedbacks()) : resultService.filterFeedbackForClient(result);
+        List<FeedbackItemDTO> feedbacks = instructorCopy ? feedbackSynthesizerService.loadFeedbackItems(result) : resultService.loadFeedbackForClient(result);
         if (feedbacks.isEmpty()) {
             return PrintedFeedback.NONE;
         }
 
-        boolean hasReferences = feedbacks.stream().anyMatch(feedback -> feedback.getReference() != null);
+        boolean hasReferences = feedbacks.stream().anyMatch(feedback -> feedback.reference() != null);
         Map<String, TextBlock> textBlocks = hasReferences && submission instanceof TextSubmission
                 ? textBlockRepository.findAllBySubmissionId(submission.getId()).stream().collect(Collectors.toMap(TextBlock::getId, Function.identity()))
                 : Map.of();
@@ -365,8 +364,8 @@ public class ExamSummaryDocumentService {
     }
 
     /** The full texts of the feedback items that carry only a preview, by feedback id. The texts of test cases are stored in another table than those of assessors. */
-    private Map<Long, String> loadLongTexts(Result result, List<Feedback> feedbacks) {
-        var longFeedbacks = feedbacks.stream().filter(feedback -> feedback.getHasLongFeedbackText() && feedback.getId() != null).map(Feedback::getId).collect(Collectors.toSet());
+    private Map<Long, String> loadLongTexts(Result result, List<FeedbackItemDTO> feedbacks) {
+        var longFeedbacks = feedbacks.stream().filter(feedback -> feedback.hasLongFeedbackText() && feedback.id() != null).map(FeedbackItemDTO::id).collect(Collectors.toSet());
         var texts = new HashMap<Long, String>();
         List<Long> storedIds = longFeedbacks.stream().filter(id -> !ProgrammingFeedbackSynthesizerService.isSyntheticId(id)).toList();
         if (!storedIds.isEmpty()) {

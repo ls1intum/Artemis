@@ -1,0 +1,14 @@
+{
+    "video": "documentation/docs/student/exercises/assets/modeling/trailer-student.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-history.png": "35fbc4c5d715a4fa309d16c7be9b4a309c62496404e1fe5adf00c1dd3fdca304",
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-request-alert.png": "e794ff7a5b3994f86099bd7b72d8f651d869a7f94cf058f13458fdaee02964b2",
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-request-editor.png": "af6ade36e97d7c02c1ec17d0481a3f36d00506aa91b3d97ab3aad3ae63d30011",
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-request-score.png": "97aab4b34ab54e8e0fefa2d0d4b42aef9fcfb4d4a5dc1ad8443fee52e5ca9b5a",
+        "documentation/docs/instructor/exercises/assets/modeling/automatic-feedback-view-detailed.png": "d3a3d79eb07461765e6120b9dfb2cdc9e63bdde8afa236b4977caaf86dfc219e",
+        "documentation/docs/student/assets/exams/exam_example_solution_modeling.png": "67d132bef1830f8c742e9ba6c7c09fbb381df75b119c06d8af841914a26500e9",
+        "documentation/docs/student/assets/exams/exam_modeling_exercises.png": "f7930b540a08bdafbbfc9044ccca334423debea194f7831a4448b26a88e7606b",
+        "documentation/docs/student/exercises/assets/modeling/modeling-exercise-card-student-view.png": "7626eb2ea160634372e792732378d08d444aeee5e680d8873f71adf8963d2e73",
+        "documentation/docs/student/exercises/assets/modeling/modeling-exercise-students-interface.png": "c0f9073bb6078ecc8b70e758b162225a39115c890e0a673cc57d16d5ed8e89fa"
+    }
+}

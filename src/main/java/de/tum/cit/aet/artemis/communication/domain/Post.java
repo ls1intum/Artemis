@@ -14,15 +14,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -35,7 +29,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 @Entity
 @PostConstraints
 @Table(name = "post")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Post extends Posting {
 
     @Size(max = 200)
@@ -63,14 +56,10 @@ public class Post extends Posting {
     // TODO: we should convert this to "Long plagiarismCaseId" to avoid performance issues. The plagiarism case is only needed in very specific cases, so do not load it by default!
     @OneToOne
     @JoinColumn(name = "plagiarism_case_id")
-    @JsonIncludeProperties({ "id" })
     private PlagiarismCase plagiarismCase;
 
     @Column(name = "resolved")
     private boolean resolved;
-
-    @Transient
-    private boolean isSaved = false;
 
     @Column(name = "has_forwarded_messages")
     private boolean hasForwardedMessages;
@@ -165,21 +154,11 @@ public class Post extends Posting {
         this.resolved = resolved != null ? resolved : false;
     }
 
-    @JsonProperty("isSaved")
-    public boolean getIsSaved() {
-        return isSaved;
-    }
-
-    public void setIsSaved(boolean isSaved) {
-        this.isSaved = isSaved;
-    }
-
     /**
      * Helper method to extract the course a Post belongs to, which is found in different locations based on the Post's context
      *
      * @return the course Post belongs to
      */
-    @JsonIgnore
     @Override
     @Nullable
     public Course getCoursePostingBelongsTo() {

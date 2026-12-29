@@ -1,14 +1,11 @@
 package de.tum.cit.aet.artemis.tutorialgroup.service;
 
-import static jakarta.persistence.Persistence.getPersistenceUtil;
-
 import java.io.IOException;
 import java.io.StringWriter;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +35,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
+import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTOService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -54,13 +52,15 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup_;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupDetailDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportRowDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentImportDataDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO.TutorialGroupSummaryScheduleDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO.TutorialGroupSummarySessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationSummary;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
@@ -110,90 +110,23 @@ public class TutorialGroupService {
     }
 
     /**
-     * Sets the transient fields for the given user.
-     *
-     * @param user          the user for which the transient fields should be set
-     * @param tutorialGroup the tutorial group for which the transient fields should be set
+     * Computes the average attendance of a tutorial group. The definition is shared with the detail page, see {@link TutorialGroupAttendance#averageAttendance}.
      */
-    private void setTransientPropertiesForUser(User user, TutorialGroup tutorialGroup) {
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.COURSE) && tutorialGroup.getCourse() != null) {
-            tutorialGroup.setCourseTitle(tutorialGroup.getCourse().getTitle());
-        }
-        else {
-            tutorialGroup.setCourseTitle(null);
-        }
-
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.TEACHING_ASSISTANT) && tutorialGroup.getTeachingAssistant() != null) {
-            tutorialGroup.setTeachingAssistantName(tutorialGroup.getTeachingAssistant().getName());
-            tutorialGroup.setTeachingAssistantId(tutorialGroup.getTeachingAssistant().getId());
-            tutorialGroup.setTeachingAssistantImageUrl(tutorialGroup.getTeachingAssistant().getImageUrl());
-            tutorialGroup.setIsUserTutor(tutorialGroup.getTeachingAssistant().equals(user));
-        }
-        else {
-            tutorialGroup.setTeachingAssistantName(null);
-            tutorialGroup.setTeachingAssistantId(null);
-            tutorialGroup.setTeachingAssistantImageUrl(null);
-        }
-
-        if (tutorialGroup.getTutorialGroupChannel() != null) {
-            tutorialGroup.setChannel(conversationDTOService.convertChannelToDTO(user, tutorialGroup.getTutorialGroupChannel()));
-        }
-
-        this.setNextSession(tutorialGroup);
-        this.setAverageAttendance(tutorialGroup);
-    }
-
-    /**
-     * Computes and sets the transient {@code averageAttendance} field for the given {@link TutorialGroup}.
-     * <p>
-     * The sessions come from the tutorial group if they are already loaded; otherwise they are queried from the repository.
-     * The definition of the average itself is shared with the detail page, see {@link TutorialGroupAttendance#averageAttendance}.
-     *
-     * @param tutorialGroup the {@link TutorialGroup} entity for which the attendance average should be computed
-     */
-    private void setAverageAttendance(TutorialGroup tutorialGroup) {
-        Collection<TutorialGroupSession> sessions;
-
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.TUTORIAL_GROUP_SESSIONS) && tutorialGroup.getTutorialGroupSessions() != null) {
-            sessions = tutorialGroup.getTutorialGroupSessions();
-        }
-        else {
-            sessions = tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroup.getId());
-        }
-
+    @Nullable
+    private static Double getAverageAttendance(Set<TutorialGroupSession> sessions) {
         List<SessionAttendance> sessionAttendances = sessions.stream().map(session -> new SessionAttendance(session.getStart(), session.getEnd(),
                 !TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()), session.getAttendanceCount())).toList();
-        tutorialGroup.setAverageAttendance(TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now()));
+        return TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now());
     }
 
     /**
-     * Sets the nextSession transient field of the given tutorial group
-     *
-     * @param tutorialGroup the tutorial group to set the next session for
+     * Finds the next session of a tutorial group. A session counts until 30 minutes after its end so that students can still join
+     * and tutors can easily update the attendance.
      */
-    private void setNextSession(TutorialGroup tutorialGroup) {
-        Optional<TutorialGroupSession> nextSessionOptional = Optional.empty();
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.TUTORIAL_GROUP_SESSIONS) && tutorialGroup.getTutorialGroupSessions() != null) {
-            // determine the next session - we show currently running sessions and up to 30 minutes after the end of the session so that students can still
-            // join and tutors can easily update the attendance of the session
-            nextSessionOptional = tutorialGroup.getTutorialGroupSessions().stream().filter(session -> session.getStatus() == TutorialGroupSessionStatus.ACTIVE)
-                    .filter(session -> session.getEnd().plusMinutes(30).isAfter(ZonedDateTime.now())).min(Comparator.comparing(TutorialGroupSession::getStart));
-        }
-        else {
-            var nextSessions = tutorialGroupSessionRepository.findNextSessionsOfStatus(tutorialGroup.getId(), ZonedDateTime.now(), TutorialGroupSessionStatus.ACTIVE);
-            if (!nextSessions.isEmpty()) {
-                nextSessionOptional = Optional.of(nextSessions.getFirst());
-            }
-        }
-        nextSessionOptional.ifPresent(tutorialGroupSession -> {
-            tutorialGroupSession.setTutorialGroup(null);
-            if (tutorialGroupSession.getTutorialGroupSchedule() != null) {
-                tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroup(null);
-                tutorialGroupSession.getTutorialGroupSchedule().setTutorialGroupSessions(null);
-            }
-            tutorialGroup.setNextSession(tutorialGroupSession);
-        });
-
+    @Nullable
+    private static TutorialGroupSession getNextSession(Set<TutorialGroupSession> sessions) {
+        return sessions.stream().filter(session -> session.getStatus() == TutorialGroupSessionStatus.ACTIVE)
+                .filter(session -> session.getEnd().plusMinutes(30).isAfter(ZonedDateTime.now())).min(Comparator.comparing(TutorialGroupSession::getStart)).orElse(null);
     }
 
     /**
@@ -533,49 +466,45 @@ public class TutorialGroupService {
     }
 
     /**
-     * Get all tutorial groups for a course, including setting the transient properties for the given user
+     * Get the overview of all tutorial groups of a course, limited to what the given user may see.
      *
      * @param course              The course for which the tutorial groups should be retrieved.
-     * @param user                The user for whom to set the transient properties of the tutorial groups.
+     * @param user                The user who requests the overview.
      * @param isAdminOrInstructor whether the instructor of the course or is admin
      * @param revealStaffOverview whether the tutor name and the number of registered users stay visible for groups the user has no managing rights for
-     * @return A list of tutorial groups for the given course with the transient properties set for the given user.
+     * @return the tutorial groups of the course, ordered by title
      */
-    public Set<TutorialGroup> findAllForCourse(@NonNull Course course, @NonNull User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
+    public List<TutorialGroupSummaryDTO> findAllForCourse(@NonNull Course course, @NonNull User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
         Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllForCourseOverview(course.getId());
         var registrationsByGroup = tutorialGroupRegistrationRepository.findRegistrationSummariesForCourse(course.getId(), user.getId()).stream()
                 .collect(Collectors.toMap(TutorialGroupRegistrationSummary::groupId, Function.identity()));
-        for (TutorialGroup group : tutorialGroups) {
-            var registrations = registrationsByGroup.get(group.getId());
-            int count = registrations == null ? 0 : Math.toIntExact(registrations.registrationCount());
-            group.setNumberOfRegisteredUsers(count);
-            group.setIsUserRegistered(registrations != null && registrations.viewerRegistered());
-            group.setCapacityReached(group.getCapacity() != null && count >= group.getCapacity());
-        }
-        return prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, revealStaffOverview);
-    }
-
-    private Set<TutorialGroup> prepareGroupsForUser(Set<TutorialGroup> tutorialGroups, Course course, User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
-        tutorialGroups.forEach(tutorialGroup -> this.setTransientPropertiesForUser(user, tutorialGroup));
         // The flag only tells the requesting user which groups they teach, which the student view shows as their own groups. It is kept there for a user who
         // still is a tutor of the course, but not for one whose tutor role was revoked while the group is still assigned to them.
         boolean keepTutorFlag = revealStaffOverview || userRepository.isAtLeastTeachingAssistantInCourse(user.getLogin(), course.getId());
-        tutorialGroups.forEach(tutorialGroup -> {
-            if (!keepTutorFlag) {
-                tutorialGroup.setIsUserTutor(false);
-            }
-            if (!revealStaffOverview || !this.userHasManagingRightsForTutorialGroup(tutorialGroup, user, isAdminOrInstructor)) {
-                String tutorName = tutorialGroup.getTeachingAssistantName();
-                Integer numberOfRegisteredUsers = tutorialGroup.getNumberOfRegisteredUsers();
-                tutorialGroup.hidePrivacySensitiveInformation();
-                if (revealStaffOverview) {
-                    tutorialGroup.setTeachingAssistantName(tutorName);
-                    tutorialGroup.setNumberOfRegisteredUsers(numberOfRegisteredUsers);
-                }
-            }
-        });
-        tutorialGroups.forEach(TutorialGroup::preventCircularJsonConversion);
-        return tutorialGroups;
+        return tutorialGroups.stream().map(tutorialGroup -> {
+            boolean isUserTutor = keepTutorFlag && user.equals(tutorialGroup.getTeachingAssistant());
+            boolean revealPrivateInformation = revealStaffOverview && (isAdminOrInstructor || isUserTutor);
+            return summarize(tutorialGroup, course, user, registrationsByGroup.get(tutorialGroup.getId()), isUserTutor, revealStaffOverview, revealPrivateInformation);
+        }).toList();
+    }
+
+    private TutorialGroupSummaryDTO summarize(TutorialGroup tutorialGroup, Course course, User user, @Nullable TutorialGroupRegistrationSummary registrations, boolean isUserTutor,
+            boolean revealStaffOverview, boolean revealPrivateInformation) {
+        int numberOfRegisteredUsers = registrations == null ? 0 : Math.toIntExact(registrations.registrationCount());
+        boolean isUserRegistered = registrations != null && registrations.viewerRegistered();
+        // Everybody may see whether the group is full, because students filter on it. The exact number of registrations is only for the staff.
+        boolean capacityReached = tutorialGroup.getCapacity() != null && numberOfRegisteredUsers >= tutorialGroup.getCapacity();
+        User tutor = tutorialGroup.getTeachingAssistant();
+        Channel channel = tutorialGroup.getTutorialGroupChannel();
+        Double averageAttendance = getAverageAttendance(tutorialGroup.getTutorialGroupSessions());
+
+        return new TutorialGroupSummaryDTO(tutorialGroup.getId(), tutorialGroup.getTitle(), tutorialGroup.getCapacity(), tutorialGroup.getCampus(), tutorialGroup.getLanguage(),
+                tutorialGroup.getAdditionalInformation(), tutorialGroup.getIsOnline(), TutorialGroupSummaryScheduleDTO.from(tutorialGroup.getTutorialGroupSchedule()), null,
+                channel == null ? null : conversationDTOService.convertChannelToDTO(user, channel), isUserRegistered, isUserTutor,
+                revealStaffOverview ? numberOfRegisteredUsers : null, capacityReached, revealStaffOverview && tutor != null ? tutor.getName() : null,
+                revealPrivateInformation && tutor != null ? tutor.getId() : null, revealPrivateInformation && tutor != null ? tutor.getImageUrl() : null,
+                revealPrivateInformation ? course.getTitle() : null, TutorialGroupSummarySessionDTO.from(getNextSession(tutorialGroup.getTutorialGroupSessions())),
+                averageAttendance, TutorialGroupAttendance.percentage(averageAttendance, tutorialGroup.getCapacity()));
     }
 
     /**
@@ -620,27 +549,6 @@ public class TutorialGroupService {
         return TutorialGroupDetailDataDTO.from(rawGroupDTO, sessionDTOs, tutorChatId, averageAttendance);
     }
 
-    /**
-     * Determines if a user has managing rights for the tutorial group (e.g. see private information about a tutorial group such as the list of registered students)
-     *
-     * @param tutorialGroup       the tutorial group for which to check permission
-     * @param user                the user for which to check permission
-     * @param isAdminOrInstructor whether the instructor of the course of the tutorial group or is admin
-     * @return true if the user is allowed, false otherwise
-     */
-    public boolean userHasManagingRightsForTutorialGroup(@NonNull TutorialGroup tutorialGroup, @NonNull User user, boolean isAdminOrInstructor) {
-        if (isAdminOrInstructor) {
-            return true;
-        }
-        var persistenceUtil = getPersistenceUtil();
-        var tutorialGroupToCheck = tutorialGroup;
-        var teachingAssistantInitialized = persistenceUtil.isLoaded(tutorialGroup, TutorialGroup_.TEACHING_ASSISTANT);
-        if (!teachingAssistantInitialized || tutorialGroupToCheck.getTeachingAssistant() == null) {
-            tutorialGroupToCheck = tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroupToCheck.getId());
-        }
-        return (tutorialGroupToCheck.getTeachingAssistant() != null && tutorialGroupToCheck.getTeachingAssistant().equals(user));
-    }
-
     private Optional<User> findStudent(String login, long courseId) {
         return userRepository.findStudentByLoginAndCourseId(login, courseId);
     }
@@ -648,17 +556,13 @@ public class TutorialGroupService {
     /**
      * Exports tutorial groups for a specific course to a CSV file.
      *
-     * @param course              the course for which the tutorial groups should be exported
-     * @param user                the user performing the export operation
-     * @param isAdminOrInstructor whether the instructor of the course or is admin
-     * @param fields              the list of fields to include in the CSV export
+     * @param course the course for which the tutorial groups should be exported
+     * @param fields the list of fields to include in the CSV export
      * @return a String containing the CSV data
      * @throws IOException if an I/O error occurs
      */
-    public String exportTutorialGroupsToCSV(Course course, User user, boolean isAdminOrInstructor, List<String> fields) throws IOException {
-        // CSV can include the individual students, subject to the same visibility rules as the overview.
+    public String exportTutorialGroupsToCSV(Course course, List<String> fields) throws IOException {
         Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(course.getId());
-        prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, isAdminOrInstructor);
 
         StringWriter out = new StringWriter();
 

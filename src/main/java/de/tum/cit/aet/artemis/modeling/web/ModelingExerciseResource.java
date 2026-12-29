@@ -30,8 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -67,6 +67,7 @@ import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -90,9 +91,7 @@ import de.tum.cit.aet.artemis.modeling.service.ModelingExerciseImportService;
 import de.tum.cit.aet.artemis.modeling.service.ModelingExerciseService;
 import de.tum.cit.aet.artemis.modeling.service.ModelingExerciseWithSubmissionsExportService;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationScheduleService;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -250,22 +249,20 @@ public class ModelingExerciseResource {
         // After the role check, so that a caller who may not create exercises is not told what the dates should be.
         AgentDraftRules.requireDraftDatesForCreate(createModelingExerciseDTO.releaseDate(), createModelingExerciseDTO.startDate());
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(modelingExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(createModelingExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
         var competencyLinks = competencyExerciseLinkService.extractCompetencyLinksForCreation(modelingExercise);
         ModelingExercise savedExercise = modelingExerciseRepository.save(modelingExercise);
         // The configurations hold the key to their exercise, so their permanent rows are created right after the exercise
         // exists: nothing that can fail in between may leave an exercise without them.
-        exerciseConfigurationService.initialize(savedExercise, modelingExercise.getTeamAssignmentConfig(), modelingExercise.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initialize(savedExercise, createModelingExerciseDTO.settings());
         if (!competencyLinks.isEmpty()) {
-            ModelingExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
             savedExercise = modelingExerciseRepository.save(savedExercise);
-            exerciseConfigurationService.carryOver(firstSave, savedExercise);
         }
         final ModelingExercise result = savedExercise;
 
-        channelService.createExerciseChannel(result, Optional.ofNullable(modelingExercise.getChannelName()));
+        channelService.createExerciseChannel(result, Optional.ofNullable(createModelingExerciseDTO.channelName()));
         groupNotificationScheduleService.checkNotificationsForNewExerciseAsync(modelingExercise);
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(result));
 
@@ -274,7 +271,8 @@ public class ModelingExerciseResource {
         // Guarantee exam.course is initialized before mapping: a second save() above (competency links) would
         // otherwise merge result into a detached instance whose exerciseGroup can come back an uninitialized proxy.
         ensureExamCourseInitialized(result);
-        return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + result.getId())).body(ModelingExerciseResponseDTO.of(result));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(result).withChannelName(createModelingExerciseDTO.channelName());
+        return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + result.getId())).body(ModelingExerciseResponseDTO.of(result, storedSettings));
     }
 
     /**
@@ -365,15 +363,15 @@ public class ModelingExerciseResource {
         exerciseService.checkForConversionBetweenExamAndCourseExercise(updatedExercise, originalExercise, ENTITY_NAME);
 
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updatedExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateModelingExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        channelService.updateExerciseChannel(originalExercise, updatedExercise);
+        channelService.updateExerciseChannel(originalExercise.getId(), updateModelingExerciseDTO.channelName());
 
         ModelingExercise persistedExercise = modelingExerciseRepository.save(updatedExercise);
-        // Team mode and its configuration are fixed at creation, so an update only reports the stored configuration and
-        // adds the default row an incomplete creation left out. The plagiarism detection configuration is stored when the update carried one and read otherwise.
-        teamAssignmentConfigRepository.applyTo(persistedExercise, null);
-        plagiarismDetectionConfigRepository.applyTo(persistedExercise, updatedExercise.getPlagiarismDetectionConfig());
+        // Team mode and its configuration are fixed at creation, so an update only adds the default row an incomplete creation
+        // left out. The plagiarism detection configuration is stored when the update carried one and kept otherwise.
+        teamAssignmentConfigRepository.ensureExistsFor(persistedExercise.getId());
+        plagiarismDetectionConfigRepository.applyTo(persistedExercise.getId(), updateModelingExerciseDTO.plagiarismDetectionConfig());
 
         exerciseService.logUpdate(updatedExercise, updatedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
@@ -390,7 +388,7 @@ public class ModelingExerciseResource {
         // Guarantee exam.course is initialized before mapping: save() merges the detached originalExercise, and merge
         // can resolve the non-cascaded exerciseGroup association to an uninitialized proxy.
         ensureExamCourseInitialized(persistedExercise);
-        return ResponseEntity.ok(ModelingExerciseResponseDTO.of(persistedExercise));
+        return ResponseEntity.ok(ModelingExerciseResponseDTO.of(persistedExercise, exerciseConfigurationService.loadConfigurations(persistedExercise)));
     }
 
     /**
@@ -425,21 +423,13 @@ public class ModelingExerciseResource {
         log.debug("REST request to get ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(exerciseId);
         AgentDraftRules.rejectExamExercise(modelingExercise.isExamExercise());
-        // The response reports the team assignment and the plagiarism detection configuration, which an exercise does not
-        // carry by itself.
-        teamAssignmentConfigRepository.attachTo(modelingExercise);
-        plagiarismDetectionConfigRepository.attachTo(modelingExercise);
+        // The response reports these settings, which an exercise does not carry by itself.
+        String channelName = modelingExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exerciseId) : null;
+        ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(modelingExercise).withChannelName(channelName);
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         modelingExercise.setGradingCriteria(gradingCriteria);
 
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, modelingExercise);
-
-        if (modelingExercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(modelingExercise.getId());
-            if (channelName != null) {
-                modelingExercise.setChannelName(channelName);
-            }
-        }
+        boolean gradingInstructionFeedbackUsed = exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria);
 
         // The edit form locks its timeline pickers when the exercise belongs to a variant group, so the response has to
         // carry the group. Resolved by exercise id rather than fetch-joined: a sixth path on the entity graph above
@@ -448,7 +438,7 @@ public class ModelingExerciseResource {
 
         // Guarantee exam.course is initialized before mapping, deterministically.
         ensureExamCourseInitialized(modelingExercise);
-        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.of(modelingExercise));
+        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.ofForManagement(modelingExercise, settings, gradingInstructionFeedbackUsed));
     }
 
     /**
@@ -513,13 +503,15 @@ public class ModelingExerciseResource {
         // validates general settings: points, dates
         importedExercise.validateGeneralSettings();
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(importedExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(importExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        final var newModelingExercise = modelingExerciseImportService.importModelingExercise(importedExercise, originalModelingExercise);
+        final var newModelingExercise = modelingExerciseImportService.importModelingExercise(importedExercise, originalModelingExercise, importExerciseDTO.settings());
         modelingExerciseRepository.save(newModelingExercise);
         exerciseVersionService.createExerciseVersion(newModelingExercise, user);
 
-        return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + newModelingExercise.getId())).body(ModelingExerciseResponseDTO.of(newModelingExercise));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(newModelingExercise).withChannelName(importExerciseDTO.channelName());
+        return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + newModelingExercise.getId()))
+                .body(ModelingExerciseResponseDTO.of(newModelingExercise, storedSettings));
     }
 
     /**
@@ -590,14 +582,14 @@ public class ModelingExerciseResource {
         var user = userRepository.getUserWithAuthorities();
         // Apply DTO changes BEFORE re-evaluation so that updated grading criteria take effect.
         ModelingExercise exerciseForReevaluation = update(updateModelingExerciseDTO, existingExercise);
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exerciseForReevaluation, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateModelingExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        List<Result> failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateModelingExercise() to avoid double side effects.
         ModelingExercise savedExercise = modelingExerciseRepository.save(exerciseForReevaluation);
-        teamAssignmentConfigRepository.applyTo(savedExercise, null);
-        plagiarismDetectionConfigRepository.applyTo(savedExercise, exerciseForReevaluation.getPlagiarismDetectionConfig());
+        teamAssignmentConfigRepository.ensureExistsFor(savedExercise.getId());
+        plagiarismDetectionConfigRepository.applyTo(savedExercise.getId(), updateModelingExerciseDTO.plagiarismDetectionConfig());
 
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
@@ -608,10 +600,12 @@ public class ModelingExerciseResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can
         // resolve the non-cascaded exerciseGroup association to an uninitialized proxy.
         ensureExamCourseInitialized(savedExercise);
-        return ResponseEntity.ok(ModelingExerciseResponseDTO.of(savedExercise));
+        return ResponseEntity.ok(ModelingExerciseResponseDTO.of(savedExercise, exerciseConfigurationService.loadConfigurations(savedExercise)));
     }
 
     /**
@@ -688,10 +682,6 @@ public class ModelingExerciseResource {
         // This allows partial updates without requiring all boolean fields
         updateModelingExerciseDTO.applyAssessmentFlagsTo(exercise);
         exercise.setGradingInstructions(updateModelingExerciseDTO.gradingInstructions());
-        if (updateModelingExerciseDTO.plagiarismDetectionConfig() != null) {
-            // Carried to the repository after the save, which updates the stored row of this exercise in place.
-            exercise.setPlagiarismDetectionConfig(toPlagiarismDetectionConfig(updateModelingExerciseDTO.plagiarismDetectionConfig()));
-        }
 
         // The diagram type is immutable after creation because changing it would invalidate existing submissions.
         exercise.setExampleSolutionModel(updateModelingExerciseDTO.exampleSolutionModel());
@@ -715,7 +705,6 @@ public class ModelingExerciseResource {
         exercise.setTitle(dto.title());
         exercise.setShortName(dto.shortName());
         exercise.setProblemStatement(dto.problemStatement());
-        exercise.setChannelName(dto.channelName());
         exercise.setCategories(dto.categories());
         exercise.setDifficulty(dto.difficulty());
         exercise.setMaxPoints(dto.maxPoints());
@@ -733,21 +722,7 @@ public class ModelingExerciseResource {
         exercise.setDiagramType(dto.diagramType());
         exercise.setExampleSolutionModel(dto.exampleSolutionModel());
         exercise.setExampleSolutionExplanation(dto.exampleSolutionExplanation());
-        // The create DTO does not carry the assessment type; modeling exercises were always created as MANUAL (the client
-        // model default). Set it explicitly so a new exercise is not persisted with a null assessment type.
-        exercise.setAssessmentType(AssessmentType.MANUAL);
-        // Mode and team configuration are only set at creation time (immutable afterwards). Guard against null so the
-        // entity keeps its INDIVIDUAL default when the (client) DTO omits the mode.
-        if (dto.mode() != null) {
-            exercise.setMode(dto.mode());
-        }
-        if (dto.teamAssignmentConfig() != null) {
-            exercise.setTeamAssignmentConfig(dto.teamAssignmentConfig().toEntity());
-        }
-        if (dto.plagiarismDetectionConfig() != null) {
-            exercise.setPlagiarismDetectionConfig(toPlagiarismDetectionConfig(dto.plagiarismDetectionConfig()));
-        }
-        dto.applyAssessmentFlagsTo(exercise);
+        dto.applyCreationSettingsTo(exercise);
 
         // Transfer grading criteria from the DTO
         exercise.getGradingCriteria().addAll(GradingCriteriaMapper.create(dto.gradingCriteria(), exercise));
@@ -772,7 +747,7 @@ public class ModelingExerciseResource {
     /**
      * Builds a transient {@link ModelingExercise} from the import request DTO.
      * <p>
-     * Only scalar/enum/date fields and nested config are set. The Course / ExerciseGroup referenced by id are loaded as
+     * Only scalar/enum/date fields are set. The Course / ExerciseGroup referenced by id are loaded as
      * managed entities (so the subsequent role checks have access to the configured groups) and attached to the new
      * transient exercise. No entity graph from the request is persisted.
      *
@@ -789,13 +764,6 @@ public class ModelingExerciseResource {
         exercise.setDiagramType(dto.diagramType());
         exercise.setExampleSolutionModel(dto.exampleSolutionModel());
         exercise.setExampleSolutionExplanation(dto.exampleSolutionExplanation());
-
-        if (dto.teamAssignmentConfig() != null) {
-            exercise.setTeamAssignmentConfig(dto.teamAssignmentConfig().toEntity());
-        }
-        if (dto.plagiarismDetectionConfig() != null) {
-            exercise.setPlagiarismDetectionConfig(toPlagiarismDetectionConfig(dto.plagiarismDetectionConfig()));
-        }
 
         ExerciseImportService.applyImportReferences(dto, exercise, courseRepository, exerciseGroupApi, ENTITY_NAME);
         return exercise;
@@ -818,18 +786,5 @@ public class ModelingExerciseResource {
                     .findByIdElseThrow(exercise.getExerciseGroup().getId());
             exercise.setExerciseGroup(exerciseGroup);
         }
-    }
-
-    private static PlagiarismDetectionConfig toPlagiarismDetectionConfig(PlagiarismDetectionConfigDTO dto) {
-        // Deliberately id-less: create and import must always produce a fresh row, and update re-attaches the
-        // exercise's own stored config id at the call site — a client-sent id is never trusted.
-        PlagiarismDetectionConfig config = new PlagiarismDetectionConfig();
-        config.setContinuousPlagiarismControlEnabled(dto.continuousPlagiarismControlEnabled());
-        config.setContinuousPlagiarismControlPostDueDateChecksEnabled(dto.continuousPlagiarismControlPostDueDateChecksEnabled());
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(dto.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod());
-        config.setSimilarityThreshold(dto.similarityThreshold());
-        config.setMinimumScore(dto.minimumScore());
-        config.setMinimumSize(dto.minimumSize());
-        return config;
     }
 }

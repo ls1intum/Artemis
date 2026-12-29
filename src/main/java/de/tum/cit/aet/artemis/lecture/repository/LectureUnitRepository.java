@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitAccessDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCombinedStatusDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
@@ -393,4 +394,16 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             WHERE u.id = :unitId
             """)
     Optional<LectureUnitAccessDTO> findCompletionAccess(long unitId, String login);
+
+    @Query("""
+            SELECT u.id, COALESCE(s.phase, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.IDLE), COALESCE(s.retryCount, 0), s.startedAt, s.errorKey,
+                   t.transcriptionStatus, s.currentStage, s.stageProgress, s.stageTotal, s.lastHeartbeatAt
+            FROM AttachmentVideoUnit u
+                LEFT JOIN LectureUnitProcessingState s ON s.lectureUnit.id = u.id
+                LEFT JOIN LectureTranscription t ON t.lectureUnit.id = u.id
+            WHERE u.lecture.id = :lectureId
+            ORDER BY u.lectureUnitOrder
+            """)
+    List<LectureUnitCombinedStatusDTO> findCombinedStatuses(long lectureId);
+
 }

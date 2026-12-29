@@ -10,13 +10,13 @@ import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsisVertical';
 import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
 import { faFlask } from '@fortawesome/free-solid-svg-icons/faFlask';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faHistory } from '@fortawesome/free-solid-svg-icons/faHistory';
 import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
-import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { faUserCheck } from '@fortawesome/free-solid-svg-icons/faUserCheck';
@@ -30,6 +30,7 @@ import {
     MODULE_FEATURE_DEIMOS,
     MODULE_FEATURE_METIS,
     MODULE_FEATURE_PLAGIARISM,
+    MODULE_FEATURE_SANDBOX,
     MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION,
     PROFILE_JENKINS,
     PROFILE_LOCALCI,
@@ -42,6 +43,7 @@ import { ExerciseMode, ExerciseType, IncludedInOverallScore, getExerciseCompeten
 import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exercise-detail-statistic/exercise-detail-statistics.component';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
 import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
 import { ProgrammingExerciseResetButtonDirective } from 'app/programming/manage/reset/button/programming-exercise-reset-button.directive';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -182,6 +184,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     protected readonly faWrench = faWrench;
     protected readonly faPencilAlt = faPencilAlt;
     protected readonly faFileSignature = faFileSignature;
+    protected readonly faShieldHalved = faShieldHalved;
     protected readonly faListAlt = faListAlt;
     protected readonly faChartBar = faChartBar;
     protected readonly faGraduationCap = faGraduationCap;
@@ -193,7 +196,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     protected readonly faFileExport = faFileExport;
     protected readonly faFlask = faFlask;
     protected readonly faMagnifyingGlass = faMagnifyingGlass;
-    protected readonly faShieldHalved = faShieldHalved;
     protected readonly programmingFeatureEnabled = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.ProgrammingExercises), { initialValue: false });
     protected readonly exportsEnabled = toSignal(this.featureToggleService.getFeatureTogglesActive([FeatureToggle.ProgrammingExercises, FeatureToggle.Exports]), {
         initialValue: false,
@@ -237,6 +239,9 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly isBuildPlanEditable = signal(false);
 
     readonly plagiarismCheckSupported = signal(false); // default value
+
+    private readonly sandboxModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX);
+    protected readonly hasSecurityPolicies = computed(() => this.sandboxModuleEnabled && supportsSandbox(this.programmingExercise()));
 
     protected readonly supportsMetis = computed(() => {
         const exercise = this.programmingExercise();

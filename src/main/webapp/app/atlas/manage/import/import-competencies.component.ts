@@ -18,8 +18,8 @@ export class ImportCompetenciesComponent extends ImportCourseCompetenciesCompone
 
     onSubmit() {
         this.competencyService.importBulk(this.selectedCourseCompetencies(), this.courseId, this.importRelations).subscribe({
-            next: (res) => {
-                this.alertService.success('artemisApp.competency.import.success', { numCompetencies: res.body?.length ?? 0 });
+            next: (imported) => {
+                this.alertService.success('artemisApp.competency.import.success', { numCompetencies: imported.length });
                 this.isSubmitted = true;
                 void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
             },

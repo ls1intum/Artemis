@@ -31,22 +31,13 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -54,19 +45,16 @@ import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.core.domain.Parent;
-import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
@@ -78,18 +66,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "E")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type", visible = true)
-// Annotation necessary to distinguish between concrete implementations of Exercise when deserializing from JSON
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = ProgrammingExercise.class, name = "programming"),
-    @JsonSubTypes.Type(value = ModelingExercise.class, name = "modeling"),
-    @JsonSubTypes.Type(value = QuizExercise.class, name = "quiz"),
-    @JsonSubTypes.Type(value = TextExercise.class, name = "text"),
-    @JsonSubTypes.Type(value = FileUploadExercise.class, name = "file-upload")
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class Exercise extends BaseExercise implements LearningObject {
 
     /** Creation is known for new content; older undated content deliberately stays unknown. */
@@ -110,7 +86,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     private String gradingInstructions;
 
     @OneToMany(mappedBy = "exercise", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties("exercise")
     private Set<CompetencyExerciseLink> competencyLinks = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.LAZY)
@@ -118,15 +93,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @Column(name = "categories")
     private Set<String> categories = new HashSet<>();
 
-    // Not mapped: the team assignment configuration holds the key to its exercise and nothing ever fills this slot by
-    // itself, so reading an exercise never reads the configuration. Attach it with TeamAssignmentConfigRepository.attachTo
-    // where a flow needs it; an empty slot reads as "no team assignment configuration".
-    @Transient
-    @JsonIgnoreProperties("exercise")
-    private TeamAssignmentConfig teamAssignmentConfig;
-
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("exercise")
     private Set<Team> teams = new HashSet<>();
 
     @Nullable
@@ -147,100 +114,23 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "exercise_variant_group_id")
-    @JsonIgnoreProperties("exercises")
     private ExerciseVariantGroup exerciseVariantGroup;
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sortOrder ASC, id ASC")
-    @JsonIgnoreProperties(value = "exercise", allowSetters = true)
     private Set<GradingCriterion> gradingCriteria = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("exercise")
     private Set<StudentParticipation> studentParticipations = new HashSet<>();
 
     @OneToMany(mappedBy = "assessedExercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("assessedExercise")
     private Set<TutorParticipation> tutorParticipations = new HashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("exercise")
-    private Set<ExampleSubmission> exampleSubmissions = new HashSet<>();
+    private Set<ExampleParticipation> exampleParticipations = new HashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIncludeProperties({ "id" })
     private Set<PlagiarismCase> plagiarismCases = new HashSet<>();
-
-    // Not mapped: the plagiarism detection configuration holds the key to its exercise and nothing ever fills this slot by
-    // itself, so reading an exercise never reads the configuration. Attach it with PlagiarismDetectionConfigRepository.attachTo
-    // where a flow needs it; an empty slot reads as "no plagiarism detection configuration".
-    @Transient
-    @JsonIgnoreProperties("exercise")
-    private PlagiarismDetectionConfig plagiarismDetectionConfig;
-
-    // NOTE: Helpers variable names must be different from Getter name, so that Jackson ignores the @Transient annotation, but Hibernate still respects it
-    @Transient
-    private DueDateStat numberOfSubmissionsTransient;
-
-    @Transient
-    private DueDateStat totalNumberOfAssessmentsTransient;
-
-    @Transient
-    private DueDateStat[] numberOfAssessmentsOfCorrectionRoundsTransient;
-
-    @Transient
-    private Long numberOfComplaintsTransient;
-
-    @Transient
-    private Long numberOfOpenComplaintsTransient;
-
-    @Transient
-    private Long numberOfMoreFeedbackRequestsTransient;
-
-    @Transient
-    private Long numberOfOpenMoreFeedbackRequestsTransient;
-
-    @Transient
-    private Long studentAssignedTeamIdTransient; // id of the team that the logged-in user is assigned to (only relevant if team mode is enabled)
-
-    @Transient
-    private boolean studentAssignedTeamIdComputedTransient = false; // set to true if studentAssignedTeamIdTransient was computed for the exercise
-
-    @Transient
-    private Long numberOfParticipationsTransient; // used for instructor exam checklist
-
-    @Transient
-    private Boolean testRunParticipationsExistTransient;
-
-    @Transient
-    private boolean isGradingInstructionFeedbackUsedTransient = false;
-
-    @Transient
-    private Double averageRatingTransient;
-
-    @Transient
-    private Long numberOfRatingsTransient;
-
-    /**
-     * Used for receiving the value from client.
-     */
-    @Transient
-    private String channelNameTransient;
-
-    /**
-     * Only set for exam exercises on the assessment dashboard: the moment the exam is over for every student, i.e. the
-     * latest individual exam end date plus the grace period. Lets the client explain why assessment is not possible yet.
-     */
-    @Transient
-    private ZonedDateTime latestExamEndDateTransient;
-
-    /**
-     * Only set for exam exercises on the assessment dashboard: the moment from which on tutors can start assessing.
-     * Equals {@link #latestExamEndDateTransient}, except for programming exercises, which additionally wait for the
-     * tests to run once more on the final submissions.
-     */
-    @Transient
-    private ZonedDateTime assessmentPossibleFromTransient;
 
     @Override
     public Optional<ZonedDateTime> getCompletionDate(User user) {
@@ -269,24 +159,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     public void setGradingInstructions(String gradingInstructions) {
         this.gradingInstructions = gradingInstructions;
-    }
-
-    public TeamAssignmentConfig getTeamAssignmentConfig() {
-        return isTeamMode() ? teamAssignmentConfig : null;
-    }
-
-    /**
-     * The stored team settings whatever the mode: an individual exercise keeps them for the day it is switched to team mode.
-     *
-     * @return the stored team settings
-     */
-    @JsonIgnore
-    public TeamAssignmentConfig getStoredTeamAssignmentConfig() {
-        return teamAssignmentConfig;
-    }
-
-    public void setTeamAssignmentConfig(TeamAssignmentConfig teamAssignmentConfig) {
-        this.teamAssignmentConfig = teamAssignmentConfig;
     }
 
     public Set<Team> getTeams() {
@@ -319,21 +191,11 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.studentParticipations = studentParticipations;
     }
 
-    public Boolean getTestRunParticipationsExist() {
-        return testRunParticipationsExistTransient;
-    }
-
-    public void setTestRunParticipationsExist(Boolean testRunParticipationsExistTransient) {
-        this.testRunParticipationsExistTransient = testRunParticipationsExistTransient;
-    }
-
     /**
-     * This method exists for serialization. The utility method getCourseViaExerciseGroupOrCourseMember should be used
-     * to get a course for the exercise.
+     * Null for an exam exercise. Use {@link #getCourseViaExerciseGroupOrCourseMember()} to get the course of any exercise.
      *
      * @return the course class member
      */
-    @JsonProperty
     protected Course getCourse() {
         return course;
     }
@@ -347,7 +209,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.course = course;
     }
 
-    @JsonIgnore
     public boolean isCourseExercise() {
         return this.course != null;
     }
@@ -387,13 +248,11 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         exerciseVariantGroup = null;
     }
 
-    @JsonIgnore
     @Override
     public boolean isExamExercise() {
         return this.exerciseGroup != null;
     }
 
-    @JsonIgnore
     public boolean isPracticeExamExercise() {
         return isExamExercise() && !this.getExam().getExamMode().isReal();
     }
@@ -405,10 +264,9 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * @return Course of the exercise, or null when it cannot be resolved from a masked exam graph
      */
     @Nullable
-    @JsonIgnore
     public Course getCourseViaExerciseGroupOrCourseMember() {
         if (isExamExercise()) {
-            // Student-facing exam payloads mask the exam out (exerciseGroup.setExam(null)) before serialization, so the
+            // Student-facing exam payloads mask the exam out (exerciseGroup.setExam(null)), so the
             // exam (and therefore its course) can be null here. Guard against the resulting NullPointerException by
             // returning null instead of dereferencing a masked graph; callers that derive a course from an exam exercise
             // on a masked graph must tolerate a null course (they cannot resolve one anyway).
@@ -425,7 +283,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      *
      * @return Course of the exercise, never null
      */
-    @JsonIgnore
     public Course getCourseViaExerciseGroupOrCourseMemberElseThrow() {
         Course course = getCourseViaExerciseGroupOrCourseMember();
         if (course == null) {
@@ -440,7 +297,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * @return exam, to which the exercise belongs
      */
     @Nullable
-    @JsonIgnore
     public Exam getExam() {
         if (isExamExercise()) {
             return this.getExerciseGroup().getExam();
@@ -454,7 +310,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * @return the exam of the exercise
      * @throws IllegalStateException if the exercise has no accessible exam
      */
-    @JsonIgnore
     public Exam getExamElseThrow() {
         Exam exam = getExam();
         if (exam == null) {
@@ -463,23 +318,12 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         return exam;
     }
 
-    public Set<ExampleSubmission> getExampleSubmissions() {
-        return exampleSubmissions;
+    public Set<ExampleParticipation> getExampleParticipations() {
+        return exampleParticipations;
     }
 
-    public Exercise addExampleSubmission(ExampleSubmission exampleSubmission) {
-        this.exampleSubmissions.add(exampleSubmission);
-        exampleSubmission.setExercise(this);
-        return this;
-    }
-
-    public void removeExampleSubmission(ExampleSubmission exampleSubmission) {
-        this.exampleSubmissions.remove(exampleSubmission);
-        exampleSubmission.setExercise(null);
-    }
-
-    public void setExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        this.exampleSubmissions = exampleSubmissions;
+    public void setExampleParticipations(Set<ExampleParticipation> exampleParticipations) {
+        this.exampleParticipations = exampleParticipations;
     }
 
     public Set<PlagiarismCase> getPlagiarismCases() {
@@ -490,14 +334,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.plagiarismCases = plagiarismCases;
     }
 
-    public PlagiarismDetectionConfig getPlagiarismDetectionConfig() {
-        return plagiarismDetectionConfig;
-    }
-
-    public void setPlagiarismDetectionConfig(PlagiarismDetectionConfig plagiarismDetectionConfig) {
-        this.plagiarismDetectionConfig = plagiarismDetectionConfig;
-    }
-
     @Override
     public Set<CompetencyExerciseLink> getCompetencyLinks() {
         return competencyLinks;
@@ -505,14 +341,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     public void setCompetencyLinks(Set<CompetencyExerciseLink> competencyLinks) {
         this.competencyLinks = competencyLinks;
-    }
-
-    public Long getNumberOfParticipations() {
-        return numberOfParticipationsTransient;
-    }
-
-    public void setNumberOfParticipations(Long numberOfParticipationsTransient) {
-        this.numberOfParticipationsTransient = numberOfParticipationsTransient;
     }
 
     /**
@@ -597,139 +425,14 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.tutorParticipations = tutorParticipations;
     }
 
-    public DueDateStat getNumberOfSubmissions() {
-        return numberOfSubmissionsTransient;
-    }
-
-    public void setNumberOfSubmissions(DueDateStat numberOfSubmissions) {
-        this.numberOfSubmissionsTransient = numberOfSubmissions;
-    }
-
-    public DueDateStat getTotalNumberOfAssessments() {
-        return totalNumberOfAssessmentsTransient;
-    }
-
-    public void setTotalNumberOfAssessments(DueDateStat totalNumberOfAssessments) {
-        this.totalNumberOfAssessmentsTransient = totalNumberOfAssessments;
-    }
-
-    public DueDateStat[] getNumberOfAssessmentsOfCorrectionRounds() {
-        return numberOfAssessmentsOfCorrectionRoundsTransient;
-    }
-
-    public void setNumberOfAssessmentsOfCorrectionRounds(DueDateStat[] numberOfAssessmentsOfCorrectionRoundsTransient) {
-        this.numberOfAssessmentsOfCorrectionRoundsTransient = numberOfAssessmentsOfCorrectionRoundsTransient;
-    }
-
-    public Long getNumberOfComplaints() {
-        return numberOfComplaintsTransient;
-    }
-
-    public void setNumberOfComplaints(Long numberOfComplaints) {
-        this.numberOfComplaintsTransient = numberOfComplaints;
-    }
-
-    public Long getNumberOfOpenComplaints() {
-        return numberOfOpenComplaintsTransient;
-    }
-
-    public void setNumberOfOpenComplaints(Long numberOfOpenComplaintsTransient) {
-        this.numberOfOpenComplaintsTransient = numberOfOpenComplaintsTransient;
-    }
-
-    public Long getNumberOfMoreFeedbackRequests() {
-        return numberOfMoreFeedbackRequestsTransient;
-    }
-
-    public void setNumberOfMoreFeedbackRequests(Long numberOfMoreFeedbackRequests) {
-        this.numberOfMoreFeedbackRequestsTransient = numberOfMoreFeedbackRequests;
-    }
-
-    public Long getNumberOfOpenMoreFeedbackRequests() {
-        return numberOfOpenMoreFeedbackRequestsTransient;
-    }
-
-    public void setNumberOfOpenMoreFeedbackRequests(Long numberOfOpenMoreFeedbackRequests) {
-        this.numberOfOpenMoreFeedbackRequestsTransient = numberOfOpenMoreFeedbackRequests;
-    }
-
     /**
      * Checks whether the exercise is released
      *
      * @return true if the exercise is released (i.e. now is after the release date or the release date is null), false otherwise
      */
-    @JsonIgnore
     public boolean isReleased() {
         ZonedDateTime releaseDate = getParticipationStartDate();
         return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
-    }
-
-    public Long getStudentAssignedTeamId() {
-        return studentAssignedTeamIdTransient;
-    }
-
-    public void setStudentAssignedTeamId(Long studentAssignedTeamIdTransient) {
-        this.studentAssignedTeamIdTransient = studentAssignedTeamIdTransient;
-    }
-
-    // TODO: do we really need this information in all places in the client? I doubt this, we should probably JsonIgnore this in most cases
-    public boolean isStudentAssignedTeamIdComputed() {
-        return studentAssignedTeamIdComputedTransient;
-    }
-
-    public void setStudentAssignedTeamIdComputed(boolean studentAssignedTeamIdComputedTransient) {
-        this.studentAssignedTeamIdComputedTransient = studentAssignedTeamIdComputedTransient;
-    }
-
-    // TODO: do we really need this information in all places in the client? I doubt this, we should probably JsonIgnore this in most cases
-    public boolean isGradingInstructionFeedbackUsed() {
-        return isGradingInstructionFeedbackUsedTransient;
-    }
-
-    public void setGradingInstructionFeedbackUsed(boolean isGradingInstructionFeedbackUsedTransient) {
-        this.isGradingInstructionFeedbackUsedTransient = isGradingInstructionFeedbackUsedTransient;
-    }
-
-    public Double getAverageRating() {
-        return averageRatingTransient;
-    }
-
-    public void setAverageRating(Double averageRating) {
-        this.averageRatingTransient = averageRating;
-    }
-
-    public Long getNumberOfRatings() {
-        return numberOfRatingsTransient;
-    }
-
-    public void setNumberOfRatings(Long numberOfRatings) {
-        this.numberOfRatingsTransient = numberOfRatings;
-    }
-
-    public String getChannelName() {
-        return channelNameTransient;
-    }
-
-    public void setChannelName(String channelNameTransient) {
-        this.channelNameTransient = channelNameTransient;
-    }
-
-    @Nullable
-    public ZonedDateTime getLatestExamEndDate() {
-        return latestExamEndDateTransient;
-    }
-
-    public void setLatestExamEndDate(@Nullable ZonedDateTime latestExamEndDateTransient) {
-        this.latestExamEndDateTransient = latestExamEndDateTransient;
-    }
-
-    @Nullable
-    public ZonedDateTime getAssessmentPossibleFrom() {
-        return assessmentPossibleFromTransient;
-    }
-
-    public void setAssessmentPossibleFrom(@Nullable ZonedDateTime assessmentPossibleFromTransient) {
-        this.assessmentPossibleFromTransient = assessmentPossibleFromTransient;
     }
 
     @Nullable
@@ -750,25 +453,12 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     }
 
     /**
-     * Checks whether Athena formative feedback requests are enabled for this exercise's course.
-     *
-     * @return true if the course has Athena formative feedback enabled, false otherwise
-     */
-    @JsonIgnore
-    public boolean getAllowFeedbackRequests() {
-        var course = getCourseViaExerciseGroupOrCourseMember();
-        var athenaConfig = course == null ? null : course.getAthenaConfig();
-        // The course carries no mapped association to its Athena configuration, so the slot is empty - and this reads as
-        // switched off - unless the flow attached it (CourseAthenaConfigRepository.attachToCourseOf).
-        return athenaConfig != null && athenaConfig.isFormativeFeedbackEnabled();
-    }
-
-    /**
      * Checks whether Athena feedback suggestions are enabled for this exercise.
      *
+     * @param athenaConfig the Athena settings of the course this exercise belongs to
      * @return true if this exercise type is Athena-supported and the course has grading feedback enabled, false otherwise
      */
-    public boolean areFeedbackSuggestionsEnabled() {
+    public boolean areFeedbackSuggestionsEnabled(CourseAthenaConfigDTO athenaConfig) {
         if (!(this instanceof TextExercise || this instanceof ProgrammingExercise || this instanceof ModelingExercise)) {
             // Athena only supports text, programming, and modeling exercises
             return false;
@@ -778,9 +468,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
             // relevant for manually assessed submissions
             return false;
         }
-        var course = getCourseViaExerciseGroupOrCourseMember();
-        var athenaConfig = course == null ? null : course.getAthenaConfig();
-        return athenaConfig != null && athenaConfig.isGradingFeedbackEnabled();
+        return athenaConfig.gradingFeedbackEnabled();
     }
 
     public Set<GradingCriterion> getGradingCriteria() {
@@ -825,7 +513,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      *
      * @return the time from which on access to the participation is allowed, for exercises that are not part of an exam, this is just the release date or start date.
      */
-    @JsonIgnore
     @Nullable
     public ZonedDateTime getParticipationStartDate() {
         if (isExamExercise()) {
@@ -841,7 +528,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      *
      * @return the number of correctionRounds
      */
-    @JsonIgnore
     public Integer getNumberOfCorrectionRounds() {
         if (isExamExercise()) {
             return getExamElseThrow().getNumberOfCorrectionRoundsInExam();
@@ -871,7 +557,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      *
      * @return true if example solution publication date is in the past, false otherwise (including null case).
      */
-    @JsonIgnore
     public boolean isExampleSolutionPublished() {
         ZonedDateTime exampleSolutionPublicationDate = this.isExamExercise() ? this.getExam().getExampleSolutionPublicationDate() : this.getExampleSolutionPublicationDate();
         return exampleSolutionPublicationDate != null && ZonedDateTime.now().isAfter(exampleSolutionPublicationDate);
@@ -930,7 +615,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * Just setting the collections to {@code null} breaks the automatic orphan removal and change detection in the database.
      */
     public void disconnectRelatedEntities() {
-        Stream.of(teams, gradingCriteria, studentParticipations, tutorParticipations, exampleSubmissions, plagiarismCases).filter(Objects::nonNull).forEach(Collection::clear);
+        Stream.of(teams, gradingCriteria, studentParticipations, tutorParticipations, exampleParticipations, plagiarismCases).filter(Objects::nonNull).forEach(Collection::clear);
     }
 
     /**
@@ -948,7 +633,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         return managedCriteria;
     }
 
-    @JsonIgnore
     public ZonedDateTime getCreatedDate() {
         return createdDate;
     }

@@ -5,8 +5,8 @@ import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTop
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
@@ -184,10 +185,7 @@ public class AutonomousTutorService {
             // auto-verified answers are implicitly approved by the system, there is no human reviewer
             answerPost.setVerifiedAt(ZonedDateTime.now());
         }
-        AnswerPost savedAnswer = answerPostRepository.save(answerPost);
-        savedAnswer.setAuthorRole(UserRole.USER);
-        savedAnswer.setIsSaved(false);
-        return savedAnswer;
+        return answerPostRepository.save(answerPost);
     }
 
     private void sendNewAnswerNotifications(AnswerPost answerPost, Post originalPost, Conversation conversation, Course course, User botUser,
@@ -244,8 +242,7 @@ public class AutonomousTutorService {
             return userRepository.findAllNotificationRecipientsInCourseForConversation(conversation.getId(), course.getId());
         }
         return conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId()).stream().map(participant -> {
-            var rolesInCourse = participant.getUser().getCourseRolesByCourseId().getOrDefault(course.getId(), EnumSet.noneOf(CourseRole.class));
-            boolean isAtLeastTutor = rolesInCourse.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT));
+            boolean isAtLeastTutor = participant.getUser().getRolesInCourse(course.getId()).stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT));
             return new ConversationNotificationRecipientSummary(participant.getUser(), participant.getIsMuted(), participant.getIsHidden(), isAtLeastTutor);
         }).collect(Collectors.toSet());
     }
@@ -256,8 +253,6 @@ public class AutonomousTutorService {
         Post broadcastPost = originalPost;
         broadcastPost.removeAnswerPost(answerPost);
         broadcastPost.addAnswerPost(answerPost);
-        broadcastPost.setIsSaved(false);
-        broadcastPost.getAnswers().forEach(answer -> answer.setIsSaved(false));
 
         // Never broadcast other unverified Iris replies alongside this answer
         broadcastPost.getAnswers().removeIf(answer -> !answer.getId().equals(answerPost.getId()) && answer.isUnverifiedIrisReply());
@@ -265,7 +260,8 @@ public class AutonomousTutorService {
         // Build a cycle-free wire payload — same reason as PostingService.broadcastForPost: sending the raw Post
         // entity over STOMP previously walked the cyclic reactions → user → User chain that fires Jackson's
         // DeserializerCache race on the receive side.
-        PostBroadcastDTO broadcastPayload = PostBroadcastDTO.from(broadcastPost, CommunicationCrudAction.UPDATE);
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(answerPost.getAuthor().getId(), UserRole.USER));
+        PostBroadcastDTO broadcastPayload = PostBroadcastDTO.from(broadcastPost, CommunicationCrudAction.UPDATE, details);
 
         // Students must not see posts of a channel whose exercise or exam is not visible to them yet.
         boolean reachesStudents = broadcastToStudents && (!(conversation instanceof Channel visibleChannel) || visibleChannel.isVisibleToStudents());

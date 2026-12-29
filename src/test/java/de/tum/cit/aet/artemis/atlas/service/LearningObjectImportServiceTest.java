@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,6 +27,8 @@ import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyWithTailRelatio
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyLectureUnitLinkTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.lecture.api.LectureImportApi;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
@@ -126,12 +128,13 @@ class LearningObjectImportServiceTest {
     }
 
     @Test
-    void importedProgrammingExerciseKeepsTheSubmissionPolicyOfItsSource() {
+    void importedProgrammingExerciseKeepsTheSubmissionPolicyAndTheSettingsOfItsSource() {
         var programmingImport = mock(ProgrammingExerciseImportService.class);
         var policies = mock(SubmissionPolicyRepository.class);
+        var configurations = mock(ExerciseConfigurationService.class);
         service = new LearningObjectImportService(exercises, programming, programmingImport, Optional.empty(), Optional.empty(), Optional.empty(), null, null,
                 Optional.of(lectures), Optional.of(units), Optional.of(unitApi), Optional.of(lectureImport), competencies, mock(ProgrammingExerciseTaskRepository.class),
-                mock(GradingCriterionRepository.class), exerciseLinks, unitLinks, mock(ExerciseConfigurationService.class), policies);
+                mock(GradingCriterionRepository.class), exerciseLinks, unitLinks, configurations, policies);
         destination.setShortName("target");
         var source = competency(1L);
         var exercise = new ProgrammingExercise();
@@ -142,19 +145,19 @@ class LearningObjectImportServiceTest {
         target.setId(3L);
         target.setShortName("new");
         var policy = new LockRepositoryPolicy();
+        var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(5L, 2, 4), new PlagiarismDetectionConfigDTO(6L, true, false, 14, 77, 33, 55), null);
         source.getExerciseLinks().add(new CompetencyExerciseLink(source, exercise, 1.0));
         when(programming.findByIdForImportElseThrow(3L)).thenReturn(exercise);
         when(programming.findByIdWithTemplateAndSolutionParticipationCategoriesAndCompetenciesElseThrow(3L)).thenReturn(target);
         when(policies.findByProgrammingExerciseId(3L)).thenReturn(policy);
-        doCallRealMethod().when(policies).attachTo(target);
+        when(configurations.loadConfigurations(target)).thenReturn(settings);
         when(exerciseLinks.save(any())).thenAnswer(call -> call.getArgument(0));
-        when(programmingImport.importProgrammingExercise(exercise, target, false, false)).thenReturn(target);
+        when(programmingImport.importProgrammingExercise(exercise, target, policy, settings, false, false)).thenReturn(target);
 
         service.importRelatedLearningObjects(List.of(source), Map.of(1L, new CompetencyWithTailRelation(competency(2L), List.of())), destination,
                 new CompetencyImportOptionsDTO(Set.of(1L), Optional.empty(), false, true, false, Optional.empty(), false));
 
-        verify(programmingImport).importProgrammingExercise(exercise, target, false, false);
-        assertThat(target.getSubmissionPolicy()).isSameAs(policy);
+        verify(programmingImport).importProgrammingExercise(exercise, target, policy, settings, false, false);
     }
 
     @Test

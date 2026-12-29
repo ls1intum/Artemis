@@ -121,7 +121,7 @@ describe('AiExperienceSettingsComponent', () => {
         createComponent();
         fixture.detectChanges();
 
-        const deleteChatSpy = vi.spyOn(irisChatHttpService, 'deleteAllSessions').mockReturnValue(of(new HttpResponse<void>({ status: 204 })));
+        const deleteChatSpy = vi.spyOn(irisChatHttpService, 'deleteAllSessions').mockReturnValue(of(undefined));
         const alertSpy = vi.spyOn(alertService, 'success');
 
         component.deleteAllIrisInteractions();

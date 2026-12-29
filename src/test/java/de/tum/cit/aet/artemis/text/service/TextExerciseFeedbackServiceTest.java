@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.assessment.repository.AthenaFeedbackRequestReposit
 import de.tum.cit.aet.artemis.assessment.web.ResultWebsocketService;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
 import de.tum.cit.aet.artemis.athena.dto.TextFeedbackDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -48,6 +49,8 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 class TextExerciseFeedbackServiceTest {
 
     private static final long PARTICIPATION_ID = 42L;
+
+    private static final CourseAthenaConfigDTO ATHENA_CONFIG = new CourseAthenaConfigDTO(false, true, 0, 0);
 
     @Mock
     private AthenaFeedbackApi athenaFeedbackApi;
@@ -97,7 +100,7 @@ class TextExerciseFeedbackServiceTest {
     void shouldSkipWhenAthenaApiIsNotPresent() {
         TextExerciseFeedbackService service = newService(Optional.empty());
 
-        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, new TextSubmission());
+        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, new TextSubmission());
 
         // Nothing should be looked up if Athena is not configured at all.
         verifyNoInteractions(participationService, resultWebsocketService, athenaFeedbackRequestRepository);
@@ -106,10 +109,10 @@ class TextExerciseFeedbackServiceTest {
     @Test
     void shouldSkipWhenSubmissionIsNotATextSubmission() throws Exception {
         TextExerciseFeedbackService service = newService(Optional.of(athenaFeedbackApi));
-        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, new ModelingSubmission());
+        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, new ModelingSubmission());
 
         verifyNoInteractions(participationService, resultWebsocketService, athenaFeedbackRequestRepository);
-        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), eq(false), any());
+        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -120,10 +123,10 @@ class TextExerciseFeedbackServiceTest {
         emptySubmission.setSubmissionDate(java.time.ZonedDateTime.now());
 
         TextExerciseFeedbackService service = newService(Optional.of(athenaFeedbackApi));
-        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, emptySubmission);
+        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, emptySubmission);
 
         verifyNoInteractions(participationService, resultWebsocketService, athenaFeedbackRequestRepository);
-        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), eq(false), any());
+        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -140,11 +143,11 @@ class TextExerciseFeedbackServiceTest {
         when(athenaFeedbackApi.submissionHasAthenaResult(submission)).thenReturn(true);
 
         TextExerciseFeedbackService service = newService(Optional.of(athenaFeedbackApi));
-        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         // Already rated by Athena → do not re-trigger to avoid duplicate results and extra Athena traffic.
         verifyNoInteractions(participationService, resultWebsocketService, athenaFeedbackRequestRepository);
-        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), eq(false), any());
+        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -157,10 +160,10 @@ class TextExerciseFeedbackServiceTest {
         when(userRepository.getUser()).thenReturn(new User());
         // Stub the Athena call so the async path can complete without network I/O. An empty list is enough to
         // exercise the success branch end-to-end without relying on feedback content.
-        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), any(TextSubmission.class), eq(false), any())).thenReturn(List.of());
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), eq(ATHENA_CONFIG), any(TextSubmission.class), eq(false), any())).thenReturn(List.of());
 
         TextExerciseFeedbackService service = newService(Optional.of(athenaFeedbackApi));
-        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         // The generation runs asynchronously via CompletableFuture.runAsync(); wait for the initial broadcast which
         // happens at the very start of generateAutomaticNonGradedFeedback.
@@ -168,7 +171,7 @@ class TextExerciseFeedbackServiceTest {
                 .untilAsserted(() -> verify(resultWebsocketService, org.mockito.Mockito.atLeastOnce()).broadcastNewResult(eq(participation), any(Result.class)));
         // And the Athena call must actually reach the stub.
         await().atMost(Duration.ofSeconds(2))
-                .untilAsserted(() -> verify(athenaFeedbackApi).getTextFeedbackSuggestions(eq(textExercise), any(TextSubmission.class), eq(false), any()));
+                .untilAsserted(() -> verify(athenaFeedbackApi).getTextFeedbackSuggestions(eq(textExercise), eq(ATHENA_CONFIG), any(TextSubmission.class), eq(false), any()));
     }
 
     @Test
@@ -176,10 +179,10 @@ class TextExerciseFeedbackServiceTest {
         TextSubmission submission = new TextSubmission();
         submission.setText("A meaningful answer");
         when(userRepository.getUser()).thenReturn(new User());
-        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), any(TextSubmission.class), eq(false), any())).thenReturn(List.of());
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), eq(ATHENA_CONFIG), any(TextSubmission.class), eq(false), any())).thenReturn(List.of());
         org.mockito.Mockito.doThrow(new IllegalStateException("Websocket unavailable")).when(resultWebsocketService).broadcastNewResult(eq(participation), any(Result.class));
 
-        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         await().atMost(Duration.ofSeconds(2))
                 .untilAsserted(() -> verify(athenaFeedbackRequestRepository).completeAthenaFeedbackRequest(any(), org.mockito.ArgumentMatchers.anyDouble(), any(), any()));
@@ -195,11 +198,11 @@ class TextExerciseFeedbackServiceTest {
         when(athenaFeedbackRequestRepository.reserveAthenaFeedbackRequest(submission))
                 .thenThrow(new de.tum.cit.aet.artemis.core.exception.BadRequestAlertException("Duplicate", "submission", "duplicate"));
 
-        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         assertThat(submission.getResults()).isEmpty();
         verifyNoInteractions(resultWebsocketService);
-        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), eq(false), any());
+        verify(athenaFeedbackApi, never()).getTextFeedbackSuggestions(any(), any(), any(), eq(false), any());
     }
 
     @ParameterizedTest
@@ -235,7 +238,7 @@ class TextExerciseFeedbackServiceTest {
             result.setId(11L);
             return result;
         });
-        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), eq(submission), eq(false), any())).thenAnswer(invocation -> {
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(eq(textExercise), eq(ATHENA_CONFIG), eq(submission), eq(false), any())).thenAnswer(invocation -> {
             athenaStarted.countDown();
             if (!releaseAthena.await(2, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Test did not release the Athena response");
@@ -256,10 +259,10 @@ class TextExerciseFeedbackServiceTest {
         TextExerciseFeedbackService service = newService(Optional.of(athenaFeedbackApi));
         try {
             if (practiceExam) {
-                service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+                service.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
             }
             else {
-                service.handleNonGradedFeedbackRequest(participation, textExercise);
+                service.handleNonGradedFeedbackRequest(participation, textExercise, ATHENA_CONFIG);
             }
             assertThat(athenaStarted.await(2, TimeUnit.SECONDS)).isTrue();
             assertThat(submission.getLatestResult()).isNotNull();
@@ -280,7 +283,7 @@ class TextExerciseFeedbackServiceTest {
         submission.setText("A useful student answer");
         User requestingUser = new User();
         when(userRepository.getUser()).thenReturn(requestingUser);
-        when(athenaFeedbackApi.getTextFeedbackSuggestions(textExercise, submission, false, requestingUser)).thenReturn(List
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(textExercise, ATHENA_CONFIG, submission, false, requestingUser)).thenReturn(List
                 .of(new TextFeedbackDTO(null, 1L, 7L, "Correct", "Useful feedback", 4.0, null, 0, 8), new TextFeedbackDTO(null, 1L, 7L, "Ignored", null, 9.0, null, null, null)));
         CountDownLatch completed = new CountDownLatch(1);
         AtomicReference<Result> completedResult = new AtomicReference<>();
@@ -293,7 +296,7 @@ class TextExerciseFeedbackServiceTest {
             return null;
         }).when(resultWebsocketService).broadcastNewResult(eq(participation), any(Result.class));
 
-        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         assertThat(completed.await(2, TimeUnit.SECONDS)).isTrue();
         Result result = completedResult.get();
@@ -325,7 +328,7 @@ class TextExerciseFeedbackServiceTest {
         when(userRepository.getUser()).thenReturn(requestingUser);
         String longDescription = "Detailed feedback. ".repeat(100);
         var longFeedbackItem = new TextFeedbackDTO(null, 1L, 7L, "Detailed", longDescription, 4.0, null, null, null);
-        when(athenaFeedbackApi.getTextFeedbackSuggestions(textExercise, submission, false, requestingUser)).thenReturn(List.of(longFeedbackItem));
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(textExercise, ATHENA_CONFIG, submission, false, requestingUser)).thenReturn(List.of(longFeedbackItem));
         CountDownLatch completed = new CountDownLatch(1);
         AtomicReference<Result> completedResult = new AtomicReference<>();
         doAnswer(invocation -> {
@@ -337,7 +340,7 @@ class TextExerciseFeedbackServiceTest {
             return null;
         }).when(resultWebsocketService).broadcastNewResult(eq(participation), any(Result.class));
 
-        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, ATHENA_CONFIG, submission);
 
         assertThat(completed.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(completedResult.get().getFeedbacks()).singleElement().satisfies(item -> {

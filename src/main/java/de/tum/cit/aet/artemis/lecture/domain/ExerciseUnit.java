@@ -1,8 +1,6 @@
 package de.tum.cit.aet.artemis.lecture.domain;
 
 import java.time.ZonedDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -11,32 +9,17 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
-import tools.jackson.databind.annotation.JsonSerialize;
-
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Entity
 @DiscriminatorValue("E")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExerciseUnit extends LectureUnit {
 
     // Note: Name, release date and competencies will always be taken from associated exercise
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "exercise_id")
     private Exercise exercise;
-
-    // Competency links are not persisted in this entity but only in the exercise itself
-    @Transient
-    @JsonSerialize
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties("lectureUnit")
-    private Set<CompetencyLectureUnitLink> competencyLinks = new HashSet<>();
 
     public Exercise getExercise() {
         return exercise;
@@ -69,19 +52,6 @@ public class ExerciseUnit extends LectureUnit {
     @Override
     public void setReleaseDate(ZonedDateTime releaseDate) {
         // Should be set in associated exercise
-    }
-
-    @Override
-    @JsonSerialize
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties("lectureUnit")
-    public Set<CompetencyLectureUnitLink> getCompetencyLinks() {
-        return competencyLinks;
-    }
-
-    @Override
-    public void setCompetencyLinks(Set<CompetencyLectureUnitLink> competencyLinks) {
-        this.competencyLinks = competencyLinks;
     }
 
     /**

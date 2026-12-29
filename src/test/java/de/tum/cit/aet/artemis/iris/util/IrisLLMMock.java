@@ -3,7 +3,7 @@ package de.tum.cit.aet.artemis.iris.util;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 
 public final class IrisLLMMock {
 
@@ -25,8 +25,8 @@ public final class IrisLLMMock {
         throw new UnsupportedOperationException("Utility class");
     }
 
-    public static List<LLMRequest> getMockLLMCosts(String pipelineId) {
-        List<LLMRequest> costs = new ArrayList<>();
+    public static List<LLMRequestDTO> getMockLLMCosts(String pipelineId) {
+        List<LLMRequestDTO> costs = new ArrayList<>();
         for (int i = 0; i < NUM_ENTRIES; i++) {
             int inputTokens = i * INPUT_TOKEN_BASE + TOKEN_OFFSET;
             int outputTokens = i * OUTPUT_TOKEN_BASE + TOKEN_OFFSET;
@@ -34,7 +34,7 @@ public final class IrisLLMMock {
             int cachedTokens = i * CACHED_TOKEN_BASE;
             int cacheWriteTokens = i * CACHE_WRITE_TOKEN_BASE;
 
-            costs.add(new LLMRequest(DEFAULT_MODEL, inputTokens, outputTokens, pipelineId, cachedTokens, cacheWriteTokens, null));
+            costs.add(new LLMRequestDTO(DEFAULT_MODEL, inputTokens, outputTokens, pipelineId, cachedTokens, cacheWriteTokens, null));
         }
         return costs;
     }

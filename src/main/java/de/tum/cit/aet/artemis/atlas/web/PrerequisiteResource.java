@@ -52,6 +52,8 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing {@link Prerequisite Prerequisite} entities.
@@ -138,9 +140,9 @@ public class PrerequisiteResource {
         var prerequisite = prerequisiteService.findPrerequisiteWithExercisesAndLectureUnitsAndProgressForUser(prerequisiteId, currentUser.getId());
         checkCourseForPrerequisite(course, prerequisite);
 
-        courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(prerequisite, currentUser);
+        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(prerequisite, currentUser);
 
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(prerequisite));
+        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(prerequisite, learningObjectStates));
     }
 
     /**
@@ -153,6 +155,7 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The prerequisite was created.")
     public ResponseEntity<CourseCompetencyResponseDTO> createPrerequisite(@PathVariable long courseId, @Valid @RequestBody CourseCompetencyRequestDTO prerequisiteRequest)
             throws URISyntaxException {
         log.debug("REST request to create Prerequisite : {}", prerequisiteRequest);
@@ -177,6 +180,7 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/bulk")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The prerequisites were created.")
     public ResponseEntity<List<CourseCompetencyResponseDTO>> createPrerequisites(@PathVariable Long courseId, @Valid @RequestBody List<CourseCompetencyRequestDTO> prerequisites)
             throws URISyntaxException {
         log.debug("REST request to create Prerequisites : {}", prerequisites);
@@ -202,6 +206,10 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import one prerequisite", description = """
+            Copies a prerequisite from another course into this one. competencyIds must hold exactly one id. The caller must be \
+            at least an editor in the course it comes from. sourceCourseId is not used.""")
+    @ApiResponse(responseCode = "201", description = "The prerequisite was imported.")
     public ResponseEntity<CourseCompetencyResponseDTO> importPrerequisite(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import a prerequisite: {}", importOptions.competencyIds());
@@ -236,6 +244,11 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import/bulk")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import several prerequisites", description = """
+            Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. Ids that no \
+            longer exist are skipped. The caller must be at least an editor in every course they come from. sourceCourseId is \
+            not used.""")
+    @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importPrerequisites(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import prerequisites: {}", importOptions.competencyIds());
@@ -274,6 +287,10 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import-all")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import all prerequisites of a course", description = """
+            Copies all prerequisites of another course into this one. sourceCourseId is required and must not be this course. \
+            The caller must be at least an editor in the source course. competencyIds is not used.""")
+    @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importAllPrerequisitesFromCourse(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to all prerequisites from course {} into course {}", importOptions.sourceCourseId(), courseId);
@@ -306,6 +323,7 @@ public class PrerequisiteResource {
     @FeatureUsage(UserFeature.STANDARDIZED_COMPETENCIES)
     @PostMapping("courses/{courseId}/prerequisites/import-standardized")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<List<CompetencyImportResponseDTO>> importStandardizedPrerequisites(@PathVariable long courseId, @RequestBody List<Long> prerequisiteIdsToImport)
             throws URISyntaxException {
         log.info("REST request to import standardized prerequisites with ids: {}", prerequisiteIdsToImport);

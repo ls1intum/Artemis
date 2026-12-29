@@ -9,8 +9,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -39,7 +37,6 @@ public class AgentToken extends DomainObject {
     @Column(name = "token_prefix", nullable = false, length = 16)
     private String tokenPrefix;
 
-    @JsonIgnore
     @Column(name = "token_hash", nullable = false, length = 64)
     private String tokenHash;
 

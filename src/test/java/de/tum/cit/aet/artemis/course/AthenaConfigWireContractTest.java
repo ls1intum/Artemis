@@ -78,8 +78,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setGradingFeedbackEnabled(true);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        course = courseUtilService.saveWithConfigurations(course);
+        course = courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         textExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(3),
                 ZonedDateTime.now().plusDays(5));

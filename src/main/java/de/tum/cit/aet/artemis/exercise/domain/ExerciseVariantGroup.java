@@ -14,10 +14,6 @@ import jakarta.persistence.Table;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -39,7 +35,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "exercise_variant_group")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExerciseVariantGroup extends ExerciseTimeline {
 
     @Column(name = "title", nullable = false)
@@ -56,14 +51,12 @@ public class ExerciseVariantGroup extends ExerciseTimeline {
      */
     @ManyToOne
     @JoinColumn(name = "course_id", nullable = false)
-    @JsonIgnore
     @Parent
     private Course course;
 
     // Ignore "course" as well to break the Course -> exerciseVariantGroups -> group -> exercises -> exercise.course cycle,
     // mirroring the guard on Course.exercises.
     @OneToMany(mappedBy = "exerciseVariantGroup", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = { "exerciseVariantGroup", "course" }, allowSetters = true)
     private Set<Exercise> exercises = new HashSet<>();
 
     public Course getCourse() {

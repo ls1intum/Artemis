@@ -31,9 +31,9 @@ import org.springframework.context.MessageSource;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -155,7 +155,7 @@ class IrisChatSessionServiceStatusUpdateTest {
             return message;
         });
 
-        var tokens = List.of(new LLMRequest("gpt-test", 10, 20, "IRIS_CHAT_TEST"));
+        var tokens = List.of(new LLMRequestDTO("gpt-test", 10, 20, "IRIS_CHAT_TEST"));
         var trace = new LLMTokenUsageTrace();
         trace.setId(200L);
         when(llmTokenUsageService.saveLLMTokenUsage(eq(tokens), eq(LLMServiceType.IRIS), any())).thenReturn(trace);

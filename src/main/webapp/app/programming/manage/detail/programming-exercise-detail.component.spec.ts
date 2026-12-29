@@ -72,7 +72,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
+import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
 import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -932,6 +932,23 @@ describe('ProgrammingExerciseDetailComponent', () => {
             message: 'error',
             disableTranslation: true,
         });
+    });
+
+    it.each([
+        ['a Java exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, true, true],
+        ['a Java exercise without the sandbox module', [], ProgrammingLanguage.JAVA, true, false],
+        ['a Python exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.PYTHON, true, false],
+        ['a Java exercise of a tutor', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, false, false],
+    ])('links the security policies only for editors of an exercise with a sandbox: %s', (_, activeModuleFeatures, programmingLanguage, isAtLeastEditor, isLinked) => {
+        profileInfo.activeModuleFeatures = activeModuleFeatures;
+        const detail = TestBed.createComponent(ProgrammingExerciseDetailComponent);
+        profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM];
+        const exercise = Object.assign(new ProgrammingExercise(new Course(), undefined), { id: 21715, isAtLeastEditor, programmingLanguage });
+        detail.componentInstance.programmingExercise.set(exercise);
+        detail.componentInstance.baseResource.set('/course-management/1/programming-exercises/21715/');
+        detail.detectChanges();
+
+        expect(!!detail.nativeElement.querySelector('[data-testid="security-policies-action"]')).toBe(isLinked);
     });
 
     describe('comprehension check entry point', () => {

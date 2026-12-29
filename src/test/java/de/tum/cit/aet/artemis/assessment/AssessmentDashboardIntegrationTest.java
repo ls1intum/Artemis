@@ -86,21 +86,22 @@ class AssessmentDashboardIntegrationTest extends AbstractSpringIntegrationIndepe
         }
 
         queryInterceptor.startQueryCount();
-        var state = dashboardService.prepareDashboard(Set.of(exercise), tutor.getId(), null);
+        var dashboard = dashboardService.loadDashboard(Set.of(exercise), tutor.getId(), null);
         assertThat(queryInterceptor.getQueryCount()).isLessThanOrEqualTo(6);
-        assertThat(exercise.getNumberOfComplaints()).isEqualTo(2);
-        assertThat(exercise.getNumberOfOpenComplaints()).as("A draft response leaves the complaint open").isOne();
-        assertThat(exercise.getNumberOfMoreFeedbackRequests()).isOne();
-        assertThat(exercise.getNumberOfOpenMoreFeedbackRequests()).isOne();
-        assertThat(exercise.getAverageRating()).isNull();
-        assertThat(exercise.getNumberOfRatings()).as("Completed assessments without ratings").isZero();
+        var statistics = dashboard.get(exercise.getId()).statistics();
+        assertThat(statistics.complaints()).isEqualTo(2);
+        assertThat(statistics.openComplaints()).as("A draft response leaves the complaint open").isOne();
+        assertThat(statistics.moreFeedbackRequests()).isOne();
+        assertThat(statistics.openMoreFeedbackRequests()).isOne();
+        assertThat(statistics.averageRating()).isNull();
+        assertThat(statistics.ratings()).as("Completed assessments without ratings").isZero();
         queryInterceptor.startQueryCount();
-        assertThat(complaintRepository.countForExerciseDashboard(exercise.getId(), false)).isEqualTo(new ComplaintRepository.DashboardCounts(2, 1, 1, 0));
+        assertThat(complaintRepository.countForDashboard(Set.of(exercise.getId()), false)).isEqualTo(new ComplaintRepository.DashboardCounts(2, 1, 1, 0));
         assertThat(complaintRepository.countByAssessorForExercise(exercise.getId())).containsExactly(new ComplaintRepository.AssessorCounts(tutor.getId(), 2, 1, 1, 1));
         assertThat(complaintRepository.countByReviewerForExercise(exercise.getId())).containsExactly(new ComplaintRepository.ReviewerCounts(tutor.getId(), 1, 0));
         assertThat(queryInterceptor.getQueryCount()).isEqualTo(3);
 
-        var current = state.get(exercise.getId());
+        var current = dashboard.get(exercise.getId()).tutor();
         assertThat(current.tutorId()).isEqualTo(tutor.getId());
         assertThat(current.id()).isEqualTo(participation.getId());
         assertThat(current.status()).isEqualTo(participation.getStatus());
@@ -144,8 +145,8 @@ class AssessmentDashboardIntegrationTest extends AbstractSpringIntegrationIndepe
     @Test
     void emptyDashboardsDoNotQueryTheDatabase() {
         queryInterceptor.startQueryCount();
-        assertThat(dashboardService.prepareDashboard(Set.of(), 1L, null)).isEmpty();
-        assertThat(dashboardService.prepareDashboard(Set.of(), 1L, 2)).isEmpty();
+        assertThat(dashboardService.loadDashboard(Set.of(), 1L, null)).isEmpty();
+        assertThat(dashboardService.loadDashboard(Set.of(), 1L, 2)).isEmpty();
         assertThat(queryInterceptor.getQueryCount()).isZero();
     }
 }

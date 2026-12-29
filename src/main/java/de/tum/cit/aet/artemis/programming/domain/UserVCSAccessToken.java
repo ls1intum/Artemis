@@ -9,8 +9,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
@@ -36,12 +34,10 @@ public class UserVCSAccessToken {
     private long userId;
 
     @Nullable
-    @JsonIgnore
     @Column(name = "token", length = 50)
     private String token = null;
 
     @Nullable
-    @JsonIgnore
     @Column(name = "expiry_date")
     private ZonedDateTime expiryDate = null;
 

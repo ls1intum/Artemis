@@ -181,7 +181,18 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      * @return true if the user has moderation rights, false otherwise
      */
     public boolean hasChannelModerationRights(long courseId, @NonNull User user, Optional<ConversationParticipantSettingsView> participant) {
-        return participant.map(ConversationParticipantSettingsView::isModerator).orElse(false) || authorizationCheckService.isAtLeastInstructorInCourse(courseId, user);
+        return participant.map(ConversationParticipantSettingsView::isModerator).orElse(false) || isCourseInstructor(courseId, user);
+    }
+
+    /**
+     * Resolve moderation rights shared by all channels in the course.
+     *
+     * @param courseId course containing the channels
+     * @param user     channel viewer
+     * @return whether the viewer has instructor access
+     */
+    public boolean isCourseInstructor(long courseId, User user) {
+        return authorizationCheckService.isAtLeastInstructorInCourse(courseId, user);
     }
 
     /**

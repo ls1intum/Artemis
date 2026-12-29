@@ -12,9 +12,6 @@ import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -22,22 +19,16 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 
 @Entity
 @Table(name = "programming_exercise_auxiliary_repositories")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class AuxiliaryRepository extends DomainObject {
 
-    @JsonIgnore
     public static final int MAX_NAME_LENGTH = 100;
 
-    @JsonIgnore
     public static final int MAX_CHECKOUT_DIRECTORY_LENGTH = 100;
 
-    @JsonIgnore
     public static final int MAX_REPOSITORY_URI_LENGTH = 500;
 
-    @JsonIgnore
     public static final int MAX_DESCRIPTION_LENGTH = 500;
 
-    @JsonIgnore
     private static final Logger log = LoggerFactory.getLogger(AuxiliaryRepository.class);
 
     /**
@@ -69,7 +60,6 @@ public class AuxiliaryRepository extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "exercise_id", nullable = false)
-    @JsonIgnore
     @Parent
     private ProgrammingExercise exercise;
 
@@ -119,7 +109,6 @@ public class AuxiliaryRepository extends DomainObject {
      *
      * @return Fully qualified name of the repository
      */
-    @JsonIgnore
     public String getRepositoryName() {
         return exercise.generateRepositoryName(getName());
     }
@@ -131,7 +120,6 @@ public class AuxiliaryRepository extends DomainObject {
      *
      * @return true or false whether this repository should be included in the exercise build plan or not
      */
-    @JsonIgnore
     public boolean shouldBeIncludedInBuildPlan() {
         return getCheckoutDirectory() != null && !getCheckoutDirectory().isBlank() && getRepositoryUri() != null && !getRepositoryUri().isBlank();
     }
@@ -142,7 +130,6 @@ public class AuxiliaryRepository extends DomainObject {
      *
      * @return A clone of this auxiliary repository object except the repository uri
      */
-    @JsonIgnore
     public AuxiliaryRepository cloneObjectForNewExercise() {
         AuxiliaryRepository newAuxiliaryRepository = new AuxiliaryRepository();
         newAuxiliaryRepository.name = this.name;
@@ -156,7 +143,6 @@ public class AuxiliaryRepository extends DomainObject {
      *
      * @return a LocalVCRepositoryUri object of the repositoryUri or null if there is no repositoryUri
      */
-    @JsonIgnore
     public LocalVCRepositoryUri getVcsRepositoryUri() {
         String repositoryUri = getRepositoryUri();
         if (repositoryUri == null || repositoryUri.isEmpty()) {

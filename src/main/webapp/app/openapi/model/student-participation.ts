@@ -22,7 +22,6 @@ export interface StudentParticipation {
     presentationScore?: number;
     testRun?: boolean;
     type?: string;
-    submissionCount?: number;
     participantName?: string;
     participantIdentifier?: string;
     student?: UserPublicInfo;

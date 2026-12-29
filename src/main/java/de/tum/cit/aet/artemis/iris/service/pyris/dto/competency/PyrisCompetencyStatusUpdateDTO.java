@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 
@@ -21,5 +21,6 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  * @param tokens   List of token usages send by Pyris for tracking the token usage and cost
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PyrisCompetencyStatusUpdateDTO(PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, List<PyrisCompetencyRecommendationDTO> result, List<LLMRequest> tokens) {
+public record PyrisCompetencyStatusUpdateDTO(PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, List<PyrisCompetencyRecommendationDTO> result,
+        List<LLMRequestDTO> tokens) {
 }

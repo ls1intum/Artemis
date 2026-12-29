@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -12,8 +13,8 @@ import de.tum.cit.aet.artemis.lecture.domain.OnlineUnit;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record LectureUnitForCompetencyDTO(Long id, LectureReferenceDTO lecture, String name, @Nullable ZonedDateTime releaseDate, Boolean completed, Boolean visibleToStudents,
-        String type, @Nullable String description, @Nullable String source, @Nullable String content, @Nullable AttachmentForCompetencyDTO attachment,
+public record LectureUnitForCompetencyDTO(Long id, @Nullable LectureReferenceDTO lecture, String name, @Nullable ZonedDateTime releaseDate, Boolean completed,
+        Boolean visibleToStudents, String type, @Nullable String description, @Nullable String source, @Nullable String content, @Nullable AttachmentForCompetencyDTO attachment,
         @Nullable String videoSource) {
 
     /**
@@ -23,7 +24,7 @@ public record LectureUnitForCompetencyDTO(Long id, LectureReferenceDTO lecture, 
      * @return the DTO or null if the lecture unit is null
      */
     @Nullable
-    public static LectureUnitForCompetencyDTO of(@Nullable LectureUnit lectureUnit) {
+    public static LectureUnitForCompetencyDTO of(@Nullable LectureUnit lectureUnit, Set<Long> completedLectureUnitIds) {
         if (lectureUnit == null) {
             return null;
         }
@@ -48,6 +49,7 @@ public record LectureUnitForCompetencyDTO(Long id, LectureReferenceDTO lecture, 
         }
 
         return new LectureUnitForCompetencyDTO(lectureUnit.getId(), LectureReferenceDTO.of(lectureUnit.getLecture()), lectureUnit.getName(), lectureUnit.getReleaseDate(),
-                lectureUnit.isCompleted(), lectureUnit.isVisibleToStudents(), lectureUnit.getType(), description, source, content, attachment, videoSource);
+                completedLectureUnitIds.contains(lectureUnit.getId()), lectureUnit.isVisibleToStudents(), lectureUnit.getType(), description, source, content, attachment,
+                videoSource);
     }
 }

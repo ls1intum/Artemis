@@ -671,10 +671,11 @@ describe('Example Modeling Submission Component', () => {
         comp.isNewSubmission.set(true);
         comp.exercise.set(exercise);
         fixture.detectChanges();
+        comp.title.set(' Missing association ');
         comp.upsertExampleModelingSubmission();
 
         expect(comp.isNewSubmission()).toBe(false);
-        expect(serviceSpy).toHaveBeenCalledOnce();
+        expect(serviceSpy).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ title: 'Missing association' }));
 
         expect(alertSpy).toHaveBeenCalledOnce();
         expect(alertSpy).toHaveBeenCalledWith('artemisApp.modelingEditor.saveSuccessful');

@@ -14,7 +14,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringApplicationRunListener;
-import org.springframework.boot.context.logging.LoggingApplicationListener;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.mock.web.MockServletContext;
@@ -85,8 +84,6 @@ class DedicatedRoleLauncherTest {
     }
 
     private static SpringApplicationRunListener stopBeforeRefresh(SpringApplication app) {
-        // Embedded launches share the suite's Logback context and its live appenders.
-        app.setListeners(app.getListeners().stream().filter(listener -> !(listener instanceof LoggingApplicationListener)).toList());
         return new SpringApplicationRunListener() {
 
             @Override

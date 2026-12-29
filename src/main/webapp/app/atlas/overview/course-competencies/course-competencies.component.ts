@@ -5,6 +5,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Competency, CourseCompetencyType, compareSoftDueDate, getMastery } from 'app/atlas/shared/entities/competency.model';
+import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { Subscription } from 'rxjs';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -39,7 +40,7 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     isLoading = false;
     course?: Course;
     readonly competencies = signal<Competency[]>([]);
-    readonly prerequisites = signal<Competency[]>([]);
+    readonly prerequisites = signal<Prerequisite[]>([]);
     parentParamSubscription?: Subscription;
     private tabReselectionSubscription?: Subscription;
 
@@ -91,11 +92,12 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     loadData() {
         this.isLoading = true;
 
-        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId(), false).subscribe({
+        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId()).subscribe({
             next: (courseCompetencies) => {
-                const courseCompetenciesResponse = courseCompetencies.body ?? [];
-                this.competencies.set(courseCompetenciesResponse.filter((competency) => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate));
-                this.prerequisites.set(courseCompetenciesResponse.filter((competency) => competency.type === CourseCompetencyType.PREREQUISITE));
+                this.competencies.set(
+                    courseCompetencies.filter((competency): competency is Competency => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate),
+                );
+                this.prerequisites.set(courseCompetencies.filter((competency): competency is Prerequisite => competency.type === CourseCompetencyType.PREREQUISITE));
 
                 // Also update the course, so we do not need to fetch again next time
                 if (this.course) {
