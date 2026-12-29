@@ -121,15 +121,34 @@ describe('CourseStatisticsPerformanceComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('noGradedResults');
     });
 
-    it('keeps the page when the parent passes the same exclusions in a new array', () => {
-        http.expectOne(url).flush({ exercises: [{ exerciseId: 8, deadline }], hasMore: true });
+    it('keeps the filters on an older page and stays there when the parent passes the same exclusions in a new array', () => {
+        vi.useFakeTimers();
+        http.expectOne(url).flush({ exercises: [], hasMore: false });
+        fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
+        component.type.set(ExerciseType.FILE_UPLOAD);
+        component.search.set('Loop & quiz');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(250);
+        http.expectOne((req) => req.url.startsWith(url)).flush({ exercises: [{ exerciseId: 7, deadline }], hasMore: true });
+        fixture.detectChanges();
+        find('performance-older')?.click();
+        fixture.detectChanges();
+        const older = http.expectOne((req) => req.url.startsWith(url));
+        expect(Array.from(new URLSearchParams(older.request.url.split('?')[1]))).toEqual([
+            ['search', 'Loop & quiz'],
+            ['type', 'file-upload'],
+            ['excludedIds', '8,9'],
+            ['before', deadline],
+            ['beforeId', '7'],
+        ]);
+        older.flush({ exercises: [{ exerciseId: 6, deadline }], hasMore: false });
         fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
         fixture.detectChanges();
-        http.expectOne(`${url}?excludedIds=8%2C9`).flush({ exercises: [{ exerciseId: 7, deadline }], hasMore: false });
-        fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
-        fixture.detectChanges();
+        // A lost cursor would send the search again only after its delay.
+        vi.advanceTimersByTime(250);
         http.expectNone((req) => req.url.startsWith(url));
-        expect(component.exercises().map((exercise) => exercise.exerciseId)).toEqual([7]);
+        expect(find('performance-exercise')?.getAttribute('href')).toBe('/courses/589/exercises/6');
+        expect(find('performance-newer')?.hasAttribute('disabled')).toBe(false);
     });
 
     it('cancels old course requests, clears active filters on course change and refreshes on reselection', () => {

@@ -15,6 +15,30 @@ import {
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
 describe('ExerciseVariantGroupService', () => {
+    // Every date differs, so that a test notices two swapped fields.
+    const timeline = {
+        releaseDate: '2026-01-01T08:00:00.000Z',
+        startDate: '2026-02-02T09:00:00.000Z',
+        dueDate: '2026-03-03T10:00:00.000Z',
+        assessmentDueDate: '2026-04-04T11:00:00.000Z',
+        exampleSolutionPublicationDate: '2026-05-05T12:00:00.000Z',
+    };
+    const timelineAsDayjs = {
+        releaseDate: dayjs(timeline.releaseDate),
+        startDate: dayjs(timeline.startDate),
+        dueDate: dayjs(timeline.dueDate),
+        assessmentDueDate: dayjs(timeline.assessmentDueDate),
+        exampleSolutionPublicationDate: dayjs(timeline.exampleSolutionPublicationDate),
+    };
+    /** The five dates of a group as text. */
+    const timelineOf = (group: Partial<Record<keyof typeof timeline, dayjs.Dayjs>>) => ({
+        releaseDate: group.releaseDate?.toISOString(),
+        startDate: group.startDate?.toISOString(),
+        dueDate: group.dueDate?.toISOString(),
+        assessmentDueDate: group.assessmentDueDate?.toISOString(),
+        exampleSolutionPublicationDate: group.exampleSolutionPublicationDate?.toISOString(),
+    });
+
     let service: ExerciseVariantGroupService;
     let httpMock: HttpTestingController;
 
@@ -74,24 +98,12 @@ describe('ExerciseVariantGroupService', () => {
     });
 
     it('should convert all timeline fields from their server representation', () => {
-        const iso = '2026-06-15T10:00:00Z';
-        const serverGroup = {
-            id: 1,
-            title: 'G',
-            releaseDate: iso,
-            startDate: iso,
-            dueDate: iso,
-            assessmentDueDate: iso,
-            exampleSolutionPublicationDate: iso,
-        };
         let received: ExerciseVariantGroupDTO | undefined;
 
         service.getGroupsForCourse(courseId).subscribe((groups) => (received = groups[0]));
-        httpMock.expectOne(baseUrl).flush([serverGroup]);
+        httpMock.expectOne(baseUrl).flush([{ id: 1, title: 'G', ...timeline }]);
 
-        for (const field of ['releaseDate', 'startDate', 'dueDate', 'assessmentDueDate', 'exampleSolutionPublicationDate'] as const) {
-            expect(dayjs.isDayjs(received![field])).toBe(true);
-        }
+        expect(timelineOf(received!)).toEqual(timeline);
     });
 
     describe('payload mappers', () => {
@@ -99,8 +111,7 @@ describe('ExerciseVariantGroupService', () => {
             id: 7,
             title: 'Loop variants',
             maxPoints: 10,
-            releaseDate: dayjs('2026-01-01T00:00:00Z'),
-            dueDate: dayjs('2026-02-02T00:00:00Z'),
+            ...timelineAsDayjs,
             exercises: [{ id: 1, type: ExerciseType.TEXT } as Exercise],
         };
 
@@ -111,31 +122,24 @@ describe('ExerciseVariantGroupService', () => {
         });
 
         it('maps the edit dialog view model to the create payload (without id and members)', () => {
-            const payload = toCreateGroupPayload(group);
-            expect(payload).toEqual({
-                title: 'Loop variants',
-                maxPoints: 10,
-                releaseDate: '2026-01-01T00:00:00.000Z',
-                startDate: undefined,
-                dueDate: '2026-02-02T00:00:00.000Z',
-                assessmentDueDate: undefined,
-                exampleSolutionPublicationDate: undefined,
-            });
+            expect(toCreateGroupPayload(group)).toEqual({ title: 'Loop variants', maxPoints: 10, ...timeline });
+            // A date that is not set stays unset.
+            expect(toCreateGroupPayload({ title: 'Loop variants' })).toEqual({ title: 'Loop variants' });
         });
 
         it('maps the edit dialog view model to the update payload including the id', () => {
-            expect(toUpdateGroupPayload(group, 7)).toEqual({ id: 7, ...toCreateGroupPayload(group) });
+            expect(toUpdateGroupPayload(group, 7)).toEqual({ id: 7, title: 'Loop variants', maxPoints: 10, ...timeline });
         });
 
         it('maps a server DTO to the client group and resolves members by id', () => {
             const one = { id: 1, type: ExerciseType.TEXT } as Exercise;
-            const dto: ExerciseVariantGroupDTO = { id: 7, title: 'G', maxPoints: 5, dueDate: dayjs('2026-02-02T00:00:00Z'), exerciseIds: [1, 999] };
+            const dto: ExerciseVariantGroupDTO = { id: 7, title: 'G', maxPoints: 5, ...timelineAsDayjs, exerciseIds: [1, 999] };
 
             const mapped = toCourseExerciseGroup(dto, new Map([[1, one]]));
 
             expect(mapped.id).toBe(7);
             expect(mapped.maxPoints).toBe(5);
-            expect(mapped.dueDate).toBe(dto.dueDate);
+            expect(timelineOf(mapped)).toEqual(timeline);
             // Unknown ids (999) are dropped instead of producing holes.
             expect(mapped.exercises).toEqual([one]);
         });

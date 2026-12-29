@@ -86,7 +86,9 @@ export class CourseStatisticsPerformanceComponent {
             // Cancel both the pending search and the old HTTP request on a filter, page or course change.
             const subscription = (search && !cursor ? timer(250) : of(0))
                 .pipe(
-                    switchMap(() => this.exerciseScoresChartApi.getPeerComparison(courseId, search || undefined, type || undefined, excludedIds, cursor?.before, cursor?.beforeId)),
+                    switchMap(() =>
+                        this.exerciseScoresChartApi.getPeerComparison(courseId, search || undefined, type ? `${type}` : undefined, excludedIds, cursor?.before, cursor?.beforeId),
+                    ),
                 )
                 .subscribe({
                     next: (response) => {

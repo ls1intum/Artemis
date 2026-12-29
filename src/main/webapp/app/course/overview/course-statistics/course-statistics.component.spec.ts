@@ -25,7 +25,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CourseOverviewExercisesService } from 'app/course/overview/services/course-overview-exercises.service';
 import { CourseExercisesForOverviewDTO } from 'app/course/shared/entities/course-exercises-for-overview-dto';
 import { GradeStepApi } from 'app/openapi/api/grade-step-api';
@@ -882,13 +882,6 @@ describe('CourseStatisticsComponent', () => {
     it('shows released material counts and distinguishes competency progress from mastery', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
         vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
-        vi.spyOn(TestBed.inject(LectureApi), 'getLearningStatistics').mockReturnValue(
-            of([
-                { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
-                { lectureId: 1, type: 'text', total: 3, completed: 2 },
-                { lectureId: 2, type: 'online', total: 2, completed: 1 },
-            ]),
-        );
         const mastered = new Competency();
         mastered.id = 31;
         mastered.title = 'Object-oriented design';
@@ -899,6 +892,14 @@ describe('CourseStatisticsComponent', () => {
         developing.masteryThreshold = 80;
         developing.userProgress = [{ progress: 70, confidence: 0.7 }];
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([mastered, developing]));
+        fixture.detectChanges();
+        TestBed.inject(HttpTestingController)
+            .expectOne({ method: 'GET', url: '/api/lecture/courses/1/learning-statistics' })
+            .flush([
+                { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
+                { lectureId: 1, type: 'text', total: 3, completed: 2 },
+                { lectureId: 2, type: 'online', total: 2, completed: 1 },
+            ]);
         fixture.detectChanges();
         expect(comp.materialTotal()).toBe(10);
         expect(comp.materialCompleted()).toBe(6);

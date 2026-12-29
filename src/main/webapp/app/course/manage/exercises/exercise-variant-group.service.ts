@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { CourseExerciseGroup, GroupTimelineField } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseVariantGroupApi } from 'app/openapi/api/exercise-variant-group-api';
@@ -71,16 +72,7 @@ export function toCreateGroupPayload(group: PersistableGroup): CreateExerciseVar
 
 /** Maps the edit dialog's view model to the update payload. The id is passed separately, so it cannot be missing. */
 export function toUpdateGroupPayload(group: PersistableGroup, id: number): UpdateExerciseVariantGroup {
-    return {
-        id,
-        title: group.title,
-        maxPoints: group.maxPoints,
-        releaseDate: convertDateFromClient(group.releaseDate),
-        startDate: convertDateFromClient(group.startDate),
-        dueDate: convertDateFromClient(group.dueDate),
-        assessmentDueDate: convertDateFromClient(group.assessmentDueDate),
-        exampleSolutionPublicationDate: convertDateFromClient(group.exampleSolutionPublicationDate),
-    };
+    return cloneWith(toCreateGroupPayload(group), { id });
 }
 
 /**
