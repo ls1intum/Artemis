@@ -40,7 +40,7 @@ export class ForwardedMessageApi {
      * List what messages or answers forward
      * Leaves out the messages and answers that forward nothing.
      * @param postingIds IDs of the messages or answers, separated by commas
-     * @param type Whether the IDs belong to messages or answers
+     * @param type Whether the IDs belong to messages or answers. The saved messages spell the same values in lower case.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     getForwardedMessages(postingIds: Array<number>, type: PostingType, options?: import('./request-options').RequestOptions): Observable<Array<ForwardedMessagesGroup>> {

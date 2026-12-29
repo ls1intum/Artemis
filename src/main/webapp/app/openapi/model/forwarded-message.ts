@@ -11,13 +11,13 @@
 import type { PostingType } from './posting-type';
 
 export interface ForwardedMessage {
-    /** Set only in responses. The server refuses a new forwarded message with an ID. */
+    /** Set only in responses. The server refuses a request with an ID. */
     id?: number;
     /** ID of the message or answer that is forwarded */
     sourceId: number;
     sourceType: PostingType;
-    /** ID of the message that forwards the source. Exactly one of destinationPostId and destinationAnswerPostId is set. */
+    /** ID of the message that forwards the source. The server refuses a request that sets both destinationPostId and destinationAnswerPostId, or neither. */
     destinationPostId?: number;
-    /** ID of the answer that forwards the source */
+    /** ID of the answer that forwards the source. Set exactly when destinationPostId is missing. */
     destinationAnswerPostId?: number;
 }

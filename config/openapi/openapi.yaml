@@ -2382,7 +2382,8 @@ paths:
         schema: {type: integer, format: int64}
       - name: type
         in: query
-        description: Whether the ID belongs to a message or an answer
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
         required: true
         schema:
           type: string
@@ -2408,7 +2409,8 @@ paths:
         schema: {type: integer, format: int64}
       - name: type
         in: query
-        description: Whether the ID belongs to a message or an answer
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
         required: true
         schema:
           type: string
@@ -2429,7 +2431,8 @@ paths:
         schema: {type: integer, format: int64}
       - name: type
         in: query
-        description: Whether the ID belongs to a message or an answer
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
         required: true
         schema:
           type: string
@@ -6181,7 +6184,8 @@ paths:
           items: {type: integer, format: int64}
       - name: type
         in: query
-        description: Whether the IDs belong to messages or answers
+        description: Whether the IDs belong to messages or answers. The saved messages
+          spell the same values in lower case.
         required: true
         schema: {$ref: '#/components/schemas/PostingType'}
       responses:
@@ -20923,15 +20927,16 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64, description: Set only in responses. The
-            server refuses a new forwarded message with an ID.}
+            server refuses a request with an ID.}
         sourceId: {type: integer, format: int64, description: ID of the message or
             answer that is forwarded}
         sourceType: {$ref: '#/components/schemas/PostingType'}
-        destinationPostId: {type: integer, format: int64, description: ID of the message
-            that forwards the source. Exactly one of destinationPostId and destinationAnswerPostId
-            is set.}
+        destinationPostId: {type: integer, format: int64, description: 'ID of the
+            message that forwards the source. The server refuses a request that sets
+            both destinationPostId and destinationAnswerPostId, or neither.'}
         destinationAnswerPostId: {type: integer, format: int64, description: ID of
-            the answer that forwards the source}
+            the answer that forwards the source. Set exactly when destinationPostId
+            is missing.}
       required: [sourceId, sourceType]
     PostingType:
       type: string

@@ -27,7 +27,7 @@ export class SavedPostApi {
      * Remove a saved message or answer
      *
      * @param postId
-     * @param type Whether the ID belongs to a message or an answer
+     * @param type Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     deleteSavedPost(postId: number, type: 'post' | 'answer', options?: import('./request-options').RequestOptions): Observable<void> {
@@ -60,7 +60,7 @@ export class SavedPostApi {
      * Change the status of a saved message or answer
      * Changes nothing if the caller has not saved it.
      * @param postId
-     * @param type Whether the ID belongs to a message or an answer
+     * @param type Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.
      * @param status
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -78,7 +78,7 @@ export class SavedPostApi {
      * Save a message or an answer
      * Changes nothing if the caller has already saved it.
      * @param postId
-     * @param type Whether the ID belongs to a message or an answer
+     * @param type Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     savePost(postId: number, type: 'post' | 'answer', options?: import('./request-options').RequestOptions): Observable<void> {
