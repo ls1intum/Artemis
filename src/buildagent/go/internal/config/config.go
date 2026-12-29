@@ -269,6 +269,11 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 	if !flag(ciPrefix+"ASYNCHRONOUS", true) {
 		slots = 1
 	}
+	ssh := flag(versionControlPrefix+"BUILDAGENTUSESSH", false)
+	if text(versionControlPrefix+"URL", "") == "" && !ssh {
+		// The agent would start and then fail every build, because it clones from here.
+		return Config{}, fmt.Errorf("%sURL is missing, it is required to clone over HTTP", versionControlPrefix)
+	}
 	origin, err := url.Parse(text(versionControlPrefix+"URL", "http://localhost:8000"))
 	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || (origin.Scheme != "https" && origin.Scheme != "http") {
 		return Config{}, fmt.Errorf("invalid LocalVC URL")
@@ -289,7 +294,7 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 			URL: origin, CheckoutPath: text("ARTEMIS_CHECKEDOUTREPOSPATH", "./checked-out-repos"),
 			Username: text(versionControlPrefix+"BUILDAGENTGITUSERNAME", ""), Password: text(versionControlPrefix+"BUILDAGENTGITPASSWORD", ""),
 			Timeout: seconds(versionControlPrefix+"BUILDAGENTCLONETIMEOUTSECONDS", 60),
-			SSH:     flag(versionControlPrefix+"BUILDAGENTUSESSH", false), CloneURLTemplate: text(versionControlPrefix+"SSHTEMPLATECLONEURL", ""), KeyDirectory: text(versionControlPrefix+"SSHPRIVATEKEYFOLDERPATH", ""),
+			SSH:     ssh, CloneURLTemplate: text(versionControlPrefix+"SSHTEMPLATECLONEURL", ""), KeyDirectory: text(versionControlPrefix+"SSHPRIVATEKEYFOLDERPATH", ""),
 			HostKeyVerification: text(versionControlPrefix+"SSHHOSTKEYVERIFICATION", "if-available"),
 		},
 		Docker: Docker{

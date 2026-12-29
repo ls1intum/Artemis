@@ -16,7 +16,7 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | Setting | Purpose |
 | --- | --- |
 | `ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_SHORTNAME` | Unique lowercase name using letters, numbers and hyphens |
-| `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. The agent always clones from here, also if the core knows another address |
+| `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. Required unless the agent clones over SSH. The agent always clones from here, also if the core knows another address |
 | `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT` | Standalone Redis or Valkey endpoint used by the core |
 | `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED` | Store authentication and TLS |
 | `ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE` | Image architecture, `amd64` by default. Set `arm64` on native ARM systems |

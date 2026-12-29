@@ -12,9 +12,9 @@ func readTest(environment map[string]string) (Config, error) {
 	return parse(func(key string) (string, bool) { value, ok := environment[key]; return value, ok }, "abcdef1")
 }
 
-// Without any setting the agent behaves like the Java profile.
+// With only the required setting the agent behaves like the Java profile.
 func TestProfileDefaults(t *testing.T) {
-	config, err := readTest(nil)
+	config, err := readTest(map[string]string{versionControlPrefix + "URL": "https://core"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,10 +23,26 @@ func TestProfileDefaults(t *testing.T) {
 	}
 }
 
+// A forgotten address must stop an agent that clones over HTTP. With SSH the clones use another
+// setting, so the default is enough.
+func TestLocalVCAddressIsRequiredForHTTP(t *testing.T) {
+	name := versionControlPrefix + "URL"
+	for _, environment := range []map[string]string{nil, {name: ""}, {versionControlPrefix + "BUILDAGENTUSESSH": "false"}} {
+		if _, err := readTest(environment); err == nil || !strings.Contains(err.Error(), "ARTEMIS_VERSIONCONTROL_URL is missing") {
+			t.Errorf("%v: got %v", environment, err)
+		}
+	}
+	config, err := readTest(map[string]string{versionControlPrefix + "BUILDAGENTUSESSH": "true", versionControlPrefix + "SSHTEMPLATECLONEURL": "ssh://git@core:7921/", versionControlPrefix + "SSHPRIVATEKEYFOLDERPATH": "/keys"})
+	if err != nil || config.Git.URL.String() != "http://localhost:8000" || !config.Git.SSH {
+		t.Fatalf("SSH without the address: %v, %v", config.Git, err)
+	}
+}
+
 // The settings of a usual deployment. Two starts with the same settings must not
 // share a client name.
 func TestDeploymentEnvironment(t *testing.T) {
 	environment := map[string]string{
+		"ARTEMIS_VERSIONCONTROL_URL":                                              "https://core",
 		"ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_SHORTNAME":                      "agent-2",
 		"ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_DISPLAYNAME":                    "",
 		"ARTEMIS_CONTINUOUSINTEGRATION_SPECIFYCONCURRENTBUILDS":                   "true",
@@ -58,7 +74,9 @@ func TestRejectInvalidConfig(t *testing.T) {
 		ciPrefix + "IMAGEPULLSTALLTIMEOUTSECONDS": "0", ciPrefix + "ALLOWPRIVILEGEESCALATION": "maybe", versionControlPrefix + "URL": "file:///tmp", versionControlPrefix + "BUILDAGENTUSESSH": "true",
 		redisPrefix + "CLIENTNAME": "other", redisPrefix + "CLUSTER_NODES": "nodes", redisPrefix + "SENTINEL_MASTER": "master",
 	} {
-		if _, err := readTest(map[string]string{key: value}); err == nil {
+		environment := map[string]string{versionControlPrefix + "URL": "https://core"}
+		environment[key] = value
+		if _, err := readTest(environment); err == nil {
 			t.Errorf("%s accepted", key)
 		}
 	}
@@ -68,6 +86,7 @@ func TestRejectInvalidConfig(t *testing.T) {
 // that the agent would ignore is refused.
 func TestIndexedSettings(t *testing.T) {
 	environment := map[string]string{
+		versionControlPrefix + "URL":                             "https://core",
 		ciPrefix + "CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS_0": "none",
 		ciPrefix + "CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS_1": "lab",
 		ciPrefix + "NETWORKISOLATIONCHECK_TARGETS_0":             "db:5432",
@@ -94,7 +113,7 @@ func TestIndexedSettings(t *testing.T) {
 		"ARTEMIS_CONTINUOUS_INTEGRATION_ALLOW_PRIVILEGE_ESCALATION": "false",
 		"artemis.continuous-integration.allow-privilege-escalation": "false",
 	} {
-		if _, err := fromEnv(map[string]string{key: value}, "test"); err == nil {
+		if _, err := fromEnv(map[string]string{versionControlPrefix + "URL": "https://core", key: value}, "test"); err == nil {
 			t.Errorf("%s would silently be ignored", key)
 		}
 	}
