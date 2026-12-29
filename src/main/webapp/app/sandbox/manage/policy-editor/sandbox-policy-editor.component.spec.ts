@@ -1340,6 +1340,29 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()?.kind).toBe('saved');
         });
 
+        it('keeps the base of the unsaved changes if another instructor changed a policy before the policies of a switch were read', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            const newer = scanned('d'.repeat(40));
+            newer.policies![0].document = { ...newer.policies![0].document!, files: [] };
+            api.getPolicies.mockReturnValue(of({ ...newer, scanAvailable: true }));
+
+            handlers.requestScan(true);
+            handlers.switchScanning();
+
+            // Taking the newer commit as the base would let the next save remove the file access of the other instructor without a conflict.
+            expect(comp.loaded()?.baseCommitHash).toBe(HASH);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.policies()[0].base?.files).toEqual(DOCUMENT.files);
+
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+            save();
+            expect(sent().baseCommitHash).toBe(HASH);
+            expect(comp.banner()?.kind).toBe('conflict');
+        });
+
         it('counts every configuration that checks library calls as scanning, and stops a partial scan without the agent', () => {
             const second = {
                 policyPath: 'test/Second.yaml',
