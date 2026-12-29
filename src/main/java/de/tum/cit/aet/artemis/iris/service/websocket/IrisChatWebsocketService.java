@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -159,7 +159,7 @@ public class IrisChatWebsocketService {
      * @param activitySeq  monotonic sequence number for the activity snapshot
      */
     public void sendStatusUpdate(IrisSession session, String runId, PyrisRunState runState, PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions,
-            List<LLMRequest> tokens, List<PyrisActivityDTO> activities, Integer activitySeq) {
+            List<LLMRequestDTO> tokens, List<PyrisActivityDTO> activities, Integer activitySeq) {
         var user = userRepository.findByIdElseThrow(session.getUserId());
         var rateLimitInfo = rateLimitService.getRateLimitInformation(session, user);
         var topic = SESSION.at(session.getId());

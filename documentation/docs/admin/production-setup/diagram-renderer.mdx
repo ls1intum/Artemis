@@ -58,9 +58,10 @@ other small services, and it is no longer an upstream of the proxy.
    Write an IPv6 address in brackets, for example `PLANTUML_BIND_ADDRESS='[fd00::30]'`, because Compose joins it with the
    port.
 
-   With the `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection/tree/main/roles/services_node)
-   the same topology is deployed for you, with the image tag of the Artemis version, and a second service such as the
-   JPlag worker runs in the same Compose project.
+   The `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection)
+   deploys the same topology for you, with the image tag of the Artemis version, and runs a second service such as the
+   JPlag worker in the same Compose project. The role is available once its
+   [pull request](https://github.com/ls1intum/artemis-ansible-collection/pull/314) is merged.
 
 2. Allow TCP port 8079 from the cores and the Hyperion workers to the services node and from nowhere else. On a private
    network that already encrypts traffic between the nodes, such as WireGuard, plain HTTP is enough. Use an encrypted

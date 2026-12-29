@@ -21,9 +21,9 @@ import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/mana
 export const routes: Routes = [
     programmingExerciseUpdateRoute('programming-exercises/new'),
     // The security policies of an exercise are saved apart from it, so the page asks before their unsaved changes are lost.
-    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
-    programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
-    programmingExerciseUpdateRoute('programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
+    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
+    programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
+    programmingExerciseUpdateRoute('programming-exercises/import-from-file', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
     programmingExerciseDetailRoute('programming-exercises/:exerciseId'),
     programmingExerciseVersionHistoryRoute('programming-exercises/:exerciseId/version-history'),
     {
