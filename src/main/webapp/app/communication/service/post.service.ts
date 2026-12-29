@@ -16,8 +16,8 @@ import { PostResponse } from 'app/openapi/model/post-response';
  */
 @Service()
 export class PostService {
-    private http = inject(HttpClient);
-    private conversationMessageApi = inject(ConversationMessageApi);
+    private readonly http = inject(HttpClient);
+    private readonly conversationMessageApi = inject(ConversationMessageApi);
 
     /**
      * creates a post
@@ -50,7 +50,7 @@ export class PostService {
         const response = postContextFilter.conversationIds
             ? this.getMessages(courseId, postContextFilter.conversationIds, postContextFilter)
             : this.getPlagiarismPosts(courseId, postContextFilter);
-        return response.pipe(map((res) => res.clone({ body: res.body && res.body.map(toPost) })));
+        return response.pipe(map((res) => res.clone({ body: res.body?.map(toPost) ?? null })));
     }
 
     /**

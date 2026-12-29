@@ -14,8 +14,8 @@ import { AnswerPostResponse } from 'app/openapi/model/answer-post-response';
  */
 @Service()
 export class AnswerPostService {
-    private http = inject(HttpClient);
-    private answerMessageApi = inject(AnswerMessageApi);
+    private readonly http = inject(HttpClient);
+    private readonly answerMessageApi = inject(AnswerMessageApi);
 
     /**
      * creates an answerPost
