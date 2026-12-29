@@ -2533,6 +2533,112 @@ paths:
         '403': {description: The caller is not an instructor in the course of the
             exercise.}
         '404': {description: The exercise does not exist.}
+  /api/exercise/courses/{courseId}/exercises/{exerciseId}/variant-group:
+    put:
+      tags: [exercise-variant-group]
+      summary: Put an exercise into a variant group or take it out
+      description: The exercise takes over the dates of the group. Without a group
+        ID it leaves its group and keeps its dates.
+      operationId: ExerciseVariantGroup_setExerciseVariantGroup
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseVariantGroupAssignment'}
+        required: true
+      responses:
+        '200': {description: 'The exercise belongs to the group, or to none.'}
+        '400': {description: 'The exercise belongs to an exam or to another course,
+            it is a quiz that has started, has ended or is not in individual mode,
+            or the dates of the group do not suit it.'}
+        '403': {description: The caller is not at least an editor in the course.}
+        '404': {description: 'The exercise does not exist, or the course has no group
+            with this ID.'}
+        '409': {description: The programming exercise is being saved or copied right
+            now.}
+  /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}:
+    get:
+      tags: [exercise-variant-group]
+      summary: Get a variant group
+      operationId: ExerciseVariantGroup_getExerciseVariantGroup
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The group with the IDs of its exercises
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseVariantGroup'}
+        '403': {description: The caller is not at least an editor in the course.}
+        '404': {description: The course has no group with this ID.}
+    put:
+      tags: [exercise-variant-group]
+      summary: Update a variant group
+      description: Replaces all settings of the group and copies its dates to its
+        exercises. A date that is left out is removed.
+      operationId: ExerciseVariantGroup_updateExerciseVariantGroup
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateExerciseVariantGroup'}
+        required: true
+      responses:
+        '200':
+          description: The updated group
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseVariantGroup'}
+        '400': {description: 'The IDs in the path and the body differ, a setting is
+            invalid, the dates do not suit an exercise of the group, or they change
+            while a quiz of the group has started or has ended.'}
+        '403': {description: The caller is not at least an editor in the course.}
+        '404': {description: The course has no group with this ID.}
+        '409': {description: A programming exercise of the group is being saved or
+            copied right now.}
+    delete:
+      tags: [exercise-variant-group]
+      summary: Delete a variant group
+      description: The exercises of the group remain and belong to no group afterwards.
+      operationId: ExerciseVariantGroup_deleteExerciseVariantGroup
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The group is deleted.}
+        '403': {description: The caller is not an instructor in the course.}
+        '404': {description: The course has no group with this ID.}
+        '409': {description: A programming exercise of the group is being saved or
+            copied right now.}
   /api/exam/courses/{courseId}/exams:
     get:
       tags: [exam]
@@ -6103,6 +6209,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/exercise/problem-statement/render:
+    post:
+      tags: [problem-statement-rendering]
+      summary: Render a problem statement
+      description: Renders the text of the request without an exercise.
+      operationId: ProblemStatementRendering_renderProblemStatement
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProblemStatementRenderRequest'}
+        required: true
+      responses:
+        '200':
+          description: The rendered problem statement
+          headers:
+            ETag:
+              description: The content hash in quotation marks. Left out if a formula
+                could not be rendered for the moment.
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RenderedProblemStatement'}
+        '400': {description: 'The request is invalid, for example because the text
+            is too long.'}
+        '422': {description: A test ID appears more than once in the test results.}
+        '429': {description: The caller sent too many requests. The Retry-After header
+            names the seconds to wait.}
   /api/exercise/exercises/{exerciseId}/teams:
     get:
       tags: [team]
@@ -6262,6 +6396,42 @@ paths:
         '403': {description: The caller is not at least an editor in the course of
             the exercise.}
         '404': {description: The exercise does not exist.}
+  /api/exercise/exercises/{exerciseId}/problem-statement/preview:
+    post:
+      tags: [problem-statement-rendering]
+      summary: Render a draft of a problem statement for an exercise
+      description: Tests that the draft names are looked up in the exercise. Nothing
+        is saved.
+      operationId: ProblemStatementRendering_previewProblemStatement
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProblemStatementRenderRequest'}
+        required: true
+      responses:
+        '200':
+          description: The rendered draft
+          headers:
+            ETag:
+              description: The content hash in quotation marks. Left out if a formula
+                could not be rendered for the moment.
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RenderedProblemStatement'}
+        '400': {description: 'The request is invalid, for example because the text
+            is too long.'}
+        '403': {description: The caller is not at least a tutor in the course of the
+            exercise.}
+        '422': {description: A test ID appears more than once in the test results.}
+        '429': {description: The caller sent too many requests. The Retry-After header
+            names the seconds to wait.}
   /api/exercise/exercises/{exerciseId}/participations/practice:
     post:
       tags: [participation]
@@ -6293,6 +6463,49 @@ paths:
         '501': {description: The exercise is a file upload exercise.}
         '503': {description: 'Programming exercises are switched off, or Athena is
             not available for a text or modeling exercise.'}
+  /api/exercise/courses/{courseId}/exercise-variant-groups:
+    get:
+      tags: [exercise-variant-group]
+      summary: List the variant groups of a course
+      operationId: ExerciseVariantGroup_getExerciseVariantGroupsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The groups with the IDs of their exercises
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseVariantGroup'}
+        '403': {description: The caller is not at least an editor in the course.}
+    post:
+      tags: [exercise-variant-group]
+      summary: Create a variant group
+      operationId: ExerciseVariantGroup_createExerciseVariantGroup
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateExerciseVariantGroup'}
+        required: true
+      responses:
+        '201':
+          description: The created group
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseVariantGroup'}
+        '400': {description: 'The title is missing or too long, the maximum points
+            are negative, or the dates are not in order.'}
+        '403': {description: The caller is not at least an editor in the course.}
+        '404': {description: The course does not exist.}
   /api/exam/rooms/admin/upload:
     post:
       tags: [admin-exam-room-management]
@@ -11856,6 +12069,28 @@ paths:
         '403': {description: The caller is not an instructor in the course of the
             exercise.}
         '404': {description: The submission does not exist.}
+  /api/exercise/programming-exercises/{programmingExerciseId}/consistency-check:
+    get:
+      tags: [consistency-check]
+      summary: Check that the repositories and build plans of a programming exercise
+        exist
+      operationId: ConsistencyCheck_checkConsistencyOfProgrammingExercise
+      parameters:
+      - name: programmingExerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: What is missing; empty if nothing is
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConsistencyError'}
+        '403': {description: The caller is not at least an editor in the course of
+            the exercise.}
+        '404': {description: The programming exercise does not exist.}
   /api/exercise/participations/{participationId}:
     get:
       tags: [participation-retrieval]
@@ -12040,6 +12275,46 @@ paths:
             column is missing or unknown.'}
         '403': {description: The caller is not an instructor in the course of the
             exercise.}
+  /api/exercise/exercises/{exerciseId}/problem-statement:
+    get:
+      tags: [problem-statement-rendering]
+      summary: Render the saved problem statement of a course exercise
+      description: The HTML has no scripts, and the answer must not be cached.
+      operationId: ProblemStatementRendering_getProblemStatement
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: participationId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: locale
+        in: query
+        required: false
+        schema: {type: string, default: en}
+      - name: darkMode
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: includeCss
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
+      responses:
+        '200':
+          description: The rendered problem statement
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RenderedProblemStatement'}
+        '400': {description: A parameter is malformed.}
+        '403': {description: 'The caller may not see the exercise or the participation
+            yet, the exercise belongs to an exam, or the participation belongs to
+            another exercise.'}
+        '404': {description: The exercise or the participation does not exist.}
+        '429': {description: The caller sent too many requests. The Retry-After header
+            names the seconds to wait.}
   /api/exercise/exercises/{exerciseId}/participations/page:
     get:
       tags: [participation-retrieval]
@@ -12338,6 +12613,81 @@ paths:
             the exercise belongs to another course.'}
         '403': {description: The caller is not at least a tutor in the course.}
         '404': {description: The course or the exercise does not exist.}
+  /api/exercise/courses/{courseId}/charts/peer-comparison:
+    get:
+      tags: [exercise-scores-chart]
+      summary: Compare the scores of the caller with similar students
+      description: Answers with up to five exercises, the newest deadline first. To
+        load older ones, send the deadline and the ID of the last exercise as before
+        and beforeId.
+      operationId: ExerciseScoresChart_getPeerComparison
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: search
+        in: query
+        description: Part of the exercise title
+        required: false
+        schema: {type: string}
+      - name: type
+        in: query
+        description: Exercise type, for example text or file-upload
+        required: false
+        schema: {type: string}
+      - name: excludedIds
+        in: query
+        description: IDs of the exercises to leave out, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: before
+        in: query
+        description: Deadline of the last exercise of the newer page
+        required: false
+        schema: {type: string, format: date-time}
+      - name: beforeId
+        in: query
+        description: ID of the last exercise of the newer page
+        required: false
+        schema: {type: integer, format: int64, exclusiveMinimum: 0}
+      responses:
+        '200':
+          description: The exercises, and averages where enough similar students have
+            a score
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExercisePeerComparison'}
+        '400': {description: 'A filter is malformed, or only one of before and beforeId
+            is set.'}
+        '403': {description: The caller is not a member of the course.}
+        '404': {description: The course does not exist.}
+  /api/exercise/courses/{courseId}/charts/exercise-scores:
+    get:
+      tags: [exercise-scores-chart]
+      summary: List the exercise scores of the caller with the course average
+      description: Covers the released exercises whose assessment is over. New clients
+        use the peer comparison.
+      operationId: ExerciseScoresChart_getCourseExerciseScores
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: One entry for each exercise
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseScores'}
+        '403': {description: The caller is not a member of the course.}
+        '404': {description: The course does not exist.}
+      deprecated: true
   /api/exam/rooms/overview:
     get:
       tags: [exam-room-management]
@@ -19541,6 +19891,38 @@ components:
         exerciseId: {type: integer, format: int64}
         individualDueDate: {type: string, format: date-time}
       required: [exerciseId, id]
+    ExerciseVariantGroupAssignment:
+      type: object
+      properties:
+        groupId: {type: integer, format: int64}
+    UpdateExerciseVariantGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string, maxLength: 255, minLength: 0}
+        maxPoints: {type: number, format: double, minimum: 0}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+      required: [id, title]
+    ExerciseVariantGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        exerciseIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+      required: [id, title]
     ExamUpdate:
       type: object
       properties:
@@ -21979,6 +22361,67 @@ components:
         submitted: {type: boolean}
         exerciseId: {type: integer, format: int64}
       required: [submitted]
+    MathMode:
+      type: string
+      enum: [LEGACY, SERVER_SVG]
+    ProblemStatementRenderRequest:
+      type: object
+      properties:
+        markdown:
+          type: string
+          maxLength: 100000
+          minLength: 0
+          pattern: !!binary |-
+            XlteAF0qJA==
+        testResults:
+          type: array
+          items: {$ref: '#/components/schemas/TestFeedbackInput'}
+          maxItems: 100
+          minItems: 0
+        resultSummary: {$ref: '#/components/schemas/ResultSummaryInput'}
+        locale: {type: string, maxLength: 10, minLength: 0}
+        darkMode: {type: boolean}
+        includeJs: {type: boolean}
+        includeCss: {type: boolean}
+        inlineImages: {type: boolean}
+        mathMode: {$ref: '#/components/schemas/MathMode'}
+      required: [markdown]
+    ResultSummaryInput:
+      type: object
+      properties:
+        score: {type: number, format: double}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        commitHash: {type: string, maxLength: 100, minLength: 0}
+        submissionDate: {type: string, maxLength: 100, minLength: 0}
+        assessmentType: {type: string, maxLength: 50, minLength: 0}
+    TestFeedbackInput:
+      type: object
+      properties:
+        testId: {type: integer, format: int64}
+        testName: {type: string, maxLength: 500, minLength: 0}
+        passed: {type: boolean}
+        message: {type: string, maxLength: 5000, minLength: 0}
+        credits: {type: number, format: double}
+      required: [testId, testName]
+    MathDiagnostic:
+      type: object
+      properties:
+        occurrence: {type: integer, format: int32}
+        code: {type: string}
+      required: [code, occurrence]
+    RenderedProblemStatement:
+      type: object
+      properties:
+        html: {type: string, description: Left out if the problem statement is blank}
+        contentHash: {type: string}
+        rendererVersion: {type: string}
+        interactiveScript: {type: string}
+        mathMode: {$ref: '#/components/schemas/MathMode'}
+        mathDiagnostics:
+          type: array
+          items: {$ref: '#/components/schemas/MathDiagnostic'}
+      required: [contentHash, mathMode, rendererVersion]
     CreateCommentThread:
       type: object
       description: Request payload to create a new comment thread.
@@ -25397,6 +25840,22 @@ components:
         content: {type: string}
         submission: {$ref: '#/components/schemas/SubmissionWithParticipation'}
       required: [createdDate, id, submission]
+    ConsistencyError:
+      type: object
+      properties:
+        programmingExercise: {$ref: '#/components/schemas/ProgrammingExerciseSummary'}
+        type: {$ref: '#/components/schemas/ConsistencyErrorType'}
+      required: [programmingExercise, type]
+    ConsistencyErrorType:
+      type: string
+      enum: [VCS_PROJECT_MISSING, TEMPLATE_REPO_MISSING, SOLUTION_REPO_MISSING, AUXILIARY_REPO_MISSING,
+        TEST_REPO_MISSING, TEMPLATE_BUILD_PLAN_MISSING, SOLUTION_BUILD_PLAN_MISSING]
+    ProgrammingExerciseSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+      required: [id, title]
     DetailedParticipation:
       type: object
       properties:
@@ -25930,6 +26389,40 @@ components:
         assignedTeamId: {type: integer, format: int64, description: ID of the team
             that the student has in the exercise. Missing if there is none.}
       required: [id, login, name]
+    ExercisePeerComparison:
+      type: object
+      properties:
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExercisePeerScore'}
+        groupCount: {type: integer, format: int32}
+        peerCount: {type: integer, format: int32}
+        hasMore: {type: boolean}
+      required: [groupCount, hasMore, peerCount]
+    ExercisePeerScore:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        releaseDate: {type: string, format: date-time}
+        deadline: {type: string, format: date-time}
+        ownScore: {type: number, format: double}
+        peerAverage: {type: number, format: double}
+        peerCount: {type: integer, format: int64}
+      required: [deadline, exerciseId, exerciseType, peerCount]
+    ExerciseScores:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        releaseDate: {type: string, format: date-time}
+        scoreOfStudent: {type: number, format: double}
+        averageScoreAchieved: {type: number, format: double}
+        maxScoreAchieved: {type: number, format: double}
+      required: [averageScoreAchieved, exerciseId, exerciseType, maxScoreAchieved,
+        scoreOfStudent]
     ExamRoom:
       type: object
       properties:
