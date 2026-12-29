@@ -19,8 +19,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonDeserialize(using = GroupChatCreationDeserializer.class)
-public record GroupChatCreationDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Logins of the starting members, excluding the requesting user") List<String> memberLogins) {
+public record GroupChatCreationDTO(@Schema(description = "Logins of the starting members, excluding the requesting user") List<String> memberLogins) {
 
     public GroupChatCreationDTO(@Nullable List<String> memberLogins) {
         this.memberLogins = memberLogins == null ? List.of() : memberLogins;

@@ -51,7 +51,7 @@ export class GroupChatApi {
 
     /**
      * Start a group chat
-     * Adds the caller to the given members. The server ignores logins of users outside the course.
+     * Adds the caller to the given members. The server ignores logins of users outside the course. If the course already has a group chat with exactly these members, the server returns that one.
      * @param courseId
      * @param groupChatCreation
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name

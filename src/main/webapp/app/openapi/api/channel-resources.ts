@@ -22,7 +22,7 @@ const BASE_PATH = '';
 
 /**
  * Get the channels a student can see
- * Released channels of the course that are public or that the caller has joined, sorted by name.
+ * Released channels of the course that are public, course-wide or joined by the caller, sorted by name.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
@@ -54,7 +54,7 @@ export function getCourseChannelsOverviewForInstructorResource(courseId: Signal<
 
 /**
  * Get the channels a staff member can see
- * Requires at least the tutor role in the course. Includes unreleased channels that are public or that the caller has joined.
+ * Requires at least the tutor role in the course. Lists released and unreleased channels that are public, course-wide or joined by the caller, sorted by name.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
@@ -69,7 +69,7 @@ export function getCourseChannelsOverviewForStaffResource(courseId: Signal<numbe
 }
 
 /**
- * Get the names of the public channels of a course
+ * Get the names of the public and course-wide channels of a course
  *
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId

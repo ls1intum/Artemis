@@ -89,7 +89,7 @@ export class ChannelApi {
 
     /**
      * Get the channels a student can see
-     * Released channels of the course that are public or that the caller has joined, sorted by name.
+     * Released channels of the course that are public, course-wide or joined by the caller, sorted by name.
      * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -111,7 +111,7 @@ export class ChannelApi {
 
     /**
      * Get the channels a staff member can see
-     * Requires at least the tutor role in the course. Includes unreleased channels that are public or that the caller has joined.
+     * Requires at least the tutor role in the course. Lists released and unreleased channels that are public, course-wide or joined by the caller, sorted by name.
      * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -121,7 +121,7 @@ export class ChannelApi {
     }
 
     /**
-     * Get the names of the public channels of a course
+     * Get the names of the public and course-wide channels of a course
      *
      * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name

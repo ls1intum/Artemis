@@ -12,6 +12,7 @@ import type { Channel } from './channel';
 
 export interface FeedbackChannelRequest {
     channel: Channel;
-    feedbackDetailTexts: Array<string>;
+    /** Feedback texts that select the students to add. Without them the server creates the channel and adds no student. */
+    feedbackDetailTexts?: Array<string>;
     testCaseName?: string;
 }

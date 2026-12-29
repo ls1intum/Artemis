@@ -142,7 +142,7 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (OK) and with body containing the list of channels the user is authorized to see
      */
-    @Operation(summary = "Get the channels a student can see", description = "Released channels of the course that are public or that the caller has joined, sorted by name.")
+    @Operation(summary = "Get the channels a student can see", description = "Released channels of the course that are public, course-wide or joined by the caller, sorted by name.")
     @ApiResponse(responseCode = "200", description = "The channels")
     @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/overview")
@@ -152,12 +152,12 @@ public class ChannelResource extends ConversationManagementResource {
     }
 
     /**
-     * Retrieves released and unreleased channels that are public or joined by the staff member.
+     * Retrieves released and unreleased channels that are public, course-wide or joined by the staff member.
      *
      * @param courseId the course to inspect
      * @return the sorted staff overview
      */
-    @Operation(summary = "Get the channels a staff member can see", description = "Requires at least the tutor role in the course. Includes unreleased channels that are public or that the caller has joined.")
+    @Operation(summary = "Get the channels a staff member can see", description = "Requires at least the tutor role in the course. Lists released and unreleased channels that are public, course-wide or joined by the caller, sorted by name.")
     @ApiResponse(responseCode = "200", description = "The channels")
     @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/overview/for-staff")
@@ -199,7 +199,7 @@ public class ChannelResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (OK) and with body containing the list of channels visible to all course members
      */
-    @Operation(summary = "Get the names of the public channels of a course")
+    @Operation(summary = "Get the names of the public and course-wide channels of a course")
     @ApiResponse(responseCode = "200", description = "The channels, sorted by name")
     @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @GetMapping("{courseId}/channels/public-overview")

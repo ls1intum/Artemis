@@ -5758,7 +5758,8 @@ paths:
       tags: [group-chat]
       summary: Start a group chat
       description: Adds the caller to the given members. The server ignores logins
-        of users outside the course.
+        of users outside the course. If the course already has a group chat with exactly
+        these members, the server returns that one.
       operationId: GroupChat_startGroupChat
       parameters:
       - name: courseId
@@ -5772,7 +5773,7 @@ paths:
         required: true
       responses:
         '201':
-          description: The created group chat
+          description: The new group chat, or the existing one with the same members
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GroupChat'}
@@ -11746,7 +11747,7 @@ paths:
   /api/communication/courses/{courseId}/channels/public-overview:
     get:
       tags: [channel]
-      summary: Get the names of the public channels of a course
+      summary: Get the names of the public and course-wide channels of a course
       operationId: Channel_getCoursePublicChannelsOverview
       parameters:
       - name: courseId
@@ -11767,8 +11768,8 @@ paths:
     get:
       tags: [channel]
       summary: Get the channels a student can see
-      description: Released channels of the course that are public or that the caller
-        has joined, sorted by name.
+      description: Released channels of the course that are public, course-wide or
+        joined by the caller, sorted by name.
       operationId: Channel_getCourseChannelsOverview
       parameters:
       - name: courseId
@@ -11789,8 +11790,9 @@ paths:
     get:
       tags: [channel]
       summary: Get the channels a staff member can see
-      description: Requires at least the tutor role in the course. Includes unreleased
-        channels that are public or that the caller has joined.
+      description: Requires at least the tutor role in the course. Lists released
+        and unreleased channels that are public, course-wide or joined by the caller,
+        sorted by name.
       operationId: Channel_getCourseChannelsOverviewForStaff
       parameters:
       - name: courseId
@@ -19575,7 +19577,6 @@ components:
           type: array
           description: Logins of the starting members, excluding the requesting user
           items: {type: string}
-      required: [memberLogins]
     CreateFaq:
       type: object
       properties:
@@ -19608,9 +19609,11 @@ components:
         channel: {$ref: '#/components/schemas/Channel'}
         feedbackDetailTexts:
           type: array
+          description: Feedback texts that select the students to add. Without them
+            the server creates the channel and adds no student.
           items: {type: string}
         testCaseName: {type: string}
-      required: [channel, feedbackDetailTexts]
+      required: [channel]
     AppliedAction:
       type: object
       properties:

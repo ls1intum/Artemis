@@ -92,14 +92,14 @@ public class GroupChatResource extends ConversationManagementResource {
     }
 
     /**
-     * POST courses/:courseId/group-chats/: Starts a new group chat in a course
+     * POST courses/:courseId/group-chats/: Starts a group chat in a course, or returns the existing one with the same members
      *
      * @param courseId             the id of the course
      * @param groupChatCreationDTO the request body identifying the group chat members by login
-     * @return ResponseEntity with status 201 (Created) and with body containing the created group chat
+     * @return ResponseEntity with status 201 (Created) and with body containing the new or existing group chat
      */
-    @Operation(summary = "Start a group chat", description = "Adds the caller to the given members. The server ignores logins of users outside the course.")
-    @ApiResponse(responseCode = "201", description = "The created group chat")
+    @Operation(summary = "Start a group chat", description = "Adds the caller to the given members. The server ignores logins of users outside the course. If the course already has a group chat with exactly these members, the server returns that one.")
+    @ApiResponse(responseCode = "201", description = "The new group chat, or the existing one with the same members")
     @ApiResponse(responseCode = "400", description = "The chat would have fewer than 2 or more than 10 members, or the request is not valid JSON.", content = @Content)
     @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
     @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)

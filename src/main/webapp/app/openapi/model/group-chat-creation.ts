@@ -11,5 +11,5 @@
 
 export interface GroupChatCreation {
     /** Logins of the starting members, excluding the requesting user */
-    memberLogins: Array<string>;
+    memberLogins?: Array<string>;
 }
