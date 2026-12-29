@@ -68,11 +68,11 @@ public class FaqResource {
 
     private static final String ENTITY_NAME = "faq";
 
-    private static final String FORBIDDEN = "The caller lacks the required role in the course, or the course does not exist.";
+    private static final String FORBIDDEN = "The caller lacks the required role in the course, or the course does not exist and the caller is no administrator.";
 
-    private static final String NOT_READABLE = "The caller lacks the required role in the course, the course does not exist, or the FAQ is not accepted.";
+    private static final String NOT_READABLE = "The caller lacks the required role in the course, the course does not exist and the caller is no administrator, or the FAQ is not accepted.";
 
-    private static final String STATE_NOT_READABLE = "The caller lacks the required role in the course, the course does not exist, or the state is not ACCEPTED.";
+    private static final String STATE_NOT_READABLE = "The caller lacks the required role in the course, the course does not exist and the caller is no administrator, or the state is not ACCEPTED.";
 
     private static final String FAQ_NOT_FOUND = "The FAQ does not exist.";
 
@@ -153,7 +153,7 @@ public class FaqResource {
     @ApiResponse(responseCode = "200", description = "The updated FAQ")
     @ApiResponse(responseCode = "400", description = "The request is invalid, its id differs from the FAQ in the path, or the FAQ belongs to another course.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
-    @ApiResponse(responseCode = "404", description = FAQ_NOT_FOUND, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The FAQ does not exist. An administrator also gets this answer for an accepted FAQ if the course does not exist.", content = @Content)
     @PutMapping("courses/{courseId}/faqs/{faqId}")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<FaqDTO> updateFaq(@PathVariable Long courseId, @PathVariable Long faqId, @Valid @RequestBody UpdateFaqDTO updateFaqDTO) {

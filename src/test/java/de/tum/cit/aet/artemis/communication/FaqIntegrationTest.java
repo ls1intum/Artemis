@@ -637,9 +637,13 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .andExpect(jsonPath("$.resultsOnPage[0].questionTitle").value(uniqueTitle)).andExpect(jsonPath("$.resultsOnPage[0].courseId").value(course1.getId()))
                 .andExpect(jsonPath("$.resultsOnPage[0].faqState").value("PROPOSED")).andExpect(jsonPath("$.numberOfPages").value(1))
                 .andExpect(jsonPath("$.totalElements").value(1));
-        // An omitted search term matches every visible FAQ.
-        request.performMvcRequest(MockMvcRequestBuilders.get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").isNumber());
         request.performMvcRequest(MockMvcRequestBuilders.get(path).param("searchTerm", "x".repeat(201))).andExpect(status().isBadRequest());
+        // An omitted search term matches every visible FAQ. A new user is needed, because instructor1 also sees the FAQs of the other tests.
+        userUtilService.addInstructorToCourse(TEST_PREFIX + "importer", course1);
+        userUtilService.addInstructorToCourse(TEST_PREFIX + "importer", course2);
+        userUtilService.changeUser(TEST_PREFIX + "importer");
+        request.performMvcRequest(MockMvcRequestBuilders.get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.resultsOnPage[0].id").value(faq.getId()))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test

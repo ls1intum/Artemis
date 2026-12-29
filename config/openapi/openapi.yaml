@@ -2289,7 +2289,8 @@ paths:
               schema: {$ref: '#/components/schemas/Faq'}
         '400': {description: The FAQ belongs to another course.}
         '403': {description: 'The caller lacks the required role in the course, the
-            course does not exist, or the FAQ is not accepted.'}
+            course does not exist and the caller is no administrator, or the FAQ is
+            not accepted.'}
         '404': {description: The FAQ does not exist.}
     put:
       tags: [faq]
@@ -2320,8 +2321,9 @@ paths:
         '400': {description: 'The request is invalid, its id differs from the FAQ
             in the path, or the FAQ belongs to another course.'}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
-        '404': {description: The FAQ does not exist.}
+            the course does not exist and the caller is no administrator.'}
+        '404': {description: The FAQ does not exist. An administrator also gets this
+            answer for an accepted FAQ if the course does not exist.}
     delete:
       tags: [faq]
       summary: Delete an FAQ
@@ -2340,7 +2342,7 @@ paths:
         '200': {description: The FAQ was deleted. The response has no body.}
         '400': {description: The FAQ belongs to another course.}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
         '404': {description: The FAQ does not exist.}
   /api/atlas/science:
     put:
@@ -5685,7 +5687,7 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/Faq'}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
     post:
       tags: [faq]
       summary: Create an FAQ
@@ -5711,7 +5713,7 @@ paths:
         '400': {description: 'The request is invalid, or courseId differs from the
             course in the path.'}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
         '404': {description: The course does not exist. Only an administrator gets
             this answer.}
   /api/communication/courses/{courseId}/faqs/import:
@@ -5742,7 +5744,8 @@ paths:
         '400': {description: 'The selection is empty, has more than 500 FAQs, or names
             an FAQ that does not exist or belongs to this course.'}
         '403': {description: 'The caller is not an instructor in the course, the course
-            does not exist, or the caller cannot see a selected FAQ.'}
+            does not exist and the caller is no administrator, or the caller cannot
+            see a selected FAQ.'}
         '404': {description: The course does not exist. Only an administrator gets
             this answer.}
   /api/calendar/subscription-token/rotate:
@@ -11065,7 +11068,7 @@ paths:
               schema: {$ref: '#/components/schemas/Faq'}
         '400': {description: The FAQ belongs to another course.}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
         '404': {description: The FAQ does not exist.}
   /api/communication/courses/{courseId}/faqs/for-management:
     get:
@@ -11093,7 +11096,7 @@ paths:
                 items: {$ref: '#/components/schemas/Faq'}
         '400': {description: The state is unknown.}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
   /api/communication/courses/{courseId}/faqs/for-import:
     get:
       tags: [faq-import]
@@ -11128,7 +11131,7 @@ paths:
         '400': {description: 'The search text has more than 200 characters, or the
             page is negative.'}
         '403': {description: 'The caller is not an instructor in the course, or the
-            course does not exist.'}
+            course does not exist and the caller is no administrator.'}
   /api/communication/courses/{courseId}/faq-state/{faqState}:
     get:
       tags: [faq]
@@ -11155,7 +11158,8 @@ paths:
                 items: {$ref: '#/components/schemas/Faq'}
         '400': {description: The state is unknown.}
         '403': {description: 'The caller lacks the required role in the course, the
-            course does not exist, or the state is not ACCEPTED.'}
+            course does not exist and the caller is no administrator, or the state
+            is not ACCEPTED.'}
   /api/communication/courses/{courseId}/faq-categories:
     get:
       tags: [faq]
@@ -11176,7 +11180,7 @@ paths:
                 items: {type: string}
                 uniqueItems: true
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
   /api/communication/courses/{courseId}/faq-categories/{faqState}:
     get:
       tags: [faq]
@@ -11204,7 +11208,8 @@ paths:
                 uniqueItems: true
         '400': {description: The state is unknown.}
         '403': {description: 'The caller lacks the required role in the course, the
-            course does not exist, or the state is not ACCEPTED.'}
+            course does not exist and the caller is no administrator, or the state
+            is not ACCEPTED.'}
   /api/communication/courses/{courseId}/faq-categories/for-management:
     get:
       tags: [faq]
@@ -11232,7 +11237,7 @@ paths:
                 uniqueItems: true
         '400': {description: The state is unknown.}
         '403': {description: 'The caller lacks the required role in the course, or
-            the course does not exist.'}
+            the course does not exist and the caller is no administrator.'}
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
@@ -18906,7 +18911,7 @@ components:
             once.
           items: {type: integer, format: int64, exclusiveMinimum: 0}
           maxItems: 500
-          minItems: 1
+          minItems: 0
           uniqueItems: true
       required: [faqIds]
     AppliedAction:

@@ -50,7 +50,7 @@ public class FaqImportResource {
 
     private static final Logger log = LoggerFactory.getLogger(FaqImportResource.class);
 
-    private static final String FORBIDDEN = "The caller is not an instructor in the course, or the course does not exist.";
+    private static final String FORBIDDEN = "The caller is not an instructor in the course, or the course does not exist and the caller is no administrator.";
 
     private final FaqImportService faqImportService;
 
@@ -108,7 +108,7 @@ public class FaqImportResource {
     @Operation(summary = "Copy FAQs of other courses into a course", description = "Requires the instructor role in the course. Copies all selected FAQs or none.")
     @ApiResponse(responseCode = "201", description = "The created copies")
     @ApiResponse(responseCode = "400", description = "The selection is empty, has more than 500 FAQs, or names an FAQ that does not exist or belongs to this course.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course, the course does not exist, or the caller cannot see a selected FAQ.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course, the course does not exist and the caller is no administrator, or the caller cannot see a selected FAQ.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The course does not exist. Only an administrator gets this answer.", content = @Content)
     @PostMapping("courses/{courseId}/faqs/import")
     @EnforceAtLeastInstructorInCourse
