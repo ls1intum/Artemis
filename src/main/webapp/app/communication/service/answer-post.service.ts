@@ -1,6 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { toAnswerPost, toApprovedAnswerPost } from 'app/communication/service/posting-dto-mapper';
@@ -23,10 +23,12 @@ export class AnswerPostService {
      * @return {Observable<AnswerPost>}
      */
     create(courseId: number, answerPost: AnswerPost): Observable<AnswerPost> {
-        const request = { content: answerPost.content, post: { id: answerPost.post!.id! } };
-        const created = answerPost.post?.conversation
-            ? this.answerMessageApi.createAnswerMessage(courseId, request)
-            : this.plagiarismAnswerPostApi.createAnswerPost(courseId, request);
+        const { content, post } = answerPost;
+        if (post?.id === undefined) {
+            return throwError(() => new Error('An answer needs the message or post it belongs to.'));
+        }
+        const request = { content, post: { id: post.id } };
+        const created = post.conversation ? this.answerMessageApi.createAnswerMessage(courseId, request) : this.plagiarismAnswerPostApi.createAnswerPost(courseId, request);
         return created.pipe(map(toAnswerPost));
     }
 

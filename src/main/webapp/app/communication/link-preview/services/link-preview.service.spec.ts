@@ -44,6 +44,16 @@ describe('LinkPreviewService', () => {
         vi.advanceTimersByTime(0);
     });
 
+    it('encodes the URL twice, because the server decodes it twice', () => {
+        service.fetchLink('https://example.com/Java_(a)?x=1+2&y=3').subscribe();
+
+        const req = httpMock.expectOne((request) => request.method === 'GET');
+        const parameter = new URLSearchParams(req.request.urlWithParams.split('?')[1]).get('url')!;
+        expect(req.request.urlWithParams).toBe('/api/communication/link-preview?url=https%253A%252F%252Fexample.com%252FJava_%28a%29%253Fx%253D1%252B2%2526y%253D3');
+        expect(decodeURIComponent(parameter)).toBe('https://example.com/Java_(a)?x=1+2&y=3');
+        req.flush({});
+    });
+
     it('fetchLink should return cached link preview for the same URL', () => {
         const mockUrl = 'https://example.com';
         const mockPreview = {

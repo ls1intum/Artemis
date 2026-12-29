@@ -48,6 +48,19 @@ describe('Post Service', () => {
             expect(created?.creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
         });
 
+        it('reports a message without a conversation as an error, so that the editor stops loading', () => {
+            const onError = vi.fn();
+            service.create(11, { content: 'hello' }).subscribe({ error: onError });
+            expect(onError).toHaveBeenCalledOnce();
+        });
+
+        it('completes without a request while neither a conversation nor a plagiarism case is known', () => {
+            const onComplete = vi.fn();
+            service.getPosts(11, { searchText: 'hello' }).subscribe({ complete: onComplete });
+            httpMock.expectNone(() => true);
+            expect(onComplete).toHaveBeenCalledOnce();
+        });
+
         it('updates only the text and the title of a message', () => {
             let updated: Post | undefined;
             service.update(11, message).subscribe((post) => (updated = post));

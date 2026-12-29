@@ -143,7 +143,8 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The whole {@code communication.web} package is scanned. Only the legacy alias of the one-to-one chats is excluded.
+     * The whole {@code communication.web} package is scanned. The legacy alias of the one-to-one chats is excluded, and the {@code /.well-known} resources
+     * for the mobile operating systems are not matched, because they are not below {@code /api}.
      */
     @Test
     void applicationSpecificationExposesExactlyTheCommunicationOperations() {

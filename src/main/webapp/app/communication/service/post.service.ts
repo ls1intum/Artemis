@@ -1,6 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { HttpContext, HttpResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { PostContextFilter } from 'app/communication/communication.util';
@@ -26,20 +26,28 @@ export class PostService {
      * @return the created message
      */
     create(courseId: number, post: Post): Observable<Post> {
-        const { content, title, hasForwardedMessages } = post;
-        return this.conversationMessageApi.createMessage(courseId, { content, title, hasForwardedMessages, conversation: { id: post.conversation!.id! } }).pipe(map(toPost));
+        const { content, title, hasForwardedMessages, conversation } = post;
+        if (conversation?.id === undefined) {
+            return throwError(() => new Error('A message needs a conversation.'));
+        }
+        return this.conversationMessageApi.createMessage(courseId, { content, title, hasForwardedMessages, conversation: { id: conversation.id } }).pipe(map(toPost));
     }
 
     /**
-     * gets the messages of the conversations in the filter, or the posts of the plagiarism case in the filter
+     * gets the messages of the conversations in the filter, or the posts of the plagiarism case in the filter.
+     * A filter with neither has nothing to load yet, for example while the channel of an exercise is still loading, so it completes without a request.
      * @param courseId
      * @param postContextFilter
      * @return the posts, with their total number in the X-Total-Count header
      */
     getPosts(courseId: number, postContextFilter: PostContextFilter): Observable<HttpResponse<Post[]>> {
-        const response = postContextFilter.conversationIds
-            ? this.getMessages(courseId, postContextFilter.conversationIds, postContextFilter)
-            : this.plagiarismPostApi.getPostsInCourse(courseId, postContextFilter.plagiarismCaseId!);
+        const { conversationIds, plagiarismCaseId } = postContextFilter;
+        let response: Observable<HttpResponse<PostResponse[]>> = EMPTY;
+        if (conversationIds) {
+            response = this.getMessages(courseId, conversationIds, postContextFilter);
+        } else if (plagiarismCaseId !== undefined) {
+            response = this.plagiarismPostApi.getPostsInCourse(courseId, plagiarismCaseId);
+        }
         return response.pipe(map((res) => res.clone({ body: res.body?.map(toPost) ?? null })));
     }
 
