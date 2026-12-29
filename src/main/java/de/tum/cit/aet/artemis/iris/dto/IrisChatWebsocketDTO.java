@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.IrisRateLimitService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record IrisChatWebsocketDTO(IrisWebsocketMessageType type, IrisMessageResponseDTO message, IrisRateLimitService.IrisRateLimitInformation rateLimitInfo,
-        @Nullable PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequest> tokens,
+        @Nullable PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequestDTO> tokens,
         List<IrisCitationMetaDTO> citationInfo, @Nullable String runId, @Nullable String partialResult, @Nullable Integer partialSeq, @Nullable List<PyrisActivityDTO> activities,
         @Nullable Integer activitySeq, @JsonProperty("final") @Nullable Boolean finalResult) {
 
@@ -53,7 +53,7 @@ public record IrisChatWebsocketDTO(IrisWebsocketMessageType type, IrisMessageRes
      * @param citationInfo  metadata about citations referenced in the response
      */
     public IrisChatWebsocketDTO(@Nullable IrisMessageResponseDTO message, IrisRateLimitService.IrisRateLimitInformation rateLimitInfo, @Nullable PyrisRunState runState,
-            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequest> tokens, List<IrisCitationMetaDTO> citationInfo) {
+            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequestDTO> tokens, List<IrisCitationMetaDTO> citationInfo) {
         this(message, rateLimitInfo, runState, error, sessionTitle, suggestions, tokens, citationInfo, null, null, null, null, null, null);
     }
 
@@ -76,7 +76,7 @@ public record IrisChatWebsocketDTO(IrisWebsocketMessageType type, IrisMessageRes
      * @param activitySeq   monotonic sequence number for the activity snapshot
      */
     public IrisChatWebsocketDTO(@Nullable IrisMessageResponseDTO message, IrisRateLimitService.IrisRateLimitInformation rateLimitInfo, @Nullable PyrisRunState runState,
-            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequest> tokens, List<IrisCitationMetaDTO> citationInfo,
+            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequestDTO> tokens, List<IrisCitationMetaDTO> citationInfo,
             @Nullable String runId, @Nullable String partialResult, @Nullable Integer partialSeq, @Nullable List<PyrisActivityDTO> activities, @Nullable Integer activitySeq) {
         this(message, rateLimitInfo, runState, error, sessionTitle, suggestions, tokens, citationInfo, runId, partialResult, partialSeq, activities, activitySeq, null);
     }
@@ -101,7 +101,7 @@ public record IrisChatWebsocketDTO(IrisWebsocketMessageType type, IrisMessageRes
      * @param finalResult   whether a MESSAGE frame is the final answer for the run; false means intermediate
      */
     public IrisChatWebsocketDTO(@Nullable IrisMessageResponseDTO message, IrisRateLimitService.IrisRateLimitInformation rateLimitInfo, @Nullable PyrisRunState runState,
-            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequest> tokens, List<IrisCitationMetaDTO> citationInfo,
+            @Nullable PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions, List<LLMRequestDTO> tokens, List<IrisCitationMetaDTO> citationInfo,
             @Nullable String runId, @Nullable String partialResult, @Nullable Integer partialSeq, @Nullable List<PyrisActivityDTO> activities, @Nullable Integer activitySeq,
             @Nullable Boolean finalResult) {
         this(determineType(message, partialResult), message, rateLimitInfo, runState, error, sessionTitle, suggestions, tokens, citationInfo, runId, partialResult, partialSeq,

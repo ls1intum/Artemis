@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionSettingsDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisCourseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisMessageDTO;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
 /**
  * Represents the execution of a pipeline for a tutor suggestion chat session.
  *
+ * @param chatMode               chat mode, which Pyris requires in every chat request although this pipeline does not evaluate it
  * @param course                 courseDTO of the course post is in
  * @param post                   post for that the suggestion is made
  * @param chatHistory            chat history of the session
@@ -28,7 +30,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
  * @param lectureId              optional lecture ID
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PyrisTutorSuggestionPipelineExecutionDTO(PyrisCourseDTO course, PyrisPostDTO post, List<PyrisMessageDTO> chatHistory, PyrisUserDTO user,
+public record PyrisTutorSuggestionPipelineExecutionDTO(IrisChatMode chatMode, PyrisCourseDTO course, PyrisPostDTO post, List<PyrisMessageDTO> chatHistory, PyrisUserDTO user,
         PyrisPipelineExecutionSettingsDTO settings, Optional<PyrisTextExerciseDTO> textExerciseDTO, Optional<PyrisSubmissionDTO> submission,
         Optional<PyrisProgrammingExerciseDTO> programmingExerciseDTO, Optional<Long> lectureId) {
 }

@@ -21,8 +21,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -424,7 +424,7 @@ public class AthenaFeedbackSuggestionsService {
         else {
             userId = null;
         }
-        List<LLMRequest> llmRequests = meta.llmRequests();
+        List<LLMRequestDTO> llmRequests = meta.llmRequests();
         if (llmRequests == null) {
             return;
         }

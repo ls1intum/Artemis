@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyShort;
@@ -193,7 +194,7 @@ class CourseNotificationSettingServiceTest {
         assertThat(existing.isEmail()).isFalse();
         assertThat(existing.isPush()).isTrue();
         assertThat(existing.isWebapp()).isTrue();
-        verify(userCourseNotificationSettingSpecificationRepository, never()).save(any());
+        verify(userCourseNotificationSettingSpecificationRepository, never()).insertSetting(anyLong(), anyLong(), anyShort(), anyBoolean(), anyBoolean(), anyBoolean());
     }
 
     @Test

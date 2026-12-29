@@ -1,10 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
+import { FAQ_TEXT_MAX_LENGTH } from 'app/foundation/constants/input.constants';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { CreateFaqDTO, Faq, FaqState, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
 import { FaqService } from 'app/communication/faq/faq.service';
@@ -60,10 +61,13 @@ export class FaqUpdateComponent implements OnInit {
     private accountService = inject(AccountService);
     private artemisIntelligenceService = inject(ArtemisIntelligenceService);
 
+    private readonly answerEditor = viewChild<MarkdownEditorMonacoComponent>('answerEditor');
+    protected readonly FAQ_TEXT_MAX_LENGTH = FAQ_TEXT_MAX_LENGTH;
+
     // faq is deeply template-bound through [(ngModel)] and populated asynchronously from the route resolver, so it
     // is backed by a signal to schedule change detection under zoneless. The getter/setter facade keeps the existing
     // synchronous reads/writes ([(ngModel)] bindings, this.faq = ... assignments) unchanged.
-    private readonly _faq = signal<Faq>(undefined!);
+    private readonly _faq = signal<Faq>(new Faq());
     get faq(): Faq {
         return this._faq();
     }
@@ -73,6 +77,11 @@ export class FaqUpdateComponent implements OnInit {
     readonly isSaving = signal(false);
     protected readonly isQuestionMissing = signal(true);
     protected readonly isAnswerMissing = signal(true);
+    // The texts are sent as typed, and the server counts them like String.length does here.
+    protected readonly questionLength = signal(0);
+    protected readonly answerLength = signal(0);
+    protected readonly isQuestionTooLong = computed(() => this.questionLength() > FAQ_TEXT_MAX_LENGTH);
+    protected readonly isAnswerTooLong = computed(() => this.answerLength() > FAQ_TEXT_MAX_LENGTH);
     /** What the user has to correct before saving, in the order of the page. */
     readonly invalidReasons = computed<ValidationReason[]>(() => {
         const reasons: ValidationReason[] = [];
@@ -83,10 +92,24 @@ export class FaqUpdateComponent implements OnInit {
                 field: { labelKey: 'artemisApp.faq.form.question', elementId: 'field_title' },
             });
         }
+        if (this.isQuestionTooLong()) {
+            reasons.push({
+                translateKey: 'artemisApp.faq.form.questionTooLong',
+                translateValues: { max: FAQ_TEXT_MAX_LENGTH },
+                field: { labelKey: 'artemisApp.faq.form.question', elementId: 'field_title' },
+            });
+        }
         if (this.isAnswerMissing()) {
             reasons.push({
                 translateKey: 'artemisApp.faq.form.answerRequired',
                 translateValues: {},
+                field: { labelKey: 'artemisApp.faq.form.answer', elementId: 'field_description' },
+            });
+        }
+        if (this.isAnswerTooLong()) {
+            reasons.push({
+                translateKey: 'artemisApp.faq.form.answerTooLong',
+                translateValues: { max: FAQ_TEXT_MAX_LENGTH },
                 field: { labelKey: 'artemisApp.faq.form.answer', elementId: 'field_description' },
             });
         }
@@ -151,6 +174,11 @@ export class FaqUpdateComponent implements OnInit {
      * This function is called by pressing save after creating or editing a faq
      */
     save() {
+        // The editor reports a change with a delay, so the last characters may still be missing.
+        this.answerEditor()?.flushPendingTextChange();
+        if (this.isAnswerTooLong()) {
+            return;
+        }
         this.isSaving.set(true);
         this.faq.faqState = this.isAtLeastInstructor() ? FaqState.ACCEPTED : FaqState.PROPOSED;
         if (this.faq.id !== undefined) {
@@ -230,6 +258,8 @@ export class FaqUpdateComponent implements OnInit {
     validate() {
         this.isQuestionMissing.set(!this.faq.questionTitle?.trim());
         this.isAnswerMissing.set(!this.faq.questionAnswer?.trim());
+        this.questionLength.set(this.faq.questionTitle?.length ?? 0);
+        this.answerLength.set(this.faq.questionAnswer?.length ?? 0);
     }
 
     handleQuestionChange(question: string): void {
