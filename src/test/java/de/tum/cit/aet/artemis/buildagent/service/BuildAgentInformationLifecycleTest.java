@@ -11,7 +11,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,12 +106,33 @@ class BuildAgentInformationLifecycleTest {
     }
 
     @Test
+    void publishesTheOperatingSystemOfTheDockerHostAndKeepsItWhenItCannotBeDetermined() {
+        when(runner.type()).thenReturn(BuildRunnerType.DOCKER);
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("29", "Ubuntu 24.04.4 LTS (Linux 6.8.0)"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 24.04.4 LTS (Linux 6.8.0)");
+
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("29", "Ubuntu 26.04.1 LTS (Linux 7.0.0)"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 26.04.1 LTS (Linux 7.0.0)");
+
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("30"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 26.04.1 LTS (Linux 7.0.0)");
+    }
+
+    @Test
     void readsTheDistributionNameAndFallsBackToTheKernel(@TempDir Path directory) throws Exception {
         String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
-        Path osRelease = Files.writeString(directory.resolve("os-release"), "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nID=ubuntu\n");
-        Path withoutName = Files.writeString(directory.resolve("without-name"), "ID=custom\n");
+        Path osRelease = directory.resolve("os-release");
+        FileUtils.writeStringToFile(osRelease.toFile(), "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nID=ubuntu\n", StandardCharsets.UTF_8);
+        Path singleQuotes = directory.resolve("single-quotes");
+        FileUtils.writeStringToFile(singleQuotes.toFile(), "PRETTY_NAME='Custom Linux 1'\n", StandardCharsets.UTF_8);
+        Path withoutName = directory.resolve("without-name");
+        FileUtils.writeStringToFile(withoutName.toFile(), "ID=custom\n", StandardCharsets.UTF_8);
 
         assertThat(BuildAgentInformationService.readOperatingSystem(osRelease)).isEqualTo("Ubuntu 26.04.1 LTS (" + kernel + ")");
+        assertThat(BuildAgentInformationService.readOperatingSystem(singleQuotes)).isEqualTo("Custom Linux 1 (" + kernel + ")");
         assertThat(BuildAgentInformationService.readOperatingSystem(withoutName)).isEqualTo(kernel);
         assertThat(BuildAgentInformationService.readOperatingSystem(directory.resolve("missing"))).isEqualTo(kernel);
     }

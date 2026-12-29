@@ -19,107 +19,86 @@
     </div>
     @if (buildAgent(); as agent) {
         <div class="mb-6">
-            <div class="mb-6 overflow-x-auto">
-                <table tumAetUiTable size="small" data-testid="build-agent-properties">
-                    <tbody>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.status"></th>
-                            <td>
-                                @switch (agent.status) {
-                                    @case ('ACTIVE') {
-                                        <tumaet-ui-tag severity="success" [value]="'artemisApp.buildAgents.running' | artemisTranslate" />
-                                    }
-                                    @case ('IDLE') {
-                                        <tumaet-ui-tag severity="secondary" [value]="'artemisApp.buildAgents.idle' | artemisTranslate" />
-                                    }
-                                    @case ('PAUSED') {
-                                        <tumaet-ui-tag severity="warn" [value]="'artemisApp.buildAgents.paused' | artemisTranslate" />
-                                    }
-                                    @case ('SELF_PAUSED') {
-                                        <tumaet-ui-tag severity="warn" [value]="'artemisApp.buildAgents.selfPaused' | artemisTranslate" />
-                                    }
-                                    @default {}
-                                }
-                            </td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.name"></th>
-                            <td>{{ agent.buildAgent?.name }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.memberAddress"></th>
-                            <td>{{ agent.buildAgent?.memberAddress }}</td>
-                        </tr>
-                        @if (registeredAddressInfo(); as addressInfo) {
-                            <tr>
-                                <th
-                                    scope="row"
-                                    class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap"
-                                    jhiTranslate="artemisApp.buildAgents.registeredAddresses"
-                                ></th>
-                                <td>
-                                    {{ addressInfo.addresses?.join(', ') }}
-                                    @if (addressInfo.withinAllowlist === false) {
-                                        <span class="text-state-danger" jhiTranslate="artemisApp.buildAgents.outsideAllowedNetworks"></span>
-                                    }
-                                </td>
-                            </tr>
+            <dl class="m-0 mb-6 grid grid-cols-1 gap-x-4 gap-y-1 text-sm md:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1fr]" data-testid="build-agent-properties">
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.status"></dt>
+                    <dd class="m-0 min-w-0 break-words">
+                        @switch (agent.status) {
+                            @case ('ACTIVE') {
+                                <tumaet-ui-tag severity="success" [value]="'artemisApp.buildAgents.running' | artemisTranslate" />
+                            }
+                            @case ('IDLE') {
+                                <tumaet-ui-tag severity="secondary" [value]="'artemisApp.buildAgents.idle' | artemisTranslate" />
+                            }
+                            @case ('PAUSED') {
+                                <tumaet-ui-tag severity="warn" [value]="'artemisApp.buildAgents.paused' | artemisTranslate" />
+                            }
+                            @case ('SELF_PAUSED') {
+                                <tumaet-ui-tag severity="warn" [value]="'artemisApp.buildAgents.selfPaused' | artemisTranslate" />
+                            }
+                            @default {}
                         }
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.operatingSystem"></th>
-                            <td>{{ agent.buildAgentDetails?.operatingSystem ?? '-' }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.buildRunner"></th>
-                            <td>{{ agent.buildAgentDetails?.buildRunner }} {{ agent.buildAgentDetails?.buildRunnerVersion }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.gitRevision"></th>
-                            <td>{{ agent.buildAgentDetails?.gitRevision }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.startDate"></th>
-                            <td>{{ agent.buildAgentDetails?.startDate | artemisDate }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap" jhiTranslate="artemisApp.buildAgents.lastBuildDate"></th>
-                            <td>{{ agent.buildAgentDetails?.lastBuildDate | artemisDate }}</td>
-                        </tr>
-                        <tr>
-                            <th
-                                scope="row"
-                                class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap"
-                                jhiTranslate="artemisApp.buildAgents.averageBuildDuration"
-                            ></th>
-                            <td>{{ agent.buildAgentDetails?.averageBuildDuration }}</td>
-                        </tr>
-                        <tr>
-                            <th
-                                scope="row"
-                                class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap"
-                                jhiTranslate="artemisApp.buildAgents.maxConcurrentBuilds"
-                            ></th>
-                            <td>{{ agent.maxNumberOfConcurrentBuildJobs }}</td>
-                        </tr>
-                        <tr>
-                            <th
-                                scope="row"
-                                class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap"
-                                jhiTranslate="artemisApp.buildAgents.consecutiveBuildFailures"
-                            ></th>
-                            <td>{{ agent.buildAgentDetails?.consecutiveBuildFailures }}</td>
-                        </tr>
-                        <tr>
-                            <th
-                                scope="row"
-                                class="w-1 py-1.5 ps-2 pe-8 text-left font-semibold sm:whitespace-nowrap"
-                                jhiTranslate="artemisApp.buildAgents.pauseAfterConsecutiveFailures"
-                            ></th>
-                            <td>{{ agent.pauseAfterConsecutiveBuildFailures }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                    </dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.operatingSystem"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.operatingSystem ?? '-' }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.startDate"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.startDate | artemisDate }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.name"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgent?.name }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.buildRunner"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.buildRunner }} {{ agent.buildAgentDetails?.buildRunnerVersion }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.lastBuildDate"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.lastBuildDate | artemisDate }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.memberAddress"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgent?.memberAddress }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.gitRevision"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.gitRevision }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.averageBuildDuration"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.buildAgentDetails?.averageBuildDuration ?? 0 }} s</dd>
+                </div>
+                @if (registeredAddressInfo(); as addressInfo) {
+                    <div class="flex items-baseline gap-2">
+                        <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.registeredAddresses"></dt>
+                        <dd class="m-0 min-w-0 break-words">
+                            {{ addressInfo.addresses?.join(', ') }}
+                            @if (addressInfo.withinAllowlist === false) {
+                                <span class="text-state-danger" jhiTranslate="artemisApp.buildAgents.outsideAllowedNetworks"></span>
+                            }
+                        </dd>
+                    </div>
+                }
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.maxConcurrentBuilds"></dt>
+                    <dd class="m-0 min-w-0 break-words">{{ agent.maxNumberOfConcurrentBuildJobs }}</dd>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <dt class="w-30 shrink-0 font-normal text-muted-color" jhiTranslate="artemisApp.buildAgents.consecutiveBuildFailures"></dt>
+                    <dd class="m-0 min-w-0 break-words">
+                        {{ agent.buildAgentDetails?.consecutiveBuildFailures }}
+                        <span
+                            class="text-muted-color"
+                            jhiTranslate="artemisApp.buildAgents.pauseAfterConsecutiveFailures"
+                            [translateValues]="{ count: agent.pauseAfterConsecutiveBuildFailures }"
+                        ></span>
+                    </dd>
+                </div>
+            </dl>
 
             <jhi-build-job-statistics [buildJobStatisticsInput]="buildJobStatistics()" class="mb-6" />
 

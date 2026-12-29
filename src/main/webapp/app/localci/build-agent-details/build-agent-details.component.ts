@@ -12,7 +12,6 @@ import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -47,7 +46,6 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
     templateUrl: './build-agent-details.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
-        TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
         FinishedBuildsToolbarComponent,
         FontAwesomeModule,

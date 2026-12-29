@@ -57,8 +57,8 @@ public class BuildAgentInformationService {
 
     private volatile boolean buildRunnerAvailable;
 
-    /** The operating system of this build agent. Read once, because it cannot change while the agent runs. */
-    private final String operatingSystem = readOperatingSystem(Path.of("/etc/os-release"));
+    /** The operating system this process sees, until the build runner reports the one of its host. */
+    private volatile String operatingSystem = readOperatingSystem(Path.of("/etc/os-release"));
 
     private final BuildJobRunner buildJobRunner;
 
@@ -101,6 +101,7 @@ public class BuildAgentInformationService {
         var status = buildJobRunner.status();
         boolean stateChanged = status.available() != buildRunnerAvailable;
         boolean versionChanged = status.available() && !Objects.equals(status.version(), buildRunnerVersion);
+        boolean operatingSystemChanged = status.operatingSystem() != null && !status.operatingSystem().equals(operatingSystem);
 
         if (buildJobRunner.type() == BuildRunnerType.DOCKER) {
             buildAgentConfiguration.setDockerAvailable(status.available());
@@ -111,6 +112,9 @@ public class BuildAgentInformationService {
                 log.info("{} build runner is available (version: {})", buildJobRunner.type().displayName(), status.version());
             }
             buildRunnerVersion = status.version();
+            if (operatingSystemChanged) {
+                operatingSystem = status.operatingSystem();
+            }
             if (buildJobRunner.type() == BuildRunnerType.DOCKER) {
                 dockerVersion = status.version();
             }
@@ -122,7 +126,7 @@ public class BuildAgentInformationService {
             log.debug("{} build runner is unavailable: {}", buildJobRunner.type().displayName(), status.message());
         }
         buildRunnerAvailable = status.available();
-        if (stateChanged || versionChanged) {
+        if (stateChanged || versionChanged || operatingSystemChanged) {
             // Read and republish the pause state under the same key lock as pause/resume updates. Otherwise a
             // refresh that read an active agent could overwrite a self-pause published before its later write.
             updateLocalBuildAgentInformation(currentInformation -> {
@@ -283,7 +287,7 @@ public class BuildAgentInformationService {
     static String readOperatingSystem(Path osReleaseFile) {
         String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
         try (var lines = Files.lines(osReleaseFile)) {
-            return lines.filter(line -> line.startsWith("PRETTY_NAME=")).map(line -> line.substring("PRETTY_NAME=".length()).replace("\"", "").strip())
+            return lines.filter(line -> line.startsWith("PRETTY_NAME=")).map(line -> line.substring("PRETTY_NAME=".length()).replace("\"", "").replace("'", "").strip())
                     .filter(name -> !name.isEmpty()).findFirst().map(name -> name + " (" + kernel + ")").orElse(kernel);
         }
         catch (IOException | UncheckedIOException e) {
