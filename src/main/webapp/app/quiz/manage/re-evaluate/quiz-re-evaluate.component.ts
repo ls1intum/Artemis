@@ -179,8 +179,14 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
         const includeCategories = this.isCourseQuiz() && this.categoriesChanged();
         void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files, includeCategories).then((res) => {
             res?.onClose.subscribe((confirmed) => {
-                if (confirmed) {
+                // Escape closes the dialog without a result, even if the changes are already saved. It then acts like the close button.
+                const dismissedAfterSaving = !confirmed && !!(res.componentInstance as QuizReEvaluateWarningComponent | undefined)?.successful();
+                if (confirmed || dismissedAfterSaving) {
                     this.savedEntity = deepClone(this.quizExercise());
+                }
+                if (dismissedAfterSaving) {
+                    // Closing the dialog navigates as well, which would cancel an immediate navigation.
+                    setTimeout(() => this.back());
                 }
             });
         });

@@ -50,7 +50,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
@@ -1522,7 +1522,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      *
      * @param quizExercise the quiz exercise to check
      * @return the quiz batches for course exercises (empty set for exam exercises), so callers can reuse them
-     * @throws AccessForbiddenException if the quiz is not editable
+     * @throws AccessForbiddenAlertException if the quiz is not editable
      */
     public Set<QuizBatch> checkQuizEditable(QuizExercise quizExercise) {
         if (quizExercise.isExamExercise()) {
@@ -1531,19 +1531,21 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
                 ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
                 ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exam);
                 if (latestEnd != null && ZonedDateTime.now().isAfter(latestEnd)) {
-                    throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                    throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
                 }
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return Set.of();
         }
         else {
             Set<QuizBatch> batches = quizBatchRepository.findAllByQuizExercise(quizExercise);
             if (quizExercise.isQuizEnded()) {
-                throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
             }
             if (batches.stream().anyMatch(QuizBatch::isStarted)) {
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return batches;
         }

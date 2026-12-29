@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -108,6 +108,27 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
         comp.ngOnInit();
         expect(comp.backUpQuiz).toBeTruthy();
         expect(comp.isSaving).toBe(false);
+    });
+
+    it('does not claim that nothing changed or allow confirming before the saved quiz is loaded', () => {
+        const saved = new Subject<QuizExercise>();
+        vi.spyOn(quizService, 'find').mockReturnValue(saved);
+        dialogData.quizExercise.quizQuestions![0].invalid = true;
+        const element: HTMLElement = fixture.nativeElement;
+        const confirm = () => element.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        const noChanges = () => element.querySelector('[jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.no_changes"]');
+
+        fixture.detectChanges();
+        expect(element.querySelector('[data-testid="changes-loading"]')).not.toBeNull();
+        expect(noChanges()).toBeNull();
+        expect(confirm().disabled).toBe(true);
+
+        saved.next(createQuizExercise());
+        fixture.detectChanges();
+        expect(element.querySelector('[data-testid="changes-loading"]')).toBeNull();
+        expect(noChanges()).toBeNull();
+        expect(element.querySelector('[jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.question_invalid"]')).not.toBeNull();
+        expect(confirm().disabled).toBe(false);
     });
 
     it('loads the exam source backup via exam details', () => {

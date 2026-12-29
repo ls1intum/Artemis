@@ -1454,6 +1454,18 @@ describe('QuizExerciseUpdateComponent', () => {
                 saveAndExpectAlertService();
             });
 
+            it('adds no further alert to the reason of a refused update', () => {
+                quizExerciseServiceUpdateStub.mockReturnValue(throwError(() => ({ status: 403, error: { title: 'Forbidden', message: 'error.quizEndedBeforeSaving' } })));
+                const error = vi.spyOn(alertService, 'error');
+                const addErrorAlert = vi.spyOn(alertService, 'addErrorAlert');
+
+                saveQuizWithPendingChangesCache();
+
+                expect(error).not.toHaveBeenCalled();
+                expect(addErrorAlert).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
             it('should call alert service if import fails', () => {
                 comp.isImport.set(true);
                 comp.quizExercise().id = undefined;
