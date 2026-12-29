@@ -30,7 +30,7 @@ export class OneToOneChatApi {
      * @param oneToOneChatCreation
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    startOneToOneChat(courseId: number, oneToOneChatCreation?: OneToOneChatCreation, options?: import('./request-options').RequestOptions): Observable<OneToOneChat> {
+    startOneToOneChat(courseId: number, oneToOneChatCreation: OneToOneChatCreation, options?: import('./request-options').RequestOptions): Observable<OneToOneChat> {
         const url = `${this.basePath}/api/communication/courses/${courseId}/one-to-one-chats`;
         return this.http.post<OneToOneChat>(url, oneToOneChatCreation, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }

@@ -86,6 +86,8 @@ public class OneToOneChatResource extends ConversationManagementResource {
     @ApiResponse(responseCode = "404", description = "The course does not exist, or the user ID does not belong to a member of the course.", content = @Content)
     @PostMapping({ "{courseId}/one-to-one-chats", "{courseId}/one-to-one-chats/{userId}" })
     @EnforceAtLeastStudent
+    // The path in the specification needs the body. Only the legacy path, which names the partner in the URL, works without it.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
     public ResponseEntity<OneToOneChatDTO> startOneToOneChat(@PathVariable Long courseId, @Parameter(hidden = true) @PathVariable(name = "userId", required = false) Long userId,
             @RequestBody(required = false) OneToOneChatCreationDTO chatPartner) throws URISyntaxException {
         var requestingUser = userRepository.getUserWithAuthorities();

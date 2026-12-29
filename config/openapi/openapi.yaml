@@ -5790,6 +5790,7 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/OneToOneChatCreation'}
+        required: true
       responses:
         '201':
           description: The one-to-one chat
