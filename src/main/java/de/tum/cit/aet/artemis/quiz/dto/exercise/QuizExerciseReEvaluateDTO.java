@@ -24,11 +24,13 @@ import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.QuizQuestionReEvaluat
  * @param includedInOverallScore how the exercise counts towards the overall score
  * @param randomizeQuestionOrder whether the question order is randomized
  * @param quizQuestions          the questions with their corrections
- * @param categories             the new categories of a course quiz, each serialized as a JSON document. Ignored for exam quizzes.
+ * @param categories             the new categories of a course quiz, each serialized as a JSON document. Ignored for exam quizzes. The length is checked here,
+ *                                   because the results are saved before the database would refuse a category that is too long.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record QuizExerciseReEvaluateDTO(@Nullable @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*") String title, @Nullable IncludedInOverallScore includedInOverallScore,
-        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions, @Nullable Set<String> categories) {
+        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions,
+        @Nullable Set<@Size(max = 255) String> categories) {
 
     public static QuizExerciseReEvaluateDTO of(QuizExercise quizExercise) {
         Set<String> categories = Hibernate.isInitialized(quizExercise.getCategories()) ? quizExercise.getCategories() : null;
