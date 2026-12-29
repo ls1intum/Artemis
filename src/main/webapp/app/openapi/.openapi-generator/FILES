@@ -82,6 +82,8 @@ api/file-upload-exercise-api.ts
 api/file-upload-exercise-resources.ts
 api/file-upload-submission-api.ts
 api/file-upload-submission-resources.ts
+api/forwarded-message-api.ts
+api/forwarded-message-resources.ts
 api/global-notification-setting-api.ts
 api/global-notification-setting-resources.ts
 api/global-search-api.ts
@@ -135,6 +137,8 @@ api/lecture-transcription-api.ts
 api/lecture-transcription-resources.ts
 api/lecture-unit-api.ts
 api/lecture-unit-resources.ts
+api/link-preview-api.ts
+api/link-preview-resources.ts
 api/long-feedback-text-api.ts
 api/long-feedback-text-resources.ts
 api/lti-api.ts
@@ -159,9 +163,12 @@ api/online-unit-api.ts
 api/online-unit-resources.ts
 api/participant-score-api.ts
 api/participant-score-resources.ts
+api/plagiarism-answer-post-api.ts
 api/plagiarism-api.ts
 api/plagiarism-case-api.ts
 api/plagiarism-case-resources.ts
+api/plagiarism-post-api.ts
+api/plagiarism-post-resources.ts
 api/plagiarism-resources.ts
 api/practice-quiz-api.ts
 api/practice-quiz-resources.ts
@@ -199,6 +206,8 @@ api/sandbox-api.ts
 api/sandbox-policy-api.ts
 api/sandbox-policy-resources.ts
 api/sandbox-resources.ts
+api/saved-post-api.ts
+api/saved-post-resources.ts
 api/science-api.ts
 api/science-resources.ts
 api/standardized-competency-api.ts
@@ -347,6 +356,7 @@ model/consistency-issue-category.ts
 model/consistency-issue.ts
 model/conversation-member-search-filters.ts
 model/conversation-ref.ts
+model/conversation-type.ts
 model/conversation-user.ts
 model/conversation.ts
 model/costs.ts
@@ -603,6 +613,8 @@ model/file-upload-submission-input.ts
 model/file-upload-submission.ts
 model/file-upload-team-assignment-config.ts
 model/file-upload-user.ts
+model/forwarded-message.ts
+model/forwarded-messages-group.ts
 model/generated-assessment-criterion.ts
 model/generated-assessment-instruction.ts
 model/generated-quiz-answer-option.ts
@@ -735,6 +747,7 @@ model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
 model/lecture-unit.ts
+model/link-preview.ts
 model/linked-course-competency.ts
 model/locked-exam-submission.ts
 model/locked-submission-exercise-group.ts
@@ -824,6 +837,8 @@ model/participation-with-exercise.ts
 model/participation.ts
 model/phase.ts
 model/placement-type.ts
+model/plagiarism-answer-post-create-request.ts
+model/plagiarism-answer-post-update-request.ts
 model/plagiarism-case-detail.ts
 model/plagiarism-case-exercise.ts
 model/plagiarism-case-info.ts
@@ -835,11 +850,15 @@ model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-course-notification.ts
 model/plagiarism-case-verdict-payload.ts
 model/plagiarism-case-verdict-response.ts
+model/plagiarism-case.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts
 model/plagiarism-comparison.ts
 model/plagiarism-detection-config.ts
 model/plagiarism-match.ts
+model/plagiarism-post-creation-response.ts
+model/plagiarism-post-creation.ts
+model/plagiarism-post-update-request.ts
 model/plagiarism-result-details.ts
 model/plagiarism-result-stats.ts
 model/plagiarism-result.ts
@@ -854,7 +873,9 @@ model/policy-file-problem.ts
 model/policy-read-only-reason.ts
 model/post-response.ts
 model/post-sort-criterion.ts
+model/posting-conversation.ts
 model/posting-type.ts
+model/posting.ts
 model/practice-answer-option.ts
 model/practice-question-review.ts
 model/practice-question.ts
@@ -1027,6 +1048,7 @@ model/sandbox-test-structure.ts
 model/sandbox-thread-permission.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
+model/saved-post-status.ts
 model/science-consent-update.ts
 model/science-course-consent-settings.ts
 model/science-course-consent.ts

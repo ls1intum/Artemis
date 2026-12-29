@@ -674,6 +674,55 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizSubmissionBeforeEvaluation'}
+  /api/plagiarism/courses/{courseId}/posts/{postId}:
+    put:
+      tags: [plagiarism-post]
+      summary: Edit the post of a plagiarism case
+      operationId: PlagiarismPost_updatePost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismPostUpdateRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: A mention does not match a user.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the post does not exist.}
+        '409': {description: The plagiarism case belongs to another course.}
+    delete:
+      tags: [plagiarism-post]
+      summary: Delete the post of a plagiarism case
+      description: Also deletes its answers.
+      operationId: PlagiarismPost_deletePost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the post does not exist.}
+        '409': {description: The plagiarism case belongs to another course or already
+            has a verdict.}
   /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status:
     put:
       tags: [plagiarism]
@@ -718,6 +767,59 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PlagiarismCaseVerdictResponse'}
+  /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}:
+    put:
+      tags: [plagiarism-answer-post]
+      summary: Edit an answer or mark it as resolving
+      description: Only the author may change the text. The author of the post and
+        instructors may mark an answer as resolving.
+      operationId: PlagiarismAnswerPost_updateAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismAnswerPostUpdateRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The post does not belong to a plagiarism case, or a
+            mention does not match a user.'}
+        '403': {description: The caller may not change this answer.}
+        '404': {description: 'The course or the answer does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
+    delete:
+      tags: [plagiarism-answer-post]
+      summary: Delete an answer
+      operationId: PlagiarismAnswerPost_deleteAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The post does not belong to a plagiarism case.}
+        '403': {description: The caller did not write this answer.}
+        '404': {description: 'The course or the answer does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
   /api/notification/global-notification-settings/{notificationType}:
     put:
       tags: [global-notification-setting]
@@ -2267,6 +2369,75 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/saved-posts/{postId}:
+    put:
+      tags: [saved-post]
+      summary: Change the status of a saved message or answer
+      description: Changes nothing if the caller has not saved it.
+      operationId: SavedPost_putSavedPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      - name: status
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [in_progress, completed, archived]
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The message or answer does not exist.}
+    post:
+      tags: [saved-post]
+      summary: Save a message or an answer
+      description: Changes nothing if the caller has already saved it.
+      operationId: SavedPost_savePost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      responses:
+        '201': {description: The response has no body.}
+        '400': {description: The caller has already saved 100 messages and answers.}
+        '403': {description: 'The message or answer does not exist, or the caller
+            may not read it.'}
+    delete:
+      tags: [saved-post]
+      summary: Remove a saved message or answer
+      operationId: SavedPost_deleteSavedPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      responses:
+        '204': {description: The response has no body.}
+        '400': {description: The message or answer does not exist.}
+        '403': {description: The caller has not saved the message or answer.}
   /api/communication/courses/{courseId}/messages/{messageId}:
     put:
       tags: [conversation-message]
@@ -4005,6 +4176,93 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/plagiarism/courses/{courseId}/posts:
+    get:
+      tags: [plagiarism-post]
+      summary: List the posts of a plagiarism case
+      operationId: PlagiarismPost_getPostsInCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismCaseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The posts with their answers and reactions
+          headers:
+            X-Total-Count:
+              description: The number of posts
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: The request names no plagiarism case.}
+        '403': {description: 'The caller is not a member of the course, or is a tutor
+            or editor who may not read the plagiarism case.'}
+        '404': {description: 'The course or the plagiarism case does not exist, or
+            a student may not read the plagiarism case.'}
+    post:
+      tags: [plagiarism-post]
+      summary: Notify the student of a plagiarism case
+      description: Creates the post of the plagiarism case and notifies the student.
+      operationId: PlagiarismPost_createPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismPostCreation'}
+        required: true
+      responses:
+        '201':
+          description: The created post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismPostCreationResponse'}
+        '400': {description: 'A required field is missing or blank, a mention does
+            not match a user, or communication is disabled in the course.'}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the plagiarism case does not exist.}
+        '409': {description: The plagiarism case belongs to another course or already
+            has a post.}
+  /api/plagiarism/courses/{courseId}/answer-posts:
+    post:
+      tags: [plagiarism-answer-post]
+      summary: Answer the post of a plagiarism case
+      operationId: PlagiarismAnswerPost_createAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismAnswerPostCreateRequest'}
+        required: true
+      responses:
+        '201':
+          description: The created answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The request names no post, the post does not belong
+            to a plagiarism case, or a mention does not match a user.'}
+        '403': {description: 'The caller is not a member of the course, or is a tutor
+            or editor who may not read the plagiarism case.'}
+        '404': {description: 'The course or the post does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
   /api/notification/push_notification/register:
     post:
       tags: [push-notification]
@@ -5906,6 +6164,59 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/communication/forwarded-messages:
+    get:
+      tags: [forwarded-message]
+      summary: List what messages or answers forward
+      description: Leaves out the messages and answers that forward nothing.
+      operationId: ForwardedMessage_getForwardedMessages
+      parameters:
+      - name: postingIds
+        in: query
+        description: IDs of the messages or answers, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the IDs belong to messages or answers
+        required: true
+        schema: {$ref: '#/components/schemas/PostingType'}
+      responses:
+        '200':
+          description: One group for each message or answer that forwards something
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ForwardedMessagesGroup'}
+        '400': {description: The request names no message or answer.}
+        '403': {description: 'A message or answer does not exist, or the caller may
+            not read it.'}
+    post:
+      tags: [forwarded-message]
+      summary: Attach an existing message or answer to a new one
+      description: Forwards the source in a message or answer that the caller wrote
+        before.
+      operationId: ForwardedMessage_createForwardedMessage
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForwardedMessage'}
+        required: true
+      responses:
+        '201':
+          description: The created link between the source and the destination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ForwardedMessage'}
+        '400': {description: 'The request has an ID, does not name exactly one destination,
+            or the source and the destination belong to different courses.'}
+        '403': {description: 'The source or the destination does not exist, the caller
+            may not read the source, did not write the destination, or may not write
+            in its conversation.'}
   /api/communication/courses/{courseId}/postings/reactions:
     post:
       tags: [reaction]
@@ -12065,6 +12376,54 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/communication/saved-posts:
+    get:
+      tags: [saved-post]
+      summary: List the saved messages and answers of a course
+      description: Lists what the caller saved with the given status. Leaves out what
+        the caller may no longer read.
+      operationId: SavedPost_getSavedPosts
+      parameters:
+      - name: courseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      - name: status
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [in_progress, completed, archived]
+      responses:
+        '200':
+          description: The saved messages and answers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Posting'}
+        '403': {description: The caller is not a member of the course.}
+  /api/communication/link-preview:
+    get:
+      tags: [link-preview]
+      summary: Get a preview of a web page
+      operationId: LinkPreview_getLinkPreview
+      parameters:
+      - name: url
+        in: query
+        description: URL of the page, percent-encoded once more than a query parameter
+          needs, because the server decodes the value a second time
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The preview. It has no fields if the page lacks a title, a
+            description, an image or a URL in its Open Graph data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LinkPreview'}
+        '400': {description: The URL is invalid or does not point to a public web
+            page.}
   /api/communication/courses/{courseId}/unread-messages:
     get:
       tags: [conversation]
@@ -16507,6 +16866,110 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    PlagiarismPostUpdateRequest:
+      type: object
+      properties:
+        title: {type: string, description: The title stays unchanged if this is missing.,
+          maxLength: 200}
+        content: {type: string, description: The text stays unchanged if this is missing.,
+          maxLength: 5000}
+    AnswerParentPostRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+      required: [id]
+    AnswerPostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        resolvesPost: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        post: {$ref: '#/components/schemas/AnswerParentPostRef'}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        verified: {type: boolean}
+      required: [hasForwardedMessages, id, isSaved, resolvesPost, verified]
+    ConversationRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type:
+          type: string
+          enum: [channel, groupChat, oneToOneChat]
+        name: {type: string}
+        isPublic: {type: boolean}
+        isAnnouncementChannel: {type: boolean}
+        isArchived: {type: boolean}
+        isCourseWide: {type: boolean}
+        lastMessageDate: {type: string, format: date-time}
+      required: [id, type]
+    DisplayPriority:
+      type: string
+      enum: [PINNED, ARCHIVED, NONE]
+    PlagiarismCaseRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    PostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        title: {type: string}
+        visibleForStudents: {type: boolean}
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCaseRef'}
+        resolved: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        answers:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerPostResponse'}
+      required: [hasForwardedMessages, id, isSaved, resolved]
+    ReactionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        user: {$ref: '#/components/schemas/UserNameRef'}
+        emojiId: {type: string}
+        creationDate: {type: string, format: date-time}
+      required: [emojiId, id]
+    UserNameRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id]
+    UserRole:
+      type: string
+      enum: [INSTRUCTOR, TUTOR, USER]
+    UserSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
     PlagiarismComparisonStatus:
       type: object
       properties:
@@ -16541,6 +17004,13 @@ components:
         verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
         verdictDate: {type: string, format: date-time}
       required: [verdict, verdictDate, verdictPointDeduction]
+    PlagiarismAnswerPostUpdateRequest:
+      type: object
+      properties:
+        content: {type: string, description: The text stays unchanged if this is missing.,
+          maxLength: 5000}
+        resolvesPost: {type: boolean, description: The mark stays unchanged if this
+            is missing.}
     GlobalNotificationType:
       type: string
       enum: [NEW_LOGIN, NEW_PASSKEY_ADDED, VCS_TOKEN_EXPIRED, SSH_KEY_EXPIRED, MAINTENANCE,
@@ -17796,103 +18266,6 @@ components:
         resolvesPost: {type: boolean, description: Applies to answers only. Missing
             means false.}
       required: [id]
-    AnswerParentPostRef:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        conversation: {$ref: '#/components/schemas/ConversationRef'}
-      required: [id]
-    AnswerPostResponse:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        author: {$ref: '#/components/schemas/UserSummary'}
-        authorRole: {$ref: '#/components/schemas/UserRole'}
-        creationDate: {type: string, format: date-time}
-        updatedDate: {type: string, format: date-time}
-        content: {type: string}
-        resolvesPost: {type: boolean}
-        isSaved: {type: boolean}
-        hasForwardedMessages: {type: boolean}
-        post: {$ref: '#/components/schemas/AnswerParentPostRef'}
-        reactions:
-          type: array
-          items: {$ref: '#/components/schemas/ReactionResponse'}
-          uniqueItems: true
-        verified: {type: boolean}
-      required: [hasForwardedMessages, id, isSaved, resolvesPost, verified]
-    ConversationRef:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        type:
-          type: string
-          enum: [channel, groupChat, oneToOneChat]
-        name: {type: string}
-        isPublic: {type: boolean}
-        isAnnouncementChannel: {type: boolean}
-        isArchived: {type: boolean}
-        isCourseWide: {type: boolean}
-        lastMessageDate: {type: string, format: date-time}
-      required: [id, type]
-    DisplayPriority:
-      type: string
-      enum: [PINNED, ARCHIVED, NONE]
-    PlagiarismCaseRef:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-      required: [id]
-    PostResponse:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        author: {$ref: '#/components/schemas/UserSummary'}
-        authorRole: {$ref: '#/components/schemas/UserRole'}
-        creationDate: {type: string, format: date-time}
-        updatedDate: {type: string, format: date-time}
-        content: {type: string}
-        title: {type: string}
-        visibleForStudents: {type: boolean}
-        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
-        conversation: {$ref: '#/components/schemas/ConversationRef'}
-        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCaseRef'}
-        resolved: {type: boolean}
-        isSaved: {type: boolean}
-        hasForwardedMessages: {type: boolean}
-        reactions:
-          type: array
-          items: {$ref: '#/components/schemas/ReactionResponse'}
-          uniqueItems: true
-        answers:
-          type: array
-          items: {$ref: '#/components/schemas/AnswerPostResponse'}
-      required: [hasForwardedMessages, id, isSaved, resolved]
-    ReactionResponse:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        user: {$ref: '#/components/schemas/UserNameRef'}
-        emojiId: {type: string}
-        creationDate: {type: string, format: date-time}
-      required: [emojiId, id]
-    UserNameRef:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-      required: [id]
-    UserRole:
-      type: string
-      enum: [INSTRUCTOR, TUTOR, USER]
-    UserSummary:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-        imageUrl: {type: string}
-        bot: {type: boolean}
-      required: [bot, id]
     ConversationUser:
       type: object
       properties:
@@ -19075,6 +19448,56 @@ components:
         isNewSession: {type: boolean}
         id: {type: integer, format: int64}
       required: [quizQuestionWithSolutionDTO]
+    PlagiarismPostCreation:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 1}
+        title: {type: string, maxLength: 200, minLength: 1}
+        visibleForStudents: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        plagiarismCaseId: {type: integer, format: int64}
+      required: [content, hasForwardedMessages, plagiarismCaseId, title, visibleForStudents]
+    Author:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
+    PlagiarismCase:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        studentId: {type: integer, format: int64}
+      required: [id]
+    PlagiarismPostCreationResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        content: {type: string}
+        title: {type: string}
+        visibleForStudents: {type: boolean}
+        creationDate: {type: string, format: date-time}
+        author: {$ref: '#/components/schemas/Author'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        resolved: {type: boolean}
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
+        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCase'}
+      required: [author, authorRole, content, creationDate, id, plagiarismCase, resolved,
+        title]
+    ParentPost:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    PlagiarismAnswerPostCreateRequest:
+      type: object
+      properties:
+        post: {$ref: '#/components/schemas/ParentPost'}
+        content: {type: string, maxLength: 5000}
+      required: [post]
     PushNotificationApiType:
       type: string
       enum: [DEFAULT, IOS_V2]
@@ -20496,14 +20919,20 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
-    Author:
+    ForwardedMessage:
       type: object
       properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-        imageUrl: {type: string}
-        bot: {type: boolean}
-      required: [bot, id]
+        id: {type: integer, format: int64, description: Set only in responses. The
+            server refuses a new forwarded message with an ID.}
+        sourceId: {type: integer, format: int64, description: ID of the message or
+            answer that is forwarded}
+        sourceType: {$ref: '#/components/schemas/PostingType'}
+        destinationPostId: {type: integer, format: int64, description: ID of the message
+            that forwards the source. Exactly one of destinationPostId and destinationAnswerPostId
+            is set.}
+        destinationAnswerPostId: {type: integer, format: int64, description: ID of
+            the answer that forwards the source}
+      required: [sourceId, sourceType]
     PostingType:
       type: string
       enum: [POST, ANSWER]
@@ -20619,11 +21048,6 @@ components:
         content: {type: string, maxLength: 5000, minLength: 0}
         post: {$ref: '#/components/schemas/ParentPost'}
       required: [post]
-    ParentPost:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-      required: [id]
     CreateAnnouncement:
       type: object
       properties:
@@ -24411,6 +24835,56 @@ components:
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    ConversationType:
+      type: string
+      enum: [CHANNEL, DIRECT]
+    PostingConversation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        type: {$ref: '#/components/schemas/ConversationType'}
+      required: [id, title, type]
+    Posting:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        isSaved: {type: boolean}
+        savedPostStatus: {$ref: '#/components/schemas/SavedPostStatus'}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/Reaction'}
+        conversation: {$ref: '#/components/schemas/PostingConversation'}
+        postingType: {$ref: '#/components/schemas/PostingType'}
+        referencePostId: {type: integer, format: int64, description: 'ID of the message,
+            or of the message that the answer belongs to'}
+      required: [author, conversation, id, isSaved, postingType, referencePostId,
+        savedPostStatus]
+    SavedPostStatus:
+      type: string
+      enum: [IN_PROGRESS, COMPLETED, ARCHIVED]
+    LinkPreview:
+      type: object
+      properties:
+        title: {type: string}
+        description: {type: string}
+        image: {type: string}
+        url: {type: string}
+    ForwardedMessagesGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: ID of the message or answer
+            that forwards the sources}
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/ForwardedMessage'}
+          uniqueItems: true
+      required: [id, messages]
     PostSortCriterion:
       type: string
       enum: [CREATION_DATE]
