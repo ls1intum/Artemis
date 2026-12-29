@@ -58,6 +58,22 @@ export function programmingExerciseBuildPlanRoute(path: string): Route {
     };
 }
 
+export function programmingExerciseSecurityPoliciesRoute(path: string): Route {
+    return {
+        path,
+        loadComponent: () => import('app/sandbox/manage/security-policies-page/security-policies-page.component').then((m) => m.SecurityPoliciesPageComponent),
+        resolve: {
+            exercise: ProgrammingExerciseResolve,
+        },
+        data: {
+            authorities: IS_AT_LEAST_EDITOR,
+            pageTitle: 'artemisApp.sandbox.page.title',
+        },
+        canActivate: [UserRouteAccessService],
+        canDeactivate: [PendingChangesGuard],
+    };
+}
+
 export function programmingExerciseGradingRoute(path: string): Route {
     return {
         path,
