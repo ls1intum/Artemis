@@ -44,6 +44,10 @@ many of them in parallel.
   free again at once and only pauses itself after 100 failures in a row.
 - Go agent: `docker/create-reply-lost`. If the answer to the creation of a container is lost, the container stays until the
   regular cleanup.
+- Java agent: `agent/sigterm-requeues`, `docker/down-jobs-wait`, `git/clone-hangs`, `store/refuses-writes-when-build-ends`.
+- Java agent in `TestCluster`: `store-refuses-writes` and `store-frozen` lose the results that end during the fault, and
+  `connections-flap` can report a result twice. The simulated cores do not have the check for missing jobs with which a real
+  core builds lost jobs again.
 
 ## Add a scenario
 
