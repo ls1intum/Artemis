@@ -56,9 +56,12 @@ import { ConsistencyCheckError } from 'app/programming/shared/entities/consisten
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { ReviewAdaptExerciseDialogComponent, ReviewAdaptExerciseDialogResult } from 'app/hyperion/review/adapt-exercise-dialog/review-adapt-exercise-dialog.component';
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContent, CommentContentType, ConsistencyIssueCommentContent } from 'app/exercise/shared/entities/review/comment-content.model';
-import { CommentThread, CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentContent } from 'app/openapi/model/comment-content';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContent, ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
 import { AdaptFinding, getFirstCommentByCreatedDateThenId, mapRepositoryToThreadLocationType, selectedThreadsFindings } from 'app/exercise/review/review-comment-utils';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
@@ -647,7 +650,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
             selectedThreadsFindings(
                 this.exerciseReviewCommentService
                     .threads()
-                    .filter((thread) => !thread.resolved && !thread.outdated && thread.targetType !== CommentThreadLocationType.AUXILIARY_REPO),
+                    .filter((thread) => !thread.resolved && !thread.outdated && thread.targetType !== CommentThreadLocationType.AuxiliaryRepo),
                 this.translateService,
             ),
         );
@@ -979,12 +982,12 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
 
     private extractConsistencyIssueContent(thread: CommentThread): ConsistencyIssueCommentContent | undefined {
         const firstComment = getFirstCommentByCreatedDateThenId(thread.comments);
-        if (!firstComment || firstComment.type !== CommentType.CONSISTENCY_CHECK) {
+        if (!firstComment || firstComment.type !== CommentType.ConsistencyCheck) {
             return undefined;
         }
 
         const content = firstComment.content as CommentContent | undefined;
-        if (!content || content.contentType !== CommentContentType.CONSISTENCY_CHECK) {
+        if (!content || content.contentType !== ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck) {
             return undefined;
         }
 
@@ -992,7 +995,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
     }
 
     private navigateToLocation(location: { targetType: CommentThreadLocationType; filePath?: string; lineNumber?: number; auxiliaryRepositoryId?: number }): void {
-        if (location.targetType === CommentThreadLocationType.PROBLEM_STATEMENT) {
+        if (location.targetType === CommentThreadLocationType.ProblemStatement) {
             const codeEditorContainer = this.codeEditorContainer()!;
             codeEditorContainer.selectedFile = codeEditorContainer.problemStatementIdentifier;
             if (location.lineNumber !== undefined) {
@@ -1009,7 +1012,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         const switchesRepository =
             selectedRepository === undefined ||
             location.targetType !== mapRepositoryToThreadLocationType(selectedRepository) ||
-            (location.targetType === CommentThreadLocationType.AUXILIARY_REPO &&
+            (location.targetType === CommentThreadLocationType.AuxiliaryRepo &&
                 location.auxiliaryRepositoryId !== undefined &&
                 this.selectedRepositoryId !== location.auxiliaryRepositoryId);
         if (switchesRepository && !this.canSwitchRepository()) return;
@@ -1021,28 +1024,28 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         try {
             const codeEditorContainer = this.codeEditorContainer()!;
             switch (location.targetType) {
-                case CommentThreadLocationType.TEMPLATE_REPO:
+                case CommentThreadLocationType.TemplateRepo:
                     if (codeEditorContainer.selectedRepository() !== RepositoryType.TEMPLATE) {
                         this.repositorySwitchTarget = { repository: RepositoryType.TEMPLATE };
                         void this.selectTemplateParticipation();
                         return;
                     }
                     break;
-                case CommentThreadLocationType.SOLUTION_REPO:
+                case CommentThreadLocationType.SolutionRepo:
                     if (codeEditorContainer.selectedRepository() !== RepositoryType.SOLUTION) {
                         this.repositorySwitchTarget = { repository: RepositoryType.SOLUTION };
                         void this.selectSolutionParticipation();
                         return;
                     }
                     break;
-                case CommentThreadLocationType.TEST_REPO:
+                case CommentThreadLocationType.TestRepo:
                     if (codeEditorContainer.selectedRepository() !== RepositoryType.TESTS) {
                         this.repositorySwitchTarget = { repository: RepositoryType.TESTS };
                         void this.selectTestRepository();
                         return;
                     }
                     break;
-                case CommentThreadLocationType.AUXILIARY_REPO: {
+                case CommentThreadLocationType.AuxiliaryRepo: {
                     const auxiliaryRepositoryId = location.auxiliaryRepositoryId;
                     if (
                         auxiliaryRepositoryId !== undefined &&

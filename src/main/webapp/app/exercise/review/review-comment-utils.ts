@@ -1,7 +1,12 @@
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
-import { CommentThread, CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { Comment, CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContent, CommentContentType, ConsistencyIssueCommentContent, InlineCodeChange } from 'app/exercise/shared/entities/review/comment-content.model';
+import { Comment } from 'app/openapi/model/comment';
+import { CommentContent } from 'app/openapi/model/comment-content';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContent, ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { InlineCodeChange } from 'app/openapi/model/inline-code-change';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { Severity } from 'app/openapi/model/severity';
 import { TranslateService } from '@ngx-translate/core';
@@ -31,11 +36,11 @@ export function getFirstCommentByCreatedDateThenId(comments: Comment[] | undefin
 export function matchesSelectedRepository(thread: CommentThread, repositoryType?: RepositoryType, auxiliaryRepositoryId?: number): boolean {
     switch (repositoryType) {
         case RepositoryType.SOLUTION:
-            return thread.targetType === CommentThreadLocationType.SOLUTION_REPO;
+            return thread.targetType === CommentThreadLocationType.SolutionRepo;
         case RepositoryType.TESTS:
-            return thread.targetType === CommentThreadLocationType.TEST_REPO;
+            return thread.targetType === CommentThreadLocationType.TestRepo;
         case RepositoryType.AUXILIARY: {
-            if (thread.targetType !== CommentThreadLocationType.AUXILIARY_REPO) {
+            if (thread.targetType !== CommentThreadLocationType.AuxiliaryRepo) {
                 return false;
             }
             if (auxiliaryRepositoryId === undefined) {
@@ -44,7 +49,7 @@ export function matchesSelectedRepository(thread: CommentThread, repositoryType?
             return thread.auxiliaryRepositoryId === auxiliaryRepositoryId;
         }
         case RepositoryType.TEMPLATE:
-            return thread.targetType === CommentThreadLocationType.TEMPLATE_REPO;
+            return thread.targetType === CommentThreadLocationType.TemplateRepo;
         default:
             return false;
     }
@@ -54,13 +59,13 @@ export function matchesSelectedRepository(thread: CommentThread, repositoryType?
 export function mapRepositoryToThreadLocationType(repositoryType: RepositoryType): CommentThreadLocationType | undefined {
     switch (repositoryType) {
         case RepositoryType.SOLUTION:
-            return CommentThreadLocationType.SOLUTION_REPO;
+            return CommentThreadLocationType.SolutionRepo;
         case RepositoryType.TESTS:
-            return CommentThreadLocationType.TEST_REPO;
+            return CommentThreadLocationType.TestRepo;
         case RepositoryType.AUXILIARY:
-            return CommentThreadLocationType.AUXILIARY_REPO;
+            return CommentThreadLocationType.AuxiliaryRepo;
         case RepositoryType.TEMPLATE:
-            return CommentThreadLocationType.TEMPLATE_REPO;
+            return CommentThreadLocationType.TemplateRepo;
         default:
             return undefined;
     }
@@ -84,11 +89,11 @@ export function isReviewCommentsSupportedRepository(repositoryType?: RepositoryT
  * a thread can be turned into Artemis Intelligence adapt feedback.
  */
 export function consistencyIssueContentOf(firstComment: Comment | undefined): ConsistencyIssueCommentContent | undefined {
-    if (!firstComment || firstComment.type !== CommentType.CONSISTENCY_CHECK) {
+    if (!firstComment || firstComment.type !== CommentType.ConsistencyCheck) {
         return undefined;
     }
     const content = firstComment.content as CommentContent | undefined;
-    if (!content || content.contentType !== CommentContentType.CONSISTENCY_CHECK) {
+    if (!content || content.contentType !== ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck) {
         return undefined;
     }
     return content;
@@ -101,15 +106,15 @@ export function firstConsistencyIssueContent(thread: CommentThread): Consistency
 /** Maps a thread location type to its human-readable repository label. */
 export function reviewRepositoryLabel(targetType: CommentThreadLocationType, translate: TranslateService): string {
     switch (targetType) {
-        case CommentThreadLocationType.PROBLEM_STATEMENT:
+        case CommentThreadLocationType.ProblemStatement:
             return translate.instant('artemisApp.review.relatedLocationRepository.problemStatement');
-        case CommentThreadLocationType.TEMPLATE_REPO:
+        case CommentThreadLocationType.TemplateRepo:
             return translate.instant('artemisApp.review.relatedLocationRepository.template');
-        case CommentThreadLocationType.SOLUTION_REPO:
+        case CommentThreadLocationType.SolutionRepo:
             return translate.instant('artemisApp.review.relatedLocationRepository.solution');
-        case CommentThreadLocationType.TEST_REPO:
+        case CommentThreadLocationType.TestRepo:
             return translate.instant('artemisApp.review.relatedLocationRepository.tests');
-        case CommentThreadLocationType.AUXILIARY_REPO:
+        case CommentThreadLocationType.AuxiliaryRepo:
             return translate.instant('artemisApp.review.relatedLocationRepository.auxiliary');
         default:
             return translate.instant('artemisApp.review.relatedLocationRepository.repository');
@@ -123,7 +128,7 @@ export function threadLocationLabel(thread: CommentThread, translate: TranslateS
         return undefined;
     }
     const repositoryLabel = reviewRepositoryLabel(thread.targetType, translate);
-    if (thread.targetType === CommentThreadLocationType.PROBLEM_STATEMENT) {
+    if (thread.targetType === CommentThreadLocationType.ProblemStatement) {
         return `${repositoryLabel}:${lineNumber}`;
     }
     const filePath = thread.filePath ?? thread.initialFilePath;
@@ -199,7 +204,7 @@ export function selectedThreadsFindings(threads: CommentThread[], translate: Tra
             }
             const comments = sortCommentsByCreatedDateThenId(thread.comments);
             const description = comments
-                .map((comment) => (comment.content?.contentType === CommentContentType.USER ? comment.content.text : ''))
+                .map((comment) => (comment.content?.contentType === UserCommentContentContentTypeEnum.User ? comment.content.text : ''))
                 .filter(Boolean)
                 .join('\n\n');
             return description
