@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamImportApi;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadImportApi;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -298,7 +299,7 @@ public class CourseMaterialImportService {
         SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(originalExercise.getId());
 
         // Not caught here: importExercises reports the failure to the caller instead of counting a failed import as skipped.
-        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, submissionPolicy, false, false));
+        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, submissionPolicy, ExerciseSettingsDTO.NONE, false, false));
     }
 
     private Optional<QuizExercise> importQuizExercise(QuizExercise exercise, Course targetCourse) throws IOException {
@@ -372,9 +373,9 @@ public class CourseMaterialImportService {
         // The skeleton has no grading criteria of its own; null asks the import service to deep-copy the source's (an
         // initialized empty collection would count as "the caller wants none", see ExerciseImportService#copyExerciseBasis).
         skeleton.setGradingCriteria(null);
-        // Note: mode is intentionally not copied here. A TEAM source would also need its teamAssignmentConfig, which the
-        // course-material fetch does not load; preserving team mode + config for course-material import is left as a
-        // follow-up together with the plagiarism-config fetch-graph expansion.
+        // Note: mode is intentionally not copied here. A TEAM source would also need its team assignment configuration, which
+        // the course-material import does not read; preserving team mode + config for course-material import is left as a
+        // follow-up together with the plagiarism detection configuration of programming exercises.
     }
 
     /**

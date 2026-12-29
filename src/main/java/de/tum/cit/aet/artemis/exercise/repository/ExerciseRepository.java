@@ -387,7 +387,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
 
     // TODO: we should not load so much data at the same time, consider revising this query
     // The plagiarism detection configuration only filters here, through a join from its own side; the caller reads the
-    // configurations of the returned exercises with PlagiarismDetectionConfigRepository.attachTo, in one query.
+    // configurations of the returned exercises with PlagiarismDetectionConfigRepository.loadAllFor, in one query.
     @Query("""
             SELECT e
             FROM Exercise e
@@ -635,7 +635,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     }
 
     /**
-     * Get one exercise by exerciseId with its categories and its team assignment config
+     * Get one exercise by exerciseId with its categories
      *
      * @param exerciseId the exerciseId of the entity
      * @return the entity

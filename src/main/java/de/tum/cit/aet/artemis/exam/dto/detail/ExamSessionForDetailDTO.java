@@ -9,14 +9,12 @@ import de.tum.cit.aet.artemis.exam.domain.ExamSession;
 /**
  * Projection of an {@link ExamSession} as nested inside the instructor-facing student-exam detail payload.
  * <p>
- * Unlike the student-facing conduction projection (whose sessions are {@code hideDetails()}-masked, so only the token
- * and the initial-session flag survive), the instructor detail renders a proctoring table with the full session
- * fingerprint: user agent, browser fingerprint hash, instance id and IP address. These are therefore preserved here
- * and merely dropped (NON_EMPTY) when null.
+ * Unlike the student-facing conduction projection, which carries only the token and the initial-session flag, the
+ * instructor detail renders a proctoring table with the full session fingerprint: user agent, browser fingerprint hash,
+ * instance id and IP address. These are therefore preserved here and merely dropped (NON_EMPTY) when null.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExamSessionForDetailDTO(long id, String sessionToken, String userAgent, String browserFingerprintHash, String instanceId, String ipAddress, boolean initialSession,
-        Instant createdDate) {
+public record ExamSessionForDetailDTO(long id, String sessionToken, String userAgent, String browserFingerprintHash, String instanceId, String ipAddress, Instant createdDate) {
 
     /**
      * Converts an ExamSession into an ExamSessionForDetailDTO.
@@ -29,6 +27,6 @@ public record ExamSessionForDetailDTO(long id, String sessionToken, String userA
             return null;
         }
         return new ExamSessionForDetailDTO(examSession.getId(), examSession.getSessionToken(), examSession.getUserAgent(), examSession.getBrowserFingerprintHash(),
-                examSession.getInstanceId(), examSession.getIpAddress(), examSession.isInitialSession(), examSession.getCreatedDate());
+                examSession.getInstanceId(), examSession.getIpAddress(), examSession.getCreatedDate());
     }
 }

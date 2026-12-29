@@ -3,12 +3,17 @@ package de.tum.cit.aet.artemis.programming.dto;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 
@@ -38,23 +43,34 @@ public record ProgrammingSubmissionWithResultsDTO(Long id, String submissionExer
     public static final String SUBMISSION_EXERCISE_TYPE = "programming";
 
     /**
-     * Converts a programming submission and maps every loaded result through {@link ResultResponseDTO#ofNested}. Results and
-     * their feedback are only mapped when already initialized, so this never triggers a lazy load.
+     * Converts a programming submission and maps every loaded result through {@link ResultResponseDTO#ofNested(Result)}. Results and
+     * their stored feedback are only mapped when already initialized, so this never triggers a lazy load.
      *
      * @param submission the submission to convert (may be {@code null})
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
     public static ProgrammingSubmissionWithResultsDTO of(ProgrammingSubmission submission) {
-        if (submission == null) {
+        return submission == null ? null : of(submission, mapLoadedResults(submission, ResultResponseDTO::ofNested));
+    }
+
+    /**
+     * Converts a programming submission like {@link #of(ProgrammingSubmission)}, with an explicit feedback list for each result.
+     *
+     * @param submission         the submission to convert
+     * @param feedbackByResultId the feedback items by result id; a result without an entry gets no feedback list
+     * @return the converted DTO
+     */
+    public static ProgrammingSubmissionWithResultsDTO ofWithFeedback(ProgrammingSubmission submission, Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+        return of(submission, mapLoadedResults(submission, result -> ResultResponseDTO.ofNested(result, feedbackByResultId.get(result.getId()))));
+    }
+
+    private static @Nullable List<ResultResponseDTO> mapLoadedResults(ProgrammingSubmission submission, Function<Result, ResultResponseDTO> mapper) {
+        // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
+        if (submission.getResults() == null || !Hibernate.isInitialized(submission.getResults())) {
             return null;
         }
-        List<ResultResponseDTO> resultDTOs = null;
-        // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
-        if (submission.getResults() != null && Hibernate.isInitialized(submission.getResults())) {
-            // the results collection can hold null elements; Submission's own accessors guard against them too
-            resultDTOs = submission.getResults().stream().filter(Objects::nonNull).map(ResultResponseDTO::ofNested).toList();
-        }
-        return of(submission, resultDTOs);
+        // the results collection can hold null elements; Submission's own accessors guard against them too
+        return submission.getResults().stream().filter(Objects::nonNull).map(mapper).toList();
     }
 
     /**

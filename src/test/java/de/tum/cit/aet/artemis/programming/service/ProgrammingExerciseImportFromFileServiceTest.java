@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderSe
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.localci.service.LegacyBuildPlanConverterService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -43,6 +44,8 @@ import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ProgrammingExerciseImportFromFileServiceTest {
+
+    private static final ExerciseSettingsDTO SETTINGS = ExerciseSettingsDTO.NONE.withChannelName("exercise-imported");
 
     @Mock
     private ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService;
@@ -93,7 +96,7 @@ class ProgrammingExerciseImportFromFileServiceTest {
 
         InOrder importOrder = inOrder(programmingExerciseImportRepositoryService, programmingExerciseCreationUpdateService);
         importOrder.verify(programmingExerciseCreationUpdateService).createProgrammingExercise(any(ProgrammingExercise.class), any(ProgrammingExerciseBuildConfig.class), isNull(),
-                eq(false), eq(true));
+                eq(SETTINGS), eq(false), eq(true));
         importOrder.verify(programmingExerciseImportRepositoryService).importRepositoriesFromFile(eq(importedExercise), any(Path.class), any(User.class));
         importOrder.verify(programmingExerciseCreationUpdateService).setupBuildPlansAndTriggerInitialBuilds(importedExercise);
     }
@@ -136,8 +139,8 @@ class ProgrammingExerciseImportFromFileServiceTest {
         importedExercise.setTemplateRepositoryUri("http://artemis.example/git/ABC/abc-exercise.git");
         importedExercise.setSolutionRepositoryUri("http://artemis.example/git/ABC/abc-solution.git");
         importedExercise.setTestRepositoryUri("http://artemis.example/git/ABC/abc-tests.git");
-        when(programmingExerciseCreationUpdateService.createProgrammingExercise(eq(originalExercise), any(ProgrammingExerciseBuildConfig.class), isNull(), eq(false), eq(true)))
-                .thenReturn(importedExercise);
+        when(programmingExerciseCreationUpdateService.createProgrammingExercise(eq(originalExercise), any(ProgrammingExerciseBuildConfig.class), isNull(), eq(SETTINGS), eq(false),
+                eq(true))).thenReturn(importedExercise);
         when(programmingExerciseCreationUpdateService.setupBuildPlansAndTriggerInitialBuilds(importedExercise)).thenReturn(importedExercise);
 
         var importZip = new ClassPathResource("test-data/import-from-file/" + fixtureName);
@@ -164,7 +167,8 @@ class ProgrammingExerciseImportFromFileServiceTest {
         }
         MockMultipartFile zipFile = new MockMultipartFile("file", fixtureName, "application/zip", bytes);
 
-        programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(originalExercise, new ProgrammingExerciseBuildConfig(), null, zipFile, new Course(), new User());
+        programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(originalExercise, new ProgrammingExerciseBuildConfig(), null, null, SETTINGS, zipFile,
+                new Course(), new User());
         return importedExercise;
     }
 

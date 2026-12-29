@@ -6,6 +6,7 @@ import java.time.ZonedDateTime;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 
 /**
  * A single build log line for a submission.
@@ -24,24 +25,24 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 public record BuildLogEntryDTO(Long id, ZonedDateTime time, String log, String containerName) implements Serializable {
 
     /**
-     * Converts a build log line for a response that may be read by students.
+     * Converts a build log row for a response that may be read by students.
      *
      * @param buildLogEntry the build log entry to convert (may be {@code null})
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
     public static BuildLogEntryDTO of(BuildLogEntry buildLogEntry) {
-        return of(buildLogEntry, false);
-    }
-
-    /**
-     * @param buildLogEntry        the build log entry to convert
-     * @param includeContainerName whether the caller is authorized to see internal container names
-     * @return the converted DTO, or {@code null} if the input was {@code null}
-     */
-    public static BuildLogEntryDTO of(BuildLogEntry buildLogEntry, boolean includeContainerName) {
         if (buildLogEntry == null) {
             return null;
         }
-        return new BuildLogEntryDTO(buildLogEntry.getId(), buildLogEntry.getTime(), buildLogEntry.getLog(), includeContainerName ? buildLogEntry.getContainerName() : null);
+        return new BuildLogEntryDTO(buildLogEntry.getId(), buildLogEntry.getTime(), buildLogEntry.getLog(), null);
+    }
+
+    /**
+     * @param line                 the build log line to convert
+     * @param includeContainerName whether the caller is authorized to see internal container names
+     * @return the converted DTO
+     */
+    public static BuildLogEntryDTO of(BuildLogLine line, boolean includeContainerName) {
+        return new BuildLogEntryDTO(line.id(), line.time(), line.log(), includeContainerName ? line.containerName() : null);
     }
 }

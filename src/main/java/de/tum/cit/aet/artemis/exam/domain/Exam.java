@@ -19,7 +19,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
@@ -164,15 +163,6 @@ public class Exam extends DomainObject {
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<ExamRoomExamAssignment> examRoomExamAssignments = new HashSet<>();
-
-    @Transient
-    private Long numberOfExamUsersTransient;
-
-    /**
-     * Used for receiving the value from client.
-     */
-    @Transient
-    private String channelNameTransient;
 
     public String getTitle() {
         return title;
@@ -473,14 +463,6 @@ public class Exam extends DomainObject {
         examUser.setExam(null);
     }
 
-    public Long getNumberOfExamUsers() {
-        return this.numberOfExamUsersTransient;
-    }
-
-    public void setNumberOfExamUsers(Long numberOfExamUsersTransient) {
-        this.numberOfExamUsersTransient = numberOfExamUsersTransient;
-    }
-
     public String getExamArchivePath() {
         return examArchivePath;
     }
@@ -593,14 +575,6 @@ public class Exam extends DomainObject {
 
     public void setExampleSolutionPublicationDate(@Nullable ZonedDateTime exampleSolutionPublicationDate) {
         this.exampleSolutionPublicationDate = exampleSolutionPublicationDate;
-    }
-
-    public String getChannelName() {
-        return channelNameTransient;
-    }
-
-    public void setChannelName(String channelNameTransient) {
-        this.channelNameTransient = channelNameTransient;
     }
 
     /**

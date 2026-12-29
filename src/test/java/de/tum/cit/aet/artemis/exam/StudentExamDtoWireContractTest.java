@@ -191,8 +191,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
     void summaryWireCarriesAthenaFormativeFeedbackEnabled() throws Exception {
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // A test exam, because that is the only kind whose summary offers the button. The flag used to be on the wire of
         // every exam only because the association was eager; a real exam summary no longer reads it.
@@ -220,8 +219,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
     void testRunSummaryWireCarriesAthenaFormativeFeedbackEnabled() throws Exception {
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // deliberately not a test exam: the point of this test is that a test run lives on a real exam
         StudentExam testRun = examUtilService.addStudentExamWithUser(exam, instructor);
@@ -273,16 +271,14 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
     /**
      * The grade DTO path shares the {@code exam-result-summary} component with the student {@code /summary} path, so its
      * nested course must carry {@code athenaFormativeFeedbackEnabled} as well, otherwise the AI feedback button stays
-     * hidden on the instructor detail and test run summary screens. The flag is read off the course entity through
-     * {@code Course#isAthenaFormativeFeedbackEnabled}, which reports false for an athenaConfig that was not loaded.
+     * hidden on the instructor detail and test run summary screens.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorGetStudentExamWireCarriesAthenaFormativeFeedbackEnabled() throws Exception {
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         StudentExam studentExam = createSubmittedStudentExamWithResult(false).studentExam();
 

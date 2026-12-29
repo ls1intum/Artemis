@@ -38,8 +38,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
     @Column(name = "build_plan_configuration", columnDefinition = "longtext")
     private String buildPlanConfiguration;
 
-    private transient String buildScript;
-
     /**
      * This boolean flag determines whether the solution repository should be checked out during the build (additional to the student's submission).
      * This is currently only supported for HASKELL and OCAML, thus the default value is false.
@@ -105,7 +103,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
         this.setCheckoutSolutionRepository(originalBuildConfig.getCheckoutSolutionRepository());
         this.setDockerFlags(originalBuildConfig.getDockerFlags());
         this.setSequentialTestRuns(originalBuildConfig.hasSequentialTestRuns());
-        this.setBuildScript(originalBuildConfig.getBuildScript());
         this.setTimeoutSeconds(originalBuildConfig.getTimeoutSeconds());
         this.setTheiaImage(originalBuildConfig.getTheiaImage());
         this.setOnlineIdeExperienceLevel(originalBuildConfig.getOnlineIdeExperienceLevel());
@@ -151,24 +148,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      */
     public void setBuildPlanConfiguration(String buildPlanConfiguration) {
         this.buildPlanConfiguration = buildPlanConfiguration;
-    }
-
-    /**
-     * Legacy build script for imported exercises using the old LocalCI build plan format.
-     *
-     * @return the build script or null if the build script does not exist
-     */
-    public String getBuildScript() {
-        return buildScript;
-    }
-
-    /**
-     * Update the legacy build script.
-     *
-     * @param buildScript the new build script for the programming exercise
-     */
-    public void setBuildScript(String buildScript) {
-        this.buildScript = buildScript;
     }
 
     public boolean getCheckoutSolutionRepository() {
@@ -341,8 +320,8 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
     @Override
     public String toString() {
         return "BuildJobConfig{" + "id=" + getId() + ", sequentialTestRuns=" + sequentialTestRuns + ", branch='" + branch + '\'' + ", buildPlanConfiguration='"
-                + buildPlanConfiguration + '\'' + ", buildScript='" + buildScript + '\'' + ", checkoutSolutionRepository=" + checkoutSolutionRepository + ", checkoutPath='"
-                + testCheckoutPath + '\'' + ", timeoutSeconds=" + timeoutSeconds + ", dockerFlags='" + dockerFlags + '\'' + ", theiaImage='" + theiaImage + '\''
-                + ", onlineIdeExperienceLevel=" + onlineIdeExperienceLevel + ", advancedSettings=" + advancedSettings + '}';
+                + buildPlanConfiguration + '\'' + ", checkoutSolutionRepository=" + checkoutSolutionRepository + ", checkoutPath='" + testCheckoutPath + '\'' + ", timeoutSeconds="
+                + timeoutSeconds + ", dockerFlags='" + dockerFlags + '\'' + ", theiaImage='" + theiaImage + '\'' + ", onlineIdeExperienceLevel=" + onlineIdeExperienceLevel
+                + ", advancedSettings=" + advancedSettings + '}';
     }
 }

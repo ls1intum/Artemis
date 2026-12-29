@@ -166,8 +166,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
     }
 
     private TextExercise addTextExerciseToExam(Exam exam) {

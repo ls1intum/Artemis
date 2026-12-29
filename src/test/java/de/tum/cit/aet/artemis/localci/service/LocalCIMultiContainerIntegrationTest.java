@@ -551,7 +551,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         // The failed container's logs are preserved for the student, labeled with the container that produced them.
         var buildLogs = buildLogEntryService.getLatestBuildLogs(submission);
         assertThat(buildLogs).isNotEmpty();
-        assertThat(buildLogs).allSatisfy(buildLogEntry -> assertThat(buildLogEntry.getContainerName()).isEqualTo(STUDENT_CONTAINER));
+        assertThat(buildLogs).allSatisfy(buildLogEntry -> assertThat(buildLogEntry.containerName()).isEqualTo(STUDENT_CONTAINER));
     }
 
     // -------------------------------------------------------------------------------------------------

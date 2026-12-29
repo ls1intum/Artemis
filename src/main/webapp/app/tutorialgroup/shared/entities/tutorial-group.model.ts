@@ -41,7 +41,7 @@ export class TutorialGroup implements BaseEntity {
 export class TutorialGroupDetailData {
     id: number;
     title: string;
-    language: string;
+    language?: string;
     isOnline: boolean;
     sessions: TutorialGroupSession[];
     tutorName: string;

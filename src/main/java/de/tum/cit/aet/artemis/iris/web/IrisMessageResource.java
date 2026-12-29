@@ -154,20 +154,18 @@ public class IrisMessageResource {
         IrisMessage message = new IrisMessage();
         List<IrisMessageContent> contentEntities = requestDTO.content().stream().map(IrisMessageContentDTO::toEntity).toList();
         message.setContent(contentEntities);
-        message.setMessageDifferentiator(requestDTO.messageDifferentiator());
         var clientEnvironment = HttpRequestUtils.getClientEnvironment(request);
         message.setSenderOrigin(clientEnvironment != null ? clientEnvironment.artemisApp() : null);
 
         IrisMessage savedMessage = irisMessageService.saveMessage(message, session, IrisMessageSender.USER);
-        savedMessage.setMessageDifferentiator(message.getMessageDifferentiator());
-        irisSessionService.sendOverWebsocket(savedMessage, session);
+        irisSessionService.sendOverWebsocket(savedMessage, session, requestDTO.messageDifferentiator());
         var uncommittedFiles = requestDTO.uncommittedFiles();
         // Extract context information from request (not persisted, only passed to Pyris)
         List<IrisMessageContextDTO> context = requestDTO.context() != null ? requestDTO.context() : List.of();
         irisSessionService.requestMessageFromIris(session, uncommittedFiles, context, new IrisChatTrigger(savedMessage.getId(), requestDTO.clientId()));
 
         String uriString = "/api/iris/sessions/" + session.getId() + "/messages/" + savedMessage.getId();
-        return ResponseEntity.created(new URI(uriString)).body(IrisMessageResponseDTO.of(savedMessage));
+        return ResponseEntity.created(new URI(uriString)).body(IrisMessageResponseDTO.of(savedMessage, requestDTO.messageDifferentiator()));
     }
 
     /**

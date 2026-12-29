@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exercise.dto;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -28,12 +29,13 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
     /**
      * Projects a course with the exercises a team takes part in.
      *
-     * @param course    the course
-     * @param exercises the already filtered exercises, each carrying the team and the team's participation
+     * @param course           the course
+     * @param exercises        the already filtered exercises, each carrying the team and the team's participation
+     * @param submissionCounts the number of submissions by participation
      * @return the projected course
      */
-    public static CourseWithTeamExercisesDTO of(Course course, Set<Exercise> exercises) {
-        return new CourseWithTeamExercisesDTO(course.getId(), exercises.stream().map(TeamExerciseDTO::of).collect(Collectors.toSet()));
+    public static CourseWithTeamExercisesDTO of(Course course, Set<Exercise> exercises, Map<Long, Integer> submissionCounts) {
+        return new CourseWithTeamExercisesDTO(course.getId(), exercises.stream().map(exercise -> TeamExerciseDTO.of(exercise, submissionCounts)).collect(Collectors.toSet()));
     }
 
     /**
@@ -54,15 +56,17 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
         /**
          * Projects an exercise with the team and participation the resource set on it.
          *
-         * @param exercise the exercise to project
+         * @param exercise         the exercise to project
+         * @param submissionCounts the number of submissions by participation
          * @return the projected exercise
          */
-        public static TeamExerciseDTO of(Exercise exercise) {
+        public static TeamExerciseDTO of(Exercise exercise, Map<Long, Integer> submissionCounts) {
             // Both collections are only mapped when the resource set them; an exercise the team has no participation in
             // still carries the lazy collection of the entity, and reading it would load every participation of that exercise.
             List<TeamDTO> teams = Hibernate.isInitialized(exercise.getTeams()) ? exercise.getTeams().stream().map(TeamDTO::of).toList() : List.of();
             List<TeamParticipationDTO> participations = Hibernate.isInitialized(exercise.getStudentParticipations())
-                    ? exercise.getStudentParticipations().stream().map(TeamParticipationDTO::of).toList()
+                    ? exercise.getStudentParticipations().stream().map(participation -> TeamParticipationDTO.of(participation, submissionCounts.get(participation.getId())))
+                            .toList()
                     : List.of();
             return new TeamExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exercise.getReleaseDate(), exercise.getDueDate(), teams, participations);
         }

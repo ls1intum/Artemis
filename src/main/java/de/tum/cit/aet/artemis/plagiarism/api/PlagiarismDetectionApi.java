@@ -25,15 +25,17 @@ public class PlagiarismDetectionApi extends AbstractPlagiarismApi {
         this.plagiarismDetectionService = plagiarismDetectionService;
     }
 
-    public PlagiarismResult checkProgrammingExercise(ProgrammingExercise exercise) throws IOException, ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
-        return plagiarismDetectionService.checkProgrammingExercise(exercise);
+    public PlagiarismResult checkProgrammingExercise(ProgrammingExercise exercise, int similarityThreshold, int minimumScore, int minimumSize)
+            throws IOException, ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
+        return plagiarismDetectionService.checkProgrammingExercise(exercise, similarityThreshold, minimumScore, minimumSize);
     }
 
-    public File checkProgrammingExerciseWithJplagReport(ProgrammingExercise exercise) throws ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
-        return plagiarismDetectionService.checkProgrammingExerciseWithJplagReport(exercise);
+    public File checkProgrammingExerciseWithJplagReport(ProgrammingExercise exercise, int similarityThreshold, int minimumScore, int minimumSize)
+            throws ProgrammingLanguageNotSupportedForPlagiarismDetectionException {
+        return plagiarismDetectionService.checkProgrammingExerciseWithJplagReport(exercise, similarityThreshold, minimumScore, minimumSize);
     }
 
-    public PlagiarismResult checkTextExercise(TextExercise exercise) {
-        return plagiarismDetectionService.checkTextExercise(exercise);
+    public PlagiarismResult checkTextExercise(TextExercise exercise, int similarityThreshold, int minimumScore, int minimumSize) {
+        return plagiarismDetectionService.checkTextExercise(exercise, similarityThreshold, minimumScore, minimumSize);
     }
 }

@@ -5,13 +5,14 @@ import static de.tum.cit.aet.artemis.iris.web.IrisWebsocketTopics.STRUGGLE_INTER
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -39,6 +40,20 @@ public class IrisChatWebsocketService {
         this.websocketService = websocketService;
         this.rateLimitService = rateLimitService;
         this.userRepository = userRepository;
+    }
+
+    /**
+     * Sends a message that the user wrote over the websocket to this user.
+     *
+     * @param session               the session to send the message to
+     * @param irisMessage           the stored message of the user
+     * @param messageDifferentiator the value from the request with which the client recognizes its own message
+     */
+    public void sendUserMessage(IrisSession session, IrisMessage irisMessage, @Nullable Integer messageDifferentiator) {
+        var user = userRepository.findByIdElseThrow(session.getUserId());
+        var rateLimitInfo = rateLimitService.getRateLimitInformation(session, user);
+        var payload = new IrisChatWebsocketDTO(IrisMessageResponseDTO.of(irisMessage, messageDifferentiator), rateLimitInfo, null, null, null, null, null, null);
+        websocketService.send(user.getLogin(), SESSION.at(session.getId()), payload);
     }
 
     /**
@@ -144,7 +159,7 @@ public class IrisChatWebsocketService {
      * @param activitySeq  monotonic sequence number for the activity snapshot
      */
     public void sendStatusUpdate(IrisSession session, String runId, PyrisRunState runState, PyrisStatusErrorDTO error, String sessionTitle, List<String> suggestions,
-            List<LLMRequest> tokens, List<PyrisActivityDTO> activities, Integer activitySeq) {
+            List<LLMRequestDTO> tokens, List<PyrisActivityDTO> activities, Integer activitySeq) {
         var user = userRepository.findByIdElseThrow(session.getUserId());
         var rateLimitInfo = rateLimitService.getRateLimitInformation(session, user);
         var topic = SESSION.at(session.getId());

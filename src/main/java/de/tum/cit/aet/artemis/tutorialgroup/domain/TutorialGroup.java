@@ -12,7 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
@@ -20,11 +19,9 @@ import org.jspecify.annotations.NonNull;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
-import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 @Entity
 @Table(name = "tutorial_group")
@@ -69,76 +66,6 @@ public class TutorialGroup extends DomainObject {
 
     @OneToMany(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<TutorialGroupRegistration> registrations = new HashSet<>();
-    // ==== Transient fields ====
-
-    /**
-     * This transient field is set to true if the user who requested the entity is registered for this tutorial group
-     */
-    @Transient
-    private Boolean isUserRegistered;
-
-    /**
-     * This transient field is set to true if the user who requested the entity is the teaching assistant of this tutorial group
-     */
-    @Transient
-    private Boolean isUserTutor;
-
-    /**
-     * This transient fields is set to the number of registered students for this tutorial group
-     */
-    @Transient
-    private Integer numberOfRegisteredUsers;
-
-    /**
-     * This transient field is set to true when the group has reached its capacity. Unlike the exact registration count
-     * it stays visible to students, so they can filter the overview for groups that still have free spots.
-     */
-    @Transient
-    private Boolean capacityReached;
-
-    /**
-     * This transient fields is set to the name of the teaching assistant of this tutorial group
-     */
-    @Transient
-    private String teachingAssistantName;
-
-    /**
-     * This transient fields is set to the name of the teaching assistant of this tutorial group
-     */
-    @Transient
-    private Long teachingAssistantId;
-
-    /**
-     * This transient fields is set to the name of the teaching assistant of this tutorial group
-     */
-    @Transient
-    private String teachingAssistantImageUrl;
-
-    /**
-     * This transient fields is set to the course title to which this tutorial group belongs
-     */
-    @Transient
-    private String courseTitle;
-
-    /**
-     * This transient field is set to the next session of this tutorial group
-     */
-    @Transient
-    private TutorialGroupSession nextSession;
-
-    /**
-     * This transient field is set to the dto of the channel of this tutorial group
-     */
-    @Transient
-    private ChannelDTO channel;
-
-    /**
-     * This field represents the average attendance of this tutorial group, not rounded
-     * <p>
-     * For more information on how this is calculated check out {@link TutorialGroupAttendance}
-     */
-    @Transient
-    private Double averageAttendance;
 
     @OneToOne(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private TutorialGroupSchedule tutorialGroupSchedule;
@@ -260,78 +187,6 @@ public class TutorialGroup extends DomainObject {
         this.campus = campus;
     }
 
-    public Boolean getIsUserRegistered() {
-        return isUserRegistered;
-    }
-
-    public void setIsUserRegistered(Boolean userRegistered) {
-        isUserRegistered = userRegistered;
-    }
-
-    public Boolean getIsUserTutor() {
-        return isUserTutor;
-    }
-
-    public void setIsUserTutor(Boolean userTutor) {
-        isUserTutor = userTutor;
-    }
-
-    public Integer getNumberOfRegisteredUsers() {
-        return numberOfRegisteredUsers;
-    }
-
-    public void setNumberOfRegisteredUsers(Integer numberOfRegisteredUsers) {
-        this.numberOfRegisteredUsers = numberOfRegisteredUsers;
-    }
-
-    public Boolean getCapacityReached() {
-        return capacityReached;
-    }
-
-    public void setCapacityReached(Boolean capacityReached) {
-        this.capacityReached = capacityReached;
-    }
-
-    public String getTeachingAssistantName() {
-        return teachingAssistantName;
-    }
-
-    public Long getTeachingAssistantId() {
-        return teachingAssistantId;
-    }
-
-    public String getTeachingAssistantImageUrl() {
-        return teachingAssistantImageUrl;
-    }
-
-    public void setTeachingAssistantName(String teachingAssistantName) {
-        this.teachingAssistantName = teachingAssistantName;
-    }
-
-    public void setTeachingAssistantId(Long teachingAssistantId) {
-        this.teachingAssistantId = teachingAssistantId;
-    }
-
-    public void setTeachingAssistantImageUrl(String teachingAssistantImageUrl) {
-        this.teachingAssistantImageUrl = teachingAssistantImageUrl;
-    }
-
-    public String getCourseTitle() {
-        return courseTitle;
-    }
-
-    public void setCourseTitle(String courseTitle) {
-        this.courseTitle = courseTitle;
-    }
-
-    public TutorialGroupSession getNextSession() {
-        return nextSession;
-    }
-
-    public void setNextSession(TutorialGroupSession nextSession) {
-        this.nextSession = nextSession;
-    }
-
     public Channel getTutorialGroupChannel() {
         return tutorialGroupChannel;
     }
@@ -339,40 +194,4 @@ public class TutorialGroup extends DomainObject {
     public void setTutorialGroupChannel(Channel tutorialGroupChannel) {
         this.tutorialGroupChannel = tutorialGroupChannel;
     }
-
-    public ChannelDTO getChannel() {
-        return channel;
-    }
-
-    public void setChannel(ChannelDTO channel) {
-        this.channel = channel;
-    }
-
-    public Double getAverageAttendance() {
-        return averageAttendance;
-    }
-
-    public void setAverageAttendance(Double averageAttendance) {
-        this.averageAttendance = averageAttendance;
-    }
-
-    /**
-     * Hides privacy sensitive information.
-     * <p>
-     * Both the entity references and the flattened transient fields populated by
-     * {@code TutorialGroupService.setTransientPropertiesForUser} must be cleared so privacy is
-     * preserved regardless of which projection a caller serializes.
-     */
-    public void hidePrivacySensitiveInformation() {
-        this.setRegistrations(null);
-        this.setTeachingAssistant(null);
-        this.setCourse(null);
-        this.setNumberOfRegisteredUsers(null);
-        this.setTeachingAssistantName(null);
-        this.setTeachingAssistantId(null);
-        this.setTeachingAssistantImageUrl(null);
-        this.setCourseTitle(null);
-        // capacityReached stays: it is an aggregate (full or not), not the exact registration count, and students filter on it.
-    }
-
 }

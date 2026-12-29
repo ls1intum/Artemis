@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
@@ -21,8 +22,8 @@ public class TextFeedbackApi extends AbstractTextApi {
         this.feedbackService = feedbackService;
     }
 
-    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, TextExercise textExercise) {
-        return feedbackService.handleNonGradedFeedbackRequest(participation, textExercise);
+    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, TextExercise textExercise, CourseAthenaConfigDTO athenaConfig) {
+        return feedbackService.handleNonGradedFeedbackRequest(participation, textExercise, athenaConfig);
     }
 
     /**
@@ -31,9 +32,11 @@ public class TextFeedbackApi extends AbstractTextApi {
      *
      * @param participation the student participation associated with the text exercise
      * @param textExercise  the text exercise
+     * @param athenaConfig  the Athena settings of the course the exam belongs to
      * @param submission    the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, TextExercise textExercise, Submission submission) {
-        feedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, TextExercise textExercise, CourseAthenaConfigDTO athenaConfig,
+            Submission submission) {
+        feedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, athenaConfig, submission);
     }
 }

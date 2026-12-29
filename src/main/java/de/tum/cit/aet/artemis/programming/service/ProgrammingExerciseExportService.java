@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.SecureXmlFactory;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -246,11 +247,11 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * of adopting this exercise's.
      */
     @Override
-    protected Record exerciseDetailsForExport(Exercise exercise) {
+    protected Record exerciseDetailsForExport(Exercise exercise, ExerciseSettingsDTO settings) {
         // The build configuration and the submission policy are rows of their own that name the exercise, so the export reads them here.
         return ProgrammingExerciseResponseDTO.forExport((ProgrammingExercise) exercise,
                 programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
-                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()));
+                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()), settings);
     }
 
     /**

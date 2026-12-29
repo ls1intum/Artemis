@@ -13,7 +13,6 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 
@@ -30,10 +29,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
+import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
 
 /**
  * Keeps entities out of websocket messages and out of every JSON document that the server writes or reads itself.
@@ -56,17 +54,6 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
             "Lti13LaunchRequest", "converts a claim that the learning platform sent", //
             "PublicProgrammingExerciseResultResource", "converts the request body that the build server sent");
 
-    /**
-     * Only {@link DomainObject} keeps an annotation, because JSON columns need it: the values inside these columns, such as an {@link AnswerOption}, inherit
-     * {@code @JsonInclude} from it.
-     */
-    @Test
-    void entitiesHaveNoJsonAnnotations() {
-        Set<String> annotatedEntities = productionClasses.stream().filter(type -> isEntity(type.reflect()) || type.isAnnotatedWith(Embeddable.class))
-                .filter(EntityJsonArchitectureTest::hasJsonAnnotations).map(JavaClass::getSimpleName).collect(Collectors.toSet());
-        assertThat(annotatedEntities).as("An entity never becomes JSON, so its JSON annotations have no effect. Put them on the DTO.").containsExactly("DomainObject");
-    }
-
     @Test
     void websocketMessagesContainNoEntities() {
         assertThat(violations(productionClasses, EntityJsonArchitectureTest::websocketPayload))
@@ -83,6 +70,17 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
     void jsonIsNotReadIntoEntities() {
         assertThat(violations(productionClasses, EntityJsonArchitectureTest::typeToRead))
                 .as("JSON is read into a record, and only the values that the sender may set are copied to an entity. See the REST API guideline.").isEmpty();
+    }
+
+    @Test
+    void testsReadResponsesIntoDtos() {
+        assertThat(entitiesInTests(EntityJsonArchitectureTest::testResponseType))
+                .as("A test reads a response into the DTO that the server sends, so that it no longer compiles when the DTO changes.").isEmpty();
+    }
+
+    @Test
+    void testsSendDtos() {
+        assertThat(entitiesInTests(EntityJsonArchitectureTest::testRequestBody)).as("A test sends the DTO that the server reads.").isEmpty();
     }
 
     @Test
@@ -110,11 +108,6 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
                 .allMatch(violation -> violation.contains("UnknownExamples") && violation.contains("unknown type"));
     }
 
-    private static boolean hasJsonAnnotations(JavaClass entity) {
-        return entity.getDirectDependenciesFromSelf().stream()
-                .anyMatch(dependency -> dependency.getTargetClass().getPackageName().matches("com\\.fasterxml\\.jackson\\.annotation|tools\\.jackson\\.databind\\.annotation"));
-    }
-
     /** The payload is the last argument of each method that sends a message. */
     private static int websocketPayload(JavaCodeUnitAccess<?> call) {
         boolean sends = call.getTargetOwner().isEquivalentTo(WebsocketMessagingService.class) && call.getName().matches("sendMessage|sendMessageToUser|relayMessage");
@@ -138,6 +131,28 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
         return reads || receives ? lastArgument(call) : -1;
     }
 
+    private static int testResponseType(JavaCodeUnitAccess<?> call) {
+        return isTestRequest(call) ? positionOf(call, Class.class, TypeReference.class) : typeToRead(call);
+    }
+
+    private static int testRequestBody(JavaCodeUnitAccess<?> call) {
+        return isTestRequest(call) ? positionOf(call, Object.class) : writtenValue(call);
+    }
+
+    private static boolean isTestRequest(JavaCodeUnitAccess<?> call) {
+        return call.getTargetOwner().isEquivalentTo(RequestUtilService.class) && !call.getOriginOwner().isEquivalentTo(RequestUtilService.class);
+    }
+
+    private static int positionOf(JavaCodeUnitAccess<?> call, Class<?>... types) {
+        List<JavaClass> parameters = call.getTarget().getRawParameterTypes();
+        for (int position = parameters.size() - 1; position >= 0; position--) {
+            if (Stream.of(types).anyMatch(parameters.get(position)::isEquivalentTo)) {
+                return position;
+            }
+        }
+        return -1;
+    }
+
     private static boolean isJackson(JavaCodeUnitAccess<?> call) {
         return call.getTargetOwner().getName().matches("(tools|com\\.fasterxml)\\.jackson\\..*");
     }
@@ -148,6 +163,12 @@ class EntityJsonArchitectureTest extends AbstractArchitectureTest {
 
     private static List<String> violations(JavaClasses classes, ToIntFunction<JavaCodeUnitAccess<?>> inspectedArgument) {
         return PassedTypes.of(classes, inspectedArgument).stream().flatMap(argument -> violation(argument).stream()).distinct().sorted().toList();
+    }
+
+    /** Tests also pass values of an unknown type, such as invalid request bodies, so only the entities are reported. The examples in this class are left out. */
+    private static List<String> entitiesInTests(ToIntFunction<JavaCodeUnitAccess<?>> inspectedArgument) {
+        return violations(testClasses, inspectedArgument).stream().filter(violation -> violation.contains(" passes an entity: "))
+                .filter(violation -> !violation.startsWith(EntityJsonArchitectureTest.class.getName())).toList();
     }
 
     private static Optional<String> violation(PassedTypes.Argument argument) {

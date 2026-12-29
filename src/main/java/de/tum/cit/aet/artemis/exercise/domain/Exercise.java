@@ -31,7 +31,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
@@ -46,16 +45,15 @@ import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.core.domain.Parent;
-import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -94,12 +92,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @CollectionTable(name = "exercise_categories", joinColumns = @JoinColumn(name = "exercise_id"))
     @Column(name = "categories")
     private Set<String> categories = new HashSet<>();
-
-    // Not mapped: the team assignment configuration holds the key to its exercise and nothing ever fills this slot by
-    // itself, so reading an exercise never reads the configuration. Attach it with TeamAssignmentConfigRepository.attachTo
-    // where a flow needs it; an empty slot reads as "no team assignment configuration".
-    @Transient
-    private TeamAssignmentConfig teamAssignmentConfig;
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<Team> teams = new HashSet<>();
@@ -140,75 +132,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<PlagiarismCase> plagiarismCases = new HashSet<>();
 
-    // Not mapped: the plagiarism detection configuration holds the key to its exercise and nothing ever fills this slot by
-    // itself, so reading an exercise never reads the configuration. Attach it with PlagiarismDetectionConfigRepository.attachTo
-    // where a flow needs it; an empty slot reads as "no plagiarism detection configuration".
-    @Transient
-    private PlagiarismDetectionConfig plagiarismDetectionConfig;
-
-    @Transient
-    private DueDateStat numberOfSubmissionsTransient;
-
-    @Transient
-    private DueDateStat totalNumberOfAssessmentsTransient;
-
-    @Transient
-    private DueDateStat[] numberOfAssessmentsOfCorrectionRoundsTransient;
-
-    @Transient
-    private Long numberOfComplaintsTransient;
-
-    @Transient
-    private Long numberOfOpenComplaintsTransient;
-
-    @Transient
-    private Long numberOfMoreFeedbackRequestsTransient;
-
-    @Transient
-    private Long numberOfOpenMoreFeedbackRequestsTransient;
-
-    @Transient
-    private Long studentAssignedTeamIdTransient; // id of the team that the logged-in user is assigned to (only relevant if team mode is enabled)
-
-    @Transient
-    private boolean studentAssignedTeamIdComputedTransient = false; // set to true if studentAssignedTeamIdTransient was computed for the exercise
-
-    @Transient
-    private Long numberOfParticipationsTransient; // used for instructor exam checklist
-
-    @Transient
-    private Boolean testRunParticipationsExistTransient;
-
-    @Transient
-    private boolean isGradingInstructionFeedbackUsedTransient = false;
-
-    @Transient
-    private Double averageRatingTransient;
-
-    @Transient
-    private Long numberOfRatingsTransient;
-
-    /**
-     * Used for receiving the value from client.
-     */
-    @Transient
-    private String channelNameTransient;
-
-    /**
-     * Only set for exam exercises on the assessment dashboard: the moment the exam is over for every student, i.e. the
-     * latest individual exam end date plus the grace period. Lets the client explain why assessment is not possible yet.
-     */
-    @Transient
-    private ZonedDateTime latestExamEndDateTransient;
-
-    /**
-     * Only set for exam exercises on the assessment dashboard: the moment from which on tutors can start assessing.
-     * Equals {@link #latestExamEndDateTransient}, except for programming exercises, which additionally wait for the
-     * tests to run once more on the final submissions.
-     */
-    @Transient
-    private ZonedDateTime assessmentPossibleFromTransient;
-
     @Override
     public Optional<ZonedDateTime> getCompletionDate(User user) {
         return this.getStudentParticipations().stream().filter((participation) -> participation.getStudents().contains(user)).map(Participation::getInitializationDate).findFirst();
@@ -236,23 +159,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     public void setGradingInstructions(String gradingInstructions) {
         this.gradingInstructions = gradingInstructions;
-    }
-
-    public TeamAssignmentConfig getTeamAssignmentConfig() {
-        return isTeamMode() ? teamAssignmentConfig : null;
-    }
-
-    /**
-     * The stored team settings whatever the mode: an individual exercise keeps them for the day it is switched to team mode.
-     *
-     * @return the stored team settings
-     */
-    public TeamAssignmentConfig getStoredTeamAssignmentConfig() {
-        return teamAssignmentConfig;
-    }
-
-    public void setTeamAssignmentConfig(TeamAssignmentConfig teamAssignmentConfig) {
-        this.teamAssignmentConfig = teamAssignmentConfig;
     }
 
     public Set<Team> getTeams() {
@@ -283,14 +189,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     public void setStudentParticipations(Set<StudentParticipation> studentParticipations) {
         this.studentParticipations = studentParticipations;
-    }
-
-    public Boolean getTestRunParticipationsExist() {
-        return testRunParticipationsExistTransient;
-    }
-
-    public void setTestRunParticipationsExist(Boolean testRunParticipationsExistTransient) {
-        this.testRunParticipationsExistTransient = testRunParticipationsExistTransient;
     }
 
     /**
@@ -436,14 +334,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.plagiarismCases = plagiarismCases;
     }
 
-    public PlagiarismDetectionConfig getPlagiarismDetectionConfig() {
-        return plagiarismDetectionConfig;
-    }
-
-    public void setPlagiarismDetectionConfig(PlagiarismDetectionConfig plagiarismDetectionConfig) {
-        this.plagiarismDetectionConfig = plagiarismDetectionConfig;
-    }
-
     @Override
     public Set<CompetencyExerciseLink> getCompetencyLinks() {
         return competencyLinks;
@@ -451,14 +341,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     public void setCompetencyLinks(Set<CompetencyExerciseLink> competencyLinks) {
         this.competencyLinks = competencyLinks;
-    }
-
-    public Long getNumberOfParticipations() {
-        return numberOfParticipationsTransient;
-    }
-
-    public void setNumberOfParticipations(Long numberOfParticipationsTransient) {
-        this.numberOfParticipationsTransient = numberOfParticipationsTransient;
     }
 
     /**
@@ -543,62 +425,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         this.tutorParticipations = tutorParticipations;
     }
 
-    public DueDateStat getNumberOfSubmissions() {
-        return numberOfSubmissionsTransient;
-    }
-
-    public void setNumberOfSubmissions(DueDateStat numberOfSubmissions) {
-        this.numberOfSubmissionsTransient = numberOfSubmissions;
-    }
-
-    public DueDateStat getTotalNumberOfAssessments() {
-        return totalNumberOfAssessmentsTransient;
-    }
-
-    public void setTotalNumberOfAssessments(DueDateStat totalNumberOfAssessments) {
-        this.totalNumberOfAssessmentsTransient = totalNumberOfAssessments;
-    }
-
-    public DueDateStat[] getNumberOfAssessmentsOfCorrectionRounds() {
-        return numberOfAssessmentsOfCorrectionRoundsTransient;
-    }
-
-    public void setNumberOfAssessmentsOfCorrectionRounds(DueDateStat[] numberOfAssessmentsOfCorrectionRoundsTransient) {
-        this.numberOfAssessmentsOfCorrectionRoundsTransient = numberOfAssessmentsOfCorrectionRoundsTransient;
-    }
-
-    public Long getNumberOfComplaints() {
-        return numberOfComplaintsTransient;
-    }
-
-    public void setNumberOfComplaints(Long numberOfComplaints) {
-        this.numberOfComplaintsTransient = numberOfComplaints;
-    }
-
-    public Long getNumberOfOpenComplaints() {
-        return numberOfOpenComplaintsTransient;
-    }
-
-    public void setNumberOfOpenComplaints(Long numberOfOpenComplaintsTransient) {
-        this.numberOfOpenComplaintsTransient = numberOfOpenComplaintsTransient;
-    }
-
-    public Long getNumberOfMoreFeedbackRequests() {
-        return numberOfMoreFeedbackRequestsTransient;
-    }
-
-    public void setNumberOfMoreFeedbackRequests(Long numberOfMoreFeedbackRequests) {
-        this.numberOfMoreFeedbackRequestsTransient = numberOfMoreFeedbackRequests;
-    }
-
-    public Long getNumberOfOpenMoreFeedbackRequests() {
-        return numberOfOpenMoreFeedbackRequestsTransient;
-    }
-
-    public void setNumberOfOpenMoreFeedbackRequests(Long numberOfOpenMoreFeedbackRequests) {
-        this.numberOfOpenMoreFeedbackRequestsTransient = numberOfOpenMoreFeedbackRequests;
-    }
-
     /**
      * Checks whether the exercise is released
      *
@@ -607,72 +433,6 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     public boolean isReleased() {
         ZonedDateTime releaseDate = getParticipationStartDate();
         return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
-    }
-
-    public Long getStudentAssignedTeamId() {
-        return studentAssignedTeamIdTransient;
-    }
-
-    public void setStudentAssignedTeamId(Long studentAssignedTeamIdTransient) {
-        this.studentAssignedTeamIdTransient = studentAssignedTeamIdTransient;
-    }
-
-    public boolean isStudentAssignedTeamIdComputed() {
-        return studentAssignedTeamIdComputedTransient;
-    }
-
-    public void setStudentAssignedTeamIdComputed(boolean studentAssignedTeamIdComputedTransient) {
-        this.studentAssignedTeamIdComputedTransient = studentAssignedTeamIdComputedTransient;
-    }
-
-    public boolean isGradingInstructionFeedbackUsed() {
-        return isGradingInstructionFeedbackUsedTransient;
-    }
-
-    public void setGradingInstructionFeedbackUsed(boolean isGradingInstructionFeedbackUsedTransient) {
-        this.isGradingInstructionFeedbackUsedTransient = isGradingInstructionFeedbackUsedTransient;
-    }
-
-    public Double getAverageRating() {
-        return averageRatingTransient;
-    }
-
-    public void setAverageRating(Double averageRating) {
-        this.averageRatingTransient = averageRating;
-    }
-
-    public Long getNumberOfRatings() {
-        return numberOfRatingsTransient;
-    }
-
-    public void setNumberOfRatings(Long numberOfRatings) {
-        this.numberOfRatingsTransient = numberOfRatings;
-    }
-
-    public String getChannelName() {
-        return channelNameTransient;
-    }
-
-    public void setChannelName(String channelNameTransient) {
-        this.channelNameTransient = channelNameTransient;
-    }
-
-    @Nullable
-    public ZonedDateTime getLatestExamEndDate() {
-        return latestExamEndDateTransient;
-    }
-
-    public void setLatestExamEndDate(@Nullable ZonedDateTime latestExamEndDateTransient) {
-        this.latestExamEndDateTransient = latestExamEndDateTransient;
-    }
-
-    @Nullable
-    public ZonedDateTime getAssessmentPossibleFrom() {
-        return assessmentPossibleFromTransient;
-    }
-
-    public void setAssessmentPossibleFrom(@Nullable ZonedDateTime assessmentPossibleFromTransient) {
-        this.assessmentPossibleFromTransient = assessmentPossibleFromTransient;
     }
 
     @Nullable
@@ -693,24 +453,12 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     }
 
     /**
-     * Checks whether Athena formative feedback requests are enabled for this exercise's course.
-     *
-     * @return true if the course has Athena formative feedback enabled, false otherwise
-     */
-    public boolean getAllowFeedbackRequests() {
-        var course = getCourseViaExerciseGroupOrCourseMember();
-        var athenaConfig = course == null ? null : course.getAthenaConfig();
-        // The course carries no mapped association to its Athena configuration, so the slot is empty - and this reads as
-        // switched off - unless the flow attached it (CourseAthenaConfigRepository.attachToCourseOf).
-        return athenaConfig != null && athenaConfig.isFormativeFeedbackEnabled();
-    }
-
-    /**
      * Checks whether Athena feedback suggestions are enabled for this exercise.
      *
+     * @param athenaConfig the Athena settings of the course this exercise belongs to
      * @return true if this exercise type is Athena-supported and the course has grading feedback enabled, false otherwise
      */
-    public boolean areFeedbackSuggestionsEnabled() {
+    public boolean areFeedbackSuggestionsEnabled(CourseAthenaConfigDTO athenaConfig) {
         if (!(this instanceof TextExercise || this instanceof ProgrammingExercise || this instanceof ModelingExercise)) {
             // Athena only supports text, programming, and modeling exercises
             return false;
@@ -720,9 +468,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
             // relevant for manually assessed submissions
             return false;
         }
-        var course = getCourseViaExerciseGroupOrCourseMember();
-        var athenaConfig = course == null ? null : course.getAthenaConfig();
-        return athenaConfig != null && athenaConfig.isGradingFeedbackEnabled();
+        return athenaConfig.gradingFeedbackEnabled();
     }
 
     public Set<GradingCriterion> getGradingCriteria() {

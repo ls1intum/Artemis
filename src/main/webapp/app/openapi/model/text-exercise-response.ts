@@ -47,7 +47,7 @@ export interface TextExerciseResponse {
     categories?: Array<string>;
     channelName?: string;
     allowComplaintsForAutomaticAssessments: boolean;
-    allowFeedbackRequests: boolean;
+    allowFeedbackRequests?: boolean;
     courseId?: number;
     courseAccuracyOfScores?: number;
     course?: CourseForQuizExercise;

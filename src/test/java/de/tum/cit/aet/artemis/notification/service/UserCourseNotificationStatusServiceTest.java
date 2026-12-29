@@ -1,11 +1,9 @@
 package de.tum.cit.aet.artemis.notification.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
 import java.util.List;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,24 +31,6 @@ class UserCourseNotificationStatusServiceTest {
 
     @Captor
     private ArgumentCaptor<List<UserCourseNotificationStatus>> statusCaptor;
-
-    @Test
-    void shouldCreateStatusEntriesForMultipleUsersWhenBatchCreating() {
-        Set<Long> userIds = Set.of(1L, 2L);
-        long courseNotificationId = 10L;
-        long courseId = 100L;
-
-        userCourseNotificationStatusService.batchCreateStatusForUserIds(userIds, courseNotificationId, courseId);
-
-        verify(userCourseNotificationStatusRepository).saveAll(statusCaptor.capture());
-        List<UserCourseNotificationStatus> savedStatuses = statusCaptor.getValue();
-
-        assertThat(savedStatuses).hasSize(2);
-        assertThat(savedStatuses).extracting(status -> status.getUser().getId()).containsExactlyInAnyOrder(1L, 2L);
-        assertThat(savedStatuses).allMatch(status -> status.getStatus() == UserCourseNotificationStatusType.UNSEEN);
-        assertThat(savedStatuses).allMatch(status -> status.getCourseNotification().getId() == courseNotificationId);
-
-    }
 
     @ParameterizedTest
     @EnumSource(UserCourseNotificationStatusType.class)

@@ -71,7 +71,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -155,6 +157,8 @@ public class ProgrammingExerciseExportImportResource {
 
     private final CompetencyExerciseLinkService competencyExerciseLinkService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public ProgrammingExerciseExportImportResource(ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService, CourseService courseService,
             ProgrammingExerciseImportService programmingExerciseImportService, ProgrammingExerciseExportService programmingExerciseExportService,
@@ -163,7 +167,8 @@ public class ProgrammingExerciseExportImportResource {
             ProgrammingExerciseImportFromFileService programmingExerciseImportFromFileService, ConsistencyCheckService consistencyCheckService,
             Optional<CompetencyProgressApi> competencyProgressApi, ProgrammingExerciseValidationService programmingExerciseValidationService,
             ExerciseVersionService exerciseVersionService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, CompetencyExerciseLinkService competencyExerciseLinkService) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, CompetencyExerciseLinkService competencyExerciseLinkService,
+            ExerciseConfigurationService exerciseConfigurationService) {
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.userRepository = userRepository;
@@ -183,6 +188,7 @@ public class ProgrammingExerciseExportImportResource {
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
     }
 
     /**
@@ -231,6 +237,7 @@ public class ProgrammingExerciseExportImportResource {
         // falls back to the source exercise's configuration when the request carries none.
         ProgrammingExerciseBuildConfig newBuildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(newExerciseRequest);
         SubmissionPolicy newSubmissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(newExerciseRequest);
+        ExerciseSettingsDTO newSettings = ProgrammingExerciseRequestDTO.settingsOf(newExerciseRequest);
 
         // Valid exercises have set either a course or an exerciseGroup
         newExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
@@ -293,16 +300,18 @@ public class ProgrammingExerciseExportImportResource {
 
         try {
             ProgrammingExercise importedProgrammingExercise = programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, sourceBuildConfig,
-                    newExercise, newBuildConfig, newSubmissionPolicy, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+                    newExercise, newBuildConfig, newSubmissionPolicy, newSettings, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
 
             // The response record carries neither test cases nor static code analysis categories nor tasks, so the
             // response stays small without nulling those slots on the managed entity.
             competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(importedProgrammingExercise));
 
             exerciseVersionService.createExerciseVersion(importedProgrammingExercise, user);
+            ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(importedProgrammingExercise).withChannelName(newSettings.channelName());
             return ResponseEntity.ok().headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, importedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(importedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId()), newSubmissionPolicy));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId()), newSubmissionPolicy,
+                            storedSettings));
 
         }
         catch (Exception exception) {
@@ -345,7 +354,7 @@ public class ProgrammingExerciseExportImportResource {
         // Legacy archives carry fields the current model no longer has; the request record ignores them while keeping
         // the template and solution repository URIs the import needs.
         ProgrammingExercise programmingExercise = programmingExerciseRequest.toEntity();
-        // The build configuration and the submission policy are rows of their own that name the exercise, so they are bound next to it.
+        // The build configuration, the submission policy and the other settings are rows of their own that name the exercise, so they are bound next to it.
         ProgrammingExerciseBuildConfig buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(programmingExerciseRequest);
         SubmissionPolicy submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(programmingExerciseRequest);
         // Valid exercises have set either a course or an exerciseGroup
@@ -365,11 +374,13 @@ public class ProgrammingExerciseExportImportResource {
         // exactly as the entity request part used to leave them there.
         competencyExerciseLinkService.updateCompetencyLinks(programmingExerciseRequest, programmingExercise, hyperionCompetencyIds == null ? Set.of() : hyperionCompetencyIds);
         try {
-            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig, submissionPolicy,
+            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig,
+                    ProgrammingExerciseRequestDTO.buildScriptOf(programmingExerciseRequest), submissionPolicy, ProgrammingExerciseRequestDTO.settingsOf(programmingExerciseRequest),
                     zipFile, course, user);
             exerciseVersionService.createExerciseVersion(importedExercise, user);
             return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(importedExercise,
-                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId()), submissionPolicy));
+                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId()), submissionPolicy,
+                    exerciseConfigurationService.loadConfigurations(importedExercise)));
         }
         catch (IOException | GitAPIException e) {
             log.error(e.getMessage(), e);

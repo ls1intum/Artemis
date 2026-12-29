@@ -24,7 +24,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Entity
 @Table(name = "user_course_notification_status")
 @IdClass(UserCourseNotificationStatus.UserCourseNotificationStatusId.class)
-public class UserCourseNotificationStatus extends AssignedIdNotificationEntity<UserCourseNotificationStatus.UserCourseNotificationStatusId> {
+public class UserCourseNotificationStatus implements Serializable {
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
@@ -114,11 +114,6 @@ public class UserCourseNotificationStatus extends AssignedIdNotificationEntity<U
      */
     public void setStatus(UserCourseNotificationStatusType status) {
         this.status = status;
-    }
-
-    @Override
-    public UserCourseNotificationStatusId getId() {
-        return new UserCourseNotificationStatusId(courseNotification.getId(), user.getId());
     }
 
     /**

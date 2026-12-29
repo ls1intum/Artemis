@@ -35,7 +35,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseImportService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
@@ -80,9 +82,12 @@ public class TextExerciseExportImportResource {
 
     private final TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public TextExerciseExportImportResource(TextExerciseRepository textExerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             TextExerciseImportService textExerciseImportService, TextSubmissionExportService textSubmissionExportService, ExerciseVersionService exerciseVersionService,
-            CourseRepository courseRepository, Optional<ExerciseGroupApi> exerciseGroupApi, TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService) {
+            CourseRepository courseRepository, Optional<ExerciseGroupApi> exerciseGroupApi, TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService,
+            ExerciseConfigurationService exerciseConfigurationService) {
         this.textExerciseRepository = textExerciseRepository;
         this.userRepository = userRepository;
         this.authCheckService = authCheckService;
@@ -92,6 +97,7 @@ public class TextExerciseExportImportResource {
         this.courseRepository = courseRepository;
         this.exerciseGroupApi = exerciseGroupApi;
         this.textExerciseWithSubmissionsExportService = textExerciseWithSubmissionsExportService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
     }
 
     /**
@@ -127,15 +133,16 @@ public class TextExerciseExportImportResource {
         // validates general settings: points, dates
         importedExercise.validateGeneralSettings();
 
-        final var newTextExercise = textExerciseImportService.importTextExercise(importedExercise, originalTextExercise);
+        final var newTextExercise = textExerciseImportService.importTextExercise(importedExercise, originalTextExercise, importExerciseDTO.settings());
         exerciseVersionService.createExerciseVersion(newTextExercise, user);
-        return ResponseEntity.created(new URI("/api/text/text-exercises/" + newTextExercise.getId())).body(TextExerciseResponseDTO.of(newTextExercise));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(newTextExercise).withChannelName(importExerciseDTO.channelName());
+        return ResponseEntity.created(new URI("/api/text/text-exercises/" + newTextExercise.getId())).body(TextExerciseResponseDTO.of(newTextExercise, storedSettings));
     }
 
     /**
      * Builds a transient {@link TextExercise} from the import request DTO.
      * <p>
-     * Only scalar/enum/date fields and nested config are set. The Course / ExerciseGroup referenced by id are loaded as
+     * Only scalar/enum/date fields are set. The Course / ExerciseGroup referenced by id are loaded as
      * managed entities (so the subsequent role checks have access to the configured groups) and attached to the new
      * transient exercise. No entity graph from the request is persisted.
      *
@@ -149,13 +156,6 @@ public class TextExerciseExportImportResource {
         TextExercise exercise = new TextExercise();
         dto.applyImportSettingsTo(exercise);
         exercise.setExampleSolution(dto.exampleSolution());
-
-        if (dto.teamAssignmentConfig() != null) {
-            exercise.setTeamAssignmentConfig(dto.teamAssignmentConfig().toEntity());
-        }
-        if (dto.plagiarismDetectionConfig() != null) {
-            exercise.setPlagiarismDetectionConfig(dto.plagiarismDetectionConfig().toEntity());
-        }
 
         ExerciseImportService.applyImportReferences(dto, exercise, courseRepository, exerciseGroupApi, ENTITY_NAME);
         return exercise;
