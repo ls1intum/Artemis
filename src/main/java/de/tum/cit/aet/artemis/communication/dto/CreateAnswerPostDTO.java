@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * DTO for creating an Answer Post with only the necessary fields.
  * <p>
@@ -13,6 +15,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record CreateAnswerPostDTO(@Size(max = 5000) String content, ParentPostDTO post) {
+public record CreateAnswerPostDTO(@Size(max = 5000) String content, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ParentPostDTO post) {
 
 }

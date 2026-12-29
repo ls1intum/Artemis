@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.Reaction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A reaction on a posting.
@@ -21,7 +22,10 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
  * falls back to resolving the id within the course.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ReactionDTO(Long id, AuthorDTO user, ZonedDateTime creationDate, @NotBlank String emojiId, @Positive long relatedPostId, PostingType postingType) {
+public record ReactionDTO(@Schema(description = "Set only in responses. The server refuses a new reaction with an ID.") Long id, AuthorDTO user, ZonedDateTime creationDate,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank String emojiId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "ID of the message or answer") @Positive long relatedPostId,
+        @Schema(description = "Whether relatedPostId belongs to a message or an answer, because their IDs overlap. Always set in responses.") PostingType postingType) {
 
     /**
      * Maps a Reaction entity to a ReactionDTO for data transfer to clients.

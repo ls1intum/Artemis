@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Minimal back-reference from an {@link AnswerPostResponseDTO} to its parent {@link Post}.
@@ -23,7 +24,7 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
  *                         when the parent post is not attached to a conversation (e.g. plagiarism posts)
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record AnswerParentPostRefDTO(Long id, @Nullable ConversationRefDTO conversation) {
+public record AnswerParentPostRefDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ConversationRefDTO conversation) {
 
     /**
      * Build an {@link AnswerParentPostRefDTO} from a {@link Post} entity. Returns {@code null}
