@@ -526,24 +526,26 @@ public class ExerciseService {
 
     /**
      * Calculates the scores of all results of the exercise from their stored feedback and the stored grading instructions. It can be repeated at any time.
-     * Results without a score that comes from feedback stay as they are: an external submission has the score the instructor entered, and AI feedback is no assessment.
+     * Results without a score that comes from this feedback stay as they are: an external submission has the score the instructor entered, AI feedback is no assessment, and
+     * the automatic results of programming exercises have no grading instructions and are graded by their tests.
      *
      * @param exercise the exercise with its course, or with its exam and the course of the exam
      * @return the results that could not be re-calculated; all others are saved
      */
     public List<Result> recalculateScores(Exercise exercise) {
         // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
-        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId()).stream().filter(ExerciseService::hasScoreFromFeedback).toList();
+        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId()).stream().filter(result -> hasScoreFromFeedback(result, exercise))
+                .toList();
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
         if (exercise instanceof ProgrammingExercise) {
             programmingFeedbackSynthesizerService.hydrateTypedFeedback(results);
         }
 
-        // the derived points map is identical for all results of the exercise (except for the solution
-        // participation), so compute each variant at most once instead of loading the test cases per result
-        Map<Long, Double> pointsForStudentResults = null;
-        Map<Long, Double> pointsForSolutionResults = null;
+        // the derived points are identical for all results, so load the test cases only once
+        Map<Long, Double> pointsByTestCaseId = exercise instanceof ProgrammingExercise programmingExercise
+                ? testCasePointsService.calculateTestCasePoints(programmingExercise, false)
+                : Map.of();
 
         List<Result> failedResults = new ArrayList<>();
         // re-calculate the results after updating the feedback
@@ -555,19 +557,6 @@ public class ExerciseService {
                     resultRepository.saveAssessmentWithFeedback(result);
                 }
                 else {
-                    Map<Long, Double> pointsByTestCaseId;
-                    if (TestCasePointsService.isForSolutionParticipation(result)) {
-                        if (pointsForSolutionResults == null) {
-                            pointsForSolutionResults = testCasePointsService.calculateTestCasePoints(programmingExercise, true);
-                        }
-                        pointsByTestCaseId = pointsForSolutionResults;
-                    }
-                    else {
-                        if (pointsForStudentResults == null) {
-                            pointsForStudentResults = testCasePointsService.calculateTestCasePoints(programmingExercise, false);
-                        }
-                        pointsByTestCaseId = pointsForStudentResults;
-                    }
                     result.calculateScoreForProgrammingExercise(programmingExercise, pointsByTestCaseId);
                     resultRepository.save(result);
                 }
@@ -581,12 +570,12 @@ public class ExerciseService {
         return failedResults;
     }
 
-    private static boolean hasScoreFromFeedback(Result result) {
-        if (result.isAthenaBased()) {
+    private static boolean hasScoreFromFeedback(Result result, Exercise exercise) {
+        if (result.isAthenaBased() || (exercise instanceof ProgrammingExercise && !result.isManual())) {
             return false;
         }
         boolean external = result.getSubmission() != null && result.getSubmission().getType() == SubmissionType.EXTERNAL;
-        return !external || result.getFeedbacks().stream().anyMatch(feedback -> feedback.getCredits() != null && feedback.getCredits() != 0);
+        return !external || result.getFeedbacks().stream().anyMatch(feedback -> feedback.getGradingInstruction() != null);
     }
 
     /**

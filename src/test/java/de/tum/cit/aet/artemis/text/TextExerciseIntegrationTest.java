@@ -2307,6 +2307,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         externalSubmission.setType(SubmissionType.EXTERNAL);
         var submission = participationUtilService.addSubmission(participation, externalSubmission);
         Result external = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now(), submission, true, true, 70D);
+        participationUtilService.addFeedbackToResult(new Feedback().credits(1D), external);
         Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission, true, true, 50D);
 
         request.put("/api/exercise/exercises/" + textExercise.getId() + "/re-evaluate", null, HttpStatus.OK);

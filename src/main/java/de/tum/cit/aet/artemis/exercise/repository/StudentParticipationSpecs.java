@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -49,6 +50,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission_;
  * Follows the same pattern as {@link de.tum.cit.aet.artemis.account.repository.UserSpecs}.
  */
 public class StudentParticipationSpecs {
+
+    private static final Pattern PARTICIPATION_ID = Pattern.compile("\\d{1,18}");
 
     // --------------------------------------------------
     // Helpers
@@ -144,7 +147,7 @@ public class StudentParticipationSpecs {
             return noOp();
         }
         // messages for instructors name participations by their id
-        List<Long> ids = tokens.stream().filter(token -> token.matches("\\d{1,18}")).map(Long::valueOf).toList();
+        List<Long> ids = tokens.stream().filter(token -> PARTICIPATION_ID.matcher(token).matches()).map(Long::valueOf).toList();
         Specification<StudentParticipation> hasId = (root, query, cb) -> root.get(DomainObject_.ID).in(ids);
         if (!teamMode) {
             return hasId.or(searchByName(searchTerm, false));

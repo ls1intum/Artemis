@@ -709,7 +709,14 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         programmingExercise = programmingExerciseService
                 .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
         createTestCases(false);
-        final Map<Long, Double> scoresBefore = scoresOfLatestResults(createTestParticipations());
+        createTestParticipations();
+        final List<Result> automaticResults = participationUtilService.getResultsForExercise(programmingExercise).stream().filter(Result::isAutomatic).toList();
+        assertThat(automaticResults).anyMatch(automaticResult -> automaticResult.getScore() > 0);
+        // only the automatic grading knows which tests do not count
+        testCaseRepository.findByExerciseId(programmingExercise.getId()).forEach(testCase -> {
+            testCase.setVisibility(Visibility.NEVER);
+            testCaseRepository.save(testCase);
+        });
         var participation = participationUtilService.createAndSaveParticipationForExercise(programmingExercise, TEST_PREFIX + "instructor1");
         var submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission.setBuildFailed(true);
@@ -725,9 +732,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         assertThat(outdated).allSatisfy(manualResult -> assertThat(resultRepository.findByIdElseThrow(manualResult.getId()).getScore()).isEqualTo(50));
-        scoresBefore
-                .forEach((participationId, score) -> assertThat(resultRepository.findBySubmissionParticipationIdOrderByCompletionDateDesc(participationId).getFirst().getScore())
-                        .as("automatic scores are still correct").isEqualTo(score));
+        assertThat(automaticResults).as("automatic scores do not change")
+                .allSatisfy(automaticResult -> assertThat(resultRepository.findByIdElseThrow(automaticResult.getId()).getScore()).isEqualTo(automaticResult.getScore()));
     }
 
     private Map<Long, Double> scoresOfLatestResults(Participation[] participations) {
