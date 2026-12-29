@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
@@ -103,16 +104,38 @@ public class ExamRoomService {
         }
 
         List<ExamRoom> rooms = readFiles.rooms().stream().map(ReadExamRoom::room).toList();
-        Set<String> roomNumbers = rooms.stream().map(ExamRoom::getRoomNumber).collect(Collectors.toSet());
-        Set<String> existingRoomNumbers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        existingRoomNumbers.addAll(examRoomRepository.findAllDistinctRoomNumbers());
-        int numberOfReplacedRooms = (int) roomNumbers.stream().filter(existingRoomNumbers::contains).count();
+        int numberOfReplacedRooms = useExistingRoomNumbers(rooms);
 
         examRoomRepository.saveAll(rooms);
 
         String uploadedFileNames = String.join(", ", files.stream().map(MultipartFile::getOriginalFilename).toList());
         int numberOfSeats = rooms.stream().mapToInt(room -> room.getSeats().size()).sum();
         return new ExamRoomUploadInformationDTO(uploadedFileNames, rooms.size(), numberOfSeats, rooms.stream().map(ExamRoom::getName).toList(), numberOfReplacedRooms);
+    }
+
+    /**
+     * Gives each room that exists already, with its room number in upper or lower case, the room number as it is stored. The versions of a room are found by their equal
+     * room number, and whether the database distinguishes case depends on the database.
+     *
+     * @param rooms the rooms to save
+     * @return how many of the rooms exist already
+     */
+    private int useExistingRoomNumbers(List<ExamRoom> rooms) {
+        Set<String> storedRoomNumbers = examRoomRepository.findAllDistinctRoomNumbers();
+        Map<String, String> storedRoomNumbersIgnoringCase = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        storedRoomNumbers.forEach(roomNumber -> storedRoomNumbersIgnoringCase.put(roomNumber, roomNumber));
+
+        int numberOfExistingRooms = 0;
+        for (ExamRoom room : rooms) {
+            String storedRoomNumber = storedRoomNumbersIgnoringCase.get(room.getRoomNumber());
+            if (storedRoomNumber != null) {
+                numberOfExistingRooms++;
+                if (!storedRoomNumbers.contains(room.getRoomNumber())) {
+                    room.setRoomNumber(storedRoomNumber);
+                }
+            }
+        }
+        return numberOfExistingRooms;
     }
 
     /**

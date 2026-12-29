@@ -613,6 +613,21 @@ class ExamRoomIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadReplacesRoomWhoseRoomNumberDiffersOnlyInCase() throws Exception {
+        uploadFiles(HttpStatus.OK, ExamRoomZipFiles.jsonFile("HS1.json", SMALL_ROOM_JSON));
+
+        var uploadInformation = uploadFiles(HttpStatus.OK, ExamRoomZipFiles.jsonFile("hs1.json", SMALL_ROOM_JSON.replace("Small Room", "Renamed Room")));
+
+        assertThat(uploadInformation.numberOfReplacedRooms()).isOne();
+        assertThat(examRoomRepository.count()).isEqualTo(2);
+        assertThat(examRoomRepository.findAllNewestExamRoomVersionsWithEagerLayoutStrategies()).singleElement().satisfies(room -> {
+            assertThat(room.getRoomNumber()).isEqualTo("HS1");
+            assertThat(room.getName()).isEqualTo("Renamed Room");
+        });
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
     void testUploadRejectsUnknownProperty() throws Exception {
         expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"building\": \"B1\"", "\"building\": \"B1\", \"capacity\": 4")), "room.invalidJson");
     }
