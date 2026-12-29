@@ -186,13 +186,15 @@ public class CourseScoreCalculationService {
      * Get all the items needed for the CourseForDashboardDTO.
      * This includes scoresPerExerciseType and participationResults.
      *
-     * @param course       the course to calculate the items for.
-     * @param gradingScale the grading scale with the presentation configuration to use for calculating the presentation points.
-     * @param unseenCount  unseen notifications for this course and user
-     * @param userId       the id of the students whose scores in the course will be calculated.
+     * @param course          the course to calculate the items for.
+     * @param gradingScale    the grading scale with the presentation configuration to use for calculating the presentation points.
+     * @param unseenCount     unseen notifications for this course and user
+     * @param userId          the id of the students whose scores in the course will be calculated.
+     * @param assignedTeamIds the teams of the user by exercise
      * @return the CourseForDashboardDTO containing all the mentioned items.
      */
-    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId, long unseenCount) {
+    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId, long unseenCount,
+            Map<Long, Long> assignedTeamIds) {
         Set<StudentParticipation> gradedStudentParticipations = new HashSet<>();
         for (Exercise exercise : course.getExercises()) {
             exercise.setCourse(course);
@@ -242,7 +244,7 @@ public class CourseScoreCalculationService {
             studentParticipation.setExercise(null);
         }
 
-        return new CourseForDashboardDTO(CourseDashboardDTO.of(course), totalScores, scoresPerExerciseType.get(ExerciseType.TEXT),
+        return new CourseForDashboardDTO(CourseDashboardDTO.of(course, assignedTeamIds), totalScores, scoresPerExerciseType.get(ExerciseType.TEXT),
                 scoresPerExerciseType.get(ExerciseType.PROGRAMMING), scoresPerExerciseType.get(ExerciseType.MODELING), scoresPerExerciseType.get(ExerciseType.FILE_UPLOAD),
                 scoresPerExerciseType.get(ExerciseType.QUIZ), participationResults, unseenCount, achievedPointsPerVariantGroup);
     }

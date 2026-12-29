@@ -108,9 +108,8 @@ public class ProgrammingExercisePlagiarismResource {
 
         long start = System.nanoTime();
         log.info("Started manual plagiarism checks for programming exercise: exerciseId={}.", exerciseId);
-        PlagiarismDetectionConfigHelper.updateWithTemporaryParameters(programmingExercise, similarityThreshold, minimumScore, minimumSize);
         try {
-            var plagiarismResult = api.checkProgrammingExercise(programmingExercise);
+            var plagiarismResult = api.checkProgrammingExercise(programmingExercise, similarityThreshold, minimumScore, minimumSize);
             return buildPlagiarismResultResponse(plagiarismResult);
         }
         catch (ProgrammingLanguageNotSupportedForPlagiarismDetectionException e) {
@@ -144,9 +143,8 @@ public class ProgrammingExercisePlagiarismResource {
 
         long start = System.nanoTime();
         log.info("Started manual plagiarism checks with Jplag report for programming exercise: exerciseId={}.", exerciseId);
-        PlagiarismDetectionConfigHelper.updateWithTemporaryParameters(programmingExercise, similarityThreshold, minimumScore, minimumSize);
         try {
-            var zipFile = api.checkProgrammingExerciseWithJplagReport(programmingExercise);
+            var zipFile = api.checkProgrammingExerciseWithJplagReport(programmingExercise, similarityThreshold, minimumScore, minimumSize);
             if (zipFile == null) {
                 throw new BadRequestAlertException("Insufficient amount of valid and long enough submissions available for comparison.", "Plagiarism Check",
                         "notEnoughSubmissions");

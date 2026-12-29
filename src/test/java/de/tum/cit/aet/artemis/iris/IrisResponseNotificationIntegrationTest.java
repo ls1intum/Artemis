@@ -109,8 +109,8 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
         IrisChatSession session = createSession("student1");
         mockChatResponse(_ -> pipelineDone.set(true));
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED,
-                userAgentHeaders(IOS_USER_AGENT));
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED, userAgentHeaders(IOS_USER_AGENT));
         await().until(pipelineDone::get);
 
         assertThat(userMessageOrigin(session)).isEqualTo(ArtemisApp.IOS);
@@ -214,7 +214,8 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), assistantAnswer));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED, userAgentHeaders(userAgent));
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED, userAgentHeaders(userAgent));
         await().until(pipelineDone::get);
     }
 

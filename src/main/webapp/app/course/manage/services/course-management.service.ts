@@ -180,7 +180,6 @@ export class CourseManagementService implements OnDestroy {
                     startDate: convertDateStringFromServer(course.startDate),
                     endDate: convertDateStringFromServer(course.endDate),
                     description: course.description,
-                    numberOfStudents: course.numberOfStudents,
                 })),
             ),
         );

@@ -47,7 +47,7 @@
             "years": "{{count}} Jahre"
         },
         "tooltip": {
-            "deleteOrphans": "Löscht verwaiste Daten, darunter Feedback, Textblöcke und Bewertungen, deren Ergebnisse nicht mehr existieren.",
+            "deleteOrphans": "Löscht Feedback-Nachrichten, die von keinem Feedback mehr verwendet werden.",
             "deletePlagiarismComparisons": "Löscht Plagiatsvergleiche mit dem Status \"None\", die zu Kursen innerhalb des angegebenen Datumsbereichs gehören. Ein Status von \"None\" bedeutet, dass der Plagiatsfall noch nicht überprüft wurde.",
             "deleteNonRatedResults": "Löscht Feedback und Textblöcke zu älteren nicht bewerteten Ergebnissen in den ausgewählten Kursen. Das Feedback zum letzten nicht bewerteten Ergebnis jeder Teilnahme bleibt erhalten.",
             "deleteOldRatedResults": "Löscht Feedback und Textblöcke zu älteren bewerteten Ergebnissen in den ausgewählten Kursen. Das Feedback zum letzten bewerteten Ergebnis jeder Teilnahme bleibt erhalten.",
@@ -82,11 +82,6 @@
             "datesInvalid": "'Löschen bis' muss nach 'Löschen von' liegen"
         },
         "entities": {
-            "orphanFeedbackForOrphanResults": "Verwaistes Feedback für verwaiste Ergebnisse",
-            "orphanLongFeedbackTextForOrphanResults": "Verwaister langer Feedback-Text für verwaiste Ergebnisse",
-            "orphanTextBlockForOrphanResults": "Verwaister Textblock für verwaiste Ergebnisse",
-            "orphanRating": "Verwaiste Bewertung",
-            "orphanResultsWithoutParticipation": "Verwaiste Ergebnisse ohne Teilnahme",
             "orphanFeedbackMessage": "Nicht referenzierte Feedback-Nachricht",
             "plagiarismComparison": "Plagiatsvergleiche",
             "plagiarismElements": "Plagiatselemente",

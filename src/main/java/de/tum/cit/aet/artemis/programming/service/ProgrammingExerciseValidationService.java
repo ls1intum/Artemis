@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
@@ -186,9 +187,11 @@ public class ProgrammingExerciseValidationService {
      *
      * @param programmingExercise The programming exercise that should be validated
      * @param buildConfig         The build configuration of that exercise, which is stored separately
+     * @param submissionPolicy    The submission policy of that exercise, which is stored separately, or null if it has none
      * @param course              The course the programming exercise should be created in or imported to
      */
-    public void validateNewProgrammingExerciseSettings(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, Course course) {
+    public void validateNewProgrammingExerciseSettings(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, Course course) {
         if (programmingExercise.getId() != null) {
             throw new BadRequestAlertException("A new programmingExercise cannot already have an ID", "Exercise", "idexists");
         }
@@ -207,7 +210,7 @@ public class ProgrammingExerciseValidationService {
         validateDockerFlags(buildConfig);
         validateBuildTimeWindow(programmingExercise, buildConfig);
         auxiliaryRepositoryService.validateAndAddAuxiliaryRepositoriesOfProgrammingExercise(programmingExercise, programmingExercise.getAuxiliaryRepositories());
-        submissionPolicyService.validateSubmissionPolicyCreation(programmingExercise);
+        submissionPolicyService.validateSubmissionPolicyCreation(submissionPolicy);
 
         ProgrammingLanguageFeature programmingLanguageFeature = programmingLanguageFeatureService.orElseThrow()
                 .getProgrammingLanguageFeatures(programmingExercise.getProgrammingLanguage());
@@ -640,6 +643,18 @@ public class ProgrammingExerciseValidationService {
     }
 
     /**
+     * Refuses the build script of a request that creates an exercise, because LocalCI runs the build phases of the build plan configuration. Only the import from a file still
+     * accepts a build script and converts it into phases.
+     *
+     * @param buildScript the build script that the request carries, or null if it carries none
+     */
+    public void validateNoBuildScript(@Nullable String buildScript) {
+        if (buildScript != null && profileService.isLocalCIActive()) {
+            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
+        }
+    }
+
+    /**
      * Validates custom build phase names in phases-based build plan configurations.
      * Phase names must match the configured pattern and be unique case-insensitively.
      *
@@ -648,10 +663,6 @@ public class ProgrammingExerciseValidationService {
     public void validateBuildPhaseNames(ProgrammingExerciseBuildConfig buildConfig) {
         if (!profileService.isLocalCIActive()) {
             return;
-        }
-
-        if (buildConfig.getBuildScript() != null) {
-            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
         }
 
         BuildPlanPhasesDTO buildPlan;

@@ -10,13 +10,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 /**
  * Base abstract class for entities which have an id that is generated automatically (basically all domain objects).
  */
 @MappedSuperclass
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class DomainObject implements Serializable {
 
     @Serial

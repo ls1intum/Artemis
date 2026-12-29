@@ -19,13 +19,11 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * <p>
  * The unchanged Angular client reads {@code exercise.course} for display links, for course-level complaint
  * configuration and, on the programming grading form, for {@code course.presentationScore}. It carries every
- * component of {@link CourseForQuizExerciseDTO} plus {@code presentationScore}, which that shared record does not
- * have and which must not be added to it.
+ * component of {@link CourseForQuizExerciseDTO} except the Athena switches.
  * <p>
  * It also carries the course-level flags that the {@link Course} entity put on the wire whenever it was serialized
- * nested under an exercise ({@code enrollmentEnabled}, {@code unenrollmentEnabled}, {@code onboardingDone},
- * {@code athenaGradingFeedbackEnabled}, {@code athenaFormativeFeedbackEnabled}, {@code learningPathsEnabled}, {@code gradeRelevant},
- * {@code dataRetentionHold} and {@code trainingEnabled}). They matter because this record is reached from the
+ * nested under an exercise ({@code enrollmentEnabled}, {@code unenrollmentEnabled}, {@code onboardingDone} and
+ * {@code learningPathsEnabled}). They matter because this record is reached from the
  * {@code @AllowedTools(SCORPIO)} latest-result route, whose out-of-repo IntelliJ client cannot be grepped for
  * readers, so the payload has to stay a superset of the entity payload it replaced.
  * <p>
@@ -39,11 +37,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * {@code organizations}, {@code exerciseVariantGroups}, {@code onlineCourseConfiguration} and
  * {@code courseConfiguration}. None of them is initialized by an exercise fetch graph, so the entity dropped them
  * here as well; re-emitting one would either add a query per response or re-enter the exercise cycle.</li>
- * <li>the {@code @Transient} counters an instructor dashboard fills in ({@code numberOfStudents},
- * {@code numberOfTeachingAssistants}, {@code numberOfEditors}, {@code numberOfInstructors},
- * {@code numberOfTutorialGroups}, {@code numberOfCompetencies}, {@code numberOfPrerequisites} and
- * {@code numberOfAcceptedFaqs}). No path that reaches an exercise sets them, so they were {@code null} — and thus
- * absent — on the entity wire too.</li>
+ * <li>the numbers of members per role and the settings of {@code CourseConfiguration} and {@code CourseAthenaConfig},
+ * such as {@code gradeRelevant}. They have tables of their own, which no path that ends here reads.</li>
  * </ul>
  *
  * @param id                                             the course id
@@ -74,12 +69,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * @param enrollmentEnabled                              whether students may enroll themselves
  * @param unenrollmentEnabled                            whether students may unenroll themselves
  * @param onboardingDone                                 whether the course onboarding was completed
- * @param athenaGradingFeedbackEnabled                   whether Athena grading feedback is enabled for the course
- * @param athenaFormativeFeedbackEnabled                 whether Athena formative feedback is enabled for the course
+ *
  * @param learningPathsEnabled                           whether learning paths are enabled
- * @param gradeRelevant                                  whether the course counts towards a grade
- * @param dataRetentionHold                              whether the course data is held back from the retention job
- * @param trainingEnabled                                whether training is enabled
+ *
  * @param color                                          the course colour used by the client headers
  * @param courseIcon                                     the path of the course icon
  * @param enrollmentConfirmationMessage                  the message shown after a student enrolled
@@ -94,8 +86,7 @@ public record ProgrammingExerciseCourseDTO(Long id, String title, String descrip
         ProgrammingLanguage defaultProgrammingLanguage, Boolean onlineCourse, CourseInformationSharingConfiguration courseInformationSharingConfiguration, Integer maxComplaints,
         Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit, int maxComplaintResponseTextLimit,
         boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, Integer accuracyOfScores, Integer presentationScore, Boolean enrollmentEnabled, boolean unenrollmentEnabled,
-        boolean onboardingDone, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled, boolean gradeRelevant,
-        boolean dataRetentionHold, boolean trainingEnabled, String color, String courseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints,
+        boolean onboardingDone, boolean learningPathsEnabled, String color, String courseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints,
         String timeZone, String courseInformationSharingMessagingCodeOfConduct) implements Serializable {
 
     /**
@@ -113,8 +104,7 @@ public record ProgrammingExerciseCourseDTO(Long id, String title, String descrip
                 course.getDefaultProgrammingLanguage(), course.isOnlineCourse(), course.getCourseInformationSharingConfiguration(), course.getMaxComplaints(),
                 course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(),
                 course.getMaxComplaintResponseTextLimit(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.getAccuracyOfScores(),
-                course.getPresentationScore(), course.isEnrollmentEnabled(), course.isUnenrollmentEnabled(), course.isOnboardingDone(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), course.isGradeRelevant(), course.isDataRetentionHold(), course.isTrainingEnabled(),
+                course.getPresentationScore(), course.isEnrollmentEnabled(), course.isUnenrollmentEnabled(), course.isOnboardingDone(), course.getLearningPathsEnabled(),
                 course.getColor(), course.getCourseIcon(), course.getEnrollmentConfirmationMessage(), course.getCourseArchivePath(), course.getMaxPoints(), course.getTimeZone(),
                 course.getCourseInformationSharingMessagingCodeOfConduct());
     }

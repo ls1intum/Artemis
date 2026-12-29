@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
@@ -563,16 +564,15 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     }
 
     /**
-     * Sets the transient attribute numberOfRegisteredUsers for all given exams
+     * Counts the registered students of each given exam
      *
-     * @param exams Exams for which to compute and set the number of registered users
+     * @param exams the exams, which may have been deleted since they were loaded
+     * @return the number of registered students by the id of the exam, with an entry for each given exam
      */
-    default void setNumberOfExamUsersForExams(List<Exam> exams) {
+    default Map<Long, Long> countExamUsersByExam(List<Exam> exams) {
         List<Long> examIds = exams.stream().map(Exam::getId).toList();
-        List<long[]> examIdAndRegisteredUsersCountPairs = countExamUsersByExamIds(examIds);
-        Map<Long, Integer> registeredUsersCountMap = convertListOfCountsIntoMap(examIdAndRegisteredUsersCountPairs);
-        // An exam may be deleted after it was listed but before the aggregate query returns its count.
-        exams.forEach(exam -> exam.setNumberOfExamUsers(registeredUsersCountMap.getOrDefault(exam.getId(), 0).longValue()));
+        Map<Long, Integer> registeredUsersCountMap = convertListOfCountsIntoMap(countExamUsersByExamIds(examIds));
+        return examIds.stream().collect(Collectors.toMap(Function.identity(), examId -> registeredUsersCountMap.getOrDefault(examId, 0).longValue()));
     }
 
     /**

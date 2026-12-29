@@ -14,8 +14,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -31,19 +29,16 @@ public class LectureUnitCompletion {
      * The primary key of the association, composited through {@link LectureUnitUserId}.
      */
     @EmbeddedId
-    @JsonIgnore
     private LectureUnitUserId id = new LectureUnitUserId();
 
     @ManyToOne
     @MapsId("userId")
-    @JsonIgnore
     @Parent
     private User user;
 
     // TODO: double check if this could lead to issues when using learning paths
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("lectureUnitId")
-    @JsonIgnore
     @Parent
     private LectureUnit lectureUnit;
 

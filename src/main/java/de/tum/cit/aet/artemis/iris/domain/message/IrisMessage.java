@@ -17,13 +17,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -37,12 +32,10 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
  */
 @Entity
 @Table(name = "iris_message")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class IrisMessage extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "session_id")
-    @JsonIgnore
     @Parent
     private IrisSession session;
 
@@ -110,9 +103,6 @@ public class IrisMessage extends DomainObject {
     @Nullable
     @Column(name = "intermediate")
     private Boolean intermediate;
-
-    @Transient
-    private Integer messageDifferentiator; // is supposed to be only a part of the dto and helps the client application to differentiate messages it should add to the message store
 
     public IrisSession getSession() {
         return session;
@@ -234,16 +224,6 @@ public class IrisMessage extends DomainObject {
 
     public void setIntermediate(@Nullable Boolean intermediate) {
         this.intermediate = intermediate;
-    }
-
-    @JsonProperty
-    public Integer getMessageDifferentiator() {
-        return messageDifferentiator;
-    }
-
-    @JsonProperty
-    public void setMessageDifferentiator(Integer messageDifferentiator) {
-        this.messageDifferentiator = messageDifferentiator;
     }
 
     @Override

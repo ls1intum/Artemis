@@ -144,7 +144,7 @@ class ProgrammingExerciseLocalVCExportsIntegrationTest extends AbstractProgrammi
         // Also make sure exercise/solution repos have at least initial commit (already done by createRepositoryWithWorkingCopy)
         // Call generate-tests endpoint
         var path = "/api/programming/programming-exercises/" + exercise.getId() + "/generate-tests";
-        var result = request.putWithResponseBody(path, exercise, String.class, HttpStatus.OK);
+        var result = request.putWithResponseBody(path, null, String.class, HttpStatus.OK);
         assertThat(result).startsWith("Successfully generated the structure oracle");
         testsRepo.workingCopy().pull().call();
         assertThat(testsDir.resolve("test.json")).exists();

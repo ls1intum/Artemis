@@ -1,9 +1,6 @@
 package de.tum.cit.aet.artemis.exam;
 
-import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredFileUploadExercise;
-import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredModelingExercise;
-import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredProgrammingExercise;
-import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredTextExercise;
+import static de.tum.cit.aet.artemis.core.util.OpenApiSpecification.assertValid;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.CONDUCTION_RESPONSE;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.LIVE_EVENTS_RESPONSE;
@@ -11,7 +8,20 @@ import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.QUIZ_QUE
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.QUIZ_QUESTION_WITH_SOLUTION;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUBMIT_REQUEST;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUMMARY_RESPONSE;
-import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.assertValid;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.answerOptionId;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.dragItemId;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.dropItem;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.dropLocationId;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.fillSpot;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.firstExercise;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.firstQuizQuestion;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.openOwnStudentExam;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.participation;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.quizQuestions;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.selectOptions;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.spotId;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.submission;
+import static de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil.submittedAnswer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,11 +41,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -108,14 +116,29 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ProgrammingExerciseForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ProgrammingParticipationFieldsForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentParticipationForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.SubmissionForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.WorkingTimeUpdateEventDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.FileUploadExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.ModelingExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.ProgrammingExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.QuizExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.SubmitExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.submit.TextExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
@@ -128,9 +151,12 @@ import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exam.util.SubmitStudentExamRequests;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
@@ -144,12 +170,13 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
+import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;
+import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionInputDTO;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingSubmissionRequestDTO;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingSubmissionResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -163,19 +190,24 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionT
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
-import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropSubmittedAnswer;
-import de.tum.cit.aet.artemis.quiz.domain.MultipleChoiceQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.MultipleChoiceSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
-import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedText;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.dto.question.DragAndDropQuizQuestionWithSolutionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.MultipleChoiceQuizQuestionWithSolutionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.ShortAnswerQuizQuestionWithSolutionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.DragAndDropSubmittedAnswerAfterEvaluationDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.DragAndDropSubmittedAnswerFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAnswerAfterEvaluationDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAnswerFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.ShortAnswerSubmittedAnswerAfterEvaluationDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.ShortAnswerSubmittedAnswerFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveClientDTO;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationJenkinsLocalVCTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -380,11 +412,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.enrollUserInCourse(attempt.getUser(), exam.getCourse(), CourseRole.INSTRUCTOR);
         userUtilService.changeUser(attempt.getUser().getLogin());
         String path = "/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + attempt.getId();
-        StudentExam summary = request.get(path + "/summary", HttpStatus.OK, StudentExam.class);
-        var text = ExerciseUtilService.getFirstExerciseWithType(summary, TextExercise.class);
-        assertThat(text.getStudentParticipations()).isNotEmpty();
-        assertThat(text.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow().getResults()).isEmpty();
-        assertThat(text.getExerciseGroup().getExam()).isNull();
+        StudentExamForSummaryDTO summary = request.get(path + "/summary", HttpStatus.OK, StudentExamForSummaryDTO.class);
+        assertThat(submission(firstExercise(summary.exercises(), ExerciseType.TEXT)).base().results()).isNullOrEmpty();
         JsonNode summaryWire = request.get(path + "/summary", HttpStatus.OK, JsonNode.class);
         assertExerciseWireMasksQuizSolutions(summaryWire.get("exercises"), "instructor choosing owner summary");
         request.get(path + "/grade-summary", HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
@@ -398,15 +427,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         headers.setBearerAuth(token);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction/for-instructor";
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.FORBIDDEN, StudentExam.class, headers);
+        request.get(path, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isZero();
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.INSTRUCTOR);
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.OK, StudentExam.class, headers);
+        request.get(path, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isOne();
         userUtilService.unenrollUserFromCourseByRole(owner, course1, CourseRole.INSTRUCTOR);
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.FORBIDDEN, StudentExam.class, headers);
+        request.get(path, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isOne();
     }
 
@@ -421,11 +450,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/";
         String attempt = "/student-exams/" + studentExam1.getId();
-        request.get(base + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExam.class);
-        request.get(base + exam1.getId() + "/test-runs/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExam.class);
-        request.get(base + exam2.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT, StudentExam.class);
+        request.get(base + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.get(base + exam1.getId() + "/test-runs/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.get(base + exam2.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT, StudentExamForConductionDTO.class);
         Course otherCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        request.get("/api/exam/courses/" + otherCourse.getId() + "/exams/" + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT, StudentExam.class);
+        request.get("/api/exam/courses/" + otherCourse.getId() + "/exams/" + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT,
+                StudentExamForConductionDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isZero();
     }
@@ -437,7 +467,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam1.setSubmitted(true);
         studentExamRepository.save(studentExam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam1.getId();
-        request.get(path + "/summary", HttpStatus.CONFLICT, StudentExam.class);
+        request.get(path + "/summary", HttpStatus.CONFLICT, StudentExamForSummaryDTO.class);
         request.get(path + "/grade-summary", HttpStatus.CONFLICT, StudentExamWithGradeDTO.class);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isZero();
     }
@@ -453,8 +483,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
         long sessions = examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId());
-        request.get(path + "/conduction", HttpStatus.FORBIDDEN, StudentExam.class);
-        request.get(path + "/summary", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(path + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.get(path + "/summary", HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
         request.get(path + "/grade-summary", HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
         request.get(path, HttpStatus.OK, StudentExamWithGradeDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
@@ -478,7 +508,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/";
 
         // never started and never handed in: the attempt is not started after its end, and its events are not listed
-        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
         request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 
@@ -486,7 +516,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam1.setWorkingTime(4 * 3600);
         studentExam1 = studentExamRepository.save(studentExam1);
         request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("An announcement"));
-        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -504,8 +534,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamRepository.findById(studentExam1.getId()).orElseThrow().getWorkingTime()).isEqualTo(originalWorkingTime);
 
         // an extension that ends with the publication of the example solutions is allowed
-        StudentExam result = request.patchWithResponseBody(workingTimeUrl, 3 * 3600, StudentExam.class, HttpStatus.OK);
-        assertThat(result.getWorkingTime()).isEqualTo(3 * 3600);
+        StudentExamDTO result = request.patchWithResponseBody(workingTimeUrl, 3 * 3600, StudentExamDTO.class, HttpStatus.OK);
+        assertThat(result.workingTime()).isEqualTo(3 * 3600);
 
         // with the extension in place, the date can no longer be moved in front of the end of this student, although it is still after the end of the exam
         Exam examWithExtension = examRepository.findByIdElseThrow(exam1.getId());
@@ -586,11 +616,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
         long sessions = examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId());
-        request.get(path + "/conduction/for-instructor", HttpStatus.OK, StudentExam.class);
+        request.get(path + "/conduction/for-instructor", HttpStatus.OK, StudentExamForConductionDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isTrue();
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isEqualTo(sessions + 1);
         userUtilService.changeUser(TEST_PREFIX + "instructor2");
-        request.get(path + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(path + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isEqualTo(sessions + 1);
     }
 
@@ -657,14 +687,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     }
 
     private void testAllPreAuthorize() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.FORBIDDEN,
+                StudentExamWithGradeDTO.class);
         request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams", HttpStatus.FORBIDDEN, StudentExamDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExam_asInstructor() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.OK, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.OK, StudentExamWithGradeDTO.class);
     }
 
     @Test
@@ -889,19 +920,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             final HttpHeaders headers = getHttpHeadersForExamSession();
             queryInterceptor.startQueryCount();
             var response = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                    StudentExam.class, headers);
-            assertThat(response).isEqualTo(studentExam);
+                    StudentExamForConductionDTO.class, headers);
+            assertThat(response.id()).isEqualTo(studentExam.getId());
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("max(") && sql.contains(" join submission "))
                     .singleElement().satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join jhi_user ", " join course ", " join exam "));
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(" join result ")).hasSize(1);
-            assertThat(response.getExercises()).extracting(Exercise::getId).containsExactlyElementsOf(studentExam.getExercises().stream().map(Exercise::getId).toList());
-            assertThat(response.isStarted()).isTrue();
-            assertThat(response.getExercises()).hasSize(exam2.getNumberOfExercisesInExam());
-            for (Exercise exercise : response.getExercises()) {
-                assertThat(exercise.getExerciseGroup()).isNotNull();
-                assertThat(exercise.getExerciseGroup().getExercises()).isEmpty();
-                assertThat(exercise.getExerciseGroup().getExam()).isNull();
-            }
+            assertThat(response.exercises()).extracting(exercise -> exercise.base().id())
+                    .containsExactlyElementsOf(studentExam.getExercises().stream().map(Exercise::getId).toList());
+            assertThat(response.started()).isTrue();
+            assertThat(response.exercises()).hasSize(exam2.getNumberOfExercisesInExam());
+            assertThat(response.exercises()).allSatisfy(exercise -> assertThat(exercise.base().exerciseGroup()).isNotNull());
             assertThat(studentExamRepository.findById(studentExam.getId()).orElseThrow().isStarted()).isTrue();
             assertParticipationAndSubmissions(response, user);
         }
@@ -920,7 +948,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.changeUser(user.getLogin());
 
         request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class, getHttpHeadersForExamSession());
+                StudentExamForConductionDTO.class, getHttpHeadersForExamSession());
         assertThat(studentExamRepository.findById(studentExam.getId()).orElseThrow().isStarted()).isNotEqualTo(true);
 
         deleteExamWithInstructor(exam1);
@@ -956,18 +984,18 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         mockConnectorRequestsForStartParticipation(programmingExercise, student1.getLogin(), Set.of(student1), true);
 
         queryInterceptor.startQueryCount();
-        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK, StudentExam.class);
+        var studentExamForStart = openOwnStudentExam(request, course1.getId(), exam.getId());
 
         assertBoundedPracticeEntryReads();
         queryInterceptor.startQueryCount();
-        var reopened = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK, StudentExam.class);
-        assertThat(reopened.getId()).isEqualTo(studentExamForStart.getId());
+        var reopened = openOwnStudentExam(request, course1.getId(), exam.getId());
+        assertThat(reopened.id()).isEqualTo(studentExamForStart.id());
         assertBoundedPracticeEntryReads();
 
         final HttpHeaders headers = getHttpHeadersForExamSession();
         queryInterceptor.startQueryCount();
-        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class, headers);
+        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction", HttpStatus.OK,
+                StudentExamForConductionDTO.class, headers);
         var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
         assertThat(reads).hasSizeLessThanOrEqualTo(25);
         assertThat(reads).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("exercise_id in (") && sql.contains("student_id=?")).hasSize(1);
@@ -976,8 +1004,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 .satisfies(sql -> assertThat(sql).contains(" join student_exam_participation ", " join submission ", "max(").doesNotContain(" join exercise ", " join jhi_user "));
         // The one programming exercise needs its Git, test and build configuration. Other exercises share the batch.
         assertThat(reads).filteredOn(sql -> sql.contains(" from exercise ") && sql.contains(".id=?")).hasSizeLessThanOrEqualTo(5);
-        assertThat(response).isEqualTo(studentExamForStart);
-        assertThat(studentExamRepository.findById(studentExamForStart.getId()).orElseThrow().isStarted()).isTrue();
+        assertThat(response.id()).isEqualTo(studentExamForStart.id());
+        assertThat(studentExamRepository.findById(studentExamForStart.id()).orElseThrow().isStarted()).isTrue();
         assertParticipationAndSubmissions(response, student1);
         assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(programmingExercise.getId(), student1.getId())).singleElement()
                 .isInstanceOfSatisfying(ProgrammingExerciseStudentParticipation.class, stored -> {
@@ -1034,23 +1062,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // Cross into practice: conduction is called
         var response = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class, headers);
+                HttpStatus.OK, StudentExamForConductionDTO.class, headers);
 
         // Assert that the student exam is started and we don't have duplicate participations (1 per exercise)
-        assertThat(response.isStarted()).isTrue();
-        for (var exercise : response.getExercises()) {
-            assertThat(exercise.getStudentParticipations()).as(exercise.getClass().getName() + " should have 1 participation").hasSize(1);
-            var participation = exercise.getStudentParticipations().iterator().next();
-            if (!(exercise instanceof de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise)) {
-                assertThat(participation.getSubmissions()).as(exercise.getClass().getName() + " should have 1 submission").hasSize(1);
-                var submission = participation.getSubmissions().iterator().next();
-                assertThat(participation.getParticipant()).isEqualTo(student1);
-                assertThat(submission.isSubmitted()).isFalse();
-                assertThat(submission.getResults()).as(exercise.getClass().getName() + " should have no results").isNullOrEmpty();
-            }
-            assertThat(exercise.getGradingCriteria()).isNullOrEmpty();
-            assertThat(exercise.getGradingInstructions()).isNullOrEmpty();
-        }
+        assertThat(response.started()).isTrue();
+        assertUntouchedParticipations(response, student1);
 
         // Validate in DB
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
@@ -1091,16 +1107,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         String conductionUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId()
                 + "/conduction";
 
-        var response = request.get(conductionUrl, HttpStatus.OK, StudentExam.class, headers);
-        assertThat(response.isStarted()).isTrue();
+        var response = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
+        assertThat(response.started()).isTrue();
         assertOneParticipationPerExercise(response);
-        int exerciseCount = response.getExercises().size();
+        int exerciseCount = response.exercises().size();
         assertThat(exerciseCount).isPositive();
         var linkedAfterStart = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations();
         assertThat(linkedAfterStart).as("the participations created at the start are linked to the student exam").hasSize(exerciseCount);
 
         // Reloading must neither lose nor duplicate the participations
-        var reloaded = request.get(conductionUrl, HttpStatus.OK, StudentExam.class, headers);
+        var reloaded = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
         assertOneParticipationPerExercise(reloaded);
         assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations())
                 .extracting(participation -> participation.getId())
@@ -1109,62 +1125,78 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         deleteExamWithInstructor(practiceExamWithSupervisedSession);
     }
 
-    private void assertOneParticipationPerExercise(StudentExam response) {
-        for (var exercise : response.getExercises()) {
-            assertThat(exercise.getStudentParticipations()).as(exercise.getClass().getName() + " should have 1 participation").hasSize(1);
+    private void assertOneParticipationPerExercise(StudentExamForConductionDTO response) {
+        assertThat(response.exercises())
+                .allSatisfy(exercise -> assertThat(exercise.base().studentParticipations()).as("participations of the %s exercise", exercise.base().type()).hasSize(1));
+    }
+
+    private void assertUntouchedParticipations(StudentExamForConductionDTO response, User user) {
+        assertOneParticipationPerExercise(response);
+        for (var exercise : response.exercises()) {
+            if (exercise.base().exerciseType() != ExerciseType.PROGRAMMING) {
+                var submission = submission(exercise);
+                assertThat(participation(exercise).base().student().id()).isEqualTo(user.getId());
+                assertThat(submission.base().submitted()).isFalse();
+                assertThat(submission.base().results()).as("results of the %s exercise", exercise.base().type()).isNullOrEmpty();
+            }
         }
     }
 
-    private void assertParticipationAndSubmissions(StudentExam response, User user) {
-        for (var exercise : response.getExercises()) {
-            assertThat(exercise.getStudentParticipations()).as(exercise.getClass().getName() + " should have 1 participation").hasSize(1);
-            var participation = exercise.getStudentParticipations().iterator().next();
-            if (!(exercise instanceof ProgrammingExercise)) {
-                assertThat(participation.getSubmissions()).as(exercise.getClass().getName() + " should have 1 submission").hasSize(1);
-                var submission = participation.getSubmissions().iterator().next();
-                assertThat(participation.getParticipant()).isEqualTo(user);
-                assertThat(submission.isSubmitted()).isFalse();
-                assertThat(submission.getResults()).as(exercise.getClass().getName() + " should have no results").isNullOrEmpty();
-            }
-            assertThat(exercise.getGradingCriteria()).isNullOrEmpty();
-            assertThat(exercise.getGradingInstructions()).isNullOrEmpty();
-        }
-        var textExercise = (TextExercise) response.getExercises().getFirst();
-        var quizExercise = (QuizExercise) response.getExercises().get(1);
+    private void assertParticipationAndSubmissions(StudentExamForConductionDTO response, User user) {
+        assertUntouchedParticipations(response, user);
+        assertThat(response.exercises().getFirst().base().exerciseType()).isEqualTo(ExerciseType.TEXT);
+        var quizExercise = response.exercises().get(1);
+        assertThat(quizExercise.base().exerciseType()).isEqualTo(ExerciseType.QUIZ);
 
         // Check that sensitive information has been removed
-        assertThat(textExercise.getExampleSolution()).isNull();
-
-        assertThat(quizExercise.getQuizQuestions()).hasSize(3);
-
-        for (QuizQuestion question : quizExercise.getQuizQuestions()) {
-            if (question instanceof MultipleChoiceQuestion) {
-                assertThat(((MultipleChoiceQuestion) question).getAnswerOptions()).hasSize(2);
-                for (AnswerOption answerOption : ((MultipleChoiceQuestion) question).getAnswerOptions()) {
-                    assertThat(answerOption.getExplanation()).isNull();
-                    assertThat(answerOption.isIsCorrect()).isNull();
-                }
+        assertThat(quizQuestions(quizExercise)).hasSize(3).allSatisfy(question -> {
+            assertContainsNoSolution(question);
+            if (question instanceof MultipleChoiceQuizQuestionWithSolutionDTO multipleChoice) {
+                assertThat(multipleChoice.multipleChoiceQuestionWithSolutionDTO().answerOptions()).hasSize(2);
             }
-            else if (question instanceof DragAndDropQuestion) {
-                assertThat(((DragAndDropQuestion) question).getCorrectMappings()).isEmpty();
-            }
-            else if (question instanceof ShortAnswerQuestion) {
-                assertThat(((ShortAnswerQuestion) question).getCorrectMappings()).isEmpty();
-            }
-        }
+        });
 
-        assertThat(response.getExamSessions()).hasSize(1);
-        var examSession = response.getExamSessions().iterator().next();
-        final var optionalExamSession = examSessionRepository.findById(examSession.getId());
+        assertThat(response.examSessions()).hasSize(1);
+        var examSession = response.examSessions().getFirst();
+        final var optionalExamSession = examSessionRepository.findById(examSession.id());
         assertThat(optionalExamSession).isPresent();
 
-        assertThat(examSession.getSessionToken()).isNotNull();
-        assertThat(examSession.getUserAgent()).isNull();
-        assertThat(examSession.getBrowserFingerprintHash()).isNull();
-        assertThat(examSession.getIpAddress()).isNull();
+        assertThat(examSession.sessionToken()).isNotNull();
         assertThat(optionalExamSession.get().getUserAgent()).isEqualTo("foo");
         assertThat(optionalExamSession.get().getBrowserFingerprintHash()).isEqualTo("bar");
         assertThat(optionalExamSession.get().getIpAddressAsIpAddress().toNormalizedString()).isEqualTo("127.0.0.1");
+    }
+
+    private static void assertContainsNoSolution(QuizQuestionWithSolutionDTO question) {
+        assertThat(question.explanation()).isNull();
+        switch (question) {
+            case MultipleChoiceQuizQuestionWithSolutionDTO multipleChoice ->
+                assertThat(multipleChoice.multipleChoiceQuestionWithSolutionDTO().answerOptions()).isNotEmpty().allSatisfy(answerOption -> {
+                    assertThat(answerOption.isCorrect()).isNull();
+                    assertThat(answerOption.explanation()).isNull();
+                });
+            case DragAndDropQuizQuestionWithSolutionDTO dragAndDrop -> assertThat(dragAndDrop.dragAndDropQuestionWithSolutionDTO().correctMappings()).isNullOrEmpty();
+            case ShortAnswerQuizQuestionWithSolutionDTO shortAnswer -> {
+                assertThat(shortAnswer.shortAnswerQuestionWithMappingDTO().correctMappings()).isNullOrEmpty();
+                assertThat(shortAnswer.shortAnswerQuestionWithMappingDTO().shortAnswerQuestionWithoutMappingDTO().solutions()).isNullOrEmpty();
+            }
+        }
+    }
+
+    private static void assertContainsSolution(QuizQuestionWithSolutionDTO question) {
+        assertThat(question.explanation()).isNotNull();
+        switch (question) {
+            case MultipleChoiceQuizQuestionWithSolutionDTO multipleChoice ->
+                assertThat(multipleChoice.multipleChoiceQuestionWithSolutionDTO().answerOptions()).isNotEmpty().allSatisfy(answerOption -> {
+                    assertThat(answerOption.isCorrect()).isNotNull();
+                    assertThat(answerOption.explanation()).isNotNull();
+                });
+            case DragAndDropQuizQuestionWithSolutionDTO dragAndDrop -> assertThat(dragAndDrop.dragAndDropQuestionWithSolutionDTO().correctMappings()).isNotEmpty();
+            case ShortAnswerQuizQuestionWithSolutionDTO shortAnswer -> {
+                assertThat(shortAnswer.shortAnswerQuestionWithMappingDTO().correctMappings()).isNotEmpty();
+                assertThat(shortAnswer.shortAnswerQuestionWithMappingDTO().shortAnswerQuestionWithoutMappingDTO().solutions()).isNotEmpty();
+            }
+        }
     }
 
     /**
@@ -1265,14 +1297,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(testRun.isTestRun()).isTrue();
 
         var response = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(response).isEqualTo(testRun);
-        assertThat(response.isStarted()).isTrue();
-        assertThat(response.isTestRun()).isTrue();
-        assertThat(response.getExercises()).hasSize(exam.getNumberOfExercisesInExam());
-        for (Exercise exercise : response.getExercises()) {
-            assertThat(exercise.getStudentParticipations()).hasSize(1);
-        }
+                StudentExamForConductionDTO.class);
+        assertThat(response.id()).isEqualTo(testRun.getId());
+        assertThat(response.started()).isTrue();
+        assertThat(response.testRun()).isTrue();
+        assertThat(response.exercises()).hasSize(exam.getNumberOfExercisesInExam());
+        assertOneParticipationPerExercise(response);
         // Ensure that student exam was marked as started
         assertThat(studentExamRepository.findById(testRun.getId()).orElseThrow().isStarted()).isTrue();
     }
@@ -1545,20 +1575,20 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // an individual extension that would push this student past the publication date must be rejected: otherwise the summary and conduction gates open for students who
         // already submitted while this student is still writing
         request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time",
-                (int) secondsUntilPublication + 60, StudentExam.class, HttpStatus.BAD_REQUEST);
+                (int) secondsUntilPublication + 60, StudentExamDTO.class, HttpStatus.BAD_REQUEST);
         assertThat(studentExamRepository.findById(studentExam1.getId()).orElseThrow().getWorkingTime()).isEqualTo(originalWorkingTime);
 
         // an extension landing exactly on the publication date is rejected as well (the summary must not open at the very moment the student is still allowed to submit)
         request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time",
-                (int) secondsUntilPublication, StudentExam.class, HttpStatus.BAD_REQUEST);
+                (int) secondsUntilPublication, StudentExamDTO.class, HttpStatus.BAD_REQUEST);
         assertThat(studentExamRepository.findById(studentExam1.getId()).orElseThrow().getWorkingTime()).isEqualTo(originalWorkingTime);
 
         // an extension that keeps the individual end before the publication date is still allowed
         int allowedWorkingTime = (int) secondsUntilPublication - 60;
-        StudentExam result = request.patchWithResponseBody(
+        StudentExamDTO result = request.patchWithResponseBody(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time", allowedWorkingTime,
-                StudentExam.class, HttpStatus.OK);
-        assertThat(result.getWorkingTime()).isEqualTo(allowedWorkingTime);
+                StudentExamDTO.class, HttpStatus.OK);
+        assertThat(result.workingTime()).isEqualTo(allowedWorkingTime);
 
         // with the individual extension in place, the instructor may no longer pull the publication date in front of that student's individual end date
         Exam examWithExtension = examRepository.findByIdElseThrow(exam1.getId());
@@ -1581,11 +1611,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // after that individual end, so the invariant holds for the current state.
         int extendedWorkingTime = examDuration + examDuration / 10;
         request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time",
-                extendedWorkingTime, StudentExam.class, HttpStatus.OK);
+                extendedWorkingTime, StudentExamDTO.class, HttpStatus.OK);
         Exam examWithExtension = examRepository.findByIdElseThrow(exam1.getId());
         ZonedDateTime individualEnd = examWithExtension.getStartDate().plusSeconds(extendedWorkingTime);
         examWithExtension.setExamSummaryPublicationDate(individualEnd.plusMinutes(5));
-        Exam savedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examWithExtension), Exam.class, HttpStatus.OK);
+        ExamDTO updatedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examWithExtension), ExamDTO.class, HttpStatus.OK);
+        Exam savedExam = examRepository.findByIdElseThrow(updatedExam.id());
 
         // Now stretch the exam end date. The nominal end stays before the publication date, but updateStudentExamsAndRescheduleExercises
         // rescales the individual extension proportionally, which pushes this student past it — so the update has to be rejected.
@@ -1906,7 +1937,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // derived from the database. A client that claims submitted=true while its DB copy is not yet submitted therefore
         // does NOT short-circuit — the exam is legitimately submitted and the change is saved.
         studentExam1.setSubmitted(true);
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.OK, null);
         assertStudentExam1HasSingleTextSubmissionWithTextAndIsSubmitted("Test2", true);
 
         // Change submission again
@@ -1916,7 +1948,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // Subsequent calls are ignored because the DATABASE now marks the exam as submitted (the idempotent double-submit
         // guard), regardless of the client-supplied flag, and still return OK without persisting the new change.
         studentExam1.setSubmitted(false);
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.OK, null);
         assertStudentExam1HasSingleTextSubmissionWithTextAndIsSubmitted("Test2", true);
     }
 
@@ -1937,11 +1970,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // Forbidden because user tried to submit before start
         exam1.setStartDate(ZonedDateTime.now().plusHours(1));
         examRepository.save(exam1);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.FORBIDDEN);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.FORBIDDEN);
         // Forbidden because user tried to submit after end
         exam1.setStartDate(ZonedDateTime.now().minusHours(5));
         examRepository.save(exam1);
-        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.FORBIDDEN);
+        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1955,7 +1990,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // the DB ownership stays student1. Cross-user submission is rejected by DB truth in testSubmitExamOtherUser_forbidden.
         User student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         studentExam1.setUser(student2);
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.OK, null);
 
         studentExam1 = studentExamRepository.findByIdElseThrow(studentExam1.getId());
         assertThat(studentExam1.getUser()).isEqualTo(student1);
@@ -1965,7 +2001,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam() throws Exception {
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExam1, HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", SubmitStudentExamRequests.of(studentExam1),
+                HttpStatus.OK, null);
         StudentExam submittedStudentExam = studentExamRepository.findById(studentExam1.getId()).orElseThrow();
         // Ensure that student exam has been marked as submitted
         assertThat(submittedStudentExam.isSubmitted()).isTrue();
@@ -1980,15 +2017,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId();
         assertThat(studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId()).getStartedDate()).isNull();
 
-        request.post(examUrl + "/student-exams/submit", studentExamForPracticeExam1, HttpStatus.FORBIDDEN);
+        request.post(examUrl + "/student-exams/submit", SubmitStudentExamRequests.of(studentExamForPracticeExam1), HttpStatus.FORBIDDEN);
 
         StudentExam unstartedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
         assertThat(unstartedStudentExam.isSubmitted()).isNull();
         assertThat(unstartedStudentExam.getSubmissionDate()).isNull();
         assertThat(unstartedStudentExam.getStartedDate()).isNull();
 
-        request.get(examUrl + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
-        request.postWithoutLocation(examUrl + "/student-exams/submit", studentExamForPracticeExam1, HttpStatus.OK, null);
+        request.get(examUrl + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        request.postWithoutLocation(examUrl + "/student-exams/submit", SubmitStudentExamRequests.of(studentExamForPracticeExam1), HttpStatus.OK, null);
 
         StudentExam submittedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
         assertThat(submittedStudentExam.getStartedDate()).isNotNull();
@@ -2012,8 +2049,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         ProgrammingSubmission submission = new ProgrammingSubmission();
         programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
 
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/submit", studentExamForPracticeExam1,
-                HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(studentExamForPracticeExam1), HttpStatus.OK, null);
 
         StudentExam submittedStudentExam = studentExamRepository.findById(studentExamForPracticeExam1.getId()).orElseThrow();
         assertThat(submittedStudentExam.isSubmitted()).isTrue();
@@ -2032,11 +2069,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
-        studentExamResponse.setExercises(null);
+                HttpStatus.OK, StudentExamForConductionDTO.class);
         // use a different user
         userUtilService.changeUser(TEST_PREFIX + "student2");
-        request.post("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamResponse, HttpStatus.FORBIDDEN);
+        request.post("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", new SubmitStudentExamDTO(studentExamResponse.id(), null),
+                HttpStatus.FORBIDDEN);
         deleteExamWithInstructor(exam1);
     }
 
@@ -2048,7 +2085,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.changeUser(TEST_PREFIX + "student1");
 
         request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     private List<StudentParticipation> findNonQuizParticipations(StudentExam attempt) {
@@ -2273,46 +2310,37 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
         var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
-        for (var exercise : studentExamResponse.getExercises()) {
-            var participation = exercise.getStudentParticipations().iterator().next();
-            final var submission = createSubmission(exercise);
-            if (submission != null) {
-                Result result = new Result();
-                result.setExerciseId(exercise.getId());
-                submission.addResult(result);
-                Set<Submission> submissions = new HashSet<>();
-                submissions.add(submission);
-                participation.setSubmissions(submissions);
-            }
+                HttpStatus.OK, StudentExamForConductionDTO.class);
+        Map<Long, SubmitExamSubmissionDTO> newSubmissions = new HashMap<>();
+        for (var exercise : studentExamResponse.exercises()) {
+            createSubmission(exercise.base().exerciseType()).ifPresent(submission -> newSubmissions.put(participation(exercise).base().id(), submission));
         }
 
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamResponse, HttpStatus.OK);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(studentExamResponse, newSubmissions), HttpStatus.OK);
 
         // check that the result was not injected and that the student exam was still submitted correctly
 
         var studentExamDatabase = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
-        assertThat(studentExamDatabase.isSubmitted()).isTrue();
-        assertThat(studentExamDatabase.getSubmissionDate()).isNotNull();
-        for (var exercise : studentExamDatabase.getExercises()) {
-            var participation = exercise.getStudentParticipations().iterator().next();
-            var iterator = participation.getSubmissions().iterator();
-            if (iterator.hasNext()) {
-                var submission = iterator.next();
-                assertThat(submission.getLatestResult()).isNull();
+                HttpStatus.OK, StudentExamForConductionDTO.class);
+        assertThat(studentExamDatabase.submitted()).isTrue();
+        assertThat(studentExamDatabase.submissionDate()).isNotNull();
+        for (var exercise : studentExamDatabase.exercises()) {
+            var submissions = participation(exercise).base().submissions();
+            if (submissions != null) {
+                assertThat(submissions).allSatisfy(submission -> assertThat(submission.base().results()).isNullOrEmpty());
             }
         }
         deleteExamWithInstructor(exam1);
     }
 
-    private static Submission createSubmission(Exercise exercise) {
-        return switch (exercise) {
-            case ProgrammingExercise ignored -> new ProgrammingSubmission();
-            case TextExercise ignored -> new TextSubmission();
-            case ModelingExercise ignored -> new ModelingSubmission();
-            case QuizExercise ignored -> new QuizSubmission();
-            case null, default -> null;
+    private static Optional<SubmitExamSubmissionDTO> createSubmission(ExerciseType exerciseType) {
+        return switch (exerciseType) {
+            case PROGRAMMING -> Optional.of(new ProgrammingExamSubmissionDTO(null));
+            case TEXT -> Optional.of(new TextExamSubmissionDTO(null, null, null));
+            case MODELING -> Optional.of(new ModelingExamSubmissionDTO(null, null, null));
+            case QUIZ -> Optional.of(new QuizExamSubmissionDTO(null, Set.of()));
+            case FILE_UPLOAD -> Optional.empty();
         };
     }
 
@@ -2323,24 +2351,25 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
         var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
-        final List<ProgrammingExercise> exercisesToBeLocked = new ArrayList<>();
-        final List<ProgrammingExerciseStudentParticipation> studentProgrammingParticipations = new ArrayList<>();
+                HttpStatus.OK, StudentExamForConductionDTO.class);
+        final List<ProgrammingExerciseForConductionDTO> exercisesToBeLocked = new ArrayList<>();
+        final List<ProgrammingParticipationFieldsForConductionDTO> studentProgrammingParticipations = new ArrayList<>();
 
-        for (var exercise : studentExamResponse.getExercises()) {
-            var participation = exercise.getStudentParticipations().iterator().next();
-            if (exercise instanceof ProgrammingExercise programmingExercise) {
-                studentProgrammingParticipations.add((ProgrammingExerciseStudentParticipation) participation);
-                exercisesToBeLocked.add(programmingExercise);
+        for (var exercise : studentExamResponse.exercises()) {
+            var participation = participation(exercise);
+            if (exercise.base().exerciseType() == ExerciseType.PROGRAMMING) {
+                studentProgrammingParticipations.add(participation.programmingParticipation());
+                exercisesToBeLocked.add(exercise.programmingExercise());
             }
         }
 
         // submit early
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamResponse, HttpStatus.OK);
-        var submittedStudentExam = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamResponse.getId() + "/summary",
-                HttpStatus.OK, StudentExam.class);
-        assertThat(submittedStudentExam.isSubmitted()).isTrue();
-        assertThat(submittedStudentExam.getSubmissionDate()).isNotNull();
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(studentExamResponse), HttpStatus.OK);
+        var submittedStudentExam = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamResponse.id() + "/summary",
+                HttpStatus.OK, StudentExamForSummaryDTO.class);
+        assertThat(submittedStudentExam.submitted()).isTrue();
+        assertThat(submittedStudentExam.submissionDate()).isNotNull();
 
         // assert that all repositories of programming exercises have been locked
         assertThat(exercisesToBeLocked).hasSameSizeAs(studentProgrammingParticipations);
@@ -2362,25 +2391,26 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
         // a student who has NOT submitted yet must still be able to fetch the conduction even though the summary is not published yet (the gate must not break ongoing exams)
-        var studentExamResponse = request.get(conductionUrl, HttpStatus.OK, StudentExam.class);
+        var studentExamResponse = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class);
         // submit early so the summary would generally be accessible (it only requires the student exam to be submitted)
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamResponse, HttpStatus.OK);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(studentExamResponse), HttpStatus.OK);
 
         // 1) summary publication date in the future: the submitted student may NOT access the summary yet, and must not be able to re-fetch the exam content via conduction either
-        request.get(summaryUrl, HttpStatus.FORBIDDEN, StudentExam.class);
-        request.get(conductionUrl, HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(summaryUrl, HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
+        request.get(conductionUrl, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
 
         // 2) summary publication date in the past: the student may access the summary
         exam2.setExamSummaryPublicationDate(ZonedDateTime.now().minusMinutes(1));
         exam2 = examRepository.save(exam2);
-        var summary = request.get(summaryUrl, HttpStatus.OK, StudentExam.class);
-        assertThat(summary.isSubmitted()).isTrue();
+        var summary = request.get(summaryUrl, HttpStatus.OK, StudentExamForSummaryDTO.class);
+        assertThat(summary.submitted()).isTrue();
 
         // 3) summary publication date still in the future, but results are already published: the summary is available as a safeguard
         exam2.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
         exam2.setPublishResultsDate(ZonedDateTime.now().minusMinutes(1));
         exam2 = examRepository.save(exam2);
-        request.get(summaryUrl, HttpStatus.OK, StudentExam.class);
+        request.get(summaryUrl, HttpStatus.OK, StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -2388,14 +2418,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testSubmitStudentExam_realistic() throws Exception {
         List<StudentExam> studentExams = prepareStudentExamsForConduction(false, true, NUMBER_OF_STUDENTS);
 
-        List<StudentExam> studentExamsAfterStart = new ArrayList<>();
+        List<StudentExamForConductionDTO> studentExamsAfterStart = new ArrayList<>();
+        Map<Long, SubmitExamSubmissionDTO> answersByParticipationId = new HashMap<>();
         for (var studentExam : studentExams) {
             userUtilService.changeUser(studentExam.getUser().getLogin());
             var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                    HttpStatus.OK, StudentExam.class);
+                    HttpStatus.OK, StudentExamForConductionDTO.class);
 
-            for (var exercise : studentExamResponse.getExercises()) {
-                saveSubmissionByExerciseType(exercise);
+            for (var exercise : studentExamResponse.exercises()) {
+                answersByParticipationId.put(participation(exercise).base().id(), saveSubmissionByExerciseType(exercise));
             }
 
             studentExamsAfterStart.add(studentExamResponse);
@@ -2410,82 +2441,57 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         jenkinsRequestMockProvider.reset();
 
         for (var studentExam : studentExamsAfterStart) {
-            for (var exercise : studentExam.getExercises()) {
-                var participation = exercise.getStudentParticipations().iterator().next();
-                if (exercise instanceof ProgrammingExercise programmingExercise) {
+            for (var exercise : studentExam.exercises()) {
+                if (exercise.base().exerciseType() == ExerciseType.PROGRAMMING) {
                     // do another programming submission to check if the StudentExam after submit contains the new commit hash
-                    var latestCommitHash = commitNewFileToParticipationRepo((ProgrammingExerciseStudentParticipation) participation);
-                    programmingUpdatedCommitHashes.put(participation.getId(), latestCommitHash);
-                    jenkinsRequestMockProvider.reset();
-                    jenkinsRequestMockProvider.mockTriggerBuild(programmingExercise.getProjectKey(), ((ProgrammingExerciseStudentParticipation) participation).getBuildPlanId(),
-                            false);
-                    userUtilService.changeUser(studentExam.getUser().getLogin());
-                    request.postWithoutLocation("/api/programming/programming-submissions/" + participation.getId() + "/trigger-build", null, HttpStatus.OK, new HttpHeaders());
+                    var latestCommitHash = commitNewFileToParticipationRepo(participation(exercise));
+                    programmingUpdatedCommitHashes.put(participation(exercise).base().id(), latestCommitHash);
+                    userUtilService.changeUser(studentExam.user().login());
+                    triggerBuild(exercise);
                     // do not add programming submission to participation, because we want to simulate, that the latest submission is not present
                 }
             }
         }
 
-        List<StudentExam> studentExamsAfterFinish = new ArrayList<>();
+        List<StudentExamForSummaryDTO> studentExamsAfterFinish = new ArrayList<>();
         for (var studentExamAfterStart : studentExamsAfterStart) {
-            userUtilService.changeUser(studentExamAfterStart.getUser().getLogin());
-            request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamAfterStart, HttpStatus.OK);
-            var studentExamFinished = request.get(
-                    "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamAfterStart.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
+            userUtilService.changeUser(studentExamAfterStart.user().login());
+            request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit",
+                    SubmitStudentExamRequests.of(studentExamAfterStart, answersByParticipationId), HttpStatus.OK);
+            var studentExamFinished = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamAfterStart.id() + "/summary",
+                    HttpStatus.OK, StudentExamForSummaryDTO.class);
+            assertThat(studentExamFinished.exercises()).extracting(exercise -> exercise.base().id())
+                    .containsExactlyInAnyOrderElementsOf(studentExamAfterStart.exercises().stream().map(exercise -> exercise.base().id()).toList());
             // Check that all text/quiz/modeling submissions were saved and that submitted versions were created
-            for (var exercise : studentExamFinished.getExercises()) {
-                var participationAfterFinish = exercise.getStudentParticipations().iterator().next();
-                var submissionAfterFinish = participationAfterFinish.getSubmissions().iterator().next();
+            for (var exercise : studentExamFinished.exercises()) {
+                var participationId = participation(exercise).base().id();
+                var submissionAfterFinish = submission(exercise);
+                var answer = answersByParticipationId.get(participationId);
+                assertThat(answer).as("answer recorded for participation %s", participationId).isNotNull();
 
-                var exerciseAfterStart = studentExamAfterStart.getExercises().stream().filter(exAfterStart -> exAfterStart.getId().equals(exercise.getId())).findFirst()
-                        .orElseThrow();
-                var participationAfterStart = exerciseAfterStart.getStudentParticipations().iterator().next();
-                var submissionAfterStart = participationAfterStart.getSubmissions().iterator().next();
-
-                switch (exercise) {
-                    case ModelingExercise ignored -> {
-                        var modelingSubmissionAfterFinish = (ModelingSubmission) submissionAfterFinish;
-                        var modelingSubmissionAfterStart = (ModelingSubmission) submissionAfterStart;
-                        assertThat(modelingSubmissionAfterFinish).isEqualTo(modelingSubmissionAfterStart);
-                        assertVersionedSubmission(modelingSubmissionAfterStart);
-                        assertVersionedSubmission(modelingSubmissionAfterFinish);
+                switch (exercise.base().exerciseType()) {
+                    case MODELING, TEXT, QUIZ -> {
+                        assertThat(submissionAfterFinish.base().id()).isEqualTo(answer.id());
+                        assertVersionedSubmission(answer);
+                        assertVersionedSubmission(submissionAfterFinish);
                     }
-                    case TextExercise ignored -> {
-                        var textSubmissionAfterFinish = (TextSubmission) submissionAfterFinish;
-                        var textSubmissionAfterStart = (TextSubmission) submissionAfterStart;
-                        assertThat(textSubmissionAfterFinish).isEqualTo(textSubmissionAfterStart);
-                        assertVersionedSubmission(textSubmissionAfterStart);
-                        assertVersionedSubmission(textSubmissionAfterFinish);
-                    }
-                    case QuizExercise ignored -> {
-                        var quizSubmissionAfterFinish = (QuizSubmission) submissionAfterFinish;
-                        var quizSubmissionAfterStart = (QuizSubmission) submissionAfterStart;
-                        assertThat(quizSubmissionAfterFinish).isEqualTo(quizSubmissionAfterStart);
-                        assertVersionedSubmission(quizSubmissionAfterStart);
-                        assertVersionedSubmission(quizSubmissionAfterFinish);
-                    }
-                    case ProgrammingExercise ignored -> {
-                        var programmingSubmissionAfterStart = (ProgrammingSubmission) submissionAfterStart;
-                        var programmingSubmissionAfterFinish = (ProgrammingSubmission) submissionAfterFinish;
-                        var participationId = participationAfterStart.getId();
+                    case PROGRAMMING -> {
                         var expectedInitialHash = programmingInitialCommitHashes.get(participationId);
                         assertThat(expectedInitialHash).as("initial commit hash recorded for participation %s", participationId).isNotNull();
-                        assertThat(programmingSubmissionAfterStart.getCommitHash()).isEqualTo(expectedInitialHash);
-                        var expectedUpdatedHash = programmingUpdatedCommitHashes.get(participationAfterFinish.getId());
-                        assertThat(expectedUpdatedHash).as("updated commit hash recorded for participation %s", participationAfterFinish.getId()).isNotNull();
-                        assertThat(programmingSubmissionAfterFinish.getCommitHash()).isEqualTo(expectedUpdatedHash);
+                        assertThat(programmingSubmissionRepository.findById(answer.id()).orElseThrow().getCommitHash()).isEqualTo(expectedInitialHash);
+                        var expectedUpdatedHash = programmingUpdatedCommitHashes.get(participationId);
+                        assertThat(expectedUpdatedHash).as("updated commit hash recorded for participation %s", participationId).isNotNull();
+                        assertThat(submissionAfterFinish.programmingSubmission().commitHash()).isEqualTo(expectedUpdatedHash);
                     }
-                    default -> {
+                    case FILE_UPLOAD -> {
                     }
                 }
-
             }
 
             studentExamsAfterFinish.add(studentExamFinished);
 
-            assertThat(studentExamFinished.isSubmitted()).isTrue();
-            assertThat(studentExamFinished.getSubmissionDate()).isNotNull();
+            assertThat(studentExamFinished.submitted()).isTrue();
+            assertThat(studentExamFinished.submissionDate()).isNotNull();
         }
         assertThat(studentExamsAfterFinish).hasSize(studentExamsAfterStart.size());
 
@@ -2664,77 +2670,68 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(types).as("quiz question types").containsExactlyInAnyOrder("multiple-choice", "drag-and-drop", "short-answer");
     }
 
-    private void saveSubmissionByExerciseType(Exercise exercise) throws Exception {
-        var participation = exercise.getStudentParticipations().iterator().next();
-        if (exercise instanceof ProgrammingExercise programmingExercise) {
-            jenkinsRequestMockProvider.reset();
-            jenkinsRequestMockProvider.mockTriggerBuild(programmingExercise.getProjectKey(), ((ProgrammingExerciseStudentParticipation) participation).getBuildPlanId(), false);
-            request.postWithoutLocation("/api/programming/programming-submissions/" + participation.getId() + "/trigger-build", null, HttpStatus.OK, new HttpHeaders());
-            Optional<ProgrammingSubmission> programmingSubmission = programmingSubmissionRepository.findFirstByParticipationIdOrderBySubmissionDateDesc(participation.getId());
-            assertThat(programmingSubmission).isPresent();
-            assertSensitiveInformationWasFilteredProgrammingExercise(programmingExercise);
-            participation.getSubmissions().add(programmingSubmission.get());
-            programmingInitialCommitHashes.put(participation.getId(), programmingSubmission.get().getCommitHash());
-            return;
-        }
-        var submission = participation.getSubmissions().iterator().next();
-        switch (exercise) {
-            case ModelingExercise modelingExercise -> {
-                // check that the submission was saved and that a submitted version was created
-                String newModel = "This is a new model";
-                String newExplanation = "This is an explanation";
-                var modelingSubmission = (ModelingSubmission) submission;
-                modelingSubmission.setModel(newModel);
-                modelingSubmission.setExplanationText(newExplanation);
-                request.put("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions", modelingSubmission, HttpStatus.OK);
-                var savedModelingSubmission = request.get(
-                        "/api/modeling/participations/" + exercise.getStudentParticipations().iterator().next().getId() + "/latest-modeling-submission", HttpStatus.OK,
-                        ModelingSubmission.class);
+    /** Saves an answer as the student does during the exam and returns the submission that the client hands in for this exercise. */
+    private SubmitExamSubmissionDTO saveSubmissionByExerciseType(ExamExerciseForConductionDTO exercise) throws Exception {
+        return switch (exercise.base().exerciseType()) {
+            case PROGRAMMING -> {
+                long participationId = participation(exercise).base().id();
+                Optional<ProgrammingSubmission> programmingSubmission = triggerBuild(exercise);
+                assertThat(programmingSubmission).isPresent();
+                programmingInitialCommitHashes.put(participationId, programmingSubmission.get().getCommitHash());
+                yield new ProgrammingExamSubmissionDTO(programmingSubmission.get().getId());
+            }
+            case MODELING -> {
+                var answer = saveModel(exercise, "This is a new model", "This is an explanation");
+                var savedModelingSubmission = request.get("/api/modeling/participations/" + participation(exercise).base().id() + "/latest-modeling-submission", HttpStatus.OK,
+                        ModelingSubmissionResponseDTO.class);
                 // check that the submission was saved
-                assertThat(newModel).isEqualTo(savedModelingSubmission.getModel());
-                assertSensitiveInformationWasFilteredModelingExercise(modelingExercise);
+                assertThat(savedModelingSubmission.model()).isEqualTo(answer.model());
                 // check that a submitted version was created
-                assertVersionedSubmission(modelingSubmission);
+                assertVersionedSubmission(answer);
+                yield answer;
             }
-            case TextExercise textExercise -> {
-                var textSubmission = (TextSubmission) submission;
-                final var newText = "New Text";
-                textSubmission.setText(newText);
-                request.put("/api/text/exercises/" + exercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.OK);
-                var savedTextSubmission = (TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow();
+            case TEXT -> {
+                var answer = saveText(exercise, "New Text");
+                var savedTextSubmission = (TextSubmission) submissionRepository.findById(answer.id()).orElseThrow();
                 // check that the submission was saved
-                assertThat(newText).isEqualTo(savedTextSubmission.getText());
+                assertThat(savedTextSubmission.getText()).isEqualTo(answer.text());
                 // check that a submitted version was created
-                assertVersionedSubmission(textSubmission);
-                assertSensitiveInformationWasFilteredTextExercise(textExercise);
+                assertVersionedSubmission(answer);
+                yield answer;
             }
-            case QuizExercise quizExercise -> {
-                assertThat(quizExercise.getQuizQuestions()).hasSize(3);
-                quizExercise.getQuizQuestions().forEach(quizQuestion -> {
-                    assertThat(quizQuestion.getExplanation()).isNull();
-                    switch (quizQuestion) {
-                        case MultipleChoiceQuestion mcQuestion -> mcQuestion.getAnswerOptions().forEach(answerOption -> {
-                            assertThat(answerOption.getExplanation()).isNull();
-                            assertThat(answerOption.isIsCorrect()).isNull();
-                        });
-                        case DragAndDropQuestion dndQuestion -> assertThat(dndQuestion.getCorrectMappings()).isNullOrEmpty();
-                        case ShortAnswerQuestion saQuestion -> assertThat(saQuestion.getCorrectMappings()).isNullOrEmpty();
-                        default -> {
-                        }
-                    }
-                });
-
-                submitQuizInExam(quizExercise, (QuizSubmission) submission);
+            case QUIZ -> {
+                assertThat(quizQuestions(exercise)).hasSize(3).allSatisfy(StudentExamIntegrationTest::assertContainsNoSolution);
+                yield submitQuizInExam(exercise);
             }
-            case FileUploadExercise fileUploadExercise -> assertSensitiveInformationWasFilteredFileUploadExercise(fileUploadExercise);
-            default -> {
-            }
-        }
+            case FILE_UPLOAD -> new FileUploadExamSubmissionDTO(submission(exercise).base().id());
+        };
     }
 
-    private String commitNewFileToParticipationRepo(ProgrammingExerciseStudentParticipation participation) throws Exception {
-        LocalVCRepositoryUri repositoryUri = new LocalVCRepositoryUri(participation.getRepositoryUri());
-        Path cloneDirectory = tempFileUtilService.createTempDirectory(tempPath, "student-repo-" + participation.getId());
+    private Optional<ProgrammingSubmission> triggerBuild(ExamExerciseForConductionDTO programmingExercise) throws Exception {
+        var participation = participation(programmingExercise);
+        jenkinsRequestMockProvider.reset();
+        jenkinsRequestMockProvider.mockTriggerBuild(programmingExercise.programmingExercise().projectKey(), participation.programmingParticipation().buildPlanId(), false);
+        request.postWithoutLocation("/api/programming/programming-submissions/" + participation.base().id() + "/trigger-build", null, HttpStatus.OK, new HttpHeaders());
+        return programmingSubmissionRepository.findFirstByParticipationIdOrderBySubmissionDateDesc(participation.base().id());
+    }
+
+    private TextExamSubmissionDTO saveText(ExamExerciseForConductionDTO textExercise, String text) throws Exception {
+        var submission = submission(textExercise).base();
+        request.put("/api/text/exercises/" + textExercise.base().id() + "/text-submissions", new TextSubmissionRequestDTO(submission.id(), text, null, submission.submitted()),
+                HttpStatus.OK);
+        return new TextExamSubmissionDTO(submission.id(), text, null);
+    }
+
+    private ModelingExamSubmissionDTO saveModel(ExamExerciseForConductionDTO modelingExercise, String model, String explanationText) throws Exception {
+        var submission = submission(modelingExercise).base();
+        request.put("/api/modeling/exercises/" + modelingExercise.base().id() + "/modeling-submissions",
+                new ModelingSubmissionRequestDTO(submission.id(), model, explanationText, submission.submitted()), HttpStatus.OK);
+        return new ModelingExamSubmissionDTO(submission.id(), model, explanationText);
+    }
+
+    private String commitNewFileToParticipationRepo(StudentParticipationForConductionDTO participation) throws Exception {
+        LocalVCRepositoryUri repositoryUri = new LocalVCRepositoryUri(participation.programmingParticipation().repositoryUri());
+        Path cloneDirectory = tempFileUtilService.createTempDirectory(tempPath, "student-repo-" + participation.base().id());
         Path remotePath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
         try (Git git = Git.cloneRepository().setURI(remotePath.toUri().toString()).setDirectory(cloneDirectory.toFile()).call()) {
             String fileName = "update-" + UUID.randomUUID() + ".txt";
@@ -2749,122 +2746,99 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         }
     }
 
-    private void submitQuizInExam(QuizExercise quizExercise, QuizSubmission quizSubmission) throws Exception {
-        // check that the submission was saved and that a submitted version was created
+    private QuizExamSubmissionDTO submitQuizInExam(ExamExerciseForConductionDTO quizExercise) throws Exception {
         int dndDragItemIndex = 1;
         int dndLocationIndex = 2;
         String shortAnswerText = "New Short Answer Text";
         int saSpotIndex = 1;
         int mcSelectedOptionIndex = 0;
-        quizExercise.getQuizQuestions().forEach(quizQuestion -> {
-            if (quizQuestion instanceof DragAndDropQuestion dragAndDropQuestion) {
-                var submittedAnswer = new DragAndDropSubmittedAnswer();
-                DragAndDropMapping dndMapping = new DragAndDropMapping();
-                dndMapping.setDragItemIndex(dndDragItemIndex);
-                dndMapping.setDragItem(dragAndDropQuestion.getDragItems().get(dndDragItemIndex));
-                dndMapping.setDropLocationIndex(dndLocationIndex);
-                dndMapping.setDropLocation(dragAndDropQuestion.getDropLocations().get(dndLocationIndex));
-                submittedAnswer.addMappings(dndMapping);
-                submittedAnswer.setQuizQuestion(dragAndDropQuestion);
-                quizSubmission.getSubmittedAnswers().add(submittedAnswer);
-            }
-            else if (quizQuestion instanceof ShortAnswerQuestion shortAnswerQuestion) {
-                var submittedAnswer = new ShortAnswerSubmittedAnswer();
-                ShortAnswerSubmittedText shortAnswerSubmittedText = new ShortAnswerSubmittedText();
-                shortAnswerSubmittedText.setText(shortAnswerText);
-                shortAnswerSubmittedText.setSpot(shortAnswerQuestion.getSpots().get(saSpotIndex));
-                submittedAnswer.setQuizQuestion(shortAnswerQuestion);
-                submittedAnswer.addSubmittedTexts(shortAnswerSubmittedText);
-                quizSubmission.getSubmittedAnswers().add(submittedAnswer);
-            }
-            else if (quizQuestion instanceof MultipleChoiceQuestion multipleChoiceQuestion) {
-                var answerOptions = multipleChoiceQuestion.getAnswerOptions();
-                var submittedAnswer = new MultipleChoiceSubmittedAnswer();
-                submittedAnswer.addSelectedOptions(answerOptions.get(mcSelectedOptionIndex));
-                submittedAnswer.setQuizQuestion(quizQuestion);
-                quizSubmission.getSubmittedAnswers().add(submittedAnswer);
-            }
-        });
-        QuizSubmission savedQuizSubmission = request.putWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, QuizSubmission.class,
-                HttpStatus.OK);
-        // check the submission
-        assertThat(savedQuizSubmission.getSubmittedAnswers()).isNotNull().isNotEmpty();
-        quizExercise.getQuizQuestions().forEach(quizQuestion -> {
-            SubmittedAnswer submittedAnswer = savedQuizSubmission.getSubmittedAnswerForQuestion(quizQuestion);
-            if (submittedAnswer instanceof MultipleChoiceSubmittedAnswer answer) {
-                assertThat(answer.getSelectedOptions()).isNotNull().isNotEmpty();
-                assertThat(answer.getSelectedOptions().iterator().next()).isNotNull();
-                assertThat(answer.getSelectedOptions().iterator().next()).isEqualTo(((MultipleChoiceQuestion) quizQuestion).getAnswerOptions().get(mcSelectedOptionIndex));
-            }
-            else if (submittedAnswer instanceof ShortAnswerSubmittedAnswer answer) {
-                assertThat(answer.getSubmittedTexts()).isNotNull().isNotEmpty();
-                assertThat(answer.getSubmittedTexts().iterator().next()).isNotNull();
-                assertThat(answer.getSubmittedTexts().iterator().next().getText()).isEqualTo(shortAnswerText);
-                assertThat(answer.getSubmittedTexts().iterator().next().getSpot()).isEqualTo(((ShortAnswerQuestion) quizQuestion).getSpots().get(saSpotIndex));
-            }
-            else if (submittedAnswer instanceof DragAndDropSubmittedAnswer answer) {
-                assertThat(answer.getMappings()).isNotNull().isNotEmpty();
-                assertThat(answer.getMappings().iterator().next()).isNotNull();
-                assertThat(answer.getMappings().iterator().next().getDragItem()).isEqualTo(((DragAndDropQuestion) quizQuestion).getDragItems().get(dndDragItemIndex));
-                assertThat(answer.getMappings().iterator().next().getDropLocation()).isEqualTo(((DragAndDropQuestion) quizQuestion).getDropLocations().get(dndLocationIndex));
-            }
-        });
-        assertVersionedSubmission(quizSubmission);
+        var multipleChoice = firstQuizQuestion(quizExercise, MultipleChoiceQuizQuestionWithSolutionDTO.class);
+        var dragAndDrop = firstQuizQuestion(quizExercise, DragAndDropQuizQuestionWithSolutionDTO.class);
+        var shortAnswer = firstQuizQuestion(quizExercise, ShortAnswerQuizQuestionWithSolutionDTO.class);
+        var answer = new QuizExamSubmissionDTO(submission(quizExercise).base().id(), Set.of(selectOptions(multipleChoice, List.of(mcSelectedOptionIndex)),
+                dropItem(dragAndDrop, dndDragItemIndex, dndLocationIndex), fillSpot(shortAnswer, shortAnswerText, saSpotIndex)));
+
+        // check that the submission was saved
+        String answerPath = "$.submittedAnswers[?(@.quizQuestion.id == %s)]";
+        request.performMvcRequest(put("/api/quiz/exercises/" + quizExercise.base().id() + "/submissions/exam").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new QuizSubmissionFromLiveClientDTO(answer.id(), answer.submittedAnswers())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.submittedAnswers.length()").value(3))
+                .andExpect(jsonPath(answerPath + ".selectedOptions[0].id", multipleChoice.quizQuestionBaseDTO().id())
+                        .value(Math.toIntExact(answerOptionId(multipleChoice, mcSelectedOptionIndex))))
+                .andExpect(jsonPath(answerPath + ".submittedTexts[0].text", shortAnswer.quizQuestionBaseDTO().id()).value(shortAnswerText))
+                .andExpect(jsonPath(answerPath + ".submittedTexts[0].spot.id", shortAnswer.quizQuestionBaseDTO().id()).value(Math.toIntExact(spotId(shortAnswer, saSpotIndex))))
+                .andExpect(
+                        jsonPath(answerPath + ".mappings[0].dragItem.id", dragAndDrop.quizQuestionBaseDTO().id()).value(Math.toIntExact(dragItemId(dragAndDrop, dndDragItemIndex))))
+                .andExpect(jsonPath(answerPath + ".mappings[0].dropLocation.id", dragAndDrop.quizQuestionBaseDTO().id())
+                        .value(Math.toIntExact(dropLocationId(dragAndDrop, dndLocationIndex))));
+        // check that a submitted version was created
+        assertVersionedSubmission(answer);
+        return answer;
     }
 
-    private static TextSubmissionRequestDTO toRequestDTO(TextSubmission submission) {
-        return new TextSubmissionRequestDTO(submission.getId(), submission.getText(), submission.getLanguage(), submission.isSubmitted());
+    private void assertVersionedSubmission(SubmitExamSubmissionDTO answer) {
+        switch (answer) {
+            case TextExamSubmissionDTO text -> assertVersionedContent(text.id(), text.text());
+            case ModelingExamSubmissionDTO modeling -> assertVersionedContent(modeling.id(), "Model: " + modeling.model() + "; Explanation: " + modeling.explanationText());
+            case QuizExamSubmissionDTO quiz -> assertVersionedQuizAnswers(quiz.id(), quiz.submittedAnswers().stream().map(submittedAnswer -> switch (submittedAnswer) {
+                case MultipleChoiceSubmittedAnswerFromLiveClientDTO ignored -> "multiple-choice";
+                case DragAndDropSubmittedAnswerFromLiveClientDTO ignored -> "drag-and-drop";
+                case ShortAnswerSubmittedAnswerFromLiveClientDTO ignored -> "short-answer";
+            }).toList());
+            case ProgrammingExamSubmissionDTO ignored -> fail("Programming submissions have no versions");
+            case FileUploadExamSubmissionDTO ignored -> fail("The hand-in of a file upload submission has no content");
+        }
     }
 
-    private void assertVersionedSubmission(Submission submission) {
+    private void assertVersionedSubmission(SubmissionForConductionDTO submission) {
+        long id = submission.base().id();
+        switch (submission.base().submissionExerciseType()) {
+            case "text" -> assertVersionedContent(id, submission.textSubmission().text());
+            case "modeling" ->
+                assertVersionedContent(id, "Model: " + submission.modelingSubmission().model() + "; Explanation: " + submission.modelingSubmission().explanationText());
+            case "quiz" -> assertVersionedQuizAnswers(id,
+                    submission.quizSubmission().submittedAnswers().stream().map(submittedAnswer -> submittedAnswer.quizQuestion().quizQuestionBaseDTO().type()).toList());
+            default -> fail("Unexpected submission: " + submission);
+        }
+    }
+
+    private SubmissionVersion findLatestVersion(long submissionId) {
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
-        var versionedSubmission = submissionVersionRepository.findLatestVersion(submission.getId());
-        assertThat(versionedSubmission).isPresent();
-        switch (submission) {
-            case TextSubmission textSubmission -> assertThat(textSubmission.getText()).isEqualTo(versionedSubmission.get().getContent());
-            case ModelingSubmission modelingSubmission -> assertThat("Model: " + modelingSubmission.getModel() + "; Explanation: " + modelingSubmission.getExplanationText())
-                    .isEqualTo(versionedSubmission.get().getContent());
-            case FileUploadSubmission fileUploadSubmission -> assertThat(fileUploadSubmission.getFilePath()).isEqualTo(versionedSubmission.get().getContent());
-            default -> {
-                assertThat(submission).isInstanceOf(QuizSubmission.class);
+        return submissionVersionRepository.findLatestVersion(submissionId).orElseThrow();
+    }
 
-                /*
-                 * The version content captures the student's submitted answers for audit purposes. Compare its
-                 * structure (one JSON entry per submitted answer, with the discriminator type) to the local
-                 * submission view. Deep field-by-field comparison would be brittle: the version is serialized
-                 * from the server-managed entity (which carries fields like exerciseId derived from the back-ref
-                 * to QuizExercise), while the local view is deserialized from the student-facing API response
-                 * (which omits those server-only fields). What matters here is that an entry exists per answer
-                 * and the answer types line up; the score/feedback/answer-specific assertions live in the
-                 * dedicated quiz tests.
-                 */
-                try {
-                    var versionTree = objectMapper.readTree(versionedSubmission.get().getContent());
-                    assertThat(versionTree.isArray()).as("version content must be a JSON array of submitted answers").isTrue();
-                    var quizSubmission = (QuizSubmission) submission;
-                    assertThat(versionTree).as("version must contain one entry per submitted answer").hasSize(quizSubmission.getSubmittedAnswers().size());
-                    Map<String, Long> versionedTypeCounts = new HashMap<>();
-                    versionTree.forEach(node -> versionedTypeCounts.merge(node.path("quizQuestion").path("type").asString(), 1L, Long::sum));
-                    Map<String, Long> submittedTypeCounts = quizSubmission.getSubmittedAnswers().stream().collect(Collectors.groupingBy(answer -> {
-                        var question = answer.getQuizQuestion();
-                        if (question instanceof MultipleChoiceQuestion) {
-                            return "multiple-choice";
-                        }
-                        if (question instanceof DragAndDropQuestion) {
-                            return "drag-and-drop";
-                        }
-                        if (question instanceof ShortAnswerQuestion) {
-                            return "short-answer";
-                        }
-                        return "unknown";
-                    }, Collectors.counting()));
-                    assertThat(versionedTypeCounts).as("version must reference the same per-type count of question types as the submission").isEqualTo(submittedTypeCounts);
-                }
-                catch (JacksonException e) {
-                    fail("Exception thrown while parsing versioned submission content", e);
-                }
-                assertThat(submission).isEqualTo(versionedSubmission.get().getSubmission());
+    private void assertVersionedContent(long submissionId, String expectedContent) {
+        assertThat(findLatestVersion(submissionId).getContent()).isEqualTo(expectedContent);
+    }
+
+    /**
+     * The version content captures the student's submitted answers for audit purposes. What matters here is that it has
+     * one JSON entry per submitted answer and that the question types line up; the content of a version and the
+     * score/feedback/answer-specific assertions live in the dedicated quiz tests.
+     */
+    private void assertVersionedQuizAnswers(long submissionId, List<String> expectedQuestionTypes) {
+        var version = findLatestVersion(submissionId);
+        try {
+            var versionTree = objectMapper.readTree(version.getContent());
+            assertThat(versionTree.isArray()).as("version content must be a JSON array of submitted answers").isTrue();
+            List<String> versionedQuestionTypes = new ArrayList<>();
+            versionTree.forEach(node -> versionedQuestionTypes.add(node.path("quizQuestion").path("type").asString()));
+            assertThat(versionedQuestionTypes).as("version must contain one entry per submitted answer, with the same question types as the submission")
+                    .containsExactlyInAnyOrderElementsOf(expectedQuestionTypes);
+        }
+        catch (JacksonException e) {
+            fail("Exception thrown while parsing versioned submission content", e);
+        }
+        assertThat(version.getSubmission().getId()).isEqualTo(submissionId);
+    }
+
+    private void addResultsToAllSubmissionsExceptQuizzes(StudentExamForSummaryDTO studentExam) {
+        for (var exercise : studentExam.exercises()) {
+            if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
+                continue;
             }
+            Participation participation = studentParticipationRepository.findByIdElseThrow(participation(exercise).base().id());
+            participationUtilService.addResultToSubmission(participation, submissionRepository.findByIdWithResultsElseThrow(submission(exercise).base().id()));
         }
     }
 
@@ -2872,7 +2846,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testStudentExamSummaryAsStudentBeforePublishResults_doFilter() throws Exception {
         StudentExam studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
-        StudentExam studentExamWithSubmissions = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
+        SubmitStudentExamDTO handIn = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
 
         // now we change to the point of time when the student exam needs to be submitted
         // IMPORTANT NOTE: this needs to be configured in a way that the individual student exam ended, but we are still in the grace period time
@@ -2881,24 +2855,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examRepository.save(exam2);
 
         // submitExam
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamWithSubmissions, HttpStatus.OK);
-        var studentExamFinished = request.get(
-                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamWithSubmissions.getId() + "/summary", HttpStatus.OK,
-                StudentExam.class);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", handIn, HttpStatus.OK);
+        var studentExamFinished = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + handIn.id() + "/summary", HttpStatus.OK,
+                StudentExamForSummaryDTO.class);
 
         // Add results to all exercise submissions
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        for (var exercise : studentExamFinished.getExercises()) {
-            if (exercise instanceof QuizExercise) {
-                continue;
-            }
-
-            Participation participation = exercise.getStudentParticipations().iterator().next();
-            participation.setExercise(exercise);
-            Optional<Submission> latestSubmission = participation.findLatestSubmission();
-
-            participationUtilService.addResultToSubmission(participation, latestSubmission.orElseThrow());
-        }
+        addResultsToAllSubmissionsExceptQuizzes(studentExamFinished);
         // evaluate quizzes
         request.postWithoutLocation("/api/exam/courses/" + exam2.getCourse().getId() + "/exams/" + exam2.getId() + "/student-exams/evaluate-quiz-exercises", null, HttpStatus.OK,
                 new HttpHeaders());
@@ -2906,51 +2869,25 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // user tries to access exam summary
         userUtilService.changeUser(studentExam.getUser().getLogin());
         var studentExamSummary = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
         // check that all relevant information is visible to the student
-        for (final var exercise : studentExamSummary.getExercises()) {
-            assertThat(participationUtilService.getResultsForParticipation(exercise.getStudentParticipations().iterator().next())).isEmpty();
-            assertThat(exercise.getGradingInstructions()).isNull();
-            assertThat(exercise.getGradingCriteria()).isEmpty();
+        for (final var exercise : studentExamSummary.exercises()) {
+            assertThat(submission(exercise).base().results()).isNullOrEmpty();
 
-            if (exercise instanceof QuizExercise quizExercise) {
-                assertThat(quizExercise.getQuizQuestions()).hasSize(3);
-                QuizSubmission submission = (QuizSubmission) exercise.getStudentParticipations().iterator().next().getSubmissions().iterator().next();
-                assertThat(submission.getScoreInPoints()).isNull();
-                submission.getSubmittedAnswers().forEach(submittedAnswer -> {
-                    assertThat(submittedAnswer.getScoreInPoints()).isNull();
-                    QuizQuestion question = submittedAnswer.getQuizQuestion();
-                    if (submittedAnswer instanceof ShortAnswerSubmittedAnswer) {
-                        ((ShortAnswerSubmittedAnswer) submittedAnswer).getSubmittedTexts().forEach(submittedText -> assertThat(submittedText.isIsCorrect()).isNull());
+            if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
+                assertThat(quizQuestions(exercise)).hasSize(3);
+                var quizSubmission = submission(exercise).quizSubmission();
+                assertThat(quizSubmission.scoreInPoints()).isNull();
+                assertThat(quizSubmission.submittedAnswers()).hasSize(3).allSatisfy(submittedAnswer -> {
+                    assertThat(submittedAnswer.scoreInPoints()).isNull();
+                    if (submittedAnswer instanceof ShortAnswerSubmittedAnswerAfterEvaluationDTO shortAnswer) {
+                        assertThat(shortAnswer.shortAnswerSubmittedAnswer().submittedTexts()).allSatisfy(submittedText -> assertThat(submittedText.isCorrect()).isNull());
                     }
-                    if (question != null) {
-                        assertThat(question.getExplanation()).isNull();
-                        if (submittedAnswer instanceof ShortAnswerSubmittedAnswer) {
-                            ((ShortAnswerSubmittedAnswer) submittedAnswer).getSubmittedTexts().forEach(submittedText -> assertThat(submittedText.isIsCorrect()).isNull());
-                            assertThat(((ShortAnswerQuestion) question).getCorrectMappings()).isEmpty();
-                            assertThat(((ShortAnswerQuestion) question).getSolutions()).isEmpty();
-                        }
-                        if (question instanceof DragAndDropQuestion) {
-                            assertThat(((DragAndDropQuestion) question).getCorrectMappings()).isEmpty();
-                        }
-                        if (question instanceof ShortAnswerQuestion) {
-                            assertThat(((ShortAnswerQuestion) question).getCorrectMappings()).isEmpty();
-                            assertThat(((ShortAnswerQuestion) question).getSolutions()).isEmpty();
-                        }
-                        if (question instanceof MultipleChoiceQuestion) {
-                            ((MultipleChoiceQuestion) question).getAnswerOptions().forEach(answerOption -> {
-                                assertThat(answerOption.isIsCorrect()).isNull();
-                                assertThat(answerOption.getExplanation()).isNull();
-                            });
-                        }
+                    if (submittedAnswer.quizQuestion() != null) {
+                        assertContainsNoSolution(submittedAnswer.quizQuestion());
                     }
                 });
-            }
-            else {
-                var participation = exercise.getStudentParticipations().iterator().next();
-                assertThat(participationUtilService.getResultsForParticipation(participation)).isEmpty();
-                assertThat(participation.getSubmissions().iterator().next().getResults()).isEmpty();
             }
         }
         deleteExamWithInstructor(exam1);
@@ -2964,53 +2901,25 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // users tries to access exam summary after results are published
         userUtilService.changeUser(studentExam.getUser().getLogin());
         var studentExamSummary = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
         // check that all relevant information is visible to the student
-        for (final var exercise : studentExamSummary.getExercises()) {
-            assertThat(participationUtilService.getResultsForParticipation(exercise.getStudentParticipations().iterator().next())).isNotEmpty();
-            assertThat(exercise.getGradingInstructions()).isNull();
-            assertThat(exercise.getGradingCriteria()).isEmpty();
+        for (final var exercise : studentExamSummary.exercises()) {
+            assertThat(submission(exercise).base().results()).hasSize(1);
 
-            if (exercise instanceof QuizExercise quizExercise) {
-                assertThat(quizExercise.getQuizQuestions()).hasSize(3);
-                QuizSubmission submission = (QuizSubmission) exercise.getStudentParticipations().iterator().next().getSubmissions().iterator().next();
-                assertThat(submission.getScoreInPoints()).isNotNull();
-                submission.getSubmittedAnswers().forEach(submittedAnswer -> {
-                    assertThat(submittedAnswer.getScoreInPoints()).isNotNull();
-                    if (submittedAnswer instanceof ShortAnswerSubmittedAnswer) {
-                        ((ShortAnswerSubmittedAnswer) submittedAnswer).getSubmittedTexts().forEach(submittedText -> assertThat(submittedText.isIsCorrect()).isNotNull());
+            if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
+                assertThat(quizQuestions(exercise)).hasSize(3);
+                var quizSubmission = submission(exercise).quizSubmission();
+                assertThat(quizSubmission.scoreInPoints()).isNotNull();
+                assertThat(quizSubmission.submittedAnswers()).hasSize(3).allSatisfy(submittedAnswer -> {
+                    assertThat(submittedAnswer.scoreInPoints()).isNotNull();
+                    if (submittedAnswer instanceof ShortAnswerSubmittedAnswerAfterEvaluationDTO shortAnswer) {
+                        assertThat(shortAnswer.shortAnswerSubmittedAnswer().submittedTexts()).allSatisfy(submittedText -> assertThat(submittedText.isCorrect()).isNotNull());
                     }
-                    QuizQuestion question = submittedAnswer.getQuizQuestion();
-                    if (question != null) {
-                        assertThat(question.getExplanation()).isNotNull();
-                        if (submittedAnswer instanceof ShortAnswerSubmittedAnswer) {
-                            ((ShortAnswerSubmittedAnswer) submittedAnswer).getSubmittedTexts().forEach(submittedText -> assertThat(submittedText.isIsCorrect()).isNotNull());
-                            assertThat(((ShortAnswerQuestion) question).getCorrectMappings()).isNotEmpty();
-                            assertThat(((ShortAnswerQuestion) question).getSolutions()).isNotEmpty();
-                        }
-                        if (question instanceof DragAndDropQuestion) {
-                            assertThat(((DragAndDropQuestion) question).getCorrectMappings()).isNotEmpty();
-                        }
-                        if (question instanceof ShortAnswerQuestion) {
-                            assertThat(((ShortAnswerQuestion) question).getCorrectMappings()).isNotEmpty();
-                            assertThat(((ShortAnswerQuestion) question).getSolutions()).isNotEmpty();
-                        }
-                        if (question instanceof MultipleChoiceQuestion) {
-                            ((MultipleChoiceQuestion) question).getAnswerOptions().forEach(answerOption -> {
-                                assertThat(answerOption.isIsCorrect()).isNotNull();
-                                assertThat(answerOption.getExplanation()).isNotNull();
-                            });
-                        }
+                    if (submittedAnswer.quizQuestion() != null) {
+                        assertContainsSolution(submittedAnswer.quizQuestion());
                     }
                 });
-            }
-            else {
-                var participation = exercise.getStudentParticipations().iterator().next();
-                Set<Result> results = participationUtilService.getResultsForParticipation(participation);
-                assertThat(results).hasSize(1);
-                var result = results.iterator().next();
-                assertThat(result.getAssessor()).as("no sensitive inforation get leaked").isNull();
             }
         }
         deleteExamWithInstructor(exam1);
@@ -3087,7 +2996,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSummaryWireMasksQuizSolutionsBeforePublishResults() throws Exception {
         StudentExam studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
-        StudentExam studentExamWithSubmissions = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
+        SubmitStudentExamDTO handIn = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
 
         // move to a point where the individual student exam has ended but is still in the grace period, so the student can submit
         exam2.setStartDate(ZonedDateTime.now().minusMinutes(3));
@@ -3095,10 +3004,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examRepository.save(exam2);
 
         // submit as the student (addExamExerciseSubmissionsForUser already switched to the student user); results are NOT published
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamWithSubmissions, HttpStatus.OK);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", handIn, HttpStatus.OK);
 
-        JsonNode summaryWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamWithSubmissions.getId() + "/summary",
-                HttpStatus.OK, JsonNode.class);
+        JsonNode summaryWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + handIn.id() + "/summary", HttpStatus.OK,
+                JsonNode.class);
         assertValid(SUMMARY_RESPONSE, summaryWire);
         assertQuizQuestionsMatch(summaryWire, QUIZ_QUESTION_WITHOUT_SOLUTION);
 
@@ -3134,8 +3043,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // The detail projection follows the same publish gate (its summary consumers only render results once
         // published), so the not-yet-published instructor detail wire must stay solution-hidden too.
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        JsonNode detailWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamWithSubmissions.getId(),
-                HttpStatus.OK, JsonNode.class);
+        JsonNode detailWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + handIn.id(), HttpStatus.OK, JsonNode.class);
         assertExerciseWireMasksQuizSolutions(detailWire.get("studentExam").get("exercises"), "unpublished instructor detail");
         deleteExamWithInstructor(exam1);
     }
@@ -3158,8 +3066,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit", testRunResponse, HttpStatus.OK, null);
+                StudentExamForConductionDTO.class);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(testRunResponse), HttpStatus.OK, null);
 
         JsonNode summaryWire = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/" + testRun.getId() + "/summary",
                 HttpStatus.OK, JsonNode.class);
@@ -3189,10 +3098,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
 
-        QuizExercise quizExercise = (QuizExercise) testRunResponse.getExercises().stream().filter(QuizExercise.class::isInstance).findFirst().orElseThrow();
-        long participationId = quizExercise.getStudentParticipations().iterator().next().getId();
+        var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
+        long participationId = participation(quizExercise).base().id();
 
         // stamp the persisted row with the metadata the reconstruction never carries; truncated to milliseconds so the
         // values survive the database round-trip exactly (PostgreSQL keeps microseconds, not nanoseconds)
@@ -3206,7 +3115,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         beforeSubmit.setInitializationState(InitializationState.FINISHED);
         studentParticipationRepository.save(beforeSubmit);
 
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit", testRunResponse, HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(testRunResponse), HttpStatus.OK, null);
 
         StudentParticipation afterSubmit = studentParticipationRepository.findById(participationId).orElseThrow();
         assertThat(afterSubmit.getInitializationDate()).as("initializationDate must survive the hand-in").isNotNull();
@@ -3234,8 +3144,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        QuizExercise quizExercise = (QuizExercise) testRunResponse.getExercises().stream().filter(QuizExercise.class::isInstance).findFirst().orElseThrow();
+                StudentExamForConductionDTO.class);
+        var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
 
         // punch a hole into exercise_order: prepending a null shifts every real exercise up one index and leaves
         // index 0 without a row, which is exactly how a gap loads back
@@ -3246,18 +3156,19 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExamRepository.save(persisted);
         assertThat(studentExamRepository.findWithExercisesById(testRun.getId()).orElseThrow().getExercises()).as("the fixture must really produce a null gap").containsNull();
 
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit", testRunResponse, HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(testRunResponse), HttpStatus.OK, null);
 
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/" + testRun.getId();
-        var ownerSummary = request.get(path + "/summary", HttpStatus.OK, StudentExam.class);
-        assertThat(ownerSummary.getExercises()).doesNotContainNull();
+        var ownerSummary = request.get(path + "/summary", HttpStatus.OK, StudentExamForSummaryDTO.class);
+        assertThat(ownerSummary.exercises()).doesNotContainNull();
         var ownerGrades = request.get(path + "/grade-summary", HttpStatus.OK, StudentExamWithGradeDTO.class);
         assertThat(ownerGrades.studentExam().exercises()).doesNotContainNull();
         var management = request.get(path, HttpStatus.OK, StudentExamWithGradeDTO.class);
         assertThat(management.studentExam().exercises()).doesNotContainNull();
 
         assertThat(studentExamRepository.findById(testRun.getId()).orElseThrow().isSubmitted()).isTrue();
-        var quizParticipations = studentParticipationRepository.findByExerciseIdAndStudentIdWithEagerSubmissionsResultsAndFeedbacks(quizExercise.getId(),
+        var quizParticipations = studentParticipationRepository.findByExerciseIdAndStudentIdWithEagerSubmissionsResultsAndFeedbacks(quizExercise.base().id(),
                 userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId());
         assertThat(quizParticipations).as("the quiz that survived the gap must still have a participation").isNotEmpty();
         assertThat(quizParticipations.stream().flatMap(participation -> participation.getSubmissions().stream()).flatMap(submission -> submission.getResults().stream()))
@@ -3510,14 +3421,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamGradeInfoFromServer.studentExam().id()).isEqualTo(studentExam.getId());
 
         var studentExamFromServer = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        for (final var exercise : studentExamFromServer.getExercises()) {
-            if (exercise instanceof QuizExercise) {
-                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.getId())).isEqualTo(4.0);
+        for (final var exercise : studentExamFromServer.exercises()) {
+            if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
+                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.base().id())).isEqualTo(4.0);
             }
             else {
-                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.getId())).isEqualTo(5.0);
+                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.base().id())).isEqualTo(5.0);
             }
         }
         deleteExamWithInstructor(exam1);
@@ -3527,7 +3438,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     private StudentExam createStudentExamWithResultsAndAssessments(boolean setFields, int numberOfStudents) throws Exception {
         StudentExam studentExam = prepareStudentExamsForConduction(false, setFields, numberOfStudents).getFirst();
         var exam = examRepository.findById(studentExam.getExam().getId()).orElseThrow();
-        StudentExam studentExamWithSubmissions = addExamExerciseSubmissionsForUser(exam, studentExam.getUser().getLogin(), studentExam);
+        SubmitStudentExamDTO handIn = addExamExerciseSubmissionsForUser(exam, studentExam.getUser().getLogin(), studentExam);
 
         // now we change to the point of time when the student exam needs to be submitted
         // IMPORTANT NOTE: this needs to be configured in a way that the individual student exam ended, but we are still in the grace period time
@@ -3535,28 +3446,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam = examRepository.save(exam);
 
         // submitExam
-        request.postWithoutResponseBody("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/submit", studentExamWithSubmissions,
-                HttpStatus.OK);
-        var studentExamFinished = request.get(
-                "/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamWithSubmissions.getId() + "/summary", HttpStatus.OK,
-                StudentExam.class);
+        request.postWithoutResponseBody("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/submit", handIn, HttpStatus.OK);
+        var studentExamFinished = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + handIn.id() + "/summary",
+                HttpStatus.OK, StudentExamForSummaryDTO.class);
 
         exam.setEndDate(ZonedDateTime.now());
         exam = examRepository.save(exam);
 
         // Add results to all exercise submissions
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        for (var exercise : studentExamFinished.getExercises()) {
-            if (exercise instanceof QuizExercise) {
-                continue;
-            }
-
-            Participation participation = exercise.getStudentParticipations().iterator().next();
-            participation.setExercise(exercise);
-            Optional<Submission> latestSubmission = participation.findLatestSubmission();
-
-            participationUtilService.addResultToSubmission(participation, latestSubmission.orElseThrow());
-        }
+        addResultsToAllSubmissionsExceptQuizzes(studentExamFinished);
         exam.setPublishResultsDate(ZonedDateTime.now());
         exam = examRepository.save(exam);
 
@@ -3610,68 +3509,51 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamGradeInfoFromServer.studentExam().id()).isEqualTo(studentExam.getId());
 
         var studentExamFromServer = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        for (final var exercise : studentExamFromServer.getExercises()) {
-            if (exercise instanceof QuizExercise) {
-                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.getId())).isEqualTo(4.0);
+        for (final var exercise : studentExamFromServer.exercises()) {
+            if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
+                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.base().id())).isEqualTo(4.0);
             }
             else {
-                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.getId())).isEqualTo(5.0);
+                assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().get(exercise.base().id())).isEqualTo(5.0);
             }
         }
         deleteExamWithInstructor(exam1);
     }
 
-    private StudentExam addExamExerciseSubmissionsForUser(Exam exam, String userLogin, StudentExam studentExam) throws Exception {
+    /** Conducts the exam as the student: opens it, saves an answer for every exercise, and returns what the client hands in at the end. */
+    private SubmitStudentExamDTO addExamExerciseSubmissionsForUser(Exam exam, String userLogin, StudentExam studentExam) throws Exception {
         if (userLogin != null) {
             userUtilService.changeUser(userLogin);
         }
         // start exam conduction for a user
         var studentExamFromServer = request.get(
                 "/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
 
-        for (var exercise : studentExamFromServer.getExercises()) {
-            var participation = exercise.getStudentParticipations().iterator().next();
-            if (exercise instanceof ProgrammingExercise programmingExercise) {
-                commitNewFileToParticipationRepo((ProgrammingExerciseStudentParticipation) participation);
-                jenkinsRequestMockProvider.reset();
-                jenkinsRequestMockProvider.mockTriggerBuild(programmingExercise.getProjectKey(), ((ProgrammingExerciseStudentParticipation) participation).getBuildPlanId(), false);
-                request.postWithoutLocation("/api/programming/programming-submissions/" + participation.getId() + "/trigger-build", null, HttpStatus.OK, new HttpHeaders());
-                Optional<ProgrammingSubmission> programmingSubmission = programmingSubmissionRepository.findFirstByParticipationIdOrderBySubmissionDateDesc(participation.getId());
-                programmingSubmission.ifPresent(submission -> participation.getSubmissions().add(submission));
-                continue;
-            }
-            var submission = participation.getSubmissions().iterator().next();
-            switch (exercise) {
-                case ModelingExercise ignored -> {
-                    // check that the submission was saved and that a submitted version was created
-                    String newModel = "This is a new model";
-                    var modelingSubmission = (ModelingSubmission) submission;
-                    modelingSubmission.setModel(newModel);
-                    request.put("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions", modelingSubmission, HttpStatus.OK);
+        Map<Long, SubmitExamSubmissionDTO> answers = new HashMap<>();
+        for (var exercise : studentExamFromServer.exercises()) {
+            var participation = participation(exercise);
+            long participationId = participation.base().id();
+            switch (exercise.base().exerciseType()) {
+                case PROGRAMMING -> {
+                    commitNewFileToParticipationRepo(participation);
+                    triggerBuild(exercise).ifPresent(submission -> answers.put(participationId, new ProgrammingExamSubmissionDTO(submission.getId())));
                 }
-                case TextExercise ignored -> {
-                    var textSubmission = (TextSubmission) submission;
-                    final var newText = "New Text";
-                    textSubmission.setText(newText);
-                    request.put("/api/text/exercises/" + exercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.OK);
-                }
-                case QuizExercise quizExercise -> submitQuizInExam(quizExercise, (QuizSubmission) submission);
-                case FileUploadExercise ignored -> {
-                    var fileUploadSubmission = (FileUploadSubmission) submission;
-                    final var newFilePath = "path/to/file.txt";
-                    fileUploadSubmission.setFilePath(newFilePath);
+                case MODELING -> answers.put(participationId, saveModel(exercise, "This is a new model", null));
+                case TEXT -> answers.put(participationId, saveText(exercise, "New Text"));
+                case QUIZ -> answers.put(participationId, submitQuizInExam(exercise));
+                case FILE_UPLOAD -> {
+                    var submission = submission(exercise).base();
                     var file = new MockMultipartFile("file", "filename.pdf", "application/json", "some data".getBytes());
-                    request.postWithMultipartFile("/api/fileupload/exercises/" + exercise.getId() + "/file-upload-submissions", submission, "submission", file,
-                            FileUploadSubmission.class, HttpStatus.OK);
-                }
-                default -> {
+                    request.postWithMultipartFile("/api/fileupload/exercises/" + exercise.base().id() + "/file-upload-submissions",
+                            new FileUploadSubmissionInputDTO(submission.id(), Boolean.TRUE.equals(submission.submitted()), exercise.base().id()), "submission", file,
+                            FileUploadSubmissionDTO.class, HttpStatus.OK);
                 }
             }
         }
-        return studentExamFromServer;
+        return SubmitStudentExamRequests.of(studentExamFromServer, answers);
     }
 
     @Test
@@ -3883,7 +3765,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         gradingScaleRepository.save(bonusGradingScale);
 
         double weight = bonusStrategy == BonusStrategy.POINTS ? 1.0 : -1.0;
-        var bonus = BonusFactory.generateBonus(bonusStrategy, weight, bonusGradingScale.getId(), finalExamGradingScale.getId());
+        var bonus = BonusFactory.generateBonus(weight, bonusGradingScale.getId(), finalExamGradingScale.getId());
         bonusRepository.save(bonus);
 
         StudentParticipation participationWithLatestResult = studentParticipationRepository
@@ -4008,7 +3890,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         StudentExam studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
 
-        final StudentExam studentExamWithSubmissions = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
+        SubmitStudentExamDTO handIn = addExamExerciseSubmissionsForUser(exam2, studentExam.getUser().getLogin(), studentExam);
 
         // now we change to the point of time when the student exam needs to be submitted
         // IMPORTANT NOTE: this needs to be configured in a way that the individual student exam ended, but we are still in the grace period time
@@ -4016,27 +3898,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examRepository.save(exam2);
 
         // submitExam
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", studentExamWithSubmissions, HttpStatus.OK);
-        var studentExamFinished = request.get(
-                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamWithSubmissions.getId() + "/summary", HttpStatus.OK,
-                StudentExam.class);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", handIn, HttpStatus.OK);
+        var studentExamFinished = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + handIn.id() + "/summary", HttpStatus.OK,
+                StudentExamForSummaryDTO.class);
 
         exam2.setEndDate(baseTime);
         exam2 = examRepository.save(exam2);
 
         // Add results to all exercise submissions (evaluation)
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        for (var exercise : studentExamFinished.getExercises()) {
-            if (exercise instanceof QuizExercise) {
-                continue;
-            }
-
-            Participation participation = exercise.getStudentParticipations().iterator().next();
-            participation.setExercise(exercise);
-            Optional<Submission> latestSubmission = participation.findLatestSubmission();
-
-            participationUtilService.addResultToSubmission(participation, latestSubmission.orElseThrow());
-        }
+        addResultsToAllSubmissionsExceptQuizzes(studentExamFinished);
         exam2.setPublishResultsDate(baseTime);
         exam2 = examRepository.save(exam2);
         exam2 = examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(exam2.getId());
@@ -4289,9 +4160,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var conduction = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(conduction.getExercises()).filteredOn(exercise -> exercise.getId().equals(exerciseWithGradedParticipation.getId())).singleElement()
-                .as("the conduction serves the exercise with a participation to submit to").satisfies(exercise -> assertThat(exercise.getStudentParticipations()).isNotEmpty());
+                StudentExamForConductionDTO.class);
+        assertThat(conduction.exercises()).filteredOn(exercise -> exercise.base().id() == exerciseWithGradedParticipation.getId()).singleElement()
+                .as("the conduction serves the exercise with a participation to submit to").satisfies(exercise -> assertThat(exercise.base().studentParticipations()).isNotEmpty());
     }
 
     @Test
@@ -4348,14 +4219,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var conduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
 
         Set<Long> participationIdsAfterConduction = testRun.getExercises().stream()
                 .flatMap(exercise -> studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), instructor.getId()).stream()).map(StudentParticipation::getId)
                 .collect(Collectors.toSet());
         assertThat(participationIdsAfterConduction).isEqualTo(participationIdsBeforeConduction);
-        assertThat(conduction.getExercises()).as("every exercise is conducted with a participation to submit to")
-                .allSatisfy(exercise -> assertThat(exercise.getStudentParticipations()).isNotEmpty());
+        assertThat(conduction.exercises()).as("every exercise is conducted with a participation to submit to")
+                .allSatisfy(exercise -> assertThat(exercise.base().studentParticipations()).isNotEmpty());
     }
 
     @Test
@@ -4370,25 +4241,27 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun(exam);
         userUtilService.changeUser(owner.getLogin());
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
-        var body = request.get(base + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
-        var submission = (TextSubmission) body.getExercises().getFirst().getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
-        var storedSubmission = (TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submission.getId());
+        var body = request.get(base + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        var receivedExercise = body.exercises().getFirst();
+        long submissionId = submission(receivedExercise).base().id();
+        var storedSubmission = (TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
         String originalText = storedSubmission.getText();
         var originalSubmitted = storedSubmission.isSubmitted();
         var originalSubmissionDate = storedSubmission.getSubmissionDate();
         var originalResultIds = storedSubmission.getResults().stream().map(Result::getId).toList();
         long submissionCount = submissionRepository.count();
         long resultCount = resultRepository.count();
-        submission.setText("Last-second test run changes");
+        var handIn = SubmitStudentExamRequests.of(body,
+                Map.of(participation(receivedExercise).base().id(), new TextExamSubmissionDTO(submissionId, "Last-second test run changes", null)));
 
         userUtilService.unenrollUserFromCourseByRole(owner, course1, CourseRole.INSTRUCTOR);
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.STUDENT);
-        request.postWithoutResponseBody(base + "/student-exams/submit", body, HttpStatus.FORBIDDEN, null);
+        request.postWithoutResponseBody(base + "/student-exams/submit", handIn, HttpStatus.FORBIDDEN, null);
 
         var rejectedAttempt = studentExamRepository.findByIdElseThrow(testRun.getId());
         assertThat(rejectedAttempt.isSubmitted()).isFalse();
         assertThat(rejectedAttempt.getSubmissionDate()).isNull();
-        var unchangedSubmission = (TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submission.getId());
+        var unchangedSubmission = (TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
         assertThat(unchangedSubmission.getText()).isEqualTo(originalText);
         assertThat(unchangedSubmission.isSubmitted()).isEqualTo(originalSubmitted);
         assertThat(unchangedSubmission.getSubmissionDate()).isEqualTo(originalSubmissionDate);
@@ -4397,11 +4270,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(resultRepository.count()).isEqualTo(resultCount);
 
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.INSTRUCTOR);
-        request.postWithoutResponseBody(base + "/student-exams/submit", body, HttpStatus.OK, null);
+        request.postWithoutResponseBody(base + "/student-exams/submit", handIn, HttpStatus.OK, null);
         var submittedAttempt = studentExamRepository.findByIdElseThrow(testRun.getId());
         assertThat(submittedAttempt.isSubmitted()).isTrue();
         assertThat(submittedAttempt.getSubmissionDate()).isNotNull();
-        assertThat(((TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submission.getId())).getText()).isEqualTo("Last-second test run changes");
+        assertThat(((TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId)).getText()).isEqualTo("Last-second test run changes");
     }
 
     @Test
@@ -4412,59 +4285,49 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(testRunExam);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
 
-        QuizExercise quizExercise = null;
-        QuizSubmission quizSubmission = null;
+        assertThat(testRunResponse.exercises()).allSatisfy(exercise -> assertThat(submission(exercise)).isNotNull());
+        var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
+        QuizExamSubmissionDTO quizSubmission = submitQuizInExam(quizExercise);
 
-        for (var exercise : testRunResponse.getExercises()) {
-            var participation = exercise.getStudentParticipations().iterator().next();
-            var submission = participation.getSubmissions().iterator().next();
-            if (exercise instanceof QuizExercise) {
-                quizExercise = (QuizExercise) exercise;
-                quizSubmission = (QuizSubmission) submission;
-                submitQuizInExam(quizExercise, quizSubmission);
-            }
-        }
-
-        assertThat(quizExercise).isNotNull();
-        assertThat(quizSubmission).isNotNull();
         ZonedDateTime oldSubmissionDate = ZonedDateTime.now().minusDays(1);
-        QuizSubmission persistedQuizSubmission = quizSubmissionTestRepository.findById(quizSubmission.getId()).orElseThrow();
+        QuizSubmission persistedQuizSubmission = quizSubmissionTestRepository.findById(quizSubmission.id()).orElseThrow();
         persistedQuizSubmission.setSubmissionDate(oldSubmissionDate);
         quizSubmissionTestRepository.saveAndFlush(persistedQuizSubmission);
 
         Instant beforeInitialEvaluation = Instant.now();
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit", testRunResponse, HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit",
+                SubmitStudentExamRequests.of(testRunResponse, Map.of(participation(quizExercise).base().id(), quizSubmission)), HttpStatus.OK, null);
         Instant afterInitialEvaluation = Instant.now();
-        testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/" + testRunResponse.getId() + "/summary",
-                HttpStatus.OK, StudentExam.class);
+        var summary = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/" + testRunResponse.id() + "/summary", HttpStatus.OK,
+                StudentExamForSummaryDTO.class);
 
-        QuizExercise summaryQuiz = ExerciseUtilService.getFirstExerciseWithType(testRunResponse, QuizExercise.class);
-        QuizSubmission summarySubmission = (QuizSubmission) summaryQuiz.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
-        assertThat(summarySubmission.getScoreInPoints()).as("a genuine test run keeps evaluated scores before real result publication").isEqualTo(4D);
-        assertThat(summarySubmission.getLatestResult()).as("a genuine test run keeps its completed result on the owner summary").isNotNull();
-        assertThat(summarySubmission.getLatestResult().getScore()).isEqualTo(44.4);
-        assertThat(summarySubmission.getSubmittedAnswers()).hasSize(3);
-        assertThat(summarySubmission.getSubmittedAnswers()).allSatisfy(answer -> assertThat(answer.getScoreInPoints()).isNotNull());
+        var summarySubmission = submission(firstExercise(summary.exercises(), ExerciseType.QUIZ));
+        assertThat(summarySubmission.quizSubmission().scoreInPoints()).as("a genuine test run keeps evaluated scores before real result publication").isEqualTo(4D);
+        assertThat(summarySubmission.base().results()).as("a genuine test run keeps its completed result on the owner summary").singleElement()
+                .satisfies(result -> assertThat(result.score()).isEqualTo(44.4));
+        assertThat(summarySubmission.quizSubmission().submittedAnswers()).hasSize(3);
+        assertThat(summarySubmission.quizSubmission().submittedAnswers()).allSatisfy(answer -> assertThat(answer.scoreInPoints()).isNotNull());
 
-        Result initialResult = checkQuizSubmission(quizExercise.getId(), quizSubmission.getId());
+        Result initialResult = checkQuizSubmission(quizExercise.base().id(), quizSubmission.id());
         assertThat(initialResult.getCompletionDate().toInstant()).isBetween(beforeInitialEvaluation, afterInitialEvaluation).isNotEqualTo(oldSubmissionDate.toInstant());
 
         ZonedDateTime staleCompletionDate = ZonedDateTime.now().minusHours(1);
         initialResult.setCompletionDate(staleCompletionDate);
         resultRepository.saveAndFlush(initialResult);
 
+        var submittedTestRun = studentExamRepository.findAllTestRunsWithExercisesParticipationsSubmissionsResultsByExamId(testRunExam.getId()).getFirst();
         // reconnect references so that the following method works
-        testRunResponse.getExercises().forEach(exercise -> exercise.getStudentParticipations().forEach(studentParticipation -> studentParticipation.setExercise(exercise)));
+        submittedTestRun.getExercises().forEach(exercise -> exercise.getStudentParticipations().forEach(studentParticipation -> studentParticipation.setExercise(exercise)));
         // invoke a second time to test the else case in this method
         SecurityUtils.setAuthorizationObject();
         Instant beforeCompletionDateRepair = Instant.now();
-        examQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam(testRunResponse);
+        examQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam(submittedTestRun);
         Instant afterCompletionDateRepair = Instant.now();
 
         // make sure that the existing result is repaired and no second result is created
-        Result repairedResult = checkQuizSubmission(quizExercise.getId(), quizSubmission.getId());
+        Result repairedResult = checkQuizSubmission(quizExercise.base().id(), quizSubmission.id());
         assertThat(repairedResult.getId()).isEqualTo(initialResult.getId());
         assertThat(repairedResult.getCompletionDate().toInstant()).isBetween(beforeCompletionDateRepair, afterCompletionDateRepair).isNotEqualTo(staleCompletionDate.toInstant());
     }
@@ -4476,27 +4339,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-
-        // Find the text exercise in the test run
-        TextExercise textExercise = null;
-        TextSubmission textSubmission = null;
-        for (var exercise : testRunResponse.getExercises()) {
-            if (exercise instanceof TextExercise) {
-                textExercise = (TextExercise) exercise;
-                assertThat(exercise.getStudentParticipations()).as("Text exercise should have participations").isNotEmpty();
-                var participation = exercise.getStudentParticipations().iterator().next();
-                assertThat(participation.getSubmissions()).as("Participation should have submissions").isNotEmpty();
-                textSubmission = (TextSubmission) participation.getSubmissions().iterator().next();
-                break;
-            }
-        }
-
-        assertThat(textExercise).as("Test run should contain a text exercise").isNotNull();
+                StudentExamForConductionDTO.class);
 
         // Simulate the student saving the text submission during the exam (the code path that was broken for test runs)
-        textSubmission.setText("Updated text submission during test run");
-        request.put("/api/text/exercises/" + textExercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.OK);
+        saveText(firstExercise(testRunResponse.exercises(), ExerciseType.TEXT), "Updated text submission during test run");
     }
 
     @Test
@@ -4505,28 +4351,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-
-        // Find the modeling exercise in the test run
-        ModelingExercise modelingExercise = null;
-        ModelingSubmission modelingSubmission = null;
-        for (var exercise : testRunResponse.getExercises()) {
-            if (exercise instanceof ModelingExercise) {
-                modelingExercise = (ModelingExercise) exercise;
-                assertThat(exercise.getStudentParticipations()).as("Modeling exercise should have participations").isNotEmpty();
-                var participation = exercise.getStudentParticipations().iterator().next();
-                assertThat(participation.getSubmissions()).as("Participation should have submissions").isNotEmpty();
-                modelingSubmission = (ModelingSubmission) participation.getSubmissions().iterator().next();
-                break;
-            }
-        }
-
-        assertThat(modelingExercise).as("Test run should contain a modeling exercise").isNotNull();
-        assertThat(modelingSubmission).as("Modeling exercise should have a submission").isNotNull();
+                StudentExamForConductionDTO.class);
 
         // Simulate saving the modeling submission during the exam test run
-        modelingSubmission.setModel("{\"updated\": true}");
-        request.put("/api/modeling/exercises/" + modelingExercise.getId() + "/modeling-submissions", modelingSubmission, HttpStatus.OK);
+        saveModel(firstExercise(testRunResponse.exercises(), ExerciseType.MODELING), "{\"updated\": true}", null);
     }
 
     @Test
@@ -4654,7 +4482,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForPracticeExamForConduction_NoStudentExamFound() throws Exception {
         createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4664,7 +4492,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         createFinishedPracticeExam();
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4675,7 +4503,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(exam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4683,26 +4511,26 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForPracticeExamForConduction_UserIdMismatch() throws Exception {
         createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction",
-                HttpStatus.FORBIDDEN, StudentExam.class);
+                HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_realExam() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_success() throws Exception {
         createActivePracticeExam();
-        StudentExam studentExamReceived = request.get(
+        StudentExamForConductionDTO studentExamReceived = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(studentExamReceived).isEqualTo(studentExamForPracticeExam1);
-        var persistedStart = studentExamRepository.findByIdElseThrow(studentExamReceived.getId()).getStartedDate();
-        assertThat(studentExamReceived.getStartedDate()).isNotNull().isEqualTo(persistedStart);
+                StudentExamForConductionDTO.class);
+        assertThat(studentExamReceived.id()).isEqualTo(studentExamForPracticeExam1.getId());
+        var persistedStart = studentExamRepository.findByIdElseThrow(studentExamReceived.id()).getStartedDate();
+        assertThat(studentExamReceived.startedDate()).isNotNull().isEqualTo(persistedStart);
     }
 
     // StudentExamResource - getStudentExamsForCoursePerUser
@@ -4770,7 +4598,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_NoStudentExamFound() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/summary", HttpStatus.NOT_FOUND, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/summary", HttpStatus.NOT_FOUND,
+                StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -4779,7 +4608,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         createActivePracticeExam();
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/summary", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -4789,7 +4618,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         Exam exam99 = examUtilService.addPracticeExam(course1);
         StudentExam studentExam99 = examUtilService.addStudentExamForPracticeExam(exam99, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam99.getId() + "/summary", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -4800,7 +4629,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
         examRepository.save(exam);
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -4809,7 +4638,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         createActivePracticeExam();
         createFinishedPracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary",
-                HttpStatus.FORBIDDEN, StudentExam.class);
+                HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
     }
 
     @Test
@@ -4817,17 +4646,18 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForPracticeExamForSummary_realExam() throws Exception {
         studentExam1.setSubmitted(true);
         studentExamRepository.save(studentExam1);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/summary", HttpStatus.OK, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/summary", HttpStatus.OK,
+                StudentExamForSummaryDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_success() throws Exception {
         createFinishedPracticeExam();
-        StudentExam studentExamReceived = request.get(
+        StudentExamForSummaryDTO studentExamReceived = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam2.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(studentExamReceived).isEqualTo(studentExamForPracticeExam2);
+                StudentExamForSummaryDTO.class);
+        assertThat(studentExamReceived.id()).isEqualTo(studentExamForPracticeExam2.getId());
     }
 
     // StudentExamRessource - GetStudentExamForConduction
@@ -4836,7 +4666,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_notRegisteredInCourse() throws Exception {
         createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4844,7 +4674,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_studentExamNotExistent() throws Exception {
         createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4852,24 +4682,24 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_examIdNotMatching() throws Exception {
         createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.CONFLICT,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_realExam() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_successful() throws Exception {
         createActivePracticeExam();
-        StudentExam studentExamRetrieved = request.get(
+        StudentExamForConductionDTO studentExamRetrieved = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(studentExamRetrieved).isEqualTo(studentExamForPracticeExam1);
+                StudentExamForConductionDTO.class);
+        assertThat(studentExamRetrieved.id()).isEqualTo(studentExamForPracticeExam1.getId());
     }
 
     @Test
@@ -4881,7 +4711,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         StudentExam studentExam = examUtilService.addStudentExamWithUser(practiceExam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
 
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -4901,45 +4731,40 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         practiceExamWithExercises = examRepository.save(practiceExamWithExercises);
 
         // Step 1: Call /start
-        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExam.class);
+        var studentExamForStart = openOwnStudentExam(request, course1.getId(), practiceExamWithExercises.getId());
 
-        assertThat(studentExamForStart.getUser()).isEqualTo(student1);
-        assertThat(studentExamForStart.getExam().getId()).isEqualTo(practiceExamWithExercises.getId());
-        assertThat(studentExamForStart.isStarted()).isNull();
-        assertThat(studentExamForStart.isSubmitted()).isFalse();
-        assertThat(studentExamForStart.getStartedDate()).isNull();
-        assertThat(studentExamForStart.getSubmissionDate()).isNull();
-        assertThat(studentExamForStart.getExercises()).hasSize(0);
+        assertThat(studentExamForStart.user().id()).isEqualTo(student1.getId());
+        assertThat(studentExamForStart.exam().id()).isEqualTo(practiceExamWithExercises.getId());
+        assertThat(studentExamForStart.started()).isNull();
+        assertThat(studentExamForStart.submitted()).isFalse();
+        assertThat(studentExamForStart.startedDate()).isNull();
+        assertThat(studentExamForStart.submissionDate()).isNull();
 
         // Step 2: Call /conduction to get the exam with exercises and started date set
-        StudentExam studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+        StudentExamForConductionDTO studentExamForConduction = request.get(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction",
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        assertThat(studentExamForConduction.getId()).isEqualTo(studentExamForStart.getId());
-        assertThat(studentExamForConduction.getUser()).isEqualTo(student1);
-        assertThat(studentExamForConduction.getExam().getId()).isEqualTo(practiceExamWithExercises.getId());
-        assertThat(studentExamForConduction.isStarted()).isTrue();
-        assertThat(studentExamForConduction.isSubmitted()).isFalse();
+        assertThat(studentExamForConduction.id()).isEqualTo(studentExamForStart.id());
+        assertThat(studentExamForConduction.user().id()).isEqualTo(student1.getId());
+        assertThat(studentExamForConduction.exam().id()).isEqualTo(practiceExamWithExercises.getId());
+        assertThat(studentExamForConduction.started()).isTrue();
+        assertThat(studentExamForConduction.submitted()).isFalse();
         // Acceptance range, startedDate is to be set to now()
-        assertThat(ZonedDateTime.now().minusSeconds(10).isBefore(studentExamForConduction.getStartedDate())).isTrue();
-        assertThat(ZonedDateTime.now().plusSeconds(10).isAfter(studentExamForConduction.getStartedDate())).isTrue();
-        assertThat(studentExamForConduction.getSubmissionDate()).isNull();
-        assertThat(studentExamForConduction.getExercises()).hasSize(3);
-        QuizExercise quizExercise = (QuizExercise) studentExamForConduction.getExercises().get(2);
-        assertThat(quizExercise.getQuizQuestions()).hasSize(3);
+        assertThat(ZonedDateTime.now().minusSeconds(10).isBefore(studentExamForConduction.startedDate())).isTrue();
+        assertThat(ZonedDateTime.now().plusSeconds(10).isAfter(studentExamForConduction.startedDate())).isTrue();
+        assertThat(studentExamForConduction.submissionDate()).isNull();
+        assertThat(studentExamForConduction.exercises()).hasSize(3);
+        var quizExercise = studentExamForConduction.exercises().get(2);
+        assertThat(quizExercise.base().exerciseType()).isEqualTo(ExerciseType.QUIZ);
+        assertThat(quizQuestions(quizExercise)).hasSize(3);
 
-        for (var studentParticipation : findNonQuizParticipations(studentExamForConduction)) {
+        for (var studentParticipation : findNonQuizParticipations(studentExamRepository.findByIdWithExercisesElseThrow(studentExamForConduction.id()))) {
             // Acceptance range, initialization Date is to be set to now()
             assertThat(ZonedDateTime.now().minusSeconds(10).isBefore(studentParticipation.getInitializationDate())).isTrue();
             assertThat(ZonedDateTime.now().plusSeconds(10).isAfter(studentParticipation.getInitializationDate())).isTrue();
             // Compare started date and initialization Date
-            studentExamForConduction
-                    .setStartedAndStartDate(ZonedDateTime.ofInstant(studentExamForConduction.getStartedDate().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC")));
-            studentParticipation
-                    .setInitializationDate(ZonedDateTime.ofInstant(studentParticipation.getInitializationDate().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC")));
-            assertThat(studentParticipation.getInitializationDate()).isCloseTo(studentExamForConduction.getStartedDate(), within(1, ChronoUnit.SECONDS));
+            assertThat(studentParticipation.getInitializationDate()).isCloseTo(studentExamForConduction.startedDate(), within(1, ChronoUnit.SECONDS));
         }
     }
 
@@ -4964,11 +4789,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                StudentExamForConductionDTO.class);
 
         var target = studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(text.getId(), student1.getId()).orElseThrow();
         assertThat(target.id()).isNotIn(originalId, otherId);
-        assertThat(ExerciseUtilService.getFirstExerciseWithType(response, TextExercise.class).getStudentParticipations()).extracting("id").containsExactly(target.id());
+        assertThat(participation(firstExercise(response.exercises(), ExerciseType.TEXT)).base().id()).isEqualTo(target.id());
         assertThat(studentExamRepository.findWithStudentParticipationsById(first.getId()).orElseThrow().getStudentParticipations()).extracting(StudentParticipation::getId)
                 .containsExactly(target.id());
         assertThat(studentExamRepository.findWithStudentParticipationsById(second.getId()).orElseThrow().getStudentParticipations()).extracting(StudentParticipation::getId)
@@ -5018,38 +4843,31 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         practiceExamWithExercises.addExamUser(examUser);
         practiceExamWithExercises = examRepository.save(practiceExamWithExercises);
 
-        StudentExam studentExam1 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExam.class);
-        studentExam1 = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+        String studentExamsUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/";
+        var firstAttempt = openOwnStudentExam(request, course1.getId(), practiceExamWithExercises.getId());
+        var firstConduction = request.get(studentExamsUrl + firstAttempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
 
         // Explicitly restore the user to fix the test security context because the previous call mutated it
         // when startExercises -> setUpExerciseParticipationsAndSubmissions invoked SecurityUtils.setAuthorizationObject()
         userUtilService.changeUser("studexamstudent1");
 
         var body = objectMapper.createObjectNode();
-        body.put("id", studentExam1.getId());
+        body.put("id", firstAttempt.id());
         body.set("exercises", objectMapper.createArrayNode());
 
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/submit", body, HttpStatus.OK);
+        request.postWithoutResponseBody(studentExamsUrl + "submit", body, HttpStatus.OK);
 
-        StudentExam studentExam2 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExam.class);
-        assertThat(studentExam2.getId()).isNotEqualTo(studentExam1.getId());
-        studentExam2 = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExam2.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+        var secondAttempt = openOwnStudentExam(request, course1.getId(), practiceExamWithExercises.getId());
+        assertThat(secondAttempt.id()).isNotEqualTo(firstAttempt.id());
+        var secondConduction = request.get(studentExamsUrl + secondAttempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        assertThat(studentExam2.getExercises()).hasSize(3);
-        long participationsCount = studentExam2.getExercises().stream().flatMap(exercise -> exercise.getStudentParticipations().stream()).count();
-        assertThat(participationsCount).isEqualTo(3);
+        assertThat(secondConduction.exercises()).hasSize(3);
+        assertThat(participationIds(secondConduction)).hasSize(3);
+        assertThat(participationIds(firstConduction)).doesNotContainAnyElementsOf(participationIds(secondConduction));
+    }
 
-        var p1Ids = studentExam1.getExercises().stream().flatMap(e -> e.getStudentParticipations().stream())
-                .map(de.tum.cit.aet.artemis.exercise.domain.participation.Participation::getId).toList();
-        var p2Ids = studentExam2.getExercises().stream().flatMap(e -> e.getStudentParticipations().stream())
-                .map(de.tum.cit.aet.artemis.exercise.domain.participation.Participation::getId).toList();
-        assertThat(p1Ids).doesNotContainAnyElementsOf(p2Ids);
+    private static List<Long> participationIds(StudentExamForConductionDTO studentExam) {
+        return studentExam.exercises().stream().flatMap(exercise -> exercise.base().studentParticipations().stream()).map(participation -> participation.base().id()).toList();
     }
 
     @Test
@@ -5076,15 +4894,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // Add pre-generated student exam for the active supervised session
         examUtilService.addStudentExamForPracticeExam(practiceExamWithSupervisedSession, student1);
 
-        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/own-student-exam",
-                HttpStatus.OK, StudentExam.class);
+        var studentExamForStart = openOwnStudentExam(request, course1.getId(), practiceExamWithSupervisedSession.getId());
 
-        StudentExam studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+        StudentExamForConductionDTO studentExamForConduction = request.get(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction",
+                HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        assertThat(studentExamForConduction.getWorkingTime()).isEqualTo(practiceExamWithSupervisedSession.getWorkingTime());
-        assertThat(studentExamForConduction.getIndividualEndDate())
+        assertThat(studentExamForConduction.workingTime()).isEqualTo(practiceExamWithSupervisedSession.getWorkingTime());
+        assertThat(studentExamRepository.findByIdWithExercisesElseThrow(studentExamForConduction.id()).getIndividualEndDate())
                 .isCloseTo(practiceExamWithSupervisedSession.getStartDate().plusSeconds(practiceExamWithSupervisedSession.getWorkingTime()), within(10, ChronoUnit.SECONDS));
     }
 
@@ -5188,25 +5005,25 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // course's Athena configuration: only a test exam offers the AI feedback request.
         private final int SUMMARY_QUERY_COUNT = 9;
 
-        private TextExercise textExercise;
+        private ExamExerciseForConductionDTO textExercise;
 
-        private ModelingExercise modeExercise;
+        private ExamExerciseForConductionDTO modeExercise;
 
-        private QuizExercise quizExercise;
+        private ExamExerciseForConductionDTO quizExercise;
 
-        private TextSubmission textSubmission;
+        private long textSubmissionId;
 
-        private ModelingSubmission modeSubmission;
+        private long modeSubmissionId;
 
-        private QuizSubmission quizSubmission;
+        private long quizSubmissionId;
 
-        private DragAndDropQuestion dragAndDropQuestion;
+        private DragAndDropQuizQuestionWithSolutionDTO dragAndDropQuestion;
 
-        private MultipleChoiceQuestion multipleChoiceQuestion;
+        private MultipleChoiceQuizQuestionWithSolutionDTO multipleChoiceQuestion;
 
-        private ShortAnswerQuestion shortAnswerQuestion;
+        private ShortAnswerQuizQuestionWithSolutionDTO shortAnswerQuestion;
 
-        private StudentExam studentExamForConduction;
+        private StudentExamForConductionDTO studentExamForConduction;
 
         @BeforeEach
         void setUpStudentExamWithExercises() throws Exception {
@@ -5227,33 +5044,48 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             StudentExam studentExam = studentExamRepository.findByExamId(exam1.getId()).iterator().next();
             userUtilService.changeUser(studentExam.getUser().getLogin());
             studentExamForConduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                    HttpStatus.OK, StudentExam.class);
-            assertThat(studentExamForConduction.isStarted()).isTrue();
+                    HttpStatus.OK, StudentExamForConductionDTO.class);
+            assertThat(studentExamForConduction.started()).isTrue();
 
             // Get exercises for testing
-            textExercise = ExerciseUtilService.getFirstExerciseWithType(studentExamForConduction, TextExercise.class);
-            modeExercise = ExerciseUtilService.getFirstExerciseWithType(studentExamForConduction, ModelingExercise.class);
-            quizExercise = ExerciseUtilService.getFirstExerciseWithType(studentExamForConduction, QuizExercise.class);
+            textExercise = firstExercise(studentExamForConduction.exercises(), ExerciseType.TEXT);
+            modeExercise = firstExercise(studentExamForConduction.exercises(), ExerciseType.MODELING);
+            quizExercise = firstExercise(studentExamForConduction.exercises(), ExerciseType.QUIZ);
 
             // Get quiz questions for testing
-            for (QuizQuestion quizQuestion : quizExercise.getQuizQuestions()) {
-                if (quizQuestion instanceof DragAndDropQuestion && dragAndDropQuestion == null) {
-                    dragAndDropQuestion = (DragAndDropQuestion) quizQuestion;
-                }
-                else if (quizQuestion instanceof MultipleChoiceQuestion && multipleChoiceQuestion == null) {
-                    multipleChoiceQuestion = (MultipleChoiceQuestion) quizQuestion;
-                }
-                else if (quizQuestion instanceof ShortAnswerQuestion && shortAnswerQuestion == null) {
-                    shortAnswerQuestion = (ShortAnswerQuestion) quizQuestion;
-                }
-            }
-            assertThat(dragAndDropQuestion).isNotNull();
-            assertThat(multipleChoiceQuestion).isNotNull();
-            assertThat(shortAnswerQuestion).isNotNull();
+            dragAndDropQuestion = firstQuizQuestion(quizExercise, DragAndDropQuizQuestionWithSolutionDTO.class);
+            multipleChoiceQuestion = firstQuizQuestion(quizExercise, MultipleChoiceQuizQuestionWithSolutionDTO.class);
+            shortAnswerQuestion = firstQuizQuestion(quizExercise, ShortAnswerQuizQuestionWithSolutionDTO.class);
 
-            textSubmission = (TextSubmission) textExercise.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
-            modeSubmission = (ModelingSubmission) modeExercise.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
-            quizSubmission = (QuizSubmission) quizExercise.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
+            textSubmissionId = submission(textExercise).base().id();
+            modeSubmissionId = submission(modeExercise).base().id();
+            quizSubmissionId = submission(quizExercise).base().id();
+        }
+
+        private SubmitStudentExamDTO handInUnchanged() {
+            return SubmitStudentExamRequests.of(studentExamForConduction);
+        }
+
+        private SubmitStudentExamDTO handInWith(ExamExerciseForConductionDTO exercise, SubmitExamSubmissionDTO answer) {
+            return SubmitStudentExamRequests.of(studentExamForConduction, Map.of(participationId(exercise), answer));
+        }
+
+        private void submit(SubmitStudentExamDTO handIn) throws Exception {
+            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", handIn, HttpStatus.OK);
+        }
+
+        private StudentExamForSummaryDTO getSummary() throws Exception {
+            return request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/summary", HttpStatus.OK,
+                    StudentExamForSummaryDTO.class);
+        }
+
+        private QuizExamSubmissionDTO quizAnswers(SubmittedAnswerFromLiveClientDTO... answers) {
+            return new QuizExamSubmissionDTO(quizSubmissionId, Set.of(answers));
+        }
+
+        private void saveQuiz(QuizExamSubmissionDTO answer) throws Exception {
+            request.put("/api/quiz/exercises/" + quizExercise.base().id() + "/submissions/exam", new QuizSubmissionFromLiveClientDTO(answer.id(), answer.submittedAnswers()),
+                    HttpStatus.OK);
         }
 
         @Test
@@ -5262,10 +5094,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             // Guards the exam-start endpoint against new queries and against N+1 regressions: this exam has several
             // exercises including a quiz, so a per-exercise or per-submission query would show up here as growth. The
             // user is loaded with its course roles, so the instructor check in the participation filter costs nothing.
-            assertThatDb(
-                    () -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/conduction",
-                            HttpStatus.OK, StudentExam.class))
-                    .hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
+            assertThatDb(() -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/conduction",
+                    HttpStatus.OK, StudentExamForConductionDTO.class)).hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
         }
 
         @Test
@@ -5273,36 +5103,28 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         void testStartParticipationQueryCount() throws Exception {
             // The exam participations were prepared up front, so this is the hot "participation already exists" path the
             // client hits on every (re)entry into an exercise.
-            assertThatDb(() -> request.postWithResponseBody("/api/exercise/exercises/" + textExercise.getId() + "/participations", null, StudentParticipationDTO.class,
+            assertThatDb(() -> request.postWithResponseBody("/api/exercise/exercises/" + textExercise.base().id() + "/participations", null, StudentParticipationDTO.class,
                     HttpStatus.CREATED)).hasBeenCalledAtMostTimes(START_PARTICIPATION_QUERY_COUNT);
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testTextSubmissionAutosaveQueryCount() throws Exception {
-            textSubmission.setText("A changed answer that has to be persisted");
-            assertThatDb(() -> {
-                request.put("/api/text/exercises/" + textExercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.OK);
-                return null;
-            }).hasBeenCalledAtMostTimes(TEXT_AUTOSAVE_QUERY_COUNT);
+            assertThatDb(() -> saveText(textExercise, "A changed answer that has to be persisted")).hasBeenCalledAtMostTimes(TEXT_AUTOSAVE_QUERY_COUNT);
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testModelingSubmissionAutosaveQueryCount() throws Exception {
-            changeModelingSubmission("A changed model", "A changed explanation");
-            assertThatDb(() -> {
-                request.put("/api/modeling/exercises/" + modeExercise.getId() + "/modeling-submissions", modeSubmission, HttpStatus.OK);
-                return null;
-            }).hasBeenCalledAtMostTimes(MODELING_AUTOSAVE_QUERY_COUNT);
+            assertThatDb(() -> saveModel(modeExercise, "A changed model", "A changed explanation")).hasBeenCalledAtMostTimes(MODELING_AUTOSAVE_QUERY_COUNT);
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testQuizSubmissionQueryCount() throws Exception {
-            getChangedAnswerOptions(List.of(0, 1));
+            var answer = quizAnswers(selectOptions(multipleChoiceQuestion, List.of(0, 1)));
             assertThatDb(() -> {
-                request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
+                saveQuiz(answer);
                 return null;
             }).hasBeenCalledAtMostTimes(QUIZ_SUBMISSION_QUERY_COUNT);
         }
@@ -5310,10 +5132,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testSummaryQueryCount() throws Exception {
-            request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, StudentExam.class,
-                    HttpStatus.OK);
-            assertThatDb(() -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary",
-                    HttpStatus.OK, StudentExam.class)).hasBeenCalledAtMostTimes(SUMMARY_QUERY_COUNT);
+            submit(handInUnchanged());
+            assertThatDb(this::getSummary).hasBeenCalledAtMostTimes(SUMMARY_QUERY_COUNT);
         }
 
         @Test
@@ -5322,8 +5142,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             // The conduction quiz submission carries no answers, so the reconstruction skips the quiz question-tree load
             // (FIX 5) and no content actually changes, so nothing is persisted: the hand-in stays at the bare skeleton
             // cost. Tightened from BASE + QUIZ_RECONSTRUCTION to just BASE now that the empty-answer reload is elided.
-            assertThatDb(() -> request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction,
-                    StudentExam.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(BASE_QUERY_COUNT);
+            assertThatDb(() -> {
+                submit(handInUnchanged());
+                return null;
+            }).hasBeenCalledAtMostTimes(BASE_QUERY_COUNT);
         }
 
         @Test
@@ -5331,64 +5153,40 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         void testChangedAndSubmittedDoesNotChangeQueryCount() throws Exception {
             // Given
             final String changedAnswer = "This is a changed and submitted answer";
-            textSubmission.setText(changedAnswer);
-            request.put("/api/text/exercises/" + textExercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.OK);
+            var textAnswer = saveText(textExercise, changedAnswer);
 
             final String changedModel = "This is a changed and submitted model";
             final String changedExplanation = "This is a changed and submitted explanation";
-            changeModelingSubmission(changedModel, changedExplanation);
-            request.put("/api/modeling/exercises/" + modeExercise.getId() + "/modeling-submissions", modeSubmission, HttpStatus.OK);
-
-            DragAndDropMapping changedMapping = getchangedDragAndDropMapping(1, 0);
+            var modelingAnswer = saveModel(modeExercise, changedModel, changedExplanation);
 
             final String text = "Changed and submitted short answer text";
             final int spotIndex = 0;
-            ShortAnswerSubmittedText changedText = getChangedShortAnswerSubmittedText(text, spotIndex);
-
             final List<Integer> selectedOptionIndices = List.of(0, 1);
-            List<AnswerOption> changedAnswerOptions = getChangedAnswerOptions(selectedOptionIndices);
-
-            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
+            var quizAnswer = quizAnswers(dropItem(dragAndDropQuestion, 1, 0), fillSpot(shortAnswerQuestion, text, spotIndex),
+                    selectOptions(multipleChoiceQuestion, selectedOptionIndices));
+            saveQuiz(quizAnswer);
 
             // Persisting the changed quiz, text and modeling submissions on top of the bare hand-in: the quiz question
             // tree for the DTO reconstruction, the submitted answers, and the writes themselves.
             final int changedSubmissionsQueryCount = 7;
 
             // When
-            assertThatDb(() -> request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction,
-                    StudentExam.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(BASE_QUERY_COUNT + changedSubmissionsQueryCount);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
+            var handIn = SubmitStudentExamRequests.of(studentExamForConduction,
+                    Map.of(participationId(textExercise), textAnswer, participationId(modeExercise), modelingAnswer, participationId(quizExercise), quizAnswer));
+            assertThatDb(() -> {
+                submit(handIn);
+                return null;
+            }).hasBeenCalledAtMostTimes(BASE_QUERY_COUNT + changedSubmissionsQueryCount);
+            StudentExamForSummaryDTO submittedExam = getSummary();
 
             // Then
-            TextExercise textExerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, TextExercise.class);
-            TextSubmission textSubmissionAfterExamSubmission = (TextSubmission) textExerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
-            assertThat(textSubmissionAfterExamSubmission).isEqualTo(textSubmission);
-            assertThat(textSubmissionAfterExamSubmission.getText()).isEqualTo(changedAnswer);
-            assertVersionedSubmission(textSubmission);
-            assertVersionedSubmission(textSubmissionAfterExamSubmission);
+            verifyTextSubmission(textAnswer, submittedExam);
+            verifyModelingSubmission(modelingAnswer, submittedExam);
 
-            ModelingExercise modeExerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, ModelingExercise.class);
-            ModelingSubmission modeSubmissionAfterExamSubmission = (ModelingSubmission) modeExerciseAfterExamSubmission.getStudentParticipations().iterator().next()
-                    .findLatestSubmission().orElseThrow();
-            assertThat(modeSubmissionAfterExamSubmission).isEqualTo(modeSubmission);
-            assertThat(modeSubmissionAfterExamSubmission.getModel()).isEqualTo(changedModel);
-            assertThat(modeSubmissionAfterExamSubmission.getExplanationText()).isEqualTo(changedExplanation);
-            assertVersionedSubmission(modeSubmission);
-            assertVersionedSubmission(modeSubmissionAfterExamSubmission);
-
-            QuizExercise quizExerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, QuizExercise.class);
-            QuizSubmission quizSubmissionAfterExamSubmission = (QuizSubmission) quizExerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
-            assertThat(quizSubmissionAfterExamSubmission).isEqualTo(quizSubmission);
-            assertVersionedSubmission(quizSubmission);
-            assertVersionedSubmission(quizSubmissionAfterExamSubmission);
-
-            verifyDragAndDropSubmission(changedMapping, quizSubmissionAfterExamSubmission);
-            verifyShortAnswerSubmission(changedText, quizSubmissionAfterExamSubmission);
-            verifyMultipleChoiceSubmission(changedAnswerOptions, quizSubmissionAfterExamSubmission);
+            var quizSubmissionAfterExamSubmission = verifyQuizSubmission(quizAnswer, submittedExam);
+            verifyDragAndDropSubmission(1, 0, quizSubmissionAfterExamSubmission);
+            verifyShortAnswerSubmission(text, spotIndex, quizSubmissionAfterExamSubmission);
+            verifyMultipleChoiceSubmission(selectedOptionIndices, quizSubmissionAfterExamSubmission);
         }
 
         @Test
@@ -5399,49 +5197,33 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             // the quiz submission references a non-existent submission id, so the per-exercise save rejects and swallows
             // it, while the healthy text change is still persisted and the exam is submitted.
             final String healthyAnswer = "This healthy text answer must survive a poisoned sibling exercise";
-            textSubmission.setText(healthyAnswer);
-            quizSubmission.setId(999_999_999L);
+            var handIn = SubmitStudentExamRequests.of(studentExamForConduction, Map.of(participationId(textExercise),
+                    new TextExamSubmissionDTO(textSubmissionId, healthyAnswer, null), participationId(quizExercise), new QuizExamSubmissionDTO(999_999_999L, Set.of())));
 
             // must return 200 (not 5xx): the hand-in is never aborted by a broken exercise
-            request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, StudentExam.class,
-                    HttpStatus.OK);
+            submit(handIn);
 
             // the exam is marked submitted despite the poisoned quiz
-            StudentExam submitted = studentExamRepository.findById(studentExamForConduction.getId()).orElseThrow();
+            StudentExam submitted = studentExamRepository.findById(studentExamForConduction.id()).orElseThrow();
             assertThat(submitted.isSubmitted()).isTrue();
             assertThat(submitted.getSubmissionDate()).isNotNull();
 
             // no data loss for the healthy sibling: the changed text answer is persisted
-            StudentExam summary = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            TextExercise textExerciseAfter = ExerciseUtilService.getFirstExerciseWithType(summary, TextExercise.class);
-            TextSubmission textSubmissionAfter = (TextSubmission) textExerciseAfter.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow();
-            assertThat(textSubmissionAfter.getText()).isEqualTo(healthyAnswer);
+            var textSubmissionAfter = submission(firstExercise(getSummary().exercises(), ExerciseType.TEXT));
+            assertThat(textSubmissionAfter.textSubmission().text()).isEqualTo(healthyAnswer);
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testChangedAndNotSubmittedTextSubmission() throws Exception {
             // Given
-            final String changedAnswer = "This is a changed answer";
-            textSubmission.setText(changedAnswer);
+            var answer = new TextExamSubmissionDTO(textSubmissionId, "This is a changed answer", null);
 
             // When
-            request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, StudentExam.class,
-                    HttpStatus.OK);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            TextExercise exerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, TextExercise.class);
-            TextSubmission submissionAfterExamSubmission = (TextSubmission) exerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
+            submit(handInWith(textExercise, answer));
 
             // Then
-            assertThat(submissionAfterExamSubmission).isEqualTo(textSubmission);
-            assertThat(submissionAfterExamSubmission.getText()).isEqualTo(changedAnswer);
-            assertVersionedSubmission(textSubmission);
-            assertVersionedSubmission(submissionAfterExamSubmission);
+            verifyTextSubmission(answer, getSummary());
         }
 
         @Test
@@ -5452,17 +5234,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             // every mapped column, so a language dropped from the DTO would be nulled out on this hand-in. The conduction
             // submission starts with a null language; here we set it the way the client does (predictLanguage) and change
             // the text so the content-equality short-circuit does not skip the save, hand in, then re-read the row.
-            assertThat(textSubmission.getLanguage()).as("the conduction submission starts without a language").isNull();
+            assertThat(((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getLanguage()).as("the conduction submission starts without a language")
+                    .isNull();
             final String changedAnswer = "Dies ist eine geänderte Antwort auf Deutsch";
-            textSubmission.setText(changedAnswer);
-            textSubmission.setLanguage(Language.GERMAN);
 
-            request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, StudentExam.class,
-                    HttpStatus.OK);
+            submit(handInWith(textExercise, new TextExamSubmissionDTO(textSubmissionId, changedAnswer, Language.GERMAN)));
 
             // fresh query straight from the repository (not the summary DTO): both the text AND the language must have
             // been persisted, proving the language survived the slim-DTO round-trip and the overwriting merge.
-            TextSubmission persisted = (TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow();
+            TextSubmission persisted = (TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow();
             assertThat(persisted.getText()).isEqualTo(changedAnswer);
             assertThat(persisted.getLanguage()).isEqualTo(Language.GERMAN);
         }
@@ -5471,78 +5251,43 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testChangedAndNotSubmittedModelingSubmission() throws Exception {
             // Given
-            final String changedModel = "This is a changed model";
-            final String changedExplanation = "This is a changed explanation";
-            changeModelingSubmission(changedModel, changedExplanation);
+            var answer = new ModelingExamSubmissionDTO(modeSubmissionId, "This is a changed model", "This is a changed explanation");
 
             // When
-            request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, StudentExam.class,
-                    HttpStatus.OK);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            ModelingExercise exerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, ModelingExercise.class);
-            ModelingSubmission submissionAfterExamSubmission = (ModelingSubmission) exerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
+            submit(handInWith(modeExercise, answer));
 
             // Then
-            assertThat(submissionAfterExamSubmission).isEqualTo(modeSubmission);
-            assertThat(submissionAfterExamSubmission.getModel()).isEqualTo(changedModel);
-            assertThat(submissionAfterExamSubmission.getExplanationText()).isEqualTo(changedExplanation);
-            assertVersionedSubmission(modeSubmission);
-            assertVersionedSubmission(submissionAfterExamSubmission);
+            verifyModelingSubmission(answer, getSummary());
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testChangedAndNotSubmittedDragAndDropQuestionSubmission() throws Exception {
             // Given
-            DragAndDropMapping changedMapping = getchangedDragAndDropMapping(0, 1);
+            var answer = quizAnswers(dropItem(dragAndDropQuestion, 0, 1));
 
             // When
-            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, HttpStatus.OK);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            QuizExercise exerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, QuizExercise.class);
-            QuizSubmission submissionAfterExamSubmission = (QuizSubmission) exerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
+            submit(handInWith(quizExercise, answer));
 
             // Then
-            assertThat(submissionAfterExamSubmission).isEqualTo(quizSubmission);
-            assertVersionedSubmission(quizSubmission);
-            assertVersionedSubmission(submissionAfterExamSubmission);
-
-            verifyDragAndDropSubmission(changedMapping, submissionAfterExamSubmission);
+            verifyDragAndDropSubmission(0, 1, verifyQuizSubmission(answer, getSummary()));
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testChangedAndNotSubmittedShortAnswerQuestionSubmission() throws Exception {
             // Given
-            getChangedShortAnswerSubmittedText("First changed and submitted answer", 0);
-            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
-            quizSubmission.removeSubmittedAnswers(quizSubmission.getSubmittedAnswers().iterator().next());
+            saveQuiz(quizAnswers(fillSpot(shortAnswerQuestion, "First changed and submitted answer", 0)));
 
             final String text = "Changed short answer text";
             final int spotIndex = 1;
-            ShortAnswerSubmittedText changedText = getChangedShortAnswerSubmittedText(text, spotIndex);
+            var answer = quizAnswers(fillSpot(shortAnswerQuestion, text, spotIndex));
 
             // When
-            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, HttpStatus.OK);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            QuizExercise exerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, QuizExercise.class);
-            QuizSubmission submissionAfterExamSubmission = (QuizSubmission) exerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
+            submit(handInWith(quizExercise, answer));
 
             // Then
-            assertThat(submissionAfterExamSubmission).isEqualTo(quizSubmission);
-            assertVersionedSubmission(quizSubmission);
-            assertVersionedSubmission(submissionAfterExamSubmission);
-
-            verifyShortAnswerSubmission(changedText, submissionAfterExamSubmission);
+            verifyShortAnswerSubmission(text, spotIndex, verifyQuizSubmission(answer, getSummary()));
         }
 
         @Test
@@ -5550,97 +5295,68 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         void testChangedAndNotSubmittedMultipleChoiceQuestionSubmission() throws Exception {
             // Given
             final List<Integer> selectedOptionIndices = List.of(1);
-            List<AnswerOption> changedAnswerOptions = getChangedAnswerOptions(selectedOptionIndices);
+            var answer = quizAnswers(selectOptions(multipleChoiceQuestion, selectedOptionIndices));
 
             // When
-            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, HttpStatus.OK);
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            QuizExercise exerciseAfterExamSubmission = ExerciseUtilService.getFirstExerciseWithType(submittedExam, QuizExercise.class);
-            QuizSubmission submissionAfterExamSubmission = (QuizSubmission) exerciseAfterExamSubmission.getStudentParticipations().iterator().next().findLatestSubmission()
-                    .orElseThrow();
+            submit(handInWith(quizExercise, answer));
 
             // Then
-            assertThat(submissionAfterExamSubmission).isEqualTo(quizSubmission);
-            assertVersionedSubmission(quizSubmission);
+            verifyMultipleChoiceSubmission(selectedOptionIndices, verifyQuizSubmission(answer, getSummary()));
+        }
+
+        private void verifyTextSubmission(TextExamSubmissionDTO answer, StudentExamForSummaryDTO submittedExam) {
+            var submissionAfterExamSubmission = submission(firstExercise(submittedExam.exercises(), ExerciseType.TEXT));
+            assertThat(submissionAfterExamSubmission.base().id()).isEqualTo(answer.id());
+            assertThat(submissionAfterExamSubmission.textSubmission().text()).isEqualTo(answer.text());
+            assertVersionedSubmission(answer);
             assertVersionedSubmission(submissionAfterExamSubmission);
-
-            verifyMultipleChoiceSubmission(changedAnswerOptions, submissionAfterExamSubmission);
         }
 
-        private void changeModelingSubmission(String changedModel, String changedExplanation) {
-            modeSubmission.setModel(changedModel);
-            modeSubmission.setExplanationText(changedExplanation);
+        private void verifyModelingSubmission(ModelingExamSubmissionDTO answer, StudentExamForSummaryDTO submittedExam) {
+            var submissionAfterExamSubmission = submission(firstExercise(submittedExam.exercises(), ExerciseType.MODELING));
+            assertThat(submissionAfterExamSubmission.base().id()).isEqualTo(answer.id());
+            assertThat(submissionAfterExamSubmission.modelingSubmission().model()).isEqualTo(answer.model());
+            assertThat(submissionAfterExamSubmission.modelingSubmission().explanationText()).isEqualTo(answer.explanationText());
+            assertVersionedSubmission(answer);
+            assertVersionedSubmission(submissionAfterExamSubmission);
         }
 
-        private DragAndDropMapping getchangedDragAndDropMapping(int dndDragItemIndex, int dndDropLocationIndex) {
-            DragAndDropMapping changedMapping = new DragAndDropMapping();
-
-            changedMapping.setDragItemIndex(dndDragItemIndex);
-            changedMapping.setDragItem(dragAndDropQuestion.getDragItems().get(dndDragItemIndex));
-
-            changedMapping.setDropLocationIndex(dndDropLocationIndex);
-            changedMapping.setDropLocation(dragAndDropQuestion.getDropLocations().get(dndDropLocationIndex));
-
-            DragAndDropSubmittedAnswer changedAnswer = new DragAndDropSubmittedAnswer();
-            changedAnswer.setQuizQuestion(dragAndDropQuestion);
-            changedAnswer.addMappings(changedMapping);
-
-            quizSubmission.getSubmittedAnswers().add(changedAnswer);
-            return changedMapping;
+        private SubmissionForConductionDTO verifyQuizSubmission(QuizExamSubmissionDTO answer, StudentExamForSummaryDTO submittedExam) {
+            var submissionAfterExamSubmission = submission(firstExercise(submittedExam.exercises(), ExerciseType.QUIZ));
+            assertThat(submissionAfterExamSubmission.base().id()).isEqualTo(answer.id());
+            assertVersionedSubmission(answer);
+            assertVersionedSubmission(submissionAfterExamSubmission);
+            return submissionAfterExamSubmission;
         }
 
-        private ShortAnswerSubmittedText getChangedShortAnswerSubmittedText(String text, int spotIndex) {
-            ShortAnswerSubmittedText changedText = new ShortAnswerSubmittedText();
-            changedText.setText(text);
-            changedText.setSpot(shortAnswerQuestion.getSpots().get(spotIndex));
-
-            ShortAnswerSubmittedAnswer changedAnswer = new ShortAnswerSubmittedAnswer();
-            changedAnswer.setQuizQuestion(shortAnswerQuestion);
-            changedAnswer.addSubmittedTexts(changedText);
-
-            quizSubmission.getSubmittedAnswers().add(changedAnswer);
-            return changedText;
+        private void verifyDragAndDropSubmission(int dragItemIndex, int dropLocationIndex, SubmissionForConductionDTO submissionAfterExamSubmission) {
+            var answerAfterSubmission = submittedAnswer(submissionAfterExamSubmission, dragAndDropQuestion, DragAndDropSubmittedAnswerAfterEvaluationDTO.class);
+            assertThat(answerAfterSubmission.dragAndDropSubmittedAnswer().mappings()).singleElement().satisfies(mapping -> {
+                assertThat(mapping.dragItemIndex()).isEqualTo(dragItemIndex);
+                assertThat(mapping.dropLocationIndex()).isEqualTo(dropLocationIndex);
+            });
         }
 
-        private List<AnswerOption> getChangedAnswerOptions(List<Integer> selectedOptionIndices) {
-            List<AnswerOption> answerOptions = multipleChoiceQuestion.getAnswerOptions();
-
-            MultipleChoiceSubmittedAnswer changedAnswer = new MultipleChoiceSubmittedAnswer();
-            selectedOptionIndices.forEach(selectedOptionIndex -> changedAnswer.addSelectedOptions(answerOptions.get(selectedOptionIndex)));
-            changedAnswer.setQuizQuestion(multipleChoiceQuestion);
-
-            quizSubmission.getSubmittedAnswers().add(changedAnswer);
-            return selectedOptionIndices.stream().map(answerOptions::get).toList();
+        private void verifyShortAnswerSubmission(String text, int spotIndex, SubmissionForConductionDTO submissionAfterExamSubmission) {
+            var answerAfterSubmission = submittedAnswer(submissionAfterExamSubmission, shortAnswerQuestion, ShortAnswerSubmittedAnswerAfterEvaluationDTO.class);
+            assertThat(answerAfterSubmission.shortAnswerSubmittedAnswer().submittedTexts()).singleElement().satisfies(submittedText -> {
+                assertThat(submittedText.text()).isEqualTo(text);
+                assertThat(submittedText.spot().id()).isEqualTo(spotId(shortAnswerQuestion, spotIndex));
+            });
         }
 
-        private void verifyDragAndDropSubmission(DragAndDropMapping changedMapping, QuizSubmission submissionAfterExamSubmission) {
-            DragAndDropSubmittedAnswer answerAfterSubmission = (DragAndDropSubmittedAnswer) submissionAfterExamSubmission.getSubmittedAnswerForQuestion(dragAndDropQuestion);
-            Comparator<DragAndDropMapping> dndMappingComparator = Comparator.comparing(DragAndDropMapping::getDragItemIndex)
-                    .thenComparing(DragAndDropMapping::getDropLocationIndex);
-
-            assertThat(answerAfterSubmission.getMappings()).hasSize(1);
-            assertThat(answerAfterSubmission.getMappings().iterator().next()).usingComparator(dndMappingComparator).isEqualTo(changedMapping);
+        private void verifyMultipleChoiceSubmission(List<Integer> selectedOptionIndices, SubmissionForConductionDTO submissionAfterExamSubmission) {
+            assertThat(selectedOptionIds(submissionAfterExamSubmission))
+                    .containsAll(selectedOptionIndices.stream().map(index -> answerOptionId(multipleChoiceQuestion, index)).toList());
         }
 
-        private void verifyShortAnswerSubmission(ShortAnswerSubmittedText changedText, QuizSubmission submissionAfterExamSubmission) {
-            ShortAnswerSubmittedAnswer answerAfterSubmission = (ShortAnswerSubmittedAnswer) submissionAfterExamSubmission.getSubmittedAnswerForQuestion(shortAnswerQuestion);
-            Comparator<ShortAnswerSubmittedText> saMappingComparator = Comparator.comparing(ShortAnswerSubmittedText::getText).thenComparing(saText -> saText.getSpot().getId());
-
-            assertThat(answerAfterSubmission.getSubmittedTexts()).hasSize(1);
-            assertThat(answerAfterSubmission.getSubmittedTexts().iterator().next()).usingComparator(saMappingComparator).isEqualTo(changedText);
+        private List<Long> selectedOptionIds(SubmissionForConductionDTO quizSubmission) {
+            var answer = submittedAnswer(quizSubmission, multipleChoiceQuestion, MultipleChoiceSubmittedAnswerAfterEvaluationDTO.class);
+            return answer.multipleChoiceSubmittedAnswer().selectedOptions().stream().map(option -> option.answerOptionWithoutSolutionDTO().id()).toList();
         }
 
-        private void verifyMultipleChoiceSubmission(List<AnswerOption> changedAnswerOption, QuizSubmission submissionAfterExamSubmission) {
-            MultipleChoiceSubmittedAnswer answerAfterSubmission = (MultipleChoiceSubmittedAnswer) submissionAfterExamSubmission
-                    .getSubmittedAnswerForQuestion(multipleChoiceQuestion);
-
-            assertThat(answerAfterSubmission.toSelectedIds()).containsAll(changedAnswerOption.stream().map(AnswerOption::getId).collect(Collectors.toSet()));
-        }
-
-        private long participationId(Exercise exercise) {
-            return exercise.getStudentParticipations().iterator().next().getId();
+        private long participationId(ExamExerciseForConductionDTO exercise) {
+            return participation(exercise).base().id();
         }
 
         private ObjectNode idRef(long id) {
@@ -5677,14 +5393,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testSubmitViaSlimDtoPersistsEveryAnswerTypeFromFreshQueries() throws Exception {
-            long selectedOptionId = multipleChoiceQuestion.getAnswerOptions().get(1).getId();
-            long dragItemId = dragAndDropQuestion.getDragItems().get(0).getId();
-            long dropLocationId = dragAndDropQuestion.getDropLocations().get(1).getId();
-            long spotId = shortAnswerQuestion.getSpots().get(0).getId();
+            long selectedOptionId = answerOptionId(multipleChoiceQuestion, 1);
+            long dragItemId = dragItemId(dragAndDropQuestion, 0);
+            long dropLocationId = dropLocationId(dragAndDropQuestion, 1);
+            long spotId = spotId(shortAnswerQuestion, 0);
 
             ObjectNode mcAnswer = objectMapper.createObjectNode();
             mcAnswer.put("type", "multiple-choice");
-            mcAnswer.set("quizQuestion", idRef(multipleChoiceQuestion.getId()));
+            mcAnswer.set("quizQuestion", idRef(multipleChoiceQuestion.quizQuestionBaseDTO().id()));
             mcAnswer.set("selectedOptions", arrayOf(idRef(selectedOptionId)));
 
             ObjectNode dndMapping = objectMapper.createObjectNode();
@@ -5692,7 +5408,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             dndMapping.set("dropLocation", idRef(dropLocationId));
             ObjectNode dndAnswer = objectMapper.createObjectNode();
             dndAnswer.put("type", "drag-and-drop");
-            dndAnswer.set("quizQuestion", idRef(dragAndDropQuestion.getId()));
+            dndAnswer.set("quizQuestion", idRef(dragAndDropQuestion.quizQuestionBaseDTO().id()));
             dndAnswer.set("mappings", arrayOf(dndMapping));
 
             ObjectNode saText = objectMapper.createObjectNode();
@@ -5700,57 +5416,94 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             saText.set("spot", idRef(spotId));
             ObjectNode saAnswer = objectMapper.createObjectNode();
             saAnswer.put("type", "short-answer");
-            saAnswer.set("quizQuestion", idRef(shortAnswerQuestion.getId()));
+            saAnswer.set("quizQuestion", idRef(shortAnswerQuestion.quizQuestionBaseDTO().id()));
             saAnswer.set("submittedTexts", arrayOf(saText));
 
             ObjectNode textSubmissionNode = objectMapper.createObjectNode();
             textSubmissionNode.put("submissionExerciseType", "text");
-            textSubmissionNode.put("id", textSubmission.getId());
+            textSubmissionNode.put("id", textSubmissionId);
             textSubmissionNode.put("text", "slim text answer");
 
             ObjectNode modelingSubmissionNode = objectMapper.createObjectNode();
             modelingSubmissionNode.put("submissionExerciseType", "modeling");
-            modelingSubmissionNode.put("id", modeSubmission.getId());
+            modelingSubmissionNode.put("id", modeSubmissionId);
             modelingSubmissionNode.put("model", "slim model");
             modelingSubmissionNode.put("explanationText", "slim explanation");
 
             ObjectNode quizSubmissionNode = objectMapper.createObjectNode();
             quizSubmissionNode.put("submissionExerciseType", "quiz");
-            quizSubmissionNode.put("id", quizSubmission.getId());
+            quizSubmissionNode.put("id", quizSubmissionId);
             quizSubmissionNode.set("submittedAnswers", arrayOf(mcAnswer, dndAnswer, saAnswer));
 
-            ArrayNode exercises = arrayOf(exerciseNode(textExercise.getId(), arrayOf(participationNode(participationId(textExercise), arrayOf(textSubmissionNode)))),
-                    exerciseNode(modeExercise.getId(), arrayOf(participationNode(participationId(modeExercise), arrayOf(modelingSubmissionNode)))),
-                    exerciseNode(quizExercise.getId(), arrayOf(participationNode(participationId(quizExercise), arrayOf(quizSubmissionNode)))));
+            ArrayNode exercises = arrayOf(exerciseNode(textExercise.base().id(), arrayOf(participationNode(participationId(textExercise), arrayOf(textSubmissionNode)))),
+                    exerciseNode(modeExercise.base().id(), arrayOf(participationNode(participationId(modeExercise), arrayOf(modelingSubmissionNode)))),
+                    exerciseNode(quizExercise.base().id(), arrayOf(participationNode(participationId(quizExercise), arrayOf(quizSubmissionNode)))));
             ObjectNode body = objectMapper.createObjectNode();
-            body.put("id", studentExamForConduction.getId());
+            body.put("id", studentExamForConduction.id());
             body.set("exercises", exercises);
 
             request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", body, HttpStatus.OK);
 
             // reload text + modeling from fresh repository queries
-            TextSubmission reloadedText = (TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow();
+            TextSubmission reloadedText = (TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow();
             assertThat(reloadedText.getText()).isEqualTo("slim text answer");
-            ModelingSubmission reloadedModeling = (ModelingSubmission) submissionRepository.findById(modeSubmission.getId()).orElseThrow();
+            ModelingSubmission reloadedModeling = (ModelingSubmission) submissionRepository.findById(modeSubmissionId).orElseThrow();
             assertThat(reloadedModeling.getModel()).isEqualTo("slim model");
             assertThat(reloadedModeling.getExplanationText()).isEqualTo("slim explanation");
 
             // reload quiz answers via a fresh summary request and assert each answer type persisted
-            StudentExam submittedExam = request.get(
-                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/summary", HttpStatus.OK,
-                    StudentExam.class);
-            QuizSubmission reloadedQuiz = (QuizSubmission) ExerciseUtilService.getFirstExerciseWithType(submittedExam, QuizExercise.class).getStudentParticipations().iterator()
-                    .next().findLatestSubmission().orElseThrow();
-            MultipleChoiceSubmittedAnswer mc = (MultipleChoiceSubmittedAnswer) reloadedQuiz.getSubmittedAnswerForQuestion(multipleChoiceQuestion);
-            assertThat(mc.toSelectedIds()).containsExactly(selectedOptionId);
-            DragAndDropSubmittedAnswer dnd = (DragAndDropSubmittedAnswer) reloadedQuiz.getSubmittedAnswerForQuestion(dragAndDropQuestion);
-            assertThat(dnd.getMappings()).hasSize(1);
-            assertThat(dnd.getMappings().iterator().next().getDragItem().getId()).isEqualTo(dragItemId);
-            assertThat(dnd.getMappings().iterator().next().getDropLocation().getId()).isEqualTo(dropLocationId);
-            ShortAnswerSubmittedAnswer sa = (ShortAnswerSubmittedAnswer) reloadedQuiz.getSubmittedAnswerForQuestion(shortAnswerQuestion);
-            assertThat(sa.getSubmittedTexts()).hasSize(1);
-            assertThat(sa.getSubmittedTexts().iterator().next().getText()).isEqualTo("slim short answer");
-            assertThat(sa.getSubmittedTexts().iterator().next().getSpot().getId()).isEqualTo(spotId);
+            var reloadedQuiz = submission(firstExercise(getSummary().exercises(), ExerciseType.QUIZ));
+            assertThat(selectedOptionIds(reloadedQuiz)).containsExactly(selectedOptionId);
+            var dnd = submittedAnswer(reloadedQuiz, dragAndDropQuestion, DragAndDropSubmittedAnswerAfterEvaluationDTO.class);
+            assertThat(dnd.dragAndDropSubmittedAnswer().mappings()).singleElement().satisfies(mapping -> {
+                assertThat(mapping.dragItem().id()).isEqualTo(dragItemId);
+                assertThat(mapping.dropLocation().id()).isEqualTo(dropLocationId);
+            });
+            verifyShortAnswerSubmission("slim short answer", 0, reloadedQuiz);
+        }
+
+        /**
+         * Trap #2: a stale client tab opened before the DTO rollout still posts the complete student exam. The properties
+         * that the server does not read must not prevent the hand-in, and the changed answer must be stored.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testSubmitCompleteStudentExamOfStaleTabPersistsChangedText() throws Exception {
+            ObjectNode submission = objectMapper.createObjectNode();
+            submission.put("submissionExerciseType", "text");
+            submission.put("id", textSubmissionId);
+            submission.put("text", "answer of a stale tab");
+            submission.put("submitted", true);
+            submission.put("type", "MANUAL");
+            submission.put("empty", false);
+            submission.set("results", arrayOf());
+
+            ObjectNode participation = participationNode(participationId(textExercise), arrayOf(submission));
+            participation.put("type", "student");
+            participation.put("initializationState", "INITIALIZED");
+            participation.set("student", idRef(studentExamForConduction.user().id()));
+
+            ObjectNode exercise = exerciseNode(textExercise.base().id(), arrayOf(participation));
+            exercise.put("type", "text");
+            exercise.put("title", "Text");
+            exercise.put("maxPoints", 10.0);
+            exercise.set("exerciseGroup", idRef(textExercise.base().exerciseGroup().id()));
+
+            ObjectNode body = objectMapper.createObjectNode();
+            body.put("id", studentExamForConduction.id());
+            body.put("submitted", false);
+            body.put("started", true);
+            body.put("workingTime", 3600);
+            body.put("ended", false);
+            body.set("user", idRef(studentExamForConduction.user().id()));
+            body.set("exam", idRef(exam1.getId()));
+            body.set("examSessions", arrayOf());
+            body.set("exercises", arrayOf(exercise));
+
+            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", body, HttpStatus.OK);
+
+            assertThat(studentExamRepository.findById(studentExamForConduction.id()).orElseThrow().isSubmitted()).isTrue();
+            assertThat(((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getText()).isEqualTo("answer of a stale tab");
         }
 
         /**
@@ -5761,16 +5514,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testSubmitViaSlimDtoWithExplicitEmptyExercisesArrayMarksSubmittedWithoutSaving() throws Exception {
-            String originalText = ((TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow()).getText();
+            String originalText = ((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getText();
 
             ObjectNode body = objectMapper.createObjectNode();
-            body.put("id", studentExamForConduction.getId());
+            body.put("id", studentExamForConduction.id());
             body.set("exercises", objectMapper.createArrayNode());
 
             request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", body, HttpStatus.OK);
 
-            assertThat(studentExamRepository.findById(studentExamForConduction.getId()).orElseThrow().isSubmitted()).isTrue();
-            assertThat(((TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow()).getText()).isEqualTo(originalText);
+            assertThat(studentExamRepository.findById(studentExamForConduction.id()).orElseThrow().isSubmitted()).isTrue();
+            assertThat(((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getText()).isEqualTo(originalText);
         }
 
         /**
@@ -5781,41 +5534,26 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testSubmitViaSlimDtoWithExplicitEmptyNestedArraysIsSafe() throws Exception {
-            String originalText = ((TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow()).getText();
+            String originalText = ((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getText();
 
             // text exercise participation with an explicit empty submissions array -> size != 1 -> skipped
             ObjectNode textParticipation = participationNode(participationId(textExercise), objectMapper.createArrayNode());
             // quiz submission with an explicit empty submittedAnswers array -> rebuilt as an empty answer set
             ObjectNode quizSubmissionNode = objectMapper.createObjectNode();
             quizSubmissionNode.put("submissionExerciseType", "quiz");
-            quizSubmissionNode.put("id", quizSubmission.getId());
+            quizSubmissionNode.put("id", quizSubmissionId);
             quizSubmissionNode.set("submittedAnswers", objectMapper.createArrayNode());
 
-            ArrayNode exercises = arrayOf(exerciseNode(textExercise.getId(), arrayOf(textParticipation)),
-                    exerciseNode(quizExercise.getId(), arrayOf(participationNode(participationId(quizExercise), arrayOf(quizSubmissionNode)))));
+            ArrayNode exercises = arrayOf(exerciseNode(textExercise.base().id(), arrayOf(textParticipation)),
+                    exerciseNode(quizExercise.base().id(), arrayOf(participationNode(participationId(quizExercise), arrayOf(quizSubmissionNode)))));
             ObjectNode body = objectMapper.createObjectNode();
-            body.put("id", studentExamForConduction.getId());
+            body.put("id", studentExamForConduction.id());
             body.set("exercises", exercises);
 
             request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", body, HttpStatus.OK);
 
-            assertThat(studentExamRepository.findById(studentExamForConduction.getId()).orElseThrow().isSubmitted()).isTrue();
-            assertThat(((TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow()).getText()).isEqualTo(originalText);
-        }
-
-        /**
-         * Trap #2: a stale client tab opened before the DTO rollout still posts the full-entity {@code StudentExam}
-         * body. It must deserialize losslessly into the DTO (matching discriminators + ignore-unknown) and persist the
-         * changed answer exactly as the slim body would.
-         */
-        @Test
-        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void testSubmitLegacyFullEntityBodyStillPersistsChangedText() throws Exception {
-            textSubmission.setText("legacy full entity text");
-
-            request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/submit", studentExamForConduction, HttpStatus.OK);
-
-            assertThat(((TextSubmission) submissionRepository.findById(textSubmission.getId()).orElseThrow()).getText()).isEqualTo("legacy full entity text");
+            assertThat(studentExamRepository.findById(studentExamForConduction.id()).orElseThrow().isSubmitted()).isTrue();
+            assertThat(((TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow()).getText()).isEqualTo(originalText);
         }
     }
 
@@ -5835,7 +5573,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
         String ordinary = base + "/student-exams/" + testRun.getId() + "/conduction";
-        request.get(ordinary + "/for-instructor", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(ordinary + "/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isZero();
         userUtilService.changeUser(TEST_PREFIX + "instructor2");
@@ -5846,13 +5584,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.changeUser(owner.getLogin());
         userUtilService.unenrollUserFromCourse(owner, course1);
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.STUDENT);
-        request.get(ordinary, HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(ordinary, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isZero();
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.INSTRUCTOR);
-        var response = request.get(ordinary, HttpStatus.OK, StudentExam.class);
-        assertThat(response.isTestRun()).isTrue();
-        assertThat(response.getId()).isEqualTo(testRun.getId());
+        var response = request.get(ordinary, HttpStatus.OK, StudentExamForConductionDTO.class);
+        assertThat(response.testRun()).isTrue();
+        assertThat(response.id()).isEqualTo(testRun.getId());
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isTrue();
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isOne();
     }
@@ -5878,10 +5616,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(persisted.getExercises()).extracting(Exercise::getId).containsExactly(exercise.getId());
         assertThat(persisted.getUser().getId()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId());
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var response = request.get(base + "/student-exams/" + created.id() + "/conduction", HttpStatus.OK, StudentExam.class);
-        assertThat(response.getId()).isEqualTo(created.id());
-        assertThat(response.isTestRun()).isTrue();
-        assertThat(response.getExercises()).extracting(Exercise::getId).containsExactly(exercise.getId());
+        var response = request.get(base + "/student-exams/" + created.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        assertThat(response.id()).isEqualTo(created.id());
+        assertThat(response.testRun()).isTrue();
+        assertThat(response.exercises()).extracting(received -> received.base().id()).containsExactly(exercise.getId());
     }
 
     @Test

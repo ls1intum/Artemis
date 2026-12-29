@@ -186,7 +186,6 @@ public class ProgrammingExerciseBuildPlanService {
             throw new BadRequestAlertException("The build plan configuration is too large to be processed", "buildConfig", "buildPlanConfigurationTooLarge");
         }
         buildConfig.setBuildPlanConfiguration(serializedBuildPlanConfiguration);
-        buildConfig.setBuildScript(null);
         buildConfig.setTimeoutSeconds(buildPlanConfiguration.timeoutSeconds());
         buildConfig.setDockerFlags(buildPlanConfiguration.dockerFlags());
 

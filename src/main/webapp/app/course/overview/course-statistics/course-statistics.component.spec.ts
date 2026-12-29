@@ -22,7 +22,7 @@ import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -898,7 +898,7 @@ describe('CourseStatisticsComponent', () => {
         developing.id = 32;
         developing.masteryThreshold = 80;
         developing.userProgress = [{ progress: 70, confidence: 0.7 }];
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mastered, developing] })));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([mastered, developing]));
         fixture.detectChanges();
         expect(comp.materialTotal()).toBe(10);
         expect(comp.materialCompleted()).toBe(6);
@@ -929,7 +929,7 @@ describe('CourseStatisticsComponent', () => {
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([{ lectureId: 1, type: 'text', total: 4, completed: 2 }]));
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse')
             .mockReturnValueOnce(throwError(() => new Error('unavailable')))
-            .mockReturnValueOnce(of(new HttpResponse({ body: [] })));
+            .mockReturnValueOnce(of([]));
         fixture.detectChanges();
         expect(comp.competenciesFailed()).toBe(true);
         expect(comp.materialCompleted()).toBe(2);

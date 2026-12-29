@@ -10,8 +10,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
@@ -39,7 +37,6 @@ public class UserRecoveryKey {
      * activation apart from one an admin deactivated.
      */
     @Nullable
-    @JsonIgnore
     @Column(name = "activation_key", length = 20)
     private String activationKey = null;
 
@@ -47,14 +44,12 @@ public class UserRecoveryKey {
      * Identifier used to link a password reset procedure to a user account.
      */
     @Column(name = "reset_key_id", length = 20, unique = true)
-    @JsonIgnore
     private String resetKeyId = null;
 
     /**
      * Hash of the one-time key a user redeems to set a new password, issued by a password reset request and cleared once used.
      */
     @Nullable
-    @JsonIgnore
     @Column(name = "reset_key_hash", length = 255)
     private String resetKeyHash = null;
 
@@ -70,7 +65,6 @@ public class UserRecoveryKey {
      * pending. All its columns are null in that case, which is how Hibernate recognises its absence.
      */
     @Nullable
-    @JsonIgnore
     @Embedded
     private PendingEmailChange pendingEmailChange = null;
 

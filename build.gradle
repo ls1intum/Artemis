@@ -477,9 +477,6 @@ dependencies {
     // explicitly because webauthn4j / spring-ai only request them transitively, at an older patch.
     implementation "tools.jackson.core:jackson-core"
     implementation "tools.jackson.core:jackson-databind"
-    // Hibernate types (lazy-loading proxies, persistent collections). Java time and JDK 8 Optional support
-    // are built into jackson-databind 3 and need no module of their own.
-    implementation "tools.jackson.datatype:jackson-datatype-hibernate7"
     // Note: adding jackson-dataformat-xml puts tools.jackson.dataformat.xml.XmlMapper on the classpath, which
     // makes Spring Boot's JacksonAutoConfiguration contribute an XmlMapper bean and a JacksonXmlHttpMessageConverter
     // on both the client and the server side — the same registration the Jackson 2 XML module produces today.
@@ -818,6 +815,8 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
     testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
+    // Follows the argument of a call back to its declared type, which ArchUnit does not know; the version matches the resolved asm.
+    testImplementation "org.ow2.asm:asm-analysis:9.11.1"
     // Validates payloads against the committed OpenAPI specification with JSON Schema semantics; the version spring-ai already resolves.
     testImplementation "com.networknt:json-schema-validator:3.0.1"
 

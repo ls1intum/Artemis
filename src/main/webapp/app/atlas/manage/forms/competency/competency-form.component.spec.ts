@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import { HttpResponse } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Competency, CompetencyTaxonomy } from 'app/atlas/shared/entities/competency.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
@@ -15,7 +16,7 @@ import { By } from '@angular/platform-browser';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { CommonCourseCompetencyFormComponent } from 'app/atlas/manage/forms/common-course-competency-form.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -30,13 +31,7 @@ describe('CompetencyFormComponent', () => {
         await TestBed.configureTestingModule({
             imports: [CommonCourseCompetencyFormComponent, MockComponent(MarkdownEditorMonacoComponent)],
             declarations: [],
-            providers: [
-                MockProvider(CourseCompetencyService, {
-                    getCourseCompetencyTitles: () => of(new HttpResponse({ body: [] })),
-                }),
-                MockProvider(LectureUnitService),
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [provideHttpClient(), provideHttpClientTesting(), MockProvider(LectureUnitService), { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 
         globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
@@ -45,6 +40,7 @@ describe('CompetencyFormComponent', () => {
         competencyFormComponentFixture.componentRef.setInput('competency', new Competency());
 
         translateService = TestBed.inject(TranslateService);
+        vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCourseCompetencyTitles').mockReturnValue(of([]));
     });
 
     afterEach(() => {
@@ -76,17 +72,7 @@ describe('CompetencyFormComponent', () => {
         vi.useFakeTimers();
         try {
             // stubbing competency service for asynchronous validator
-            const courseCompetencyService = TestBed.inject(CourseCompetencyService);
-            const getAllTitlesSpy = vi.spyOn(courseCompetencyService, 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['test'], status: 200 })));
-
-            const competencyOfResponse: Competency = { id: 1, title: 'test', masteryThreshold: 100 };
-
-            const response: HttpResponse<Competency[]> = new HttpResponse({
-                body: [competencyOfResponse],
-                status: 200,
-            });
-
-            vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of(response));
+            const getAllTitlesSpy = vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCourseCompetencyTitles').mockReturnValue(of(['test']));
 
             competencyFormComponentFixture.detectChanges();
 
@@ -205,7 +191,7 @@ describe('CompetencyFormComponent', () => {
         beforeEach(() => {
             vi.useFakeTimers();
             submitted.mockClear();
-            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['used'], status: 200 })));
+            vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCourseCompetencyTitles').mockReturnValue(of(['used']));
             competencyFormComponent.formSubmitted.subscribe(submitted);
             competencyFormComponentFixture.detectChanges();
         });
@@ -375,8 +361,7 @@ describe('CompetencyFormComponent', () => {
         vi.useFakeTimers();
         try {
             const existingTitles = ['nameExisting'];
-            const courseCompetencyService = TestBed.inject(CourseCompetencyService);
-            vi.spyOn(courseCompetencyService, 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: existingTitles, status: 200 })));
+            vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCourseCompetencyTitles').mockReturnValue(of(existingTitles));
             competencyFormComponentFixture.componentRef.setInput('isEditMode', true);
             competencyFormComponentFixture.componentRef.setInput('formData', { id: 7, title: 'initialName' } as CourseCompetencyFormData);
             competencyFormComponentFixture.detectChanges();
@@ -404,8 +389,7 @@ describe('CompetencyFormComponent', () => {
     it('validator should exclude the edited competency id when checking titles', () => {
         vi.useFakeTimers();
         try {
-            const courseCompetencyService = TestBed.inject(CourseCompetencyService);
-            const getTitlesSpy = vi.spyOn(courseCompetencyService, 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: [], status: 200 })));
+            vi.mocked(TestBed.inject(CourseCompetencyApi).getCourseCompetencyTitles).mockRestore();
             competencyFormComponentFixture.componentRef.setInput('isEditMode', true);
             competencyFormComponentFixture.componentRef.setInput('courseId', 42);
             competencyFormComponentFixture.componentRef.setInput('formData', { id: 7, title: 'initialName' } as CourseCompetencyFormData);
@@ -414,7 +398,7 @@ describe('CompetencyFormComponent', () => {
             competencyFormComponent.titleControl!.setValue('changed title');
             vi.advanceTimersByTime(250);
 
-            expect(getTitlesSpy).toHaveBeenLastCalledWith(42, 7);
+            TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/courses/42/course-competencies/titles?excludeId=7' }).flush([]);
         } finally {
             vi.useRealTimers();
         }

@@ -23,8 +23,8 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionLlmPresets;
@@ -118,13 +118,13 @@ public class HyperionConsistencyCheckService {
     }
 
     /**
-     * Maps AI response usage metadata into an {@link LLMRequest} for token accounting.
+     * Maps AI response usage metadata into an {@link LLMRequestDTO} for token accounting.
      *
      * @param response   raw chat response with model metadata
      * @param pipelineId logical pipeline identifier used for usage persistence
      * @return mapped request, or {@code null} if usage metadata is missing
      */
-    private LLMRequest buildRequestFromResponse(ChatResponse response, String pipelineId) {
+    private LLMRequestDTO buildRequestFromResponse(ChatResponse response, String pipelineId) {
         if (response == null || response.getMetadata() == null || response.getMetadata().getUsage() == null) {
             return null;
         }
@@ -169,7 +169,7 @@ public class HyperionConsistencyCheckService {
                 existingReviewThreads);
 
         // Thread-safe collector for usage data from parallel checks
-        List<LLMRequest> usageCollector = new CopyOnWriteArrayList<>();
+        List<LLMRequestDTO> usageCollector = new CopyOnWriteArrayList<>();
 
         Observation parentObs = observationRegistry.getCurrentObservation();
         var structuralMono = Mono.fromCallable(() -> runStructuralCheck(input, parentObs, usageCollector)).subscribeOn(Schedulers.boundedElastic()).onErrorReturn(List.of());
@@ -200,7 +200,7 @@ public class HyperionConsistencyCheckService {
 
         // Keep attempted calls without usage unpriced in persisted aggregates as well as in this response.
         // Their zero counters mean no observed tokens; the request leaves USD unknown rather than estimating a free call.
-        List<LLMRequest> requests = usageCollector.stream().map(request -> request != null ? request : new LLMRequest("", 0, 0, CONSISTENCY_PIPELINE_ID)).toList();
+        List<LLMRequestDTO> requests = usageCollector.stream().map(request -> request != null ? request : new LLMRequestDTO("", 0, 0, CONSISTENCY_PIPELINE_ID)).toList();
         if (!requests.isEmpty()) {
             Long courseId = exerciseWithParticipations.getCourseViaExerciseGroupOrCourseMember() != null
                     ? exerciseWithParticipations.getCourseViaExerciseGroupOrCourseMember().getId()
@@ -215,12 +215,12 @@ public class HyperionConsistencyCheckService {
         double durationSeconds = Duration.between(startTime, endTime).toMillis() / 1000.0;
         var timingDTO = new TimingDTO(startTime.toString(), endTime.toString(), durationSeconds);
 
-        // Aggregate token usage and costs from LLMRequest data
-        long totalPromptTokens = requests.stream().mapToLong(LLMRequest::numInputTokens).sum();
-        long totalCompletionTokens = requests.stream().mapToLong(LLMRequest::numOutputTokens).sum();
+        // Aggregate token usage and costs from LLMRequestDTO data
+        long totalPromptTokens = requests.stream().mapToLong(LLMRequestDTO::numInputTokens).sum();
+        long totalCompletionTokens = requests.stream().mapToLong(LLMRequestDTO::numOutputTokens).sum();
         boolean costComplete = !requests.isEmpty() && requests.stream().allMatch(request -> request.totalCostUsd() != null);
         boolean hasKnownCost = requests.stream().anyMatch(request -> request.totalCostUsd() != null);
-        double totalCostUsd = requests.stream().map(LLMRequest::totalCostUsd).filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum();
+        double totalCostUsd = requests.stream().map(LLMRequestDTO::totalCostUsd).filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum();
 
         var tokenDTO = new TokensDTO(totalPromptTokens, totalCompletionTokens, totalPromptTokens + totalCompletionTokens);
         var costsDto = new CostsDTO(hasKnownCost ? totalCostUsd : null, costComplete);
@@ -239,7 +239,7 @@ public class HyperionConsistencyCheckService {
      * @param usageCollector thread-safe list to collect LLM request data
      * @return structural issues (never null)
      */
-    private List<ConsistencyIssue> runStructuralCheck(Map<String, String> input, Observation parentObs, List<LLMRequest> usageCollector) {
+    private List<ConsistencyIssue> runStructuralCheck(Map<String, String> input, Observation parentObs, List<LLMRequestDTO> usageCollector) {
         var child = Observation.createNotStarted("hyperion.consistency.structural", observationRegistry).contextualName("structural check")
                 .lowCardinalityKeyValue(io.micrometer.common.KeyValue.of(AI_SPAN_KEY, AI_SPAN_VALUE))
                 .highCardinalityKeyValue(io.micrometer.common.KeyValue.of(LF_SPAN_NAME_KEY, "structural check")).parentObservation(parentObs).start();
@@ -280,7 +280,7 @@ public class HyperionConsistencyCheckService {
      * @param usageCollector thread-safe list to collect LLM request data
      * @return semantic issues (never null)
      */
-    private List<ConsistencyIssue> runSemanticCheck(Map<String, String> input, Observation parentObs, List<LLMRequest> usageCollector) {
+    private List<ConsistencyIssue> runSemanticCheck(Map<String, String> input, Observation parentObs, List<LLMRequestDTO> usageCollector) {
         var child = Observation.createNotStarted("hyperion.consistency.semantic", observationRegistry).contextualName("semantic check")
                 .lowCardinalityKeyValue(io.micrometer.common.KeyValue.of(AI_SPAN_KEY, AI_SPAN_VALUE))
                 .highCardinalityKeyValue(io.micrometer.common.KeyValue.of(LF_SPAN_NAME_KEY, "semantic check")).parentObservation(parentObs).start();
@@ -326,7 +326,7 @@ public class HyperionConsistencyCheckService {
      * @param usageCollector list to collect LLM request data
      * @return verified immutable list of issues, or {@code null} if the call failed
      */
-    private List<ConsistencyIssue> runVerificationCheck(Map<String, String> input, Observation parentObs, List<LLMRequest> usageCollector) {
+    private List<ConsistencyIssue> runVerificationCheck(Map<String, String> input, Observation parentObs, List<LLMRequestDTO> usageCollector) {
         var child = Observation.createNotStarted("hyperion.consistency.verification", observationRegistry).contextualName("verification check")
                 .lowCardinalityKeyValue(io.micrometer.common.KeyValue.of(AI_SPAN_KEY, AI_SPAN_VALUE))
                 .highCardinalityKeyValue(io.micrometer.common.KeyValue.of(LF_SPAN_NAME_KEY, "verification check")).parentObservation(parentObs).start();

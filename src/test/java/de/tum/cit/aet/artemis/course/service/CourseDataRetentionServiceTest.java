@@ -13,7 +13,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -43,7 +45,6 @@ class CourseDataRetentionServiceTest {
     @Mock
     private CourseTestRepository courseRepository;
 
-    // attachTo is a default method, so on a mock it does nothing: the configurations a test sets on its courses stay there
     @Mock
     private CourseConfigurationRepository courseConfigurationRepository;
 
@@ -62,7 +63,11 @@ class CourseDataRetentionServiceTest {
     // 5-year retention for grade-relevant, 1-year for non-grade-relevant courses, 30-day reset grace.
     private final DataCleanupProperties properties = new DataCleanupProperties(5, 1, 30, 8, 8, 6, 30, false, false, false, false, false, false, false);
 
+    // the stored configurations of the courses of a test, by course id
+    private final Map<Long, CourseConfiguration> configurations = new HashMap<>();
+
     private CourseDataRetentionService service() {
+        when(courseConfigurationRepository.findConfigurationsByCourseIds(any())).thenReturn(configurations);
         return new CourseDataRetentionService(courseRepository, courseConfigurationRepository, courseArchiveService, courseResetService, userRepository, mailSendingService,
                 properties);
     }
@@ -77,7 +82,7 @@ class CourseDataRetentionServiceTest {
         configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
         configuration.setResetWarningSentDate(warnedDate);
         configuration.setStudentDataResetDate(resetDate);
-        course.setCourseConfiguration(configuration);
+        configurations.put(id, configuration);
         return course;
     }
 
@@ -151,7 +156,7 @@ class CourseDataRetentionServiceTest {
         // Nobody could be warned, so the course must stay retryable and NOT be scheduled for a reset.
         assertThat(warned).isZero();
         verify(courseRepository, never()).save(any());
-        assertThat(due.getCourseConfiguration() == null || due.getCourseConfiguration().getResetWarningSentDate() == null).isTrue();
+        verify(courseConfigurationRepository, never()).markResetWarningSent(anyLong(), any());
     }
 
     @Test
@@ -284,7 +289,7 @@ class CourseDataRetentionServiceTest {
     }
 
     private Course onHold(Course course) {
-        course.getCourseConfiguration().setDataRetentionHold(true);
+        configurations.get(course.getId()).setDataRetentionHold(true);
         return course;
     }
 }

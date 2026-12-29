@@ -32,6 +32,8 @@ api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
 api/complaint-response-api.ts
+api/course-competency-api.ts
+api/course-competency-resources.ts
 api/course-notification-api.ts
 api/course-notification-resources.ts
 api/exam-api.ts
@@ -163,6 +165,8 @@ api/request-options.ts
 api/result-api.ts
 api/result-resources.ts
 api/sandbox-api.ts
+api/sandbox-policy-api.ts
+api/sandbox-policy-resources.ts
 api/sandbox-resources.ts
 api/standardized-competency-api.ts
 api/standardized-competency-resources.ts
@@ -257,8 +261,10 @@ model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
 model/compatibility-verdict.ts
+model/competency-contribution.ts
 model/competency-exercise-link-response.ts
 model/competency-exercise-link.ts
+model/competency-generation-request.ts
 model/competency-graph-edge.ts
 model/competency-graph-node.ts
 model/competency-import-options.ts
@@ -270,6 +276,7 @@ model/competency-node-value-type.ts
 model/competency-progress-confidence-reason.ts
 model/competency-progress-for-learning-path.ts
 model/competency-progress.ts
+model/competency-recommendation.ts
 model/competency-relation.ts
 model/competency-taxonomy.ts
 model/competency-with-tail-relation.ts
@@ -293,6 +300,7 @@ model/consistency-issue.ts
 model/conversation-user.ts
 model/costs.ts
 model/course-browser-data.ts
+model/course-competency-progress.ts
 model/course-competency-request.ts
 model/course-competency-response.ts
 model/course-competency.ts
@@ -438,6 +446,7 @@ model/exam.ts
 model/example-modeling-submission.ts
 model/example-submission-detail.ts
 model/example-submission-for-assessment-dashboard.ts
+model/example-submission-import-request.ts
 model/example-submission-request.ts
 model/example-submission.ts
 model/example-text-submission.ts
@@ -766,6 +775,7 @@ model/plagiarism-verdict-request.ts
 model/plagiarism-verdict.ts
 model/point-counter.ts
 model/policy-file-problem.ts
+model/policy-read-only-reason.ts
 model/presentation-assessment-instance-request.ts
 model/presentation-assessment-instance.ts
 model/presentation-assessment-instances-batch-create.ts
@@ -904,11 +914,27 @@ model/reveal-ambient-request.ts
 model/rewrite-faq-request.ts
 model/rewrite-faq-response.ts
 model/sandbox-ares-api-use.ts
+model/sandbox-command-permission.ts
 model/sandbox-configuration.ts
+model/sandbox-file-permission.ts
 model/sandbox-framework-version.ts
 model/sandbox-framework-versions.ts
+model/sandbox-network-permission.ts
+model/sandbox-package-permission.ts
+model/sandbox-policies.ts
+model/sandbox-policy-change-entry.ts
+model/sandbox-policy-change.ts
+model/sandbox-policy-commit.ts
+model/sandbox-policy-document.ts
 model/sandbox-policy-file.ts
+model/sandbox-policy-preview-file.ts
+model/sandbox-policy-preview.ts
+model/sandbox-policy-save-result.ts
+model/sandbox-policy.ts
 model/sandbox-status.ts
+model/sandbox-test-class.ts
+model/sandbox-test-structure.ts
+model/sandbox-thread-permission.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
 model/score-page-dto-course-score-row-dto-course-score-summary.ts
@@ -916,6 +942,7 @@ model/score-page-dto-student-result-dto-exam-score-summary.ts
 model/score-page-request.ts
 model/score.ts
 model/scoring-type.ts
+model/search-result-page-dto-course-competency-response.ts
 model/search-result-page-dto-exam-for-import-list.ts
 model/search-result-page-dto-feedback-detail.ts
 model/search-result-page-dto-file-upload-exercise.ts
@@ -1075,6 +1102,7 @@ model/tutorial-group-unassigned-payload.ts
 model/type.ts
 model/unsupported-reason-type.ts
 model/upcoming-exam.ts
+model/update-course-competency-relation.ts
 model/update-file-upload-exercise.ts
 model/update-global-notification-setting.ts
 model/update-modeling-exercise.ts

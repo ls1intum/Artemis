@@ -65,7 +65,7 @@ public record ModelingExerciseListItemDTO(@Schema(requiredMode = Schema.Required
         ModelingExerciseExamGroupDTO exerciseGroup = null;
 
         if (exercise.isExamExercise()) {
-            exerciseGroup = ModelingExerciseExamGroupDTO.of(exercise.getExerciseGroup());
+            exerciseGroup = ModelingExerciseExamGroupDTO.of(exercise.getExerciseGroup(), null);
             Exam exam = exercise.getExam();
             if (exam != null) {
                 examId = exam.getId();

@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
@@ -29,10 +30,11 @@ public class ModelingFeedbackApi extends AbstractModelingApi {
      *
      * @param participation    the student participation associated with the exercise
      * @param modelingExercise the modeling exercise object
+     * @param athenaConfig     the Athena settings of the course the exercise belongs to
      * @return the updated student participation
      */
-    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, ModelingExercise modelingExercise) {
-        return modelingExerciseFeedbackService.handleNonGradedFeedbackRequest(participation, modelingExercise);
+    public StudentParticipation handleNonGradedFeedbackRequest(StudentParticipation participation, ModelingExercise modelingExercise, CourseAthenaConfigDTO athenaConfig) {
+        return modelingExerciseFeedbackService.handleNonGradedFeedbackRequest(participation, modelingExercise, athenaConfig);
     }
 
     /**
@@ -41,9 +43,11 @@ public class ModelingFeedbackApi extends AbstractModelingApi {
      *
      * @param participation    the student participation associated with the modeling exercise
      * @param modelingExercise the modeling exercise
+     * @param athenaConfig     the Athena settings of the course the exam belongs to
      * @param submission       the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
-        modelingExerciseFeedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, submission);
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, CourseAthenaConfigDTO athenaConfig,
+            Submission submission) {
+        modelingExerciseFeedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, athenaConfig, submission);
     }
 }

@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardExerciseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -24,8 +25,8 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getExamForAssessmentDashboard} (the tutor dashboard) and
  * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getExamForTestRunAssessmentDashboard} (the instructor test-run
  * dashboard). It is deliberately <em>not</em> the detailed-editor {@link ExamWithExerciseGroupsDTO}: the assessment
- * dashboard carries the per-exercise <em>transient assessment statistics</em> that
- * {@code AssessmentDashboardService.prepareDashboard} attaches to each exercise
+ * dashboard carries the per-exercise <em>assessment statistics</em> that
+ * {@code AssessmentDashboardService.loadDashboard} computes for each exercise
  * (submission / assessment counts, complaint & feedback counts, ratings, the tutor's participation status), which the
  * editor DTO neither computes nor serializes.
  * <p>
@@ -44,15 +45,14 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  * column).</li>
  * </ul>
  * <p>
- * The two endpoints share one shape and one factory. The test-run endpoint does not attach the statistics (its client
+ * The two endpoints share one shape and one factory. The test-run endpoint does not load the statistics (its client
  * screen renders in {@code isTestRun} mode, which hides the tutor-status column, the second-correction toggle and the
- * complaint graph), so those transient getters return {@code null}/absent there and {@code NON_EMPTY} drops them — the
- * same wire the entity produced.
+ * complaint graph), so they are absent there.
  * <p>
  * The tutor-participation graph's {@code calculateClasses} also compares each exercise's example submissions against
  * the current tutor's {@code trainedExampleSubmissions} to decide whether the TRAINED step renders orange (an
  * unreviewed/unassessed example still pending) or green: it filters both lists by {@code usedForTutorial} and compares
- * lengths. Both collections come from projections of the example IDs and tutorial flags. An empty tutor map
+ * lengths. Both collections come from projections of the example IDs and tutorial flags. An empty dashboard
  * keeps these fields absent from the test-run dashboard.
  *
  * @param id                             the id of the exam (tutor-leaderboard complaint links read it)
@@ -69,15 +69,15 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
 
     /**
      * Builds the assessment-dashboard response from an exam whose exercise groups and (interesting) exercises are loaded,
-     * with the per-exercise assessment statistics attached (tutor dashboard) or absent (test-run dashboard).
+     * together with the per-exercise assessment statistics (tutor dashboard) or without them (test-run dashboard).
      *
-     * @param exam   the exam (groups + exercises, optionally with transient assessment stats)
-     * @param tutors the requesting tutor’s participation and examples by exercise, empty for test runs
+     * @param exam      the exam (groups + exercises)
+     * @param dashboard the statistics and the state of the requesting tutor by exercise, empty for test runs
      * @return the assessment-dashboard DTO
      */
-    public static ExamForAssessmentDashboardDTO of(Exam exam, Map<Long, DashboardTutorDTO> tutors) {
+    public static ExamForAssessmentDashboardDTO of(Exam exam, Map<Long, DashboardExerciseDTO> dashboard) {
         var groups = exam.exerciseGroupsIfLoaded();
-        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(group -> ExerciseGroupForAssessmentDashboardDTO.of(group, tutors)).toList()
+        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(group -> ExerciseGroupForAssessmentDashboardDTO.of(group, dashboard)).toList()
                 : null;
         return new ExamForAssessmentDashboardDTO(exam.getId(), exam.getTitle(), exam.getEndDate(), exam.getPublishResultsDate(), exam.getNumberOfCorrectionRoundsInExam(),
                 CourseForAssessmentDashboardDTO.of(exam.getCourse()), groupDTOs);
@@ -116,18 +116,18 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseGroupForAssessmentDashboardDTO(long id, @Nullable String title, @Nullable List<ExerciseForAssessmentDashboardDTO> exercises) {
 
-        static ExerciseGroupForAssessmentDashboardDTO of(ExerciseGroup group, Map<Long, DashboardTutorDTO> tutors) {
+        static ExerciseGroupForAssessmentDashboardDTO of(ExerciseGroup group, Map<Long, DashboardExerciseDTO> dashboard) {
             var exercises = group.getExercises();
             List<ExerciseForAssessmentDashboardDTO> exerciseDTOs = Hibernate.isInitialized(exercises) && exercises != null
-                    ? exercises.stream().map(exercise -> ExerciseForAssessmentDashboardDTO.of(exercise, tutors.get(exercise.getId()))).toList()
+                    ? exercises.stream().map(exercise -> ExerciseForAssessmentDashboardDTO.of(exercise, dashboard.get(exercise.getId()))).toList()
                     : null;
             return new ExerciseGroupForAssessmentDashboardDTO(group.getId(), group.getTitle(), exerciseDTOs);
         }
     }
 
     /**
-     * A single exercise row on the assessment dashboard, carrying the base scalars the table renders plus the transient
-     * assessment statistics attached by the dashboard service (all {@code null}/absent on the test-run dashboard, which
+     * A single exercise row on the assessment dashboard, carrying the base scalars the table renders plus the
+     * assessment statistics of the dashboard service (all {@code null}/absent on the test-run dashboard, which
      * does not compute them). {@code type} is the {@link ExerciseType} discriminator string the icon column reads; no
      * type-specific (programming / quiz / …) fields are needed here — the dashboard renders none.
      *
@@ -139,15 +139,15 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
      * @param teamMode                               whether the exercise is a team exercise (Teams button)
      * @param allowComplaintsForAutomaticAssessments whether complaints are allowed for automatic assessments (unfinished filter)
      * @param secondCorrectionEnabled                whether the second correction round is enabled (toggle button)
-     * @param averageRating                          the average tutor-facing rating (transient; rating cell)
-     * @param numberOfRatings                        the number of ratings (transient; rating cell)
-     * @param numberOfSubmissions                    the submission count split (transient; graph)
-     * @param totalNumberOfAssessments               the total assessment count split (transient; graph)
-     * @param numberOfAssessmentsOfCorrectionRounds  the per-correction-round assessment counts (transient; graph)
-     * @param numberOfComplaints                     the number of complaints (transient; graph)
-     * @param numberOfOpenComplaints                 the number of open complaints (transient; graph)
-     * @param numberOfMoreFeedbackRequests           the number of more-feedback requests (transient; graph)
-     * @param numberOfOpenMoreFeedbackRequests       the number of open more-feedback requests (transient; graph)
+     * @param averageRating                          the average tutor-facing rating (rating cell)
+     * @param numberOfRatings                        the number of ratings (rating cell)
+     * @param numberOfSubmissions                    the submission count split (graph)
+     * @param totalNumberOfAssessments               the total assessment count split (graph)
+     * @param numberOfAssessmentsOfCorrectionRounds  the per-correction-round assessment counts (graph)
+     * @param numberOfComplaints                     the number of complaints (graph)
+     * @param numberOfOpenComplaints                 the number of open complaints (graph)
+     * @param numberOfMoreFeedbackRequests           the number of more-feedback requests (graph)
+     * @param numberOfOpenMoreFeedbackRequests       the number of open more-feedback requests (graph)
      * @param tutorParticipations                    the current tutor's participation (id + status; tutor-status column)
      * @param exampleSubmissions                     the exercise's example submissions (id + usedForTutorial only; tutor-participation graph TRAINED-step color)
      */
@@ -159,16 +159,19 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
             @Nullable Long numberOfMoreFeedbackRequests, @Nullable Long numberOfOpenMoreFeedbackRequests,
             @Nullable List<TutorParticipationForAssessmentDashboardDTO> tutorParticipations, @Nullable List<ExampleSubmissionForAssessmentDashboardDTO> exampleSubmissions) {
 
-        static ExerciseForAssessmentDashboardDTO of(Exercise exercise, @Nullable DashboardTutorDTO tutor) {
-            DueDateStat[] correctionRounds = exercise.getNumberOfAssessmentsOfCorrectionRounds();
-            List<DueDateStat> correctionRoundsList = correctionRounds != null ? List.of(correctionRounds) : null;
-            var tutorParticipationDTOs = tutor == null ? null : List.of(TutorParticipationForAssessmentDashboardDTO.of(tutor));
-            var exampleSubmissionDTOs = tutor == null ? null : ExampleSubmissionForAssessmentDashboardDTO.fromRows(tutor.examples());
+        static ExerciseForAssessmentDashboardDTO of(Exercise exercise, @Nullable DashboardExerciseDTO dashboard) {
+            if (dashboard == null) {
+                return new ExerciseForAssessmentDashboardDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(), exercise.getReleaseDate(),
+                        exercise.getIncludedInOverallScore(), exercise.isTeamMode(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getSecondCorrectionEnabled(),
+                        null, null, null, null, null, null, null, null, null, null, null);
+            }
+            var statistics = dashboard.statistics();
+            var tutorParticipationDTOs = List.of(TutorParticipationForAssessmentDashboardDTO.of(dashboard.tutor()));
+            var exampleSubmissionDTOs = ExampleSubmissionForAssessmentDashboardDTO.fromRows(dashboard.tutor().examples());
             return new ExerciseForAssessmentDashboardDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(), exercise.getReleaseDate(),
                     exercise.getIncludedInOverallScore(), exercise.isTeamMode(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getSecondCorrectionEnabled(),
-                    exercise.getAverageRating(), exercise.getNumberOfRatings(), exercise.getNumberOfSubmissions(), exercise.getTotalNumberOfAssessments(), correctionRoundsList,
-                    exercise.getNumberOfComplaints(), exercise.getNumberOfOpenComplaints(), exercise.getNumberOfMoreFeedbackRequests(),
-                    exercise.getNumberOfOpenMoreFeedbackRequests(), tutorParticipationDTOs, exampleSubmissionDTOs);
+                    statistics.averageRating(), statistics.ratings(), statistics.submissions(), statistics.assessments(), statistics.assessmentsByRound(), statistics.complaints(),
+                    statistics.openComplaints(), statistics.moreFeedbackRequests(), statistics.openMoreFeedbackRequests(), tutorParticipationDTOs, exampleSubmissionDTOs);
         }
     }
 

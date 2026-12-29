@@ -126,8 +126,7 @@ public class IrisChatSessionResource {
     public ResponseEntity<IrisChatSessionResponseDTO> getCurrentSessionOrCreateIfNotExists(@RequestParam IrisChatMode mode, @RequestParam long entityId) {
         var user = userRepository.getUserWithAuthorities();
         var session = irisChatSessionService.getCurrentSessionOrCreateIfNotExists(mode, entityId, user);
-        irisCitationService.enrichSessionWithCitationInfo(session);
-        return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session));
+        return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session, irisCitationService.resolveCitationInfoFromSession(session)));
     }
 
     /**
@@ -204,8 +203,8 @@ public class IrisChatSessionResource {
             throw new AccessForbiddenAlertException("This Iris chat Type is disabled in the course.", "iris", "iris.disabled");
         }
 
-        chatSession.setCitationInfo(irisCitationService.resolveCitationInfoFromMessages(chatSession.getMessages()));
-        return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(chatSession));
+        var citationInfo = irisCitationService.resolveCitationInfoFromMessages(chatSession.getMessages());
+        return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(chatSession, citationInfo));
     }
 
     /**

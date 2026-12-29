@@ -1,0 +1,57 @@
+<tumaet-ui-dialog [(visible)]="visible" [header]="'artemisApp.exampleSubmission.trainingDialog.header' | artemisTranslate" size="medium">
+    <div class="flex flex-col gap-6" data-testid="assessment-training-dialog">
+        <p class="m-0" jhiTranslate="artemisApp.exampleSubmission.trainingDialog.description"></p>
+        <tumaet-ui-form-field controlId="assessment-training-title" [label]="'artemisApp.exampleSubmission.title' | artemisTranslate">
+            <input
+                tumAetUiInput
+                id="assessment-training-title"
+                data-testid="assessment-training-title"
+                type="text"
+                maxlength="255"
+                [attr.aria-label]="'artemisApp.exampleSubmission.title' | artemisTranslate"
+                [placeholder]="'artemisApp.exampleSubmission.titlePlaceholder' | artemisTranslate"
+                [value]="title()"
+                (input)="title.set(titleInput.value)"
+                #titleInput
+            />
+        </tumaet-ui-form-field>
+        <div class="flex flex-col gap-3" role="radiogroup" [attr.aria-label]="'artemisApp.exampleSubmission.selectModel' | artemisTranslate">
+            <div class="flex items-start gap-3">
+                <tumaet-ui-radio-button
+                    inputId="assessment-training-read"
+                    name="assessmentTrainingMode"
+                    [value]="ExampleSubmissionMode.READ_AND_CONFIRM"
+                    [ngModel]="mode()"
+                    (ngModelChange)="mode.set($event)"
+                />
+                <label for="assessment-training-read" class="m-0 cursor-pointer">
+                    <span class="block font-medium" jhiTranslate="artemisApp.exampleSubmission.readAndConfirm"></span>
+                    <span class="block text-sm text-muted-color" jhiTranslate="artemisApp.exampleSubmission.trainingDialog.readAndConfirm"></span>
+                </label>
+            </div>
+            <div class="flex items-start gap-3">
+                <tumaet-ui-radio-button
+                    inputId="assessment-training-assess"
+                    name="assessmentTrainingMode"
+                    [value]="ExampleSubmissionMode.ASSESS_CORRECTLY"
+                    [ngModel]="mode()"
+                    (ngModelChange)="mode.set($event)"
+                />
+                <label for="assessment-training-assess" class="m-0 cursor-pointer">
+                    <span class="block font-medium" jhiTranslate="artemisApp.exampleSubmission.assessCorrectly"></span>
+                    <span class="block text-sm text-muted-color" jhiTranslate="artemisApp.exampleSubmission.trainingDialog.assessCorrectly"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+    <ng-template #footer>
+        <button tumAetUiButton type="button" severity="secondary" (click)="visible.set(false)" jhiTranslate="entity.action.cancel"></button>
+        <button
+            tumAetUiButton
+            type="button"
+            data-testid="assessment-training-confirm"
+            (click)="confirm()"
+            jhiTranslate="artemisApp.exampleSubmission.trainingDialog.confirm"
+        ></button>
+    </ng-template>
+</tumaet-ui-dialog>

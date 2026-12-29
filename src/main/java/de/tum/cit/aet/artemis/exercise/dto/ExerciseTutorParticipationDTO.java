@@ -34,7 +34,7 @@ public record ExerciseTutorParticipationDTO(@Nullable Long id, @Nullable TutorPa
      * @return the tutor participation as the assessment dashboard reads it
      */
     public static ExerciseTutorParticipationDTO of(TutorParticipation tutorParticipation) {
-        var trained = tutorParticipation.getTrainedExampleSubmissions();
+        var trained = tutorParticipation.getTrainedExampleParticipations();
         List<ExampleSubmissionDTO> trainedDTOs = trained == null || !Hibernate.isInitialized(trained) ? null
                 : trained.stream().filter(Objects::nonNull).map(ExampleSubmissionDTO::of).toList();
         return new ExerciseTutorParticipationDTO(tutorParticipation.getId(), tutorParticipation.getStatus(), trainedDTOs);

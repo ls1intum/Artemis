@@ -1,6 +1,10 @@
 package de.tum.cit.aet.artemis.communication;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -10,15 +14,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import jakarta.validation.Validator;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -235,6 +243,56 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(returnedFaq.faqState()).isEqualTo(FaqState.ACCEPTED);
     }
 
+    /**
+     * Texts that the server has to refuse itself. The database cannot store a missing answer or more than 2000 characters, so without a check the caller gets a 500.
+     *
+     * @return the question, the answer, the field that is wrong and the constraint it violates
+     */
+    private static Stream<Arguments> invalidFaqTexts() {
+        String tooLong = "a".repeat(2001);
+        return Stream.of(Arguments.of("title", null, "questionAnswer", "NotBlank"), Arguments.of("title", "  ", "questionAnswer", "NotBlank"),
+                Arguments.of("title", tooLong, "questionAnswer", "Size"), Arguments.of(tooLong, "answer", "questionTitle", "Size"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFaqTexts")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createFaq_invalidText_shouldNameTheField(String question, String answer, String field, String constraint) throws Exception {
+        CreateFaqDTO dto = new CreateFaqDTO(course1.getId(), question, answer, Set.of(), FaqState.PROPOSED);
+        request.performMvcRequest(
+                post("/api/communication/courses/" + course1.getId() + "/faqs").contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsString(dto)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.length()").value(1)).andExpect(jsonPath("$.fieldErrors[0].objectName").value("createFaq"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field)).andExpect(jsonPath("$.fieldErrors[0].message").value(constraint));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFaqTexts")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateFaq_invalidText_shouldNameTheField(String question, String answer, String field, String constraint) throws Exception {
+        UpdateFaqDTO dto = new UpdateFaqDTO(faq.getId(), question, answer, Set.of(), FaqState.PROPOSED);
+        request.performMvcRequest(put("/api/communication/courses/" + course1.getId() + "/faqs/" + faq.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsString(dto))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].objectName").value("updateFaq")).andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value(constraint));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createAndUpdateFaq_longestText_shouldBeSaved() throws Exception {
+        String base = "/api/communication/courses/" + course1.getId() + "/faqs";
+        CreateFaqDTO create = new CreateFaqDTO(course1.getId(), "q".repeat(2000), "a".repeat(2000), Set.of(), FaqState.PROPOSED);
+        FaqDTO created = request.postWithResponseBody(base, create, FaqDTO.class, HttpStatus.CREATED);
+        Faq saved = faqRepository.findById(created.id()).orElseThrow();
+        assertThat(saved.getQuestionTitle()).isEqualTo(create.questionTitle());
+        assertThat(saved.getQuestionAnswer()).isEqualTo(create.questionAnswer());
+
+        UpdateFaqDTO update = new UpdateFaqDTO(created.id(), "r".repeat(2000), "b".repeat(2000), Set.of(), FaqState.PROPOSED);
+        request.putWithResponseBody(base + "/" + update.id(), update, FaqDTO.class, HttpStatus.OK);
+        Faq updated = faqRepository.findById(created.id()).orElseThrow();
+        assertThat(updated.getQuestionTitle()).isEqualTo(update.questionTitle());
+        assertThat(updated.getQuestionAnswer()).isEqualTo(update.questionAnswer());
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqCategoriesByCourseId() throws Exception {
@@ -250,15 +308,15 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqByFaqId() throws Exception {
         Faq faq = faqRepository.findById(this.faq.getId()).orElseThrow(EntityNotFoundException::new);
-        Faq returnedFaq = request.get("/api/communication/courses/" + faq.getCourse().getId() + "/faqs/" + faq.getId() + "/for-management", HttpStatus.OK, Faq.class);
-        assertThat(faq).isEqualTo(returnedFaq);
+        FaqDTO returnedFaq = request.get("/api/communication/courses/" + faq.getCourse().getId() + "/faqs/" + faq.getId() + "/for-management", HttpStatus.OK, FaqDTO.class);
+        assertThat(returnedFaq.id()).isEqualTo(faq.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqByFaqId_shouldNotGet_IdMismatch() throws Exception {
         Faq faq = faqRepository.findById(this.faq.getId()).orElseThrow(EntityNotFoundException::new);
-        request.get("/api/communication/courses/" + course2.getId() + "/faqs/" + faq.getId(), HttpStatus.BAD_REQUEST, Faq.class);
+        request.get("/api/communication/courses/" + course2.getId() + "/faqs/" + faq.getId(), HttpStatus.BAD_REQUEST, FaqDTO.class);
     }
 
     @Test

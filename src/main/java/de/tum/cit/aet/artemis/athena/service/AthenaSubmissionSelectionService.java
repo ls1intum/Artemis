@@ -19,6 +19,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
 import de.tum.cit.aet.artemis.athena.dto.ExerciseBaseDTO;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
@@ -65,12 +66,13 @@ public class AthenaSubmissionSelectionService {
      * It is not guaranteed that you get a valid submission ID, so you need to check for existence yourself.
      *
      * @param exercise      the exercise to get the proposed Submission for
+     * @param athenaConfig  the Athena settings of the course the exercise belongs to
      * @param submissionIds IDs of assessable submissions of the exercise
      * @return a submission ID suggested by the Athena submission selector (e.g. chosen by the highest information gain)
      * @throws IllegalArgumentException if exercise isn't automatically assessable
      */
-    public Optional<Long> getProposedSubmissionId(Exercise exercise, List<Long> submissionIds) {
-        if (!exercise.areFeedbackSuggestionsEnabled()) {
+    public Optional<Long> getProposedSubmissionId(Exercise exercise, CourseAthenaConfigDTO athenaConfig, List<Long> submissionIds) {
+        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
             throw new IllegalArgumentException("The Exercise does not have feedback suggestions enabled.");
         }
         if (submissionIds.isEmpty()) {

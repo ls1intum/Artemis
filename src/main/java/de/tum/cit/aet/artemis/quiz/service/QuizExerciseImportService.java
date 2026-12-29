@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseImportService;
@@ -61,10 +62,10 @@ public class QuizExerciseImportService extends ExerciseImportService {
 
     private final Optional<CompetencyProgressApi> competencyProgressApi;
 
-    public QuizExerciseImportService(QuizExerciseService quizExerciseService, ExampleSubmissionRepository exampleSubmissionRepository, SubmissionRepository submissionRepository,
-            ResultRepository resultRepository, ChannelService channelService, FeedbackService feedbackService, Optional<CompetencyProgressApi> competencyProgressApi,
-            ExerciseConfigurationService exerciseConfigurationService) {
-        super(exampleSubmissionRepository, submissionRepository, resultRepository, feedbackService, exerciseConfigurationService);
+    public QuizExerciseImportService(QuizExerciseService quizExerciseService, ExampleParticipationRepository exampleParticipationRepository,
+            SubmissionRepository submissionRepository, ResultRepository resultRepository, ChannelService channelService, FeedbackService feedbackService,
+            Optional<CompetencyProgressApi> competencyProgressApi, ExerciseConfigurationService exerciseConfigurationService) {
+        super(exampleParticipationRepository, submissionRepository, resultRepository, feedbackService, exerciseConfigurationService);
         this.quizExerciseService = quizExerciseService;
         this.channelService = channelService;
         this.competencyProgressApi = competencyProgressApi;
@@ -95,18 +96,16 @@ public class QuizExerciseImportService extends ExerciseImportService {
         // The first save is identity-preserving (the id was cleared, so Spring Data persists newExercise itself), so we
         // keep operating on the single newExercise reference instead of juggling the returned instances.
         quizExerciseService.save(newExercise);
-        initializeConfigurations(newExercise, newExercise);
+        // No import of a quiz carries settings of its own: the configurations come from the source, the channel gets its default name.
+        exerciseConfigurationService.initializeImport(newExercise, sourceExercise, ExerciseSettingsDTO.NONE);
 
-        channelService.createExerciseChannel(newExercise, Optional.ofNullable(newExercise.getChannelName()));
+        channelService.createExerciseChannel(newExercise, Optional.empty());
 
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(newExercise));
         if (files != null) {
             // This save operates on a detached entity and therefore merges into a new instance, which carries the file
-            // paths and the ids generated for the uploaded files, so it has to be returned instead of newExercise. The
-            // transient channel name does not survive the merge, so restore it on the returned exercise.
-            QuizExercise persistedExercise = quizExerciseService.save(quizExerciseService.uploadNewFilesToNewImportedQuiz(newExercise, files));
-            persistedExercise.setChannelName(newExercise.getChannelName());
-            return persistedExercise;
+            // paths and the ids generated for the uploaded files, so it has to be returned instead of newExercise.
+            return quizExerciseService.save(quizExerciseService.uploadNewFilesToNewImportedQuiz(newExercise, files));
         }
 
         return newExercise;
@@ -132,7 +131,6 @@ public class QuizExerciseImportService extends ExerciseImportService {
         newExercise.setQuizBatches(new HashSet<>());
         super.copyExerciseBasis(newExercise, sourceExercise, new HashMap<>());
         newExercise.setRandomizeQuestionOrder(sourceExercise.isRandomizeQuestionOrder());
-        newExercise.setAllowedNumberOfAttempts(sourceExercise.getAllowedNumberOfAttempts());
         newExercise.setQuizMode(sourceExercise.getQuizMode());
         newExercise.setDuration(sourceExercise.getDuration());
     }

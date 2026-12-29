@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.eclipse.jgit.errors.RevWalkException;
 import org.eclipse.jgit.lib.Constants;
@@ -213,8 +213,8 @@ public class SandboxActivationService {
             return TestRepositoryCheckout.addTestClassesToPolicy(root, policyFile.policyPath(), policyFile.missingTestClasses());
         }
         catch (TestRepositoryCheckout.PolicyTooLargeException e) {
-            throw new BadRequestAlertException("The test classes cannot be added to " + e.policyPath() + ", because the policy would become larger than "
-                    + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which Ares does not read. Split the policy first.", ENTITY_NAME, "sandboxPolicyTooLarge");
+            throw refusedFor(e.policyPath(), "The test classes cannot be added to " + e.policyPath() + ", because the policy would become larger than "
+                    + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which Ares does not read. Split the policy first.", "sandboxPolicyTooLarge");
         }
     }
 
@@ -379,8 +379,8 @@ public class SandboxActivationService {
             rewrite.run();
         }
         catch (TestRepositoryCheckout.SourceTooLargeException e) {
-            throw new BadRequestAlertException("The sandbox cannot be changed automatically, because the test source " + e.path() + " would become larger than 1 MiB,"
-                    + " which is not read. Split the test class first.", ENTITY_NAME, "sandboxSourceTooLarge");
+            throw refusedFor(e.path(), "The sandbox cannot be changed automatically, because the test source " + e.path() + " would become larger than 1 MiB,"
+                    + " which is not read. Split the test class first.", "sandboxSourceTooLarge");
         }
     }
 
@@ -392,10 +392,21 @@ public class SandboxActivationService {
     private static void requireRewritableSources(Path root) {
         List<String> tooLarge = TestRepositoryCheckout.oversizedPolicySources(root);
         if (!tooLarge.isEmpty()) {
-            throw new BadRequestAlertException(
-                    "The sandbox cannot be changed automatically, because these test sources are larger than 1 MiB and are not read: " + String.join(", ", tooLarge), ENTITY_NAME,
+            throw refusedFor(String.join(", ", tooLarge),
+                    "The sandbox cannot be changed automatically, because these test sources are larger than 1 MiB and are not read: " + String.join(", ", tooLarge),
                     "sandboxSourceTooLarge");
         }
+    }
+
+    /**
+     * A refusal whose translation names the affected file, e.g. the policy that would become too large, so that the client shows it in the language of the
+     * user rather than the message in English.
+     *
+     * @param path the path of the affected file, or of several separated by commas
+     */
+    private static BadRequestAlertException refusedFor(String path, String defaultMessage, String errorKey) {
+        return new BadRequestAlertException(ErrorConstants.PARAMETERIZED_TYPE, defaultMessage, ENTITY_NAME, errorKey,
+                Map.of("message", "error." + errorKey, "params", Map.of("path", path)));
     }
 
     private static BadRequestAlertException policyNotRepairable(PolicyFile policyFile) {
@@ -411,7 +422,10 @@ public class SandboxActivationService {
             return;
         }
         requireRewritableSources(root);
-        TestRepositoryCheckout.deletePolicy(root);
+        // Every policy file an active annotation points to is deleted, not only SecurityPolicy.yaml, because the annotation of a test method can point to
+        // another one. A file that is no policy, e.g. an annotation that points to build.gradle or a YAML configuration, is not deleted.
+        Stream.concat(Stream.of(TestRepositoryFiles.POLICY_FILE_NAME), state.policyFiles().stream().map(PolicyFile::policyPath)).map(TestRepositoryFiles::validatePolicyPath)
+                .flatMap(Optional::stream).distinct().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
         rewriteAnnotations(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, false));
     }
 
@@ -421,7 +435,7 @@ public class SandboxActivationService {
      *
      * @return the state, if it is supported
      */
-    private static SandboxState requireSupported(SandboxState state) {
+    static SandboxState requireSupported(SandboxState state) {
         if (state.status() == SandboxStatus.UNSUPPORTED) {
             String reasons = state.unsupportedReasons().stream().map(reason -> reason.type() + " (" + reason.location() + ")").distinct().reduce((a, b) -> a + ", " + b).orElse("");
             throw new BadRequestAlertException("The sandbox cannot be managed automatically for this tests repository: " + reasons, ENTITY_NAME, "sandboxUnsupportedRepository");
@@ -434,21 +448,21 @@ public class SandboxActivationService {
      * one active annotation. A test class is matched by its fully qualified name, so a class that replaced another one at the same path is not mistaken for
      * it; a class that did not exist then is switched on.
      *
-     * @return whether the annotations of a test class, by its fully qualified name, should be switched on; all of them if the exercise was never deactivated
-     *         by the service
+     * @return whether each annotation should be switched on, see {@link TestRepositoryFiles#annotationStates(Map)}: the annotation of a test method that did
+     *         not exist then follows its class; all of them if the exercise was never deactivated by the service
      */
-    static Predicate<String> annotationStatesBeforeLastDeactivation(Repository repository) {
+    static TestRepositoryFiles.AnnotationDecision annotationStatesBeforeLastDeactivation(Repository repository) {
         try (RevWalk revWalk = new RevWalk(repository)) {
             ObjectId head = repository.resolve(Constants.HEAD);
             if (head == null) {
-                return _ -> true;
+                return (_, _) -> true;
             }
             // The deactivations of the exercise branch come first: its first parents, newest first, so a later deactivation on a merged branch, whose
             // choices the branch did not keep, does not decide which test classes are switched on again.
             for (RevCommit commit = revWalk.parseCommit(head); commit != null; commit = commit.getParentCount() == 0 ? null : revWalk.parseCommit(commit.getParent(0))) {
                 Optional<Map<String, Boolean>> states = restorePoint(repository, commit);
                 if (states.isPresent()) {
-                    return testClass -> states.get().getOrDefault(testClass, true);
+                    return decision(states.get());
                 }
             }
             // Only if the branch itself has no restore point, the deactivations of every merged branch are looked at, newest first.
@@ -458,10 +472,10 @@ public class SandboxActivationService {
             for (RevCommit commit = revWalk.next(); commit != null; commit = revWalk.next()) {
                 Optional<Map<String, Boolean>> states = restorePoint(repository, commit);
                 if (states.isPresent()) {
-                    return testClass -> states.get().getOrDefault(testClass, true);
+                    return decision(states.get());
                 }
             }
-            return _ -> true;
+            return (_, _) -> true;
         }
         catch (IOException | RevWalkException e) {
             // Switching every annotation on could override test classes an instructor switched off on purpose, so nothing is changed.
@@ -471,11 +485,21 @@ public class SandboxActivationService {
         }
     }
 
+    private static TestRepositoryFiles.AnnotationDecision decision(Map<String, Boolean> states) {
+        return (testClass, method) -> {
+            if (testClass == null) {
+                return true;
+            }
+            boolean classActive = states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, null), true);
+            return method == null ? classActive : states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), classActive);
+        };
+    }
+
     /**
      * @return how the annotations were set before the commit, if it is a deactivation by the service that switched at least one annotation off
      */
     private static Optional<Map<String, Boolean>> restorePoint(Repository repository, RevCommit commit) throws IOException {
-        if (commit.getParentCount() == 0 || !commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
+        if (commit.getParentCount() == 0 || !commit.getFooterLines(SandboxTestRepositoryService.ACTION_TRAILER_KEY).contains(DEACTIVATE_ACTION)) {
             return Optional.empty();
         }
         Map<String, Boolean> states = annotationStatesBefore(repository, commit);
@@ -483,7 +507,7 @@ public class SandboxActivationService {
     }
 
     /**
-     * @return how the annotations were set in the parent of the deactivation, by the fully qualified name of their test class
+     * @return how the annotations were set in the parent of the deactivation, by {@link TestRepositoryFiles#annotationKey(String, String)}
      */
     private static Map<String, Boolean> annotationStatesBefore(Repository repository, RevCommit deactivation) throws IOException {
         RevCommit parent;

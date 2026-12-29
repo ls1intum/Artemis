@@ -71,8 +71,8 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
             return null;
         }
 
-        return of(exercise, ProgrammingExerciseCourseDTO.ofCourseExercise(exercise), TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation()),
-                TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation()));
+        return of(exercise, ProgrammingExerciseCourseDTO.ofCourseExercise(exercise), TemplateSolutionParticipationDTO.ofTemplate(exercise.getLoadedTemplateParticipation()),
+                TemplateSolutionParticipationDTO.ofSolution(exercise.getLoadedSolutionParticipation()));
     }
 
     /**

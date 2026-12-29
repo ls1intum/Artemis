@@ -200,23 +200,22 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingSubmission submission = participation.getSubmissions().isEmpty() ? null : (ProgrammingSubmission) participation.getSubmissions().iterator().next();
         // hide details that should not be shown to the students; masking happens by mapping fewer DTOs, never by mutating the loaded (possibly managed) submission
         Collection<Result> results = submission == null || hideResults ? List.of() : submission.getResults();
-        // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results, viewer);
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, results, viewer);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submission == null ? List.of()
-                : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results)));
+                : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results, visibleFeedback)));
         // the editor tells the student why a push is not built, which needs the build time window of the exercise
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!teachesExercise) {
+        if (!visibleFeedback.teachesExercise()) {
             response = response.withoutStaffContentOfExercise();
         }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
-    private static List<ResultResponseDTO> mapResults(Collection<Result> results) {
-        return results.stream().filter(Objects::nonNull).map(ResultResponseDTO::ofNested).toList();
+    private static List<ResultResponseDTO> mapResults(Collection<Result> results, ResultService.VisibleFeedback visibleFeedback) {
+        return results.stream().filter(Objects::nonNull).map(result -> ResultResponseDTO.ofNested(result, visibleFeedback.forResult(result))).toList();
     }
 
     /**
@@ -241,16 +240,18 @@ public class ProgrammingExerciseParticipationResource {
 
         Set<Result> results = hideResults ? Set.of()
                 : submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results, viewer);
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, results, viewer);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
                 // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
-                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission,
-                        hideResults ? List.of() : mapResults(submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).toList())))
+                .map(submission -> ProgrammingSubmissionWithResultsDTO
+                        .of(submission,
+                                hideResults ? List.of()
+                                        : mapResults(submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).toList(), visibleFeedback)))
                 .toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!teachesExercise) {
+        if (!visibleFeedback.teachesExercise()) {
             response = response.withoutStaffContentOfExercise();
         }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
@@ -331,12 +332,11 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
         return result.map(value -> {
-            boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value), viewer);
+            var visibleFeedback = resultService.loadVisibleFeedback(participation, List.of(value), viewer);
             boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
-            var response = ProgrammingParticipationLatestResultDTO.of(value);
-            if (!teachesExercise) {
+            var response = ProgrammingParticipationLatestResultDTO.of(value, visibleFeedback.forResult(value));
+            if (!visibleFeedback.teachesExercise()) {
                 response = response.withoutStaffContentOfExercise();
             }
             return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
@@ -621,11 +621,8 @@ public class ProgrammingExerciseParticipationResource {
         else if (isTestRepository) {
             return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsTestRepositoryUri()));
         }
-        else if (isTemplateRepository) {
-            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsTemplateRepositoryUri()));
-        }
         else {
-            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getProgrammingExercise().getVcsSolutionRepositoryUri()));
+            return ResponseEntity.ok(programmingExerciseParticipationService.getCommitInfos(participation.getVcsRepositoryUri()));
         }
     }
 

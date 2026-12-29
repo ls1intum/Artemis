@@ -42,7 +42,6 @@ public interface ExerciseMetadataDTO {
      * @param exercise exercise to update
      */
     default void applyMetadataTo(Exercise exercise) {
-        exercise.setChannelName(channelName());
         exercise.setCategories(categories());
         exercise.setDifficulty(difficulty());
         exercise.setMaxPoints(maxPoints());

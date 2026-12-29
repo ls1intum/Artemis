@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 
 /**
@@ -31,16 +32,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * {@code organizations}, {@code exerciseVariantGroups}, {@code onlineCourseConfiguration} and
  * {@code courseConfiguration}. None of them is initialized by an exercise fetch graph, so the entity dropped them here
  * as well; re-emitting one would cost a select per response or re-enter the exercise cycle.</li>
- * <li>the {@code @Transient} counters an instructor dashboard fills in ({@code numberOfStudents},
- * {@code numberOfTeachingAssistants}, {@code numberOfEditors}, {@code numberOfInstructors},
- * {@code numberOfTutorialGroups}, {@code numberOfCompetencies}, {@code numberOfPrerequisites},
- * {@code numberOfAcceptedFaqs}) and the two orchestration overrides {@code debounceWindowSecondsOverride} and
- * {@code maxDailyOrchestrationOverride}. All of them read {@code null} on a course reached through an exercise, so
- * {@code NON_EMPTY} left them off the entity wire here too.</li>
+ * <li>the numbers of members per role and the settings of the {@code CourseConfiguration}, such as {@code gradeRelevant}.
+ * No exercise page reads them, so they are not worth a query here.</li>
  * </ul>
- * {@code gradeRelevant}, {@code dataRetentionHold} and {@code autoOrchestratorEnabled} are carried even though they are
- * read off the lazy {@code CourseConfiguration}: their getters return a constant while it is uninitialized, so they cost
- * nothing, and being primitives {@code NON_EMPTY} put them on the entity wire at exactly those constants.
+ * The two Athena switches come from the {@code CourseAthenaConfig}, which only the endpoints read whose page shows them.
  *
  * @param id                                             the id of the course
  * @param title                                          the title of the course
@@ -75,14 +70,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * @param unenrollmentEnabled                            whether students may unenroll themselves
  * @param onboardingDone                                 whether the course onboarding was completed
  * @param learningPathsEnabled                           whether learning paths are enabled in the course
- * @param presentationAssessmentsEnabled                 whether presentation assessments are enabled in the course
- * @param gradeRelevant                                  whether the course counts towards a grade
- * @param dataRetentionHold                              whether the course data is held back from the retention job
- * @param autoOrchestratorEnabled                        whether auto-orchestration is enabled for the course
- * @param trainingEnabled                                whether training is enabled in the course
  * @param courseArchivePath                              the path of the course archive
- * @param athenaGradingFeedbackEnabled                   whether Athena grading feedback is enabled in the course
- * @param athenaFormativeFeedbackEnabled                 whether Athena formative feedback is enabled in the course
+ * @param athenaGradingFeedbackEnabled                   whether Athena grading feedback is enabled in the course, null if the endpoint does not report it
+ * @param athenaFormativeFeedbackEnabled                 whether Athena formative feedback is enabled in the course, null if the endpoint does not report it
  * @param courseInformationSharingConfiguration          the communication and messaging configuration of the course
  * @param courseInformationSharingMessagingCodeOfConduct the code of conduct shown before messaging
  */
@@ -93,18 +83,18 @@ public record ExerciseCourseDTO(long id, @Nullable String title, @Nullable Strin
         @Nullable Integer accuracyOfScores, @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxComplaintTextLimit,
         int maxComplaintResponseTextLimit, boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, int maxRequestMoreFeedbackTimeDays, @Nullable Integer presentationScore,
         @Nullable Integer maxPoints, @Nullable String timeZone, @Nullable String color, @Nullable String courseIcon, @Nullable Boolean enrollmentEnabled,
-        @Nullable String enrollmentConfirmationMessage, boolean unenrollmentEnabled, boolean onboardingDone, boolean learningPathsEnabled, boolean presentationAssessmentsEnabled,
-        boolean gradeRelevant, boolean dataRetentionHold, boolean autoOrchestratorEnabled, boolean trainingEnabled, @Nullable String courseArchivePath,
-        boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration,
-        @Nullable String courseInformationSharingMessagingCodeOfConduct) {
+        @Nullable String enrollmentConfirmationMessage, boolean unenrollmentEnabled, boolean onboardingDone, boolean learningPathsEnabled, @Nullable String courseArchivePath,
+        @Nullable Boolean athenaGradingFeedbackEnabled, @Nullable Boolean athenaFormativeFeedbackEnabled,
+        @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration, @Nullable String courseInformationSharingMessagingCodeOfConduct) {
 
     /**
      * Maps a course to the context the exercise views need, without touching any of its associations.
      *
-     * @param course the course, may be {@code null} for an exercise whose course is not loaded
+     * @param course       the course, may be {@code null} for an exercise whose course is not loaded
+     * @param athenaConfig the Athena settings of the course, or {@code null} if the response does not report them
      * @return the course context, or {@code null} when no course was given
      */
-    public static @Nullable ExerciseCourseDTO of(@Nullable Course course) {
+    public static @Nullable ExerciseCourseDTO of(@Nullable Course course, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (course == null) {
             return null;
         }
@@ -114,8 +104,8 @@ public record ExerciseCourseDTO(long id, @Nullable String title, @Nullable Strin
                 course.getMaxComplaintTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(), course.getComplaintsEnabled(),
                 course.getRequestMoreFeedbackEnabled(), course.getMaxRequestMoreFeedbackTimeDays(), course.getPresentationScore(), course.getMaxPoints(), course.getTimeZone(),
                 course.getColor(), course.getCourseIcon(), course.isEnrollmentEnabled(), course.getEnrollmentConfirmationMessage(), course.isUnenrollmentEnabled(),
-                course.isOnboardingDone(), course.getLearningPathsEnabled(), course.getPresentationAssessmentsEnabled(), course.isGradeRelevant(), course.isDataRetentionHold(),
-                course.getAutoOrchestratorEnabled(), course.isTrainingEnabled(), course.getCourseArchivePath(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getCourseInformationSharingConfiguration(), course.getCourseInformationSharingMessagingCodeOfConduct());
+                course.isOnboardingDone(), course.getLearningPathsEnabled(), course.getCourseArchivePath(), athenaConfig == null ? null : athenaConfig.gradingFeedbackEnabled(),
+                athenaConfig == null ? null : athenaConfig.formativeFeedbackEnabled(), course.getCourseInformationSharingConfiguration(),
+                course.getCourseInformationSharingMessagingCodeOfConduct());
     }
 }

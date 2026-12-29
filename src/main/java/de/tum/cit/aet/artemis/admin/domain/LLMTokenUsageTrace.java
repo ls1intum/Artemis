@@ -15,8 +15,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
@@ -25,7 +23,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  */
 @Entity
 @Table(name = "llm_token_usage_trace")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Usage record; every id column is a nullable reference.")
 public class LLMTokenUsageTrace extends DomainObject {
 
