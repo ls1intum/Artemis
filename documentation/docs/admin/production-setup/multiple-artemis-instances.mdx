@@ -515,7 +515,7 @@ A paused agent takes no new jobs. If builds are still running after `pause-grace
 queue with a higher retry count, where another agent picks them up. A second check runs every two minutes for jobs whose agent no longer exists, in case the notification was lost.
 A job is re-queued up to five times this way, and is then marked as failed. Separately, a build that is neither queued nor running and has not been seen for five minutes is marked
 **missing**, and Artemis queues it again up to three times (`max-missing-job-retries`). For a student, a failing agent therefore usually means a result that arrives later, not a lost build.
-An agent also pauses itself after `pause-after-consecutive-failed-jobs` (10) failed or timed out jobs in a row, so that a broken host does not fail the whole queue. Compile errors and failing tests do not count.
+An agent also pauses itself after `pause-after-consecutive-failed-jobs` (10) failed or timed out jobs in a row, so that a broken host does not fail the whole queue. Compile errors and failing tests do not count, and repeated timeouts of the same student or team in an exercise count once.
 An administrator has to resume the agent. If an internal administrator is configured, Artemis sends them an email.
 
 **Updating.** Build agents are updated together with the core nodes, following [Deploying a New Version](#deploying-a-new-version): Artemis has no rolling update.

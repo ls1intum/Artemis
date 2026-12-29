@@ -148,6 +148,11 @@ public class SharedQueueProcessingService {
 
     private final AtomicInteger consecutiveBuildJobFailures = new AtomicInteger(0);
 
+    /**
+     * The participations with a timeout since the last successful build. Each counts only once as a failure, so that a student with an endless loop cannot pause the agent.
+     */
+    private final Set<Long> timedOutParticipations = ConcurrentHashMap.newKeySet();
+
     private final AtomicInteger localProcessingJobs = new AtomicInteger(0);
 
     private final BuildAgentInformationService buildAgentInformationService;
@@ -780,7 +785,7 @@ public class SharedQueueProcessingService {
 
                 buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, consecutiveBuildJobFailures.get());
 
-                consecutiveBuildJobFailures.set(0);
+                resetConsecutiveFailures();
 
                 // process next build job if node is available
                 checkAvailabilityAndProcessNextBuild();
@@ -811,7 +816,9 @@ public class SharedQueueProcessingService {
                 if (isCausedByTimeoutException(ex, buildJob.id())) {
                     status = BuildStatus.TIMEOUT;
                     log.info("Build job with id {} was timed out", buildJob.id());
-                    consecutiveBuildJobFailures.incrementAndGet();
+                    if (timedOutParticipations.add(buildJob.participationId())) {
+                        consecutiveBuildJobFailures.incrementAndGet();
+                    }
                 }
                 else if (isCausedByCancelledException(ex, buildJob.id())) {
                     status = BuildStatus.CANCELLED;
@@ -862,6 +869,11 @@ public class SharedQueueProcessingService {
             }
             return null;
         });
+    }
+
+    private void resetConsecutiveFailures() {
+        consecutiveBuildJobFailures.set(0);
+        timedOutParticipations.clear();
     }
 
     private void recoverAfterCompletionHandlerFailure(BuildJobQueueItem buildJob, Exception failure, String handler) {
@@ -1261,7 +1273,7 @@ public class SharedQueueProcessingService {
             buildAgentConfiguration.openBuildAgentServices();
 
             // Reset the consecutive failure counter so that previous failures do not penalize new runs.
-            consecutiveBuildJobFailures.set(0);
+            resetConsecutiveFailures();
 
             // Cleanup stale execution resources from previous runs or aborted jobs.
             buildJobRunner.cleanupOrphans();
