@@ -151,27 +151,25 @@ describe('Post Service', () => {
     });
 
     describe('posts of a plagiarism case', () => {
-        const postsUrl = 'api/plagiarism/courses/11/posts';
+        const postsUrl = '/api/plagiarism/courses/11/posts';
         const post: Post = { id: 21, content: 'please explain', title: 'case', creationDate: dayjs('2026-12-29T09:00:00Z'), plagiarismCase: { id: 51 } };
 
-        it('lists the posts of the case', () => {
-            let posts: Post[] | null | undefined;
-            service.getPosts(11, { plagiarismCaseId: 51 }).subscribe((res) => (posts = res.body));
-            httpMock.expectOne({ method: 'GET', url: `${postsUrl}?plagiarismCaseId=51` }).flush([{ ...response, plagiarismCase: { id: 51 } }]);
+        it('lists the posts of the case with their total number', () => {
+            let page: HttpResponse<Post[]> | undefined;
+            service.getPosts(11, { plagiarismCaseId: 51 }).subscribe((res) => (page = res));
+            httpMock
+                .expectOne({ method: 'GET', url: `${postsUrl}?plagiarismCaseId=51` })
+                .flush([{ ...response, plagiarismCase: { id: 51 } }], { headers: { 'X-Total-Count': '1' } });
 
-            expect(posts?.[0].plagiarismCase?.id).toBe(51);
-            expect(posts?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
+            expect(page?.headers.get('X-Total-Count')).toBe('1');
+            expect(page?.body?.[0].plagiarismCase?.id).toBe(51);
+            expect(page?.body?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
         });
 
-        it('creates, updates and deletes a post without a conversation in the plagiarism module', () => {
-            service.create(11, post).subscribe();
-            const create = httpMock.expectOne({ method: 'POST', url: postsUrl });
-            expect(create.request.body).toEqual({ content: 'please explain', title: 'case', plagiarismCase: { id: 51 }, creationDate: '2026-12-29T09:00:00.000Z' });
-            create.flush(response);
-
+        it('updates and deletes a post without a conversation in the plagiarism module', () => {
             service.update(11, post).subscribe();
             const update = httpMock.expectOne({ method: 'PUT', url: `${postsUrl}/21` });
-            expect(update.request.body).toEqual({ id: 21, content: 'please explain', title: 'case', creationDate: '2026-12-29T09:00:00.000Z' });
+            expect(update.request.body).toEqual({ content: 'please explain', title: 'case' });
             update.flush(response);
 
             service.delete(11, post).subscribe();

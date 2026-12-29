@@ -60,18 +60,17 @@ describe('AnswerPost Service', () => {
     });
 
     it('creates, updates and deletes an answer without a conversation in the plagiarism module', () => {
-        const plagiarismUrl = 'api/plagiarism/courses/11/answer-posts';
+        const plagiarismUrl = '/api/plagiarism/courses/11/answer-posts';
         const plagiarismAnswer: AnswerPost = { ...answer, post: { id: 31 } };
-        const creationDate = '2026-12-29T09:00:00.000Z';
 
         service.create(11, plagiarismAnswer).subscribe();
         const create = httpMock.expectOne({ method: 'POST', url: plagiarismUrl });
-        expect(create.request.body).toEqual({ content: 'an answer', post: { id: 31 }, creationDate });
+        expect(create.request.body).toEqual({ content: 'an answer', post: { id: 31 } });
         create.flush(response);
 
         service.update(11, plagiarismAnswer).subscribe();
         const update = httpMock.expectOne({ method: 'PUT', url: `${plagiarismUrl}/21` });
-        expect(update.request.body).toEqual({ id: 21, content: 'an answer', resolvesPost: true, creationDate });
+        expect(update.request.body).toEqual({ content: 'an answer', resolvesPost: true });
         update.flush(response);
 
         service.delete(11, plagiarismAnswer).subscribe();

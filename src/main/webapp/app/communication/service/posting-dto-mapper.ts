@@ -11,6 +11,7 @@ import { AnswerMessage } from 'app/openapi/model/answer-message';
 import { AnswerPostResponse } from 'app/openapi/model/answer-post-response';
 import { ConversationRef, ConversationRefTypeEnum } from 'app/openapi/model/conversation-ref';
 import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PlagiarismPostCreationResponse } from 'app/openapi/model/plagiarism-post-creation-response';
 import { PostResponse } from 'app/openapi/model/post-response';
 import { PostingType } from 'app/openapi/model/posting-type';
 import { Reaction as ReactionDTO } from 'app/openapi/model/reaction';
@@ -128,6 +129,29 @@ export function toPost(source: PostResponse): Post {
         hasForwardedMessages: source.hasForwardedMessages,
         reactions: source.reactions?.map(toReaction),
         answers: source.answers?.map(toAnswerPost),
+    };
+}
+
+/**
+ * Converts the post the server sends after an instructor notified the student of a plagiarism case. It has no answers or reactions yet.
+ * @param source the created post
+ */
+export function toCreatedPlagiarismPost(source: PlagiarismPostCreationResponse): Post {
+    return {
+        id: source.id,
+        author: toUser(source.author),
+        authorRole: source.authorRole,
+        creationDate: convertDateStringFromServer(source.creationDate),
+        content: source.content,
+        title: source.title,
+        visibleForStudents: source.visibleForStudents,
+        displayPriority: source.displayPriority,
+        plagiarismCase: { id: source.plagiarismCase.id },
+        resolved: source.resolved,
+        reactions: [],
+        answers: [],
+        forwardedPosts: [],
+        forwardedAnswerPosts: [],
     };
 }
 
