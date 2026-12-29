@@ -182,6 +182,12 @@ public final class Constants {
      */
     public static final int MAX_QUIZ_EXPLANATION_LENGTH = 2000;
 
+    /** Maximum length of the title and of the hint of a quiz question. Must match the columns quiz_question.title and quiz_question.hint. */
+    public static final int MAX_QUIZ_QUESTION_TITLE_LENGTH = 255;
+
+    /** Maximum length of the text of a quiz question. Must match the column quiz_question.text. */
+    public static final int MAX_QUIZ_QUESTION_TEXT_LENGTH = 5000;
+
     // Note: Must be consistent with EXAM_TEXT_MAX_LENGTH in input.constants.ts
     public static final int EXAM_TEXT_MAX_LENGTH = 10_000; // Applies to the exam start/end and confirmation start/end texts
 

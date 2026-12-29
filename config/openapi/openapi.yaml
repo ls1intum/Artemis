@@ -13212,10 +13212,10 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        title: {type: string, minLength: 1}
-        text: {type: string}
-        hint: {type: string}
-        explanation: {type: string}
+        title: {type: string, maxLength: 255, minLength: 0}
+        text: {type: string, maxLength: 5000, minLength: 0}
+        hint: {type: string, maxLength: 255, minLength: 0}
+        explanation: {type: string, maxLength: 2000, minLength: 0}
         scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
@@ -13292,13 +13292,13 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        title: {type: string, minLength: 1}
+        title: {type: string, maxLength: 255, minLength: 0}
         scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
-        text: {type: string}
-        hint: {type: string}
-        explanation: {type: string}
+        text: {type: string, maxLength: 5000, minLength: 0}
+        hint: {type: string, maxLength: 255, minLength: 0}
+        explanation: {type: string, maxLength: 2000, minLength: 0}
         answerOptions:
           type: array
           items: {$ref: '#/components/schemas/AnswerOptionReEvaluate'}
@@ -13327,7 +13327,7 @@ components:
       required: [type]
       type: object
       properties:
-        title: {type: string, pattern: '[\s\S]*\S[\s\S]*'}
+        title: {type: string, maxLength: 255, minLength: 0, pattern: '[\s\S]*\S[\s\S]*'}
         includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         randomizeQuestionOrder: {type: boolean}
         quizQuestions:
@@ -13423,8 +13423,8 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        title: {type: string, minLength: 1}
-        text: {type: string}
+        title: {type: string, maxLength: 255, minLength: 0}
+        text: {type: string, maxLength: 5000, minLength: 0}
         scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}

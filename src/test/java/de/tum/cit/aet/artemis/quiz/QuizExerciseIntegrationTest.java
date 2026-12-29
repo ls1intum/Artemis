@@ -2950,12 +2950,28 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         return resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst().getScore();
     }
 
-    @Test
+    private static Stream<Arguments> tooLongTexts() {
+        return Stream.of(change("category", quiz -> quiz.setCategories(Set.of("a".repeat(256)))), change("quiz title", quiz -> quiz.setTitle("a".repeat(256))),
+                change("multiple choice title", quiz -> quiz.getQuizQuestions().getFirst().setTitle("a".repeat(256))),
+                change("multiple choice text", quiz -> quiz.getQuizQuestions().getFirst().setText("a".repeat(5001))),
+                change("multiple choice hint", quiz -> quiz.getQuizQuestions().getFirst().setHint("a".repeat(256))),
+                change("multiple choice explanation", quiz -> quiz.getQuizQuestions().getFirst().setExplanation("a".repeat(2001))),
+                change("drag and drop title", quiz -> quiz.getQuizQuestions().get(1).setTitle("a".repeat(256))),
+                change("drag and drop text", quiz -> quiz.getQuizQuestions().get(1).setText("a".repeat(5001))),
+                change("drag and drop hint", quiz -> quiz.getQuizQuestions().get(1).setHint("a".repeat(256))),
+                change("drag and drop explanation", quiz -> quiz.getQuizQuestions().get(1).setExplanation("a".repeat(2001))),
+                change("short answer title", quiz -> shortAnswerQuestion(quiz).setTitle("a".repeat(256))),
+                change("short answer text", quiz -> shortAnswerQuestion(quiz).setText("a".repeat(5001))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("tooLongTexts")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testReEvaluateWithTooLongCategory_keepsAnswersAndResults() throws Exception {
+    void testReEvaluateWithTooLongText_keepsAnswersAndResults(Consumer<QuizExercise> change) throws Exception {
         QuizExercise quizExercise = createEndedQuizWithResult(42D);
-        quizExercise.setQuizQuestions(new ArrayList<>(quizExercise.getQuizQuestions().subList(1, 3)));
-        quizExercise.setCategories(Set.of("a".repeat(256)));
+        change.accept(quizExercise);
+        // Deleting an answer option requires a recalculation, which would replace the score and the answer.
+        ((MultipleChoiceQuestion) quizExercise.getQuizQuestions().getFirst()).getAnswerOptions().removeFirst();
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), BAD_REQUEST);
 

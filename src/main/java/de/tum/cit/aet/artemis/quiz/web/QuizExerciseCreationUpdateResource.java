@@ -250,9 +250,7 @@ public class QuizExerciseCreationUpdateResource {
         exerciseService.logUpdate(quizExercise, quizExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
         quizExercise.validateScoreSettings();
-        if (reEvaluateDTO.categories() != null && quizExercise.isCourseExercise()) {
-            exerciseVersionService.createExerciseVersion(quizExercise, user);
-        }
+        exerciseVersionService.createExerciseVersion(quizExercise, user);
         return QuizExerciseDetailsDTO.of(quizExercise);
     }
 }
