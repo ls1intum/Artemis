@@ -1,7 +1,7 @@
 /* ── Iris inline answer card ───────────────────────────────────────────────── */
 .iris-inline-answer {
     position: relative;
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
     background: color-mix(in srgb, var(--primary) 4.5%, transparent);
 
@@ -63,7 +63,7 @@
 
     /* Transparent while the card is a strip: a divider under a collapsed body is a line to nowhere. */
     border-bottom: 1px solid transparent;
-    border-radius: 0.75rem 0.75rem 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
 
     /*
      * Generous bound for a single row of logo + label + badge + status text — not measured, just large
@@ -391,7 +391,7 @@
     display: inline-block;
     padding: 0 0.3rem;
     margin-left: 0.15rem;
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.66rem;
     font-weight: 700;
@@ -417,7 +417,7 @@
 
 :host ::ng-deep .iris-attr-lit {
     background: color-mix(in srgb, var(--primary) 8%, transparent);
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
@@ -430,7 +430,7 @@
     max-width: 18rem;
     padding: 0.3rem 0.6rem;
     border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     background: var(--body-bg);
     box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow-color) 12%, transparent);
     font-size: var(--text-xs);

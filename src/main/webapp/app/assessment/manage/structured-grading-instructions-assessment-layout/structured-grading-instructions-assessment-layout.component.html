@@ -32,7 +32,7 @@
             <div class="flex flex-col gap-2">
                 @for (instruction of criterion.instructions; track instruction; let instructionIndex = $index) {
                     <div
-                        class="flex flex-col gap-2 rounded-xl border border-(--border-color) p-3"
+                        class="flex flex-col gap-2 rounded border border-(--border-color) p-3"
                         [class.sgi-item--armed]="allowArming() && selectionService.isArmed(instruction)"
                         [draggable]="isDraggable(instruction)"
                         (dragstart)="drag($event, instruction)"

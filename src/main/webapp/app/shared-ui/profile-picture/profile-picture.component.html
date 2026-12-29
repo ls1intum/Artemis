@@ -1,9 +1,9 @@
-<div [ngClass]="isBoxShadow() ? 'is-box-shadow' : ''" class="profile-picture-wrap rounded-lg" [style.width]="imageSize()" [style.height]="imageSize()">
+<div [ngClass]="isBoxShadow() ? 'is-box-shadow' : ''" class="profile-picture-wrap rounded" [style.width]="imageSize()" [style.height]="imageSize()">
     @if (imageUrl() === undefined) {
         <!-- eslint-disable localRules/enforce-text-and-button-sizes -- The letters fill the picture. -->
         <strong
             [id]="defaultPictureId()"
-            class="profile-picture rounded-lg"
+            class="profile-picture rounded"
             [style.background-color]="isGray() ? undefined : profilePictureBackgroundColor()"
             [style.font-size]="fontSize()"
             [ngClass]="defaultPictureClass() + (isGray() ? ' is-grayscale' : '')"
@@ -14,7 +14,7 @@
         <img
             [id]="imageId()"
             [alt]="authorName()"
-            class="profile-picture rounded-lg"
+            class="profile-picture rounded"
             [ngSrc]="imageUrl()!"
             fill
             [style.background-color]="imageBackgroundColor() ?? profilePictureBackgroundColor()"
@@ -22,7 +22,7 @@
         />
     }
     @if (isEditable()) {
-        <a class="edit-profile-picture-overlay rounded-lg flex items-center justify-center" [routerLink]="['/user-settings']" routerLinkActive="active">
+        <a class="edit-profile-picture-overlay rounded flex items-center justify-center" [routerLink]="['/user-settings']" routerLinkActive="active">
             <fa-icon class="text-white" [icon]="faCog" />
         </a>
     }

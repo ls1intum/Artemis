@@ -43,7 +43,7 @@
     min-height: 12rem;
     padding: 1rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 0.375rem;
+    border-radius: var(--radius);
 }
 
 .frame .detail-panels .detail-panel h3 {
@@ -206,7 +206,7 @@
 .frame .change-indicator {
     width: 0.5rem;
     height: 0.5rem;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     background-color: var(--tumaet-ui-state-warning);
 }
 

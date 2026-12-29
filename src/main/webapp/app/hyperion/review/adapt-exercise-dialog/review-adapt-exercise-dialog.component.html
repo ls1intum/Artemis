@@ -7,7 +7,7 @@
     <!-- Why the run cannot start, at the top so it is read before anything is typed; the dialog still opens so a draft is never lost. -->
     @if (blockedReason() || submissionError()) {
         <div
-            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-4 py-2"
+            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded border px-4 py-2"
             [class]="submissionError() ? 'border-state-danger/40 bg-state-danger/10' : 'border-state-warning/40 bg-state-warning/10'"
             data-testid="adapt-run-notice"
         >
@@ -130,7 +130,7 @@
                     <ul class="m-0 flex list-none flex-col gap-1.5 ps-0">
                         @for (row of group.rows; track row.key) {
                             @let finding = row.finding;
-                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
+                            <li class="flex min-w-0 items-start gap-4 rounded border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
                                 @if (finding.threadId !== undefined) {
                                     <tumaet-ui-checkbox
                                         [inputId]="'adapt-feedback-' + finding.threadId"
@@ -205,7 +205,7 @@
         </div>
     } @else {
         <p
-            class="m-0 rounded-md border border-(--border-color) px-4 py-2 text-sm text-muted-color"
+            class="m-0 rounded border border-(--border-color) px-4 py-2 text-sm text-muted-color"
             id="adaptExerciseFreeHelp"
             data-testid="adapt-no-comments"
             jhiTranslate="artemisApp.review.adaptExercise.freeHelp"

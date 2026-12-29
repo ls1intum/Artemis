@@ -33,7 +33,7 @@
     font-size: var(--text-sm);
     border: 1px solid var(--border-color);
     border-left: 3px solid transparent;
-    border-radius: 0.375rem;
+    border-radius: var(--radius);
     transition: background-color 0.15s ease-in-out;
 }
 

@@ -1,5 +1,5 @@
 <section
-    class="h-full min-w-0 rounded-xl border border-(--border-color) bg-(--tumaet-ui-content-background) p-3 sm:p-5"
+    class="h-full min-w-0 rounded border border-(--border-color) bg-(--tumaet-ui-content-background) p-3 sm:p-5"
     aria-labelledby="statistics-performance-title"
     data-testid="statistics-performance"
 >
@@ -43,12 +43,12 @@
         @if (hasScores() || hasComparison()) {
             <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                 <span class="inline-flex items-center gap-2">
-                    <span class="size-2.5 shrink-0 rounded-sm bg-(--tumaet-ui-primary-color)" aria-hidden="true"></span>
+                    <span class="size-2.5 shrink-0 rounded bg-(--tumaet-ui-primary-color)" aria-hidden="true"></span>
                     <span jhiTranslate="artemisApp.exercise-scores-chart.yourScoreLabel"></span>
                 </span>
                 @if (hasComparison()) {
                     <span class="inline-flex items-center gap-2">
-                        <span class="size-2.5 shrink-0 rounded-sm bg-(--tumaet-ui-muted-color)" aria-hidden="true"></span>
+                        <span class="size-2.5 shrink-0 rounded bg-(--tumaet-ui-muted-color)" aria-hidden="true"></span>
                         <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.similarStudents"></span>
                     </span>
                 }
@@ -70,16 +70,16 @@
                         <time class="text-xs text-muted-color" [attr.datetime]="exercise.deadline">{{ exercise.deadline | artemisDate: 'long-date' }}</time>
                     </div>
                     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-right text-sm tabular-nums">
-                        <div class="h-2 overflow-hidden rounded-sm bg-surface-raised" aria-hidden="true">
-                            <div class="h-full rounded-sm bg-(--tumaet-ui-primary-color)" [style.width.%]="((exercise.ownScore ?? 0) * 100) / maximum()"></div>
+                        <div class="h-2 overflow-hidden rounded bg-surface-raised" aria-hidden="true">
+                            <div class="h-full rounded bg-(--tumaet-ui-primary-color)" [style.width.%]="((exercise.ownScore ?? 0) * 100) / maximum()"></div>
                         </div>
                         <span data-testid="performance-own">
                             <span class="sr-only" jhiTranslate="artemisApp.exercise-scores-chart.yourScoreLabel"></span>
                             {{ exercise.ownScore !== undefined ? exercise.ownScore + '%' : '—' }}
                         </span>
                         @if (hasComparison()) {
-                            <div class="h-2 overflow-hidden rounded-sm bg-surface-raised" aria-hidden="true">
-                                <div class="h-full rounded-sm bg-(--tumaet-ui-muted-color)" [style.width.%]="((exercise.peerAverage ?? 0) * 100) / maximum()"></div>
+                            <div class="h-2 overflow-hidden rounded bg-surface-raised" aria-hidden="true">
+                                <div class="h-full rounded bg-(--tumaet-ui-muted-color)" [style.width.%]="((exercise.peerAverage ?? 0) * 100) / maximum()"></div>
                             </div>
                             <span class="text-muted-color" data-testid="performance-peer">
                                 <span class="sr-only" jhiTranslate="artemisApp.courseOverview.statistics.redesign.similarStudents"></span>

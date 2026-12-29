@@ -80,7 +80,7 @@
     left: 0;
     width: 100% !important;
     height: 100% !important;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     box-shadow: 0 0 0.625rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
     background: var(--media-bg);
 }

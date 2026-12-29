@@ -1,7 +1,7 @@
 /* Chat bubble shared between the user and Iris example messages. */
 .iris-message-iris .bubble,
 .iris-message-user .bubble {
-    border-radius: 1rem;
+    border-radius: var(--radius);
     color: var(--body-color);
     padding: 0.5rem 0.75rem;
     font-size: var(--text-sm);
@@ -42,7 +42,7 @@
     top: 50%;
     left: 0;
     height: 6px;
-    border-radius: 999px;
+    border-radius: 9999px;
     transform: translateY(-50%);
     pointer-events: none;
 }
@@ -233,7 +233,7 @@
 
 .iris-example-conversation {
     background: var(--raised-bg);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     padding: 1rem;
     margin-top: 1rem;
 }
@@ -261,7 +261,7 @@
 
 .iris-message-user .bubble {
     background: var(--primary-bg);
-    border-bottom-right-radius: 0.25rem;
+    border-bottom-right-radius: var(--radius);
     max-width: 55%;
 }
 
@@ -277,7 +277,7 @@
 
 .iris-message-iris .bubble {
     background: var(--module-bg);
-    border-bottom-left-radius: 0.25rem;
+    border-bottom-left-radius: var(--radius);
     max-width: 55%;
 
     /* Soft drop shadow to lift the bubble off the conversation background */
@@ -295,5 +295,5 @@
     background: var(--primary-bg);
     color: var(--body-color);
     padding: 0.1em 0.35em;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }

@@ -52,14 +52,14 @@
                     <h2 id="stylesheet-usage-heading" class="mt-0 mb-2 text-sm font-semibold">{{ 'artemisApp.exerciseStatementStylesheet.usageTitle' | artemisTranslate }}</h2>
                     <p class="mb-2 text-sm text-muted-color" jhiTranslate="artemisApp.exerciseStatementStylesheet.usageDescription"></p>
                     <pre
-                        class="m-0 whitespace-pre-wrap rounded-md border border-(--border-color) p-3 text-sm"
+                        class="m-0 whitespace-pre-wrap rounded border border-(--border-color) p-3 text-sm"
                     ><code data-testid="stylesheet-usage-example">&lt;div class="exercise-hint"&gt;
   <span jhiTranslate="artemisApp.exerciseStatementStylesheet.sampleHint"></span>
 &lt;/div&gt;</code></pre>
                 </section>
                 <section aria-labelledby="stylesheet-preview-heading">
                     <h2 id="stylesheet-preview-heading" class="mt-0 mb-2 text-sm font-semibold">{{ 'artemisApp.exerciseStatementStylesheet.preview' | artemisTranslate }}</h2>
-                    <div class="rounded-md border border-(--border-color) p-4">
+                    <div class="rounded border border-(--border-color) p-4">
                         <jhi-exercise-statement-stylesheet-preview data-testid="stylesheet-preview" [preview]="preview()" />
                     </div>
                 </section>

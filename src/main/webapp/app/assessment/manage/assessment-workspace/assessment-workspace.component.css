@@ -28,7 +28,7 @@
     flex-direction: column;
     overflow: hidden;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
     background: var(--tumaet-ui-content-background);
 }
 

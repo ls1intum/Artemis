@@ -9,7 +9,7 @@ jhi-quiz-question-list-edit {
     box-sizing: border-box;
     height: var(--title-bar-content-height);
     padding: 0 0.7rem;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
     border: 1px solid;
     font-size: var(--text-sm);
     font-weight: 500;
@@ -61,7 +61,7 @@ button.global-refinement-fab {
     align-items: center;
     background: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: 2rem;
+    border-radius: 9999px;
     box-shadow:
         0 4px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
         0 1px 6px color-mix(in srgb, var(--shadow-color) 20%, transparent);

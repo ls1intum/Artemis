@@ -1,5 +1,5 @@
 .course-notification {
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     background-color: var(--module-bg);
     display: inline-block;
 }
@@ -10,7 +10,7 @@
     justify-content: space-around;
     padding: 1rem 1.2rem;
     position: relative;
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     height: 6.5rem;
     width: 20rem;
     background-color: var(--module-bg);
@@ -87,7 +87,7 @@
 
 .course-notification-icon {
     background-color: var(--navbar-bg);
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     width: 2.5rem;
     height: 2.5rem;
     color: var(--text-on-dark);
@@ -155,7 +155,7 @@
     animation-name: shrink;
     animation-timing-function: linear;
     animation-fill-mode: forwards;
-    border-bottom-left-radius: 0.2rem;
+    border-bottom-left-radius: var(--radius);
 }
 
 @keyframes shrink {

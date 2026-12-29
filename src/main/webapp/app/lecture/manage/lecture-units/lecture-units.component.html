@@ -16,7 +16,7 @@
         <h4 id="lecture-add-content-title" class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.addContent.title"></h4>
         <jhi-unit-creation-card [emitEvents]="true" (onUnitCreationCardClicked)="onCreateLectureUnit($event)" />
         @if (!isEditingLectureUnit() && isAnyUnitFormOpen()) {
-            <div #editFormContainer class="lecture-unit-form flex scroll-mt-4 flex-col gap-3.5 rounded-lg p-3.5 sm:p-6" data-testid="lecture-unit-create-form">
+            <div #editFormContainer class="lecture-unit-form flex scroll-mt-4 flex-col gap-3.5 rounded p-3.5 sm:p-6" data-testid="lecture-unit-create-form">
                 <h5 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.newLectureUnit"></h5>
                 <ng-container [ngTemplateOutlet]="unitForms" />
             </div>

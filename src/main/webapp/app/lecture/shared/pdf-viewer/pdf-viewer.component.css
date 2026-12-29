@@ -35,7 +35,7 @@
 
 .pdf-viewer-surface--embedded {
     border: 1px solid var(--border-color);
-    border-radius: 0.15rem;
+    border-radius: var(--radius);
     height: 100%;
     aspect-ratio: 2 / 1;
 }
@@ -66,7 +66,7 @@
     /* One level above the dimming overlay (z-index of 1031, see above) */
     z-index: 1032;
     border: 1px solid var(--border-color);
-    border-radius: 0.4rem;
+    border-radius: var(--radius);
     box-shadow: 0 0.75rem 2.5rem color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
@@ -159,7 +159,7 @@
     min-height: var(--toolbar-control-height) !important;
     height: var(--toolbar-control-height) !important;
     border: 1px solid var(--toolbar-input-border-color) !important;
-    border-radius: 0.25rem !important;
+    border-radius: var(--radius) !important;
     background-color: var(--toolbar-surface-color) !important;
     color: var(--toolbar-text-color) !important;
     font-size: var(--text-xs) !important;

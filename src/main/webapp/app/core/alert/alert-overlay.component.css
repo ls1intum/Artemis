@@ -137,7 +137,7 @@
     position: relative;
     border: 1px solid;
     padding: 15px 20px;
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     flex: 0 auto;
     display: flex;
@@ -175,7 +175,7 @@
     bottom: 0;
     left: 0;
     height: 4px;
-    border-radius: 0 3px 3px;
+    border-radius: 0 var(--radius) var(--radius);
     animation: scale-down cubic-bezier(0.79, 0.98, 0.79, 0.98);
 }
 
@@ -241,7 +241,7 @@
 
 :host .dismiss-all button {
     pointer-events: all;
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     width: 100%;
 }

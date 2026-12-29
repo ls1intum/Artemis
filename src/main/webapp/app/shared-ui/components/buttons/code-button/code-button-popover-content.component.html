@@ -29,7 +29,7 @@
             <div class="flex min-w-0 flex-1">
                 <button
                     type="button"
-                    class="flex items-center gap-2 rounded-s-sm rounded-e-none border border-(--border-color)! border-(--primary)! bg-(--primary) px-2.5 text-(--tumaet-ui-primary-contrast-color)"
+                    class="flex items-center gap-2 rounded-s rounded-e-none border border-(--border-color)! border-(--primary)! bg-(--primary) px-2.5 text-(--tumaet-ui-primary-contrast-color)"
                     data-button-size-reason="As high as the address beside it"
                     [tumAetUiMenuTrigger]="authenticationMenu"
                     data-testid="authentication-method-menu-trigger"
@@ -38,13 +38,13 @@
                     <fa-icon [icon]="faCaretDown" size="xs" aria-hidden="true" />
                 </button>
 
-                <div class="min-w-0 flex-1 rounded-e-sm border-y border-e px-4 py-2">
+                <div class="min-w-0 flex-1 rounded-e border-y border-e px-4 py-2">
                     <code class="block truncate" data-testid="clone-url">{{ repositoryDisplayUrl() }}</code>
                 </div>
             </div>
 
             <a
-                class="flex items-center justify-center rounded-sm text-color"
+                class="flex items-center justify-center rounded text-color"
                 [routerLink]="repositoryViewLink()"
                 data-testid="open-repository-button"
                 target="_blank"
@@ -79,7 +79,7 @@
         @if (showAlternatives()) {
             @if (currentIdeLinkData) {
                 <a
-                    class="flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
+                    class="flex w-full items-center gap-2 rounded border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
                     target="hidden-iframe"
                     [href]="currentIdeLinkData.url"
                 >
@@ -95,7 +95,7 @@
             }
             @if (currentTheiaLinkData) {
                 <a
-                    class="flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
+                    class="flex w-full items-center gap-2 rounded border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
                     (click)="startOnlineIDE(currentTheiaLinkData)"
                     #onlineIdeLink
                     role="button"
@@ -110,7 +110,7 @@
             }
             @if (currentSourceTreeUrl) {
                 <a
-                    class="flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
+                    class="flex w-full items-center gap-2 rounded border-0 bg-transparent px-3 py-2 text-color no-underline! hover:bg-(--tumaet-ui-hover-background) hover:text-(--tumaet-ui-accent-color)"
                     target="hidden-iframe"
                     [href]="currentSourceTreeUrl"
                 >

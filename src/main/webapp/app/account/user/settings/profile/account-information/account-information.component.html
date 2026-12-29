@@ -96,7 +96,7 @@
                 (change)="setUserImage($event)"
             />
             <div class="flex size-48 shrink-0 items-center justify-center md:h-0 md:min-h-full md:w-auto md:aspect-square" style="contain: size">
-                <div class="relative size-full overflow-hidden rounded-lg" style="background-color: var(--tumaet-ui-table-striped-background)">
+                <div class="relative size-full overflow-hidden rounded" style="background-color: var(--tumaet-ui-table-striped-background)">
                     @if (user.imageUrl && !imageLoadFailed()) {
                         <jhi-image
                             class="block size-full [&>img]:size-full [&>img]:object-cover"

@@ -51,7 +51,7 @@
 
 .markdown-block {
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 0.65rem;
     background: var(--tumaet-ui-control-background);
 }
@@ -70,7 +70,7 @@
 
 .metadata-section--problem {
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 0.75rem;
     background: var(--tumaet-ui-control-background);
 }

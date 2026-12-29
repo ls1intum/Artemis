@@ -16,7 +16,7 @@
     white-space: nowrap;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--tok-accent) 28%, transparent);
-    border-radius: 0.45rem;
+    border-radius: var(--radius);
     font-size: var(--text-sm);
     line-height: 1.2;
     background: transparent;
@@ -170,7 +170,7 @@
     flex-shrink: 0;
     padding: 0.3rem 0.6rem;
     border: 1px dashed var(--border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     background: transparent;
     color: var(--text-body-secondary);
     font-size: var(--text-sm);
@@ -196,7 +196,7 @@
 .filter-trigger-kbd {
     padding: 0.05rem 0.35rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.3rem;
+    border-radius: var(--radius);
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 0.72rem;
 }

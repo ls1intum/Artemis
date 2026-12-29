@@ -18,7 +18,7 @@
         <!-- One button folds and unfolds the question, so keyboard focus stays on it; while folded, it is the whole title line. -->
         <button
             type="button"
-            class="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
             [class]="view.collapsed ? 'grow basis-full sm:basis-48' : ''"
             [attr.aria-expanded]="!view.collapsed"
             [attr.aria-controls]="view.collapsed ? null : bodyId"

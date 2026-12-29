@@ -59,7 +59,7 @@
                 </div>
             }
             @if (submittedFileName() && submittedFileUrl()) {
-                <div class="mt-3 rounded-lg border border-(--border-color) p-3" data-testid="file-upload-confirmation">
+                <div class="mt-3 rounded border border-(--border-color) p-3" data-testid="file-upload-confirmation">
                     @if (isImage()) {
                         <img
                             [src]="previewUrl()"

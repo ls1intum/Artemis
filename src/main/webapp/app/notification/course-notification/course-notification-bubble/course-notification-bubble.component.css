@@ -1,7 +1,7 @@
 .course-notification-bubble-indicator {
     color: var(--text-on-dark);
     background-color: var(--primary);
-    border-radius: 999px;
+    border-radius: 9999px;
     min-width: 1.5rem;
     height: 1.5rem;
     padding-inline: 0.25rem;

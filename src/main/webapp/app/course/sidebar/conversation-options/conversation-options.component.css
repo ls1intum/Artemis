@@ -2,7 +2,7 @@
 .option-buttons .sidebar-button {
     display: inline-block;
     border: 0;
-    border-radius: 0.15rem;
+    border-radius: var(--radius);
     background-color: transparent;
     color: var(--text-body-secondary);
     font: inherit;

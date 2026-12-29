@@ -93,7 +93,7 @@
 
 .metadata-subsection--collapsible {
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 0.55rem 0.65rem;
     background: var(--raised-bg);
 }
@@ -115,7 +115,7 @@
 .markdown-block,
 .json-block {
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 0.65rem;
     background: var(--raised-bg);
 }

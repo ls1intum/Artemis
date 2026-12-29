@@ -15,7 +15,7 @@
 
     <!-- Error Banner -->
     @if (errorMessage()) {
-        <div class="mb-4 p-3 rounded-lg border border-state-danger text-state-danger bg-surface-sunken flex items-center justify-between">
+        <div class="mb-4 p-3 rounded border border-state-danger text-state-danger bg-surface-sunken flex items-center justify-between">
             <span>{{ errorMessage() }}</span>
             <button type="button" class="border-0 bg-transparent text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
         </div>
@@ -31,9 +31,9 @@
         <!-- 1. OVERVIEW / DASHBOARD STATE -->
         @case ('OVERVIEW') {
             <!-- Minimalist Action Card -->
-            <div class="bg-surface-raised border border-border rounded-xl p-6 shadow-sm mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="bg-surface-raised border border-border rounded p-6 shadow-sm mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <fa-icon [icon]="faListCheck" class="text-lg" />
                     </div>
                     <div>
@@ -61,7 +61,7 @@
             </div>
 
             <!-- Past Sessions Section -->
-            <div class="bg-surface-raised border border-border rounded-xl p-6 shadow-sm">
+            <div class="bg-surface-raised border border-border rounded p-6 shadow-sm">
                 <h3 class="text-sm font-bold text-color mb-4 flex items-center gap-2">
                     <fa-icon [icon]="faHistory" class="text-muted-color" />
                     Past Quizzes
@@ -77,7 +77,7 @@
                         {{ 'artemisApp.courseOverview.practiceQuiz.historyUnavailable' | artemisTranslate }}
                     </output>
                 } @else if (pastSessions()?.length === 0) {
-                    <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-border">
+                    <div class="text-center py-8 bg-surface-sunken rounded border border-dashed border-border">
                         <p class="text-muted-color text-sm mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.noPastQuizzes"></p>
                     </div>
                 } @else {

@@ -2,7 +2,7 @@
     display: inline-flex;
     flex-direction: column;
     border: 1px solid var(--tumaet-ui-control-border-color);
-    border-radius: 3px;
+    border-radius: var(--radius);
 }
 
 .panel-wrapper .panel-header {

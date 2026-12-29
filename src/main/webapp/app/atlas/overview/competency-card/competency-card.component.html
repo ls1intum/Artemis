@@ -1,11 +1,11 @@
 <div
     [id]="'competency-card-' + competency()?.id"
-    class="relative -mx-2 my-2 flex cursor-pointer flex-wrap items-center justify-between rounded-lg border border-(--border-color) bg-(--module-bg) px-4 py-2 hover:bg-(--raised-bg)"
+    class="relative -mx-2 my-2 flex cursor-pointer flex-wrap items-center justify-between rounded border border-(--border-color) bg-(--module-bg) px-4 py-2 hover:bg-(--raised-bg)"
     [class]="isMastered ? 'text-(--text-body-secondary)' : ''"
 >
     @if (courseId() && !isPrerequisite() && competency()?.id) {
         <a
-            class="absolute inset-0 z-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="absolute inset-0 z-1 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
             [attr.aria-label]="competency()?.title"
             [routerLink]="['/courses', courseId(), 'competencies', competency()?.id!]"
         ></a>

@@ -72,6 +72,10 @@
     --tumaet-ui-font-size-xl: var(--text-lg);
     --tumaet-ui-line-height-base: var(--text-sm--line-height);
     --tumaet-ui-line-height-xl: var(--text-lg--line-height);
+    --tumaet-ui-radius-sm: var(--radius);
+    --tumaet-ui-radius-md: var(--radius);
+    --tumaet-ui-radius-xl: var(--radius);
+    --tumaet-ui-radius-2xl: var(--radius);
     --tumaet-ui-primary-color: var(--primary);
     --tumaet-ui-primary-contrast-color: var(--text-on-dark);
 
@@ -205,11 +209,16 @@
 }
 
 /*
- * The radius of `rounded` and the three shadows the application uses have the values Artemis has always rendered,
- * not Tailwind's defaults.
+ * Every corner of the application has this radius: `rounded`, `rounded-t` and so on in a template, `var(--radius)` in a stylesheet.
+ * The other radii of Tailwind are removed, so a class such as `rounded-lg` has no effect. `static` keeps the variable for the stylesheets.
  */
+@theme static {
+    --radius-*: initial;
+    --radius: 0.25rem;
+}
+
+/* The three shadows the application uses have the values Artemis has always rendered, not Tailwind's defaults. */
 @theme {
-    --radius: 0.15rem;
     --shadow-sm: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 7.5%, transparent);
     --shadow: 0 0.5rem 1rem color-mix(in srgb, var(--shadow-color) 15%, transparent);
     --shadow-lg: 0 1rem 3rem color-mix(in srgb, var(--shadow-color) 17.5%, transparent);

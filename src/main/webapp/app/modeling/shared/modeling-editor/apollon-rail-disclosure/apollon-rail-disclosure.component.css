@@ -71,7 +71,7 @@
     flex-direction: column;
     overflow: visible;
     pointer-events: auto;
-    border-radius: var(--apollon-chrome-radius-lg) 0 var(--apollon-chrome-radius-lg) var(--apollon-chrome-radius-lg);
+    border-radius: var(--radius) 0 var(--radius) var(--radius);
     background-color: var(--apollon-chrome-glass-solid);
     box-shadow: var(--apollon-chrome-shadow-floating), var(--apollon-chrome-inset-hairline);
 }
@@ -107,7 +107,7 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    border-radius: var(--apollon-radius-sm);
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--apollon-chrome-text) 44%, transparent);
     content: '';
     opacity: 0.65;

@@ -237,7 +237,7 @@ Details: the _Exercise update forms_ subsection of
 
 ## Styling
 
-### Colours, text sizes and buttons
+### Colours, text sizes, buttons and corners
 
 These are the same on every page, and CI fails on everything else. The colours with their meaning, a list of replacements and the
 exceptions are in [Client Colors and Sizes](../../documentation/docs/developer/guidelines/client-colors-and-sizes.mdx). Read it before you
@@ -248,14 +248,15 @@ style something.
 | Colour | `text-muted-color`, `text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`; in a stylesheet `var(--danger)`; a lighter variant with `color-mix()` | `#fff`, `rgb()`, `white`, `text-red-500`, `bg-white`, `text-(--danger)`, `--p-*`, `--bs-*`, names of other libraries such as `bg-muted` or `text-foreground`, a new variable with a colour |
 | Text | Nothing: text has 14px, `h1` to `h3` have 18px, `h4` to `h6` 14px semibold. `text-xs` (12px) for secondary details; in a stylesheet `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
 | Button | `<button tumAetUiButton severity="…">`, 32px high everywhere; `variant` for less emphasis; `size-8 p-0!` for a button with only an icon | `h-10`, `py-1`, `text-xs` or `size="small"` on a button; a `<button>` with its own border or background; a link with `bg-primary` |
+| Corner | `rounded` (4px), `rounded-t`; in a stylesheet `var(--radius)`; `rounded-full` only for a circle or a pill of one line | `rounded-lg`, `rounded-[8px]`, `border-radius: 8px`, a new variable with a radius |
 | Icon | `<fa-icon size="2x">` | `class="text-2xl"` |
 
 - Choose a colour by its meaning and not by its look. The checks do not notice a wrong meaning.
 - A `<button>` that looks like a link or a row of a list has the classes `border-0 bg-transparent`. A button that is lower on purpose, such as
   a link inside a sentence, needs `min-height: 0` in the stylesheet and a `data-button-size-reason` in the template.
 - An element with a rendered document has the class `markdown-preview`.
-- Do not add an exception (`data-button-size-reason`, a disable comment, an entry in `central-colors.spec.mjs`) to make a check pass. It is only
-  for something that is not a usual text or button. If a design needs another colour or size, stop and ask.
+- Do not add an exception (`data-button-size-reason`, a disable comment, an entry in `central-colors.spec.mjs` or `corner-radius.spec.mjs`) to make a check pass. It is only
+  for something that is not a usual text or button. If a design needs another colour, size or corner, stop and ask.
 - Check with `pnpm run lint`, `pnpm run stylelint` and `pnpm run test:rules`. For one file, use `pnpm exec eslint <file>` or
   `pnpm exec stylelint <file>`.
 

@@ -52,7 +52,7 @@
         @if (isFailed()) {
             <p class="mb-2">{{ 'artemisApp.deletionProgress.failedHint' | artemisTranslate }}</p>
             @if (progress()!.errorMessage; as error) {
-                <p class="mb-0 rounded-md border border-(--border-color) p-4 text-state-danger" data-testid="entity-deletion-error">{{ error }}</p>
+                <p class="mb-0 rounded border border-(--border-color) p-4 text-state-danger" data-testid="entity-deletion-error">{{ error }}</p>
             }
         }
         <div class="mt-6 flex justify-end">

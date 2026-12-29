@@ -4,7 +4,7 @@
     padding: 0.1rem 0.75rem 0.5rem;
     background-color: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 .monaco-review-comment-title {
@@ -18,7 +18,7 @@
     resize: vertical;
     padding: 0.5rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     font-family: inherit;
 }
 

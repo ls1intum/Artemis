@@ -69,7 +69,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0.2rem;
+    border-radius: var(--radius);
 }
 
 .search-filter {

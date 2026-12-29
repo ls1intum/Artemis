@@ -1,7 +1,7 @@
 .text-with-feedback {
     text-decoration-line: underline;
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius);
 }
 
 .text-with-feedback.positive-feedback {

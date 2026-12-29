@@ -1,6 +1,6 @@
 <tumaet-ui-dialog [(visible)]="visible" [header]="'artemisApp.lecture.pdfUpload.dialogTitle' | artemisTranslate" size="medium">
     <div class="flex flex-col gap-6" data-testid="pdf-upload-target-dialog">
-        <div class="pdf-upload-summary flex flex-col gap-2 rounded-lg p-3.5">
+        <div class="pdf-upload-summary flex flex-col gap-2 rounded p-3.5">
             <span class="flex items-center gap-2 font-medium">
                 <fa-icon [icon]="faFilePdf" class="text-state-danger" />
                 {{ 'artemisApp.lecture.pdfUpload.filesSelected' | artemisTranslate: { count: uploadedFiles().length } }}
@@ -13,7 +13,7 @@
         </div>
 
         <div class="flex flex-col gap-3.5" role="radiogroup" [attr.aria-label]="'artemisApp.lecture.pdfUpload.dialogTitle' | artemisTranslate">
-            <div class="pdf-upload-target flex flex-col gap-3.5 rounded-lg p-6" [class.pdf-upload-target-selected]="targetType() === 'new'">
+            <div class="pdf-upload-target flex flex-col gap-3.5 rounded p-6" [class.pdf-upload-target-selected]="targetType() === 'new'">
                 <div class="flex items-center gap-3.5">
                     <tumaet-ui-radio-button inputId="targetNew" name="targetType" value="new" [ngModel]="targetType()" (ngModelChange)="onTargetTypeChange($event)" />
                     <label for="targetNew" class="m-0 cursor-pointer items-center gap-2 font-medium">
@@ -39,7 +39,7 @@
             </div>
 
             @if (lectures().length > 0) {
-                <div class="pdf-upload-target flex flex-col gap-3.5 rounded-lg p-6" [class.pdf-upload-target-selected]="targetType() === 'existing'">
+                <div class="pdf-upload-target flex flex-col gap-3.5 rounded p-6" [class.pdf-upload-target-selected]="targetType() === 'existing'">
                     <div class="flex items-center gap-3.5">
                         <tumaet-ui-radio-button inputId="targetExisting" name="targetType" value="existing" [ngModel]="targetType()" (ngModelChange)="onTargetTypeChange($event)" />
                         <label for="targetExisting" class="m-0 cursor-pointer items-center gap-2 font-medium">

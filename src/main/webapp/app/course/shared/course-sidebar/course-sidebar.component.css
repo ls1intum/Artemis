@@ -175,7 +175,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     padding: 0;
     background-color: var(--module-bg);
     border-color: var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     box-shadow: none;
 }
 

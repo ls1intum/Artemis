@@ -33,7 +33,7 @@
         }
         @if (!assignedPackages().length) {
             <p
-                class="m-0 rounded-md border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color"
+                class="m-0 rounded border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color"
                 [jhiTranslate]="prefix + 'noTests'"
                 data-testid="sandbox-test-cases-empty"
             ></p>
@@ -98,7 +98,7 @@
             </span>
         </div>
         @if (!declaredClasses().length) {
-            <p class="m-0 rounded-md border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color" [jhiTranslate]="prefix + 'noClasses'"></p>
+            <p class="m-0 rounded border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color" [jhiTranslate]="prefix + 'noClasses'"></p>
         } @else {
             <ul class="sp-l1" [attr.aria-label]="prefix + 'declaredIn' | artemisTranslate: { policy: policy().name }">
                 @for (group of declaredPackages(); track group.packageName) {

@@ -1,6 +1,6 @@
 .iris-tour-stepper__indicator {
     height: 8px;
-    border-radius: 16px;
+    border-radius: 9999px;
     background: var(--border-color);
     transition:
         width 0.3s ease,

@@ -17,7 +17,7 @@
     color: var(--text-on-dark);
     flex-direction: column;
     justify-content: center;
-    border-radius: 0.25rem 0.25rem 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .course-info-bar .text-muted-color {
@@ -72,7 +72,6 @@
     width: 5px;
     height: 12px;
     border-inline: 2px solid var(--body-color);
-    border-radius: 1px;
 }
 
 .panel-divider-x:hover::after,
@@ -165,14 +164,14 @@
     padding: 0;
 
     /* The sections that are cut off where the content scrolls have the same corners there. */
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 /* A panel between the sections that has no title of its own, such as a message. It looks like a section (`jhi-form-section`). */
 .form-page-panel {
     padding: 20px;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 /* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
@@ -210,7 +209,7 @@ jhi-form-fold + jhi-form-fold {
 }
 
 .form-page jhi-competency-selection .rounded {
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 /* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the style of the text, as do the labels inside the editors. */
@@ -353,7 +352,7 @@ jhi-form-fold + jhi-form-fold {
 
 /* Below a form with sections the bar is a panel of its own, one divider apart, so it needs no line on top. */
 .page-scroll-layout:has(.form-page) .page-bottom-bar {
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
     box-shadow: none;
 }
 
@@ -517,7 +516,7 @@ jhi-form-fold + jhi-form-fold {
     margin-bottom: var(--spacing-divider);
     padding: var(--title-bar-padding-block) 1rem;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .standalone-page__title {

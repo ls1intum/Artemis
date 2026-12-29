@@ -19,7 +19,7 @@
 
     <div class="conflict-list flex flex-col gap-3">
         @for (conflict of conflicts(); track conflict.field) {
-            <div class="conflict-item border border-(--border-color) rounded-lg p-3">
+            <div class="conflict-item border border-(--border-color) rounded p-3">
                 <div class="conflict-header mb-2">
                     <span class="font-semibold" [jhiTranslate]="conflict.labelKey"></span>
                 </div>
@@ -28,7 +28,7 @@
                     <div class="grid grid-cols-12 gap-3">
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': !decisions()[conflict.field] }"
                                 [attr.aria-pressed]="!decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, false)"
@@ -50,7 +50,7 @@
                         </div>
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': decisions()[conflict.field] }"
                                 [attr.aria-pressed]="decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, true)"
@@ -75,7 +75,7 @@
                     <div class="grid grid-cols-12 gap-3">
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': !decisions()[conflict.field] }"
                                 [attr.aria-pressed]="!decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, false)"
@@ -96,7 +96,7 @@
                         </div>
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': decisions()[conflict.field] }"
                                 [attr.aria-pressed]="decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, true)"
@@ -120,7 +120,7 @@
                     <div class="grid grid-cols-12 gap-3">
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': !decisions()[conflict.field] }"
                                 [attr.aria-pressed]="!decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, false)"
@@ -134,7 +134,7 @@
                                 <div class="text-sm text-muted-color mb-1" jhiTranslate="artemisApp.exercise.metadataSync.yourValue"></div>
                                 <div class="flex flex-col gap-2">
                                     @for (entry of toCompetencyDisplay(conflict.currentValue); track entry.title) {
-                                        <div class="flex justify-between gap-2 px-2 py-1 rounded-lg bg-surface-raised text-sm">
+                                        <div class="flex justify-between gap-2 px-2 py-1 rounded bg-surface-raised text-sm">
                                             <span class="font-semibold">{{ entry.title }}</span>
                                             <span>{{ formatValue(entry.weight) }}</span>
                                         </div>
@@ -144,7 +144,7 @@
                         </div>
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': decisions()[conflict.field] }"
                                 [attr.aria-pressed]="decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, true)"
@@ -158,7 +158,7 @@
                                 <div class="text-sm text-muted-color mb-1" jhiTranslate="artemisApp.exercise.metadataSync.incomingValue"></div>
                                 <div class="flex flex-col gap-2">
                                     @for (entry of toCompetencyDisplay(conflict.incomingValue); track entry.title) {
-                                        <div class="flex justify-between gap-2 px-2 py-1 rounded-lg bg-surface-raised text-sm">
+                                        <div class="flex justify-between gap-2 px-2 py-1 rounded bg-surface-raised text-sm">
                                             <span class="font-semibold">{{ entry.title }}</span>
                                             <span>{{ formatValue(entry.weight) }}</span>
                                         </div>
@@ -171,7 +171,7 @@
                     <div class="grid grid-cols-12 gap-3">
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': !decisions()[conflict.field] }"
                                 [attr.aria-pressed]="!decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, false)"
@@ -188,7 +188,7 @@
                         </div>
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-3 h-full"
+                                class="conflict-tile rounded p-3 h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': decisions()[conflict.field] }"
                                 [attr.aria-pressed]="decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, true)"
@@ -208,7 +208,7 @@
                     <div class="grid grid-cols-12 gap-3">
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-2 px-3! h-full"
+                                class="conflict-tile rounded p-2 px-3! h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': !decisions()[conflict.field] }"
                                 [attr.aria-pressed]="!decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, false)"
@@ -225,7 +225,7 @@
                         </div>
                         <div class="col-span-12 md:col-span-6">
                             <div
-                                class="conflict-tile rounded-lg p-2 px-3! h-full"
+                                class="conflict-tile rounded p-2 px-3! h-full"
                                 [ngClass]="{ 'conflict-tile--selected bg-surface-raised': decisions()[conflict.field] }"
                                 [attr.aria-pressed]="decisions()[conflict.field]"
                                 (click)="updateDecision(conflict.field, true)"

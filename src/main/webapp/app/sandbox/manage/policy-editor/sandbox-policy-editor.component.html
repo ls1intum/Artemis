@@ -157,14 +157,14 @@
         <!-- The columns follow the width of the page and not of the window, because the page is narrower next to the sidebar of an exam. -->
         <div class="@container" [attr.inert]="isSaving() ? '' : null">
             <div class="grid items-start gap-4 @3xl:grid-cols-[17rem_minmax(0,1fr)]">
-                <div class="flex flex-col gap-3 rounded-md border border-(--tumaet-ui-border-color) p-3">
+                <div class="flex flex-col gap-3 rounded border border-(--tumaet-ui-border-color) p-3">
                     @if (policies().length) {
                         <ul class="m-0 flex list-none flex-col gap-1 p-0" [attr.aria-label]="prefix + 'section.title' | artemisTranslate" data-testid="sandbox-policies-list">
                             @for (entry of policyEntries(); track entry.id) {
                                 <li>
                                     <button
                                         type="button"
-                                        class="flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border-0 bg-transparent p-2 text-start hover:bg-(--tumaet-ui-hover-background) aria-[current=true]:bg-(--primary-bg)"
+                                        class="flex w-full cursor-pointer flex-col items-start gap-1 rounded border-0 bg-transparent p-2 text-start hover:bg-(--tumaet-ui-hover-background) aria-[current=true]:bg-(--primary-bg)"
                                         [attr.aria-current]="entry.id === selectedPolicy()?.id"
                                         (click)="selectedPolicyId.set(entry.id)"
                                         data-testid="sandbox-policies-entry"

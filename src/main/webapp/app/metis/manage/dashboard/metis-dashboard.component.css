@@ -3,7 +3,7 @@
     padding: 1rem;
     background: var(--module-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
 }
 
 .metis-tile {
@@ -13,7 +13,7 @@
     padding: 1rem;
     background: var(--module-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
 }
 
 .metis-tile-value {

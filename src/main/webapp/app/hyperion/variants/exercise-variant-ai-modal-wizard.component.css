@@ -76,7 +76,7 @@
     background: var(--border-color);
     margin-top: 17px;
     min-width: 20px;
-    border-radius: 2px;
+    border-radius: var(--radius);
     transition: background 0.3s ease;
 }
 
@@ -108,7 +108,7 @@
     gap: 0.5rem;
     background: var(--raised-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     padding: 0.6rem 0.9rem;
     font-size: var(--text-sm);
 }
@@ -133,7 +133,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.15rem 0.55rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     font-size: var(--text-xs);
     font-weight: 500;
     background: var(--raised-bg);
@@ -168,7 +168,7 @@
     font: inherit;
     color: inherit;
     border: 1px solid var(--border-color);
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     padding: 1.25rem 1rem;
     text-align: center;
     cursor: pointer;
@@ -256,7 +256,7 @@
 .option-card__icon {
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--primary) 10%, transparent);
     color: var(--primary);
     display: flex;
@@ -295,7 +295,7 @@
     flex-direction: column;
     gap: 1rem;
     border: 1px solid color-mix(in srgb, var(--text-body-secondary) 20%, transparent);
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     padding: 1rem;
     background: color-mix(in srgb, var(--text-body-secondary) 2%, transparent);
 }
@@ -417,7 +417,7 @@
     color: var(--text-body-secondary);
     background: var(--raised-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     white-space: pre-wrap;
     overflow-wrap: break-word;
 }
@@ -425,7 +425,7 @@
 /* "What the AI did" summary on the result step. */
 .step-summary {
     border: 1px solid var(--border-color);
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     padding: 0.85rem 1rem;
     background: var(--module-bg);
     font-size: var(--text-xs);
@@ -520,7 +520,7 @@
     align-items: center;
     gap: 0.5rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     padding: 0.7rem 1rem;
     background: var(--raised-bg);
     font-size: var(--text-sm);
@@ -569,7 +569,7 @@
     gap: 0.65rem;
     padding: 0.7rem 0.85rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.6rem;
+    border-radius: var(--radius);
     cursor: pointer;
     transition:
         border-color 0.15s ease,
@@ -629,7 +629,7 @@
     gap: 0.5rem;
     background: color-mix(in srgb, var(--warning) 8%, transparent);
     border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     padding: 0.6rem 0.75rem;
     font-size: var(--text-xs);
     color: var(--body-color);

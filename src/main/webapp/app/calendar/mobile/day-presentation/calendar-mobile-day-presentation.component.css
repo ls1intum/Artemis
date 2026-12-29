@@ -5,8 +5,8 @@
     border-left: 1px solid var(--border-color);
     border-right: 1px solid var(--border-color);
     border-bottom: 1px solid var(--border-color);
-    border-bottom-left-radius: 0.75rem;
-    border-bottom-right-radius: 0.75rem;
+    border-bottom-left-radius: var(--radius);
+    border-bottom-right-radius: var(--radius);
 }
 
 .frame .week-header {
@@ -15,8 +15,8 @@
     justify-content: space-around;
     padding: 0.75rem;
     border-bottom: 1px solid var(--border-color);
-    border-bottom-left-radius: 0.75rem;
-    border-bottom-right-radius: 0.75rem;
+    border-bottom-left-radius: var(--radius);
+    border-bottom-right-radius: var(--radius);
     box-shadow: var(--tumaet-ui-shadow-md);
 }
 

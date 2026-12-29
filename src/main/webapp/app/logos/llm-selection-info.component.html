@@ -5,7 +5,7 @@
     </header>
 
     @for (section of sections; track section.id) {
-        <section class="border-border bg-surface-raised flex flex-col gap-6 rounded-2xl border p-6 md:p-8" [attr.aria-labelledby]="'ai-info-' + section.id">
+        <section class="border-border bg-surface-raised flex flex-col gap-6 rounded border p-6 md:p-8" [attr.aria-labelledby]="'ai-info-' + section.id">
             <h2 class="m-0 text-lg font-semibold" [id]="'ai-info-' + section.id" [jhiTranslate]="section.headingKey"></h2>
 
             <div class="grid gap-x-8 gap-y-5 md:grid-cols-2">
@@ -22,7 +22,7 @@
             @if (section.lists.length > 0) {
                 <div class="grid gap-4 md:grid-cols-2">
                     @for (list of section.lists; track $index) {
-                        <div class="bg-surface-sunken border-border flex flex-col gap-3 rounded-xl border p-5 md:[&:last-child:nth-child(odd)]:col-span-2">
+                        <div class="bg-surface-sunken border-border flex flex-col gap-3 rounded border p-5 md:[&:last-child:nth-child(odd)]:col-span-2">
                             @if (list.headingKey) {
                                 <h3 class="m-0 text-sm font-semibold" [jhiTranslate]="list.headingKey"></h3>
                             }

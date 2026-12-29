@@ -57,15 +57,15 @@
                         @if (typeCount(); as counts) {
                             <!-- The number carries the meaning, so it leads and the label sits under it. -->
                             <div class="mb-4 flex flex-wrap gap-2" data-testid="detail-type-stats">
-                                <div class="min-w-20 flex-1 rounded-lg border border-(--border-color) px-4 py-2">
+                                <div class="min-w-20 flex-1 rounded border border-(--border-color) px-4 py-2">
                                     <div class="text-lg leading-tight font-semibold">{{ counts.indexed }}</div>
                                     <div class="text-xs text-muted-color" jhiTranslate="artemisApp.courseIngestionDashboard.browser.statIndexed"></div>
                                 </div>
-                                <div class="min-w-20 flex-1 rounded-lg border border-(--border-color) px-4 py-2">
+                                <div class="min-w-20 flex-1 rounded border border-(--border-color) px-4 py-2">
                                     <div class="text-lg leading-tight font-semibold">{{ counts.expected }}</div>
                                     <div class="text-xs text-muted-color" jhiTranslate="artemisApp.courseIngestionDashboard.browser.statExpected"></div>
                                 </div>
-                                <div class="min-w-20 flex-1 rounded-lg border border-(--border-color) px-4 py-2" [class.text-state-danger]="counts.missing > 0">
+                                <div class="min-w-20 flex-1 rounded border border-(--border-color) px-4 py-2" [class.text-state-danger]="counts.missing > 0">
                                     <div class="text-lg leading-tight font-semibold">{{ counts.missing }}</div>
                                     <div
                                         class="text-xs"
@@ -75,7 +75,7 @@
                                 </div>
                                 <!-- Orphaned makes the matrix cell red too, so the drill-down has to name the number that caused it. -->
                                 <div
-                                    class="min-w-20 flex-1 rounded-lg border border-(--border-color) px-4 py-2"
+                                    class="min-w-20 flex-1 rounded border border-(--border-color) px-4 py-2"
                                     [class.text-state-danger]="counts.orphaned > 0"
                                     data-testid="detail-type-orphaned"
                                 >

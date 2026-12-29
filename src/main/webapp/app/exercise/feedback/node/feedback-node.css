@@ -9,7 +9,7 @@
     margin-top: 0.75rem;
     overflow: hidden;
     border: 1px solid var(--feedback-code-reference-border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     background-color: var(--feedback-code-reference-bg);
 }
 

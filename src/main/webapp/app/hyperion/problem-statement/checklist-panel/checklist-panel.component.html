@@ -21,7 +21,7 @@
     </button>
 </div>
 @if (analysisResult(); as result) {
-    <div class="mt-3 overflow-hidden rounded-md border border-t-0 border-(--border-color)">
+    <div class="mt-3 overflow-hidden rounded border border-t-0 border-(--border-color)">
         <!-- Quality Section -->
         <tumaet-ui-panel
             class="rounded-none border-x-0 border-b-0 data-[stale=true]:border-t-state-warning!"
@@ -210,7 +210,7 @@
                                         [inputId]="'issue-select-' + i"
                                         [attr.data-testid]="'issue-checkbox-' + i"
                                     />
-                                    <span class="inline-flex items-center rounded-md px-2 py-1 text-sm font-bold" [class]="getCategoryColorClass(issue.category)">{{
+                                    <span class="inline-flex items-center rounded px-2 py-1 text-sm font-bold" [class]="getCategoryColorClass(issue.category)">{{
                                         issue.category
                                     }}</span>
                                     <tumaet-ui-tag [value]="issue.severity" [severity]="getSeverityTagSeverity(issue.severity)" />
@@ -450,7 +450,7 @@
                                 </div>
                             </div>
                             @if (isCompetencyExpanded($index)) {
-                                <div class="rounded-md border-s-4 border-s-primary px-3 py-2">
+                                <div class="rounded border-s-4 border-s-primary px-3 py-2">
                                     @if (comp.relatedTaskNames?.length) {
                                         <strong jhiTranslate="artemisApp.programmingExercise.instructorChecklist.competencies.relatedTasks">Related tasks:</strong>
                                         <span class="text-sm text-muted-color">{{ comp.relatedTaskNames?.join(', ') }}</span>

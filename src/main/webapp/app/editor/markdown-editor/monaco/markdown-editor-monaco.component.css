@@ -35,7 +35,7 @@
     color: inherit;
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 .md-toolbar-btn:disabled {
@@ -79,7 +79,7 @@
     overflow: hidden;
     background-color: var(--module-bg);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .md-frame .md-action-palette,
@@ -121,7 +121,7 @@
     line-height: 20px;
     white-space: nowrap;
     font-weight: 500;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .md-frame .md-toolbar-btn:hover {
@@ -161,13 +161,13 @@
 
 .md-frame tumaet-ui-tab:first-child {
     border-inline-start-width: 1px;
-    border-start-start-radius: var(--tumaet-ui-radius-md);
-    border-end-start-radius: var(--tumaet-ui-radius-md);
+    border-start-start-radius: var(--radius);
+    border-end-start-radius: var(--radius);
 }
 
 .md-frame tumaet-ui-tab:last-of-type {
-    border-start-end-radius: var(--tumaet-ui-radius-md);
-    border-end-end-radius: var(--tumaet-ui-radius-md);
+    border-start-end-radius: var(--radius);
+    border-end-end-radius: var(--radius);
 }
 
 .md-frame tumaet-ui-tab[aria-selected='true'] {

@@ -10,9 +10,9 @@
     background-color: var(--background-color-for-hover) !important;
     color: var(--title-color) !important;
 
-    /* inner border radius : outer border radius - outer border thickness (8px - 1px) */
-    border-top-left-radius: 7px;
-    border-top-right-radius: 7px;
+    /* The header fits into the border of the card, which is 1px wide. */
+    border-top-left-radius: calc(var(--radius) - 1px);
+    border-top-right-radius: calc(var(--radius) - 1px);
 }
 
 .course-card-header:not(.dual-zone-card):hover {

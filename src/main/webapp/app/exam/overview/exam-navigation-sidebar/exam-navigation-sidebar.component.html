@@ -1,4 +1,4 @@
-<div class="sidebar flex flex-col rounded-lg bg-(--module-bg)" data-testid="exam-sidebar" [class.collapsed]="isCollapsed()">
+<div class="sidebar flex flex-col rounded bg-(--module-bg)" data-testid="exam-sidebar" [class.collapsed]="isCollapsed()">
     <!-- Since the exam navigation includes lots of functionalities and in-line adjustments,
          we use duplicated code here in order to keep the functionality of exam navigation apart from
          sidebar-card implementations.
@@ -6,7 +6,7 @@
     <div class="sidebar-content scrollable-column flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" [class.collapsed]="isCollapsed()">
         <div
             data-testid="exam-overview-card"
-            class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5"
+            class="sidebar-card w-full cursor-pointer rounded px-2 py-1.5"
             [class]="exerciseIndex() === -1 ? 'bg-(--primary-bg)' : 'bg-(--module-bg) hover:bg-(--raised-bg)'"
             (click)="changePage(true, -1)"
             [attr.aria-current]="exerciseIndex() === -1 ? true : null"
@@ -31,7 +31,7 @@
         </div>
         @for (sidebarItem of sidebarData()?.ungroupedData; track sidebarItem.id; let i = $index) {
             <div
-                class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5"
+                class="sidebar-card w-full cursor-pointer rounded px-2 py-1.5"
                 [class]="i === exerciseIndex() ? 'bg-(--primary-bg)' : 'bg-(--module-bg) hover:bg-(--raised-bg)'"
                 (click)="changePage(false, i, false)"
                 [attr.aria-current]="i === exerciseIndex() ? true : null"

@@ -21,7 +21,7 @@ jhi-iris-citation-text .iris-citation__count {
     display: inline-flex;
     align-items: center;
     padding: 2px 6px;
-    border-radius: 999px;
+    border-radius: 9999px;
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
     line-height: 1.2;
@@ -68,7 +68,7 @@ jhi-iris-citation-text .iris-citation__summary {
     width: 280px;
     max-width: 70vw;
     padding: 12px 16px;
-    border-radius: 16px;
+    border-radius: var(--radius);
     background-color: var(--iris-citation-summary-bg);
     line-height: 1.4;
     white-space: normal;

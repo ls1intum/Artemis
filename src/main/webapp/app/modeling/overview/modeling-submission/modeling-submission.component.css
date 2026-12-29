@@ -1,6 +1,4 @@
 :host {
-    --modeling-submission-editor-corner-radius: 0.25rem;
-
     display: flex;
     height: 100%;
     min-height: 0;
@@ -27,8 +25,6 @@
 }
 
 jhi-resizeable-container {
-    --resizeable-container-border-radius: var(--modeling-submission-editor-corner-radius);
-
     display: flex;
     height: auto;
     min-height: 0;
@@ -50,7 +46,7 @@ jhi-modeling-assessment {
     height: 100%;
     min-height: 24rem;
     overflow: clip;
-    border-radius: var(--modeling-submission-editor-corner-radius);
+    border-radius: var(--radius);
     background: transparent;
 }
 
@@ -141,7 +137,7 @@ jhi-modeling-assessment {
     display: inline-block;
     min-width: 1.25rem;
     padding: 0 0.375rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: color-mix(in srgb, var(--body-color) 10%, transparent);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -161,7 +157,7 @@ jhi-modeling-assessment {
 
 .feedback-row {
     display: block;
-    border-radius: var(--apollon-radius-md, 6px);
+    border-radius: var(--radius);
     transition: box-shadow 120ms ease;
 }
 

@@ -1,7 +1,7 @@
 .mcq-container {
     max-width: 500px;
     padding: 1rem;
-    border-radius: 12px;
+    border-radius: var(--radius);
 
     /* The received-message bubble has no fill; preserve the quiz surface from develop. */
     background: transparent;
@@ -59,7 +59,7 @@
     gap: 0.625rem;
     padding: 0.625rem 0.75rem;
     border: 1.5px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: transparent;
     cursor: pointer;
     text-align: left;

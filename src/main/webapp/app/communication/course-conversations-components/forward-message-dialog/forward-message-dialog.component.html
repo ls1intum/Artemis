@@ -16,7 +16,7 @@
         </button>
     </div>
     <div class="relative">
-        <div class="tag-input-container flex min-h-10 cursor-text flex-wrap items-center gap-1 rounded-md px-3 py-1.5">
+        <div class="tag-input-container flex min-h-10 cursor-text flex-wrap items-center gap-1 rounded px-3 py-1.5">
             @for (channel of selectedChannels; track channel) {
                 <tumaet-ui-chip size="small" removable [label]="channel.name" (removed)="removeSelectedChannel(channel)" />
             }
@@ -45,7 +45,7 @@
         </div>
         @if (destinationListVisible()) {
             <ul
-                class="autocomplete-dropdown m-0 list-none rounded-md border border-(--border-color) bg-surface-raised p-0 shadow-md"
+                class="autocomplete-dropdown m-0 list-none rounded border border-(--border-color) bg-surface-raised p-0 shadow-md"
                 role="listbox"
                 [id]="destinationListboxId"
                 [attr.aria-label]="'artemisApp.communication.forward.searchBar' | artemisTranslate"

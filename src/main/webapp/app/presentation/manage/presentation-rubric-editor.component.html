@@ -41,7 +41,7 @@
             </div>
             @let total = totalState();
             <div
-                class="flex w-2/5 flex-col gap-1 rounded-lg border bg-(--module-bg) p-4"
+                class="flex w-2/5 flex-col gap-1 rounded border bg-(--module-bg) p-4"
                 [class]="total === 'invalid' ? 'border-state-danger' : 'border-(--border-color)'"
                 data-testid="rubric-total-weight"
             >
@@ -96,7 +96,7 @@
         @for (view of criteria(); track view.criterion; let index = $index) {
             @let criterion = view.criterion;
             <section
-                class="flex flex-col rounded-lg border border-(--border-color) bg-(--module-bg)"
+                class="flex flex-col rounded border border-(--border-color) bg-(--module-bg)"
                 [formGroup]="criterion"
                 [attr.aria-label]="'artemisApp.presentationAssessment.rubric.criterion' | artemisTranslate: { number: index + 1 }"
                 [attr.data-testid]="'rubric-criterion-' + index"
@@ -245,7 +245,7 @@
                 </div>
 
                 @if (view.expanded) {
-                    <div class="flex flex-col gap-4 rounded-b-lg border-t border-(--border-color) bg-(--raised-bg) p-6" formArrayName="levels">
+                    <div class="flex flex-col gap-4 rounded-b border-t border-(--border-color) bg-(--raised-bg) p-6" formArrayName="levels">
                         <h4 class="m-0 text-sm font-semibold">{{ 'artemisApp.presentationAssessment.rubric.levelsHeading' | artemisTranslate: { number: index + 1 } }}</h4>
                         <div class="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 sm:grid-cols-[4rem_11rem_1fr]">
                             <span class="font-semibold" jhiPresentationLabel jhiTranslate="artemisApp.presentationAssessment.rubric.value"></span>

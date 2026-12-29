@@ -8,7 +8,7 @@
     display: flex;
     flex-wrap: wrap;
     padding: 4px;
-    border-radius: 3px;
+    border-radius: var(--radius);
     border: 1px solid var(--border-color);
     box-shadow: 0 6px 12px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
@@ -21,7 +21,7 @@
     justify-content: center;
     padding: 4px;
     flex: 1 0 25%;
-    border-radius: 3px;
+    border-radius: var(--radius);
 }
 
 .color-selector .tag-color-selector:hover {
@@ -33,6 +33,6 @@
     width: 42px;
     height: 42px;
     cursor: pointer;
-    border-radius: 3px;
+    border-radius: var(--radius);
     border: 1px solid var(--border-color);
 }

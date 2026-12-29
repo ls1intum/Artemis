@@ -16,7 +16,7 @@
     align-items: stretch;
     overflow: visible;
     border: var(--artemis-apollon-chrome-border-width) solid var(--apollon-chrome-border);
-    border-radius: var(--apollon-chrome-radius-lg);
+    border-radius: var(--radius);
     background-color: var(--apollon-chrome-glass-solid);
     box-shadow: var(--apollon-chrome-shadow-floating);
 }
@@ -53,7 +53,7 @@
     overflow: hidden;
     border: var(--artemis-apollon-chrome-border-width) solid var(--apollon-chrome-border);
     border-bottom: 0;
-    border-radius: var(--apollon-chrome-radius-lg) var(--apollon-chrome-radius-lg) 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
     background: var(--apollon-chrome-glass-solid);
     color: var(--apollon-chrome-text-muted);
     font-size: var(--text-xs);
@@ -102,7 +102,7 @@
     left: 50%;
     width: 3.75rem;
     height: 0.1875rem;
-    border-radius: var(--apollon-radius-sm);
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--apollon-chrome-text) 44%, transparent);
     content: '';
     opacity: 0.65;

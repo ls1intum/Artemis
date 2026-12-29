@@ -34,7 +34,7 @@
     resize: none;
     padding: 10px 12px;
     border: 1px solid var(--border-color);
-    border-radius: 2px;
+    border-radius: var(--radius);
     background-color: var(--module-bg);
     color: var(--body-color);
     text-align: left;
