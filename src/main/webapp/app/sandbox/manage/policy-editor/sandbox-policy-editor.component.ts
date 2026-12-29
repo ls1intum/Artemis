@@ -38,6 +38,7 @@ import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { SandboxConfirmDialogComponent, SandboxTranslatable } from 'app/sandbox/manage/policy-editor/sandbox-confirm-dialog.component';
+import { isEqual } from 'lodash-es';
 import { LoadedPolicies, PolicyFile, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import {
     EditorPolicy,
@@ -1030,12 +1031,9 @@ export class SandboxPolicyEditorComponent {
                 if (!file) {
                     return false;
                 }
-                const switched = cloneWith(editorPolicyOf(file), {
-                    base: policy.base && withScanning(policy.base, on),
-                    baseTests: policy.baseTests,
-                    baseExtraClasses: policy.baseExtraClasses,
-                });
-                return summarizeChanges(switched).total === 0;
+                // Every field counts, also those the summary of changes leaves out, e.g. the timeouts.
+                const expected = policy.base ?? policy.file!.document;
+                return isEqual(file.document, expected && withScanning(expected, on)) && isEqual(file.assignedTests ?? [], policy.baseTests);
             })
         );
     }
