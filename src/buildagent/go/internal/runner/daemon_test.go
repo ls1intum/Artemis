@@ -17,9 +17,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/moby/moby/client"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
@@ -105,7 +107,7 @@ func startDaemon(t *testing.T, answers map[string]http.HandlerFunc) (*fakeDaemon
 	server := httptest.NewServer(daemon)
 	t.Cleanup(server.Close)
 	origin, _ := url.Parse(server.URL)
-	runner, err := New(t.Context(), config.Config{Name: "agent", LogLines: 100, LogChars: 1024,
+	runner, err := New(t.Context(), config.Config{Name: "agent", Member: "artemis-new", LogLines: 100, LogChars: 1024,
 		Git:    config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: "tcp://" + origin.Host, Prefix: "test-", Architecture: "amd64", PullTimeout: time.Minute, StallTimeout: time.Minute}})
 	if err != nil {
@@ -236,20 +238,19 @@ func TestImagePullLimits(t *testing.T) {
 	}
 }
 
-// An interrupted attempt can leave its container behind, and the retry needs the same name. A
-// container that does not belong to an earlier attempt must stay.
-func TestRetryReplacesContainerWithSameName(t *testing.T) {
+// An interrupted attempt can leave its container behind, and the next one needs the same name.
+// The container of another agent or program must stay.
+func TestLeftoverWithSameNameIsReplaced(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		retries int
-		command string
+		labels  map[string]string
 		removed int
 	}{
-		{"container of an earlier attempt", 1, waitScript, 1},
-		{"first attempt", 0, waitScript, 0},
-		{"container of another program", 1, "sleep 60", 0},
+		{"container of this agent", map[string]string{agentLabel: "agent"}, 1},
+		{"container of another agent", map[string]string{agentLabel: "agent-2"}, 0},
+		{"container without the label", nil, 0},
 	} {
-		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", test.command}}})
+		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", waitScript}, "Labels": test.labels}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,12 +268,11 @@ func TestRetryReplacesContainerWithSameName(t *testing.T) {
 				removed.Store(true)
 			},
 		})
-		job.RetryCount = test.retries
 		options, err := containerOptions(runner.config.Docker, job)
 		if err != nil {
 			t.Fatal(err)
 		}
-		created, err := runner.create(t.Context(), options, job)
+		created, err := runner.create(t.Context(), options)
 		if daemon.count("DELETE /containers/old") != test.removed {
 			t.Errorf("%s: unexpected requests: %v", test.name, daemon.requests)
 		}
@@ -291,7 +291,8 @@ func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error)
 // ImageUsage is not needed to clean up containers.
 func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
 
-// The agent may only remove its own containers, and only those whose job has ended. The fake
+// The agent may only remove its own containers, and only those whose job has ended. A job of an
+// earlier process counts as ended in the first cleanup, even if it is still registered. The fake
 // daemon ignores the filter of the request, so the agent has to check the label itself too. The
 // container of a Gradle preparation belongs to no job, so even the first cleanup keeps a young one.
 func TestContainerCleanup(t *testing.T) {
@@ -301,7 +302,7 @@ func TestContainerCleanup(t *testing.T) {
 	}
 	own := map[string]string{agentLabel: "agent"}
 	list, err := json.Marshal([]any{
-		container("finished", old, own), container("young", now, own), container("running", old, own),
+		container("finished", old, own), container("young", now, own), container("running", old, own), container("crashed", old, own),
 		container("foreign", old, map[string]string{agentLabel: "agent-2"}), container("unlabeled", old, nil),
 		container(gradle.ContainerName+"young", now, own), container(gradle.ContainerName+"old", old, own),
 	})
@@ -317,15 +318,149 @@ func TestContainerCleanup(t *testing.T) {
 		},
 	})
 	runner.config.Docker.ContainerExpiry = 5 * time.Minute
-	runner.usage = fakeUsage{"running": {}}
+	runner.usage = fakeUsage{
+		"running": {BuildAgent: model.NewAgent("agent", "artemis-new", "")},
+		"crashed": {BuildAgent: model.NewAgent("agent", "artemis-old", "")},
+	}
 	for _, first := range []bool{false, true} {
 		if err := runner.cleanupContainers(t.Context(), first); err != nil {
 			t.Fatal(err)
 		}
-		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "foreign": false, "unlabeled": false, gradle.ContainerName + "young": false, gradle.ContainerName + "old": true} {
+		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "crashed": first, "foreign": false, "unlabeled": false, gradle.ContainerName + "young": false, gradle.ContainerName + "old": true} {
 			if removed := daemon.count("DELETE /containers/"+name) > 0; removed != want {
 				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
 			}
 		}
+	}
+}
+
+// Until the agent has registered, another process with its name can still run. The first cleanup
+// would remove the containers of its builds.
+func TestFirstCleanupWaitsForRegistration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		docker := &hangingDocker{path: "/containers/json"}
+		connection, err := client.New(client.WithHTTPClient(&http.Client{Transport: docker}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runner := &Runner{docker: connection, config: config.Config{Docker: config.Docker{ContainerCleanup: time.Hour}}}
+		var registered atomic.Bool
+		stop, err := runner.StartMaintenance(t.Context(), fakeUsage{}, registered.Load)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		if docker.count.Load() != 0 {
+			t.Error("cleanup before the registration")
+		}
+		registered.Store(true)
+		time.Sleep(11 * time.Second)
+		if docker.count.Load() != 1 {
+			t.Error("no cleanup after the registration")
+		}
+		stop()
+	})
+}
+
+// Docker can stop answering during a cleanup of the images. A job that waits for the end of this
+// cleanup must still react to its cancellation.
+func TestCancelDuringHangingImageCleanup(t *testing.T) {
+	hanging := make(chan struct{}, 1)
+	daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+		"GET /images/example:1/json": reply(http.StatusNotFound, `{"message":"No such image"}`),
+		"GET /info": func(_ http.ResponseWriter, request *http.Request) {
+			hanging <- struct{}{}
+			<-request.Context().Done()
+		},
+	})
+	runner.config.Docker.ImageCleanup = true
+	runner.usage = fakeUsage{}
+	cleanup, stopCleanup := context.WithCancel(t.Context())
+	defer stopCleanup()
+	go runner.cleanupImages(cleanup, true)
+	<-hanging
+	build, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ended := make(chan Outcome, 1)
+	go func() { ended <- runner.Run(build, job, &Progress{}) }()
+	// The job looks for its image a second time right before it waits for the cleanup. The
+	// short sleep gives it the time to get there.
+	for daemon.count("GET /images/example:1/json") < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case outcome := <-ended:
+		if outcome.Err == nil || daemon.count("GET /info") != 1 {
+			t.Fatalf("the job did not wait for the cleanup: %v", outcome.Err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the canceled job still waits")
+	}
+}
+
+// hangingDocker answers all requests except those for one path, which never end by themselves.
+type hangingDocker struct {
+	path  string
+	count atomic.Int32 // the requests for this path
+}
+
+// RoundTrip replaces the connection to Docker. Without a network a synctest can skip the time.
+func (docker *hangingDocker) RoundTrip(request *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(request.URL.Path, docker.path) {
+		docker.count.Add(1)
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader("[]")), Request: request}, nil
+}
+
+// Without a limit the first hanging request would be the last one of the maintenance. The checks
+// of the disk space and the scheduled cleanups use different requests.
+func TestHangingImageCleanupEnds(t *testing.T) {
+	for _, settings := range []struct {
+		path      string
+		diskCheck time.Duration
+		schedule  string
+	}{
+		{"/info", time.Minute, "0 0 0 1 1 *"},
+		{"/images/json", 1000 * time.Hour, "0 * * * * *"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			docker := &hangingDocker{path: settings.path}
+			connection, err := client.New(client.WithHTTPClient(&http.Client{Transport: docker}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner := &Runner{docker: connection, cleanupSlot: make(chan struct{}, 1), config: config.Config{Docker: config.Docker{ImageCleanup: true, DiskCheck: settings.diskCheck, CleanupSchedule: settings.schedule, ContainerCleanup: time.Hour}}}
+			stop, err := runner.StartMaintenance(t.Context(), fakeUsage{}, func() bool { return true })
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Hour)
+			if attempts := docker.count.Load(); attempts < 5 {
+				t.Errorf("only %d requests for %s in one hour", attempts, settings.path)
+			}
+			stop()
+		})
+	}
+}
+
+// Git must not look for an identity on the machine of the agent. It writes the one it uses into
+// the log of the clone.
+func TestCheckoutUsesFixedIdentity(t *testing.T) {
+	_, runner, job := startDaemon(t, nil)
+	repos, err := repositories(runner.config.Git.URL, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if _, _, err = runner.checkout(t.Context(), root, job, repos, &buildLogs{limit: 10, width: 200}); err != nil {
+		t.Fatal(err)
+	}
+	history, err := os.ReadFile(filepath.Join(root, "repo-0", ".git", "logs", "HEAD"))
+	if err != nil || !strings.Contains(string(history), " Artemis <artemis@localhost> ") {
+		t.Fatalf("unexpected identity: %q, %v", history, err)
 	}
 }

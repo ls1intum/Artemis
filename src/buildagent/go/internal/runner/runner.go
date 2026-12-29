@@ -34,8 +34,8 @@ type Runner struct {
 	docker        *client.Client
 	ssh           *sshIdentity  // nil if the agent clones over HTTP
 	pullSlot      chan struct{} // holds one value while an image is pulled, see ensureImage
+	cleanupSlot   chan struct{} // holds one value while images are removed, see cleanupImages
 	usage         Usage         // set by StartMaintenance
-	cleanupMutex  sync.Mutex    // only one cleanup of the images at a time
 	gradle        *gradle.Cache // the prepared Gradle states of the exercises
 }
 
@@ -64,7 +64,7 @@ type Outcome struct {
 // New creates the directory for the jobs, the SSH key if it is needed, and the client
 // for Docker. It does not check whether Docker answers.
 func New(ctx context.Context, settings config.Config) (*Runner, error) {
-	runner := &Runner{config: settings, jobsDirectory: filepath.Join(settings.Git.CheckoutPath, settings.Name), pullSlot: make(chan struct{}, 1)}
+	runner := &Runner{config: settings, jobsDirectory: filepath.Join(settings.Git.CheckoutPath, settings.Name), pullSlot: make(chan struct{}, 1), cleanupSlot: make(chan struct{}, 1)}
 	if err := os.MkdirAll(runner.jobsDirectory, 0700); err != nil {
 		return nil, err
 	}

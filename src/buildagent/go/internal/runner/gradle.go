@@ -34,15 +34,10 @@ func (runner *Runner) createPrepared(
 	ctx context.Context, options client.ContainerCreateOptions, job model.Job,
 	repositories []repository, logs *buildLogs,
 ) (client.ContainerCreateResult, error) {
-	create := func(
-		ctx context.Context, options client.ContainerCreateOptions,
-	) (client.ContainerCreateResult, error) {
-		return runner.create(ctx, options, job)
-	}
 	if !hasStandardLayout(repositories) {
-		return create(ctx, options)
+		return runner.create(ctx, options)
 	}
-	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].directory, create, logs.line)
+	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].directory, runner.create, logs.line)
 }
 
 // hasStandardLayout tells whether the job has exactly one assignment and one test

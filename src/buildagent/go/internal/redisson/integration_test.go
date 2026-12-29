@@ -38,7 +38,8 @@ func testStore(t *testing.T) *Provider {
 		}
 		return strings.TrimSpace(string(output))
 	}
-	id := docker("run", "-d", "--rm", "-p", "127.0.0.1::6379", "valkey/valkey:9.2.2")
+	// One test changes the directory of the snapshots, which Valkey protects by default.
+	id := docker("run", "-d", "--rm", "-p", "127.0.0.1::6379", "valkey/valkey:9.2.2", "--enable-protected-configs", "yes")
 	t.Cleanup(func() { docker("rm", "-f", id) })
 	address := docker("port", id, "6379/tcp")
 	if !strings.HasPrefix(address, "127.0.0.1:") {
@@ -336,4 +337,94 @@ func TestSweepAndCommandSubscription(t *testing.T) {
 			t.Fatalf("missing notification on %s", test.channel)
 		}
 	}
+}
+
+// A store that refuses writes must neither lose nor duplicate a job. The agent has to learn that
+// nothing has happened, so that it keeps the result and tries again.
+func TestRejectedWritesChangeNothing(t *testing.T) {
+	provider := testStore(t)
+	ctx := t.Context()
+	client := provider.client
+	configure := func(settings ...string) {
+		t.Helper()
+		for i := 0; i < len(settings); i += 2 {
+			if err := client.ConfigSet(ctx, settings[i], settings[i+1]).Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	_, job := sample(t)
+	for _, id := range []string{"finished", "interrupted", "queued"} {
+		next := job
+		next.ID = id
+		payload, err := wire.Encode(next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = client.RPush(ctx, queue, payload).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := model.NewAgent("go-agent", provider.member, "Go")
+	finished, err := provider.Claim(ctx, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupted, err := provider.Claim(ctx, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := model.Result{BuildJobQueueItem: finished.Finish(model.Successful, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}}
+	expect := func(when string, queued, processed, published int64) {
+		t.Helper()
+		if gotQueued, gotProcessed, gotPublished := client.LLen(ctx, queue).Val(), client.HLen(ctx, processing).Val(), client.LLen(ctx, results).Val(); gotQueued != queued || gotProcessed != processed || gotPublished != published {
+			t.Fatalf("%s: %d queued jobs, %d processing jobs, %d results", when, gotQueued, gotProcessed, gotPublished)
+		}
+	}
+	for _, test := range []struct {
+		code         string
+		refuse, heal func()
+	}{
+		{"OOM", func() { configure("maxmemory", "1") }, func() { configure("maxmemory", "0") }},
+		{"MISCONF", func() {
+			// Valkey does not run as root, so it cannot write a snapshot to this directory.
+			configure("dir", "/", "save", "3600 1")
+			client.BgSave(ctx)
+			for deadline := time.Now().Add(10 * time.Second); !strings.Contains(client.Info(ctx, "persistence").Val(), "rdb_last_bgsave_status:err"); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the snapshot did not fail")
+				}
+			}
+		}, func() { configure("stop-writes-on-bgsave-error", "no") }},
+		{"READONLY", func() { client.SlaveOf(ctx, "127.0.0.1", "1") }, func() { client.SlaveOf(ctx, "no", "one") }},
+	} {
+		test.refuse()
+		_, claimErr := provider.Claim(ctx, agent)
+		_, completeErr := provider.Complete(ctx, result, false)
+		_, requeueErr := provider.Requeue(ctx, *interrupted)
+		for name, err := range map[string]error{"claim": claimErr, "complete": completeErr, "requeue": requeueErr} {
+			if !errors.Is(err, model.ErrUnavailable) || !redis.HasErrorPrefix(err, test.code) {
+				t.Errorf("%s during %s: %v", name, test.code, err)
+			}
+		}
+		expect(test.code, 1, 2, 0)
+		test.heal()
+	}
+	// An error of another kind can come from the middle of a script, so it stays uncertain.
+	client.Set(ctx, results, "text", 0)
+	if _, err := provider.Complete(ctx, result, false); err == nil || errors.Is(err, model.ErrUnavailable) {
+		t.Fatalf("wrong type of the result queue: %v", err)
+	}
+	client.Del(ctx, results)
+	if sent, err := provider.Complete(ctx, result, false); !sent || err != nil {
+		t.Fatalf("complete after the outage: %v", err)
+	}
+	if done, err := provider.Requeue(ctx, *interrupted); !done || err != nil {
+		t.Fatalf("requeue after the outage: %v", err)
+	}
+	expect("after the outage", 2, 0, 1)
+	if claimed, err := provider.Claim(ctx, agent); claimed == nil || err != nil {
+		t.Fatalf("claim after the outage: %v", err)
+	}
+	expect("after the last claim", 1, 1, 1)
 }
