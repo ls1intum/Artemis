@@ -47,7 +47,7 @@ import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.sandbox.AbstractSandboxIntegrationTest;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FindingVerdict;
@@ -617,7 +617,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         Result failedResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, BUILT_AT.plusMinutes(1), failedBuild, false, true, 0);
         // The solution participation is no participation of the exercise in the database, so the logs are stored under the exercise of the result.
         failedBuild = programmingSubmissionRepository.findByResultId(failedResult.getId()).orElseThrow();
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(BUILT_AT.plusMinutes(1), "error: UNIQUE_COMPILE_ERROR_MARKER", failedBuild)), failedBuild, failedResult);
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogLine(BUILT_AT.plusMinutes(1), "error: UNIQUE_COMPILE_ERROR_MARKER")), failedBuild, failedResult);
         theModelAnswers("{ \"tests\": [], \"findings\": [] }");
 
         SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
