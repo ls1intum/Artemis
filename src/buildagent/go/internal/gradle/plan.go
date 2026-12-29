@@ -78,12 +78,22 @@ var (
 	// customLogic finds build files that can depend on more than the files in the key, for
 	// example on the environment, on other projects or on a version that can change. An
 	// object of any class can hold such a value too.
+	//
+	// Gradle notices most build files that look at other files, for example with
+	// file(...).exists() or fileTree(...).files, and then reads them again. It does not
+	// notice the calls below. The preparation sees only its sample class, so a decision
+	// about the submission would be wrong.
 	customLogic = regexp.MustCompile(`\b(?:new|include|includeBuild|buildSrc|sourceControl|` +
 		`dependencyResolutionManagement|startParameter|credentials|` +
 		`commandLine|System|Runtime|ProcessBuilder|environmentVariable|gradleProperty|` +
 		`systemProperty|afterEvaluate|beforeEvaluate|doFirst|doLast|Exec|JavaExec|` +
 		`forkOptions|annotationProcessor|` +
-		`isChanging|changing|SNAPSHOT|latest|apply)\b|[.:]\+['"]|:[\[(][0-9,]`)
+		`isChanging|changing|SNAPSHOT|latest|apply|` +
+		// other files
+		`isEmpty|empty|visit|contains|(?:getA|a)sFileTree|canRead|canWrite|canExecute|` +
+		`eachFileRecurse|eachDirRecurse|traverse|directorySize|toPath|fromFile|toURI)\b|` +
+		// the short forms of isFile() and isDirectory(), and the package java.nio.file
+		`\.(?:file|directory)\b\s*(?:[^\s(]|$)|[.:]\+['"]|:[\[(][0-9,]`)
 	// changingValue finds build files that can decide something else without a changed
 	// file. Gradle keeps such a decision in the configuration cache. A deadline in a build
 	// file would then stay open or closed for as long as the prepared state is valid. The

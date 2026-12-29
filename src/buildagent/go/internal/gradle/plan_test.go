@@ -270,6 +270,46 @@ test {
 	}
 }
 
+// Gradle 9.8 and 9.9 keep a decision that uses one of these calls, even if the submission
+// has other files than the preparation.
+func TestUnnoticedLooksAtFilesAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, look := range []string{
+		"sourceSets.main.java.isEmpty()",
+		"sourceSets.main.java.empty",
+		"sourceSets.main.java.visit { number++ }",
+		"sourceSets.main.java.contains(sort)",
+		"layout.projectDirectory.dir('assignment/src').asFileTree.files.size()",
+		"files('assignment/src').getAsFileTree().files.size()",
+		"file('assignment/src/Sort.java').canRead()",
+		"file('assignment/src/Sort.java').canWrite()",
+		"file('assignment/src').canExecute()",
+		"file('assignment/src/Sort.java').file",
+		"file('assignment/src/sort').directory ? 1 : 2",
+		"file('assignment/src').eachFileRecurse { number++ }",
+		"file('assignment/src').eachDirRecurse { number++ }",
+		"file('assignment/src').traverse { number++ }",
+		"file('assignment/src').directorySize()",
+		"java.nio.file.Files.walk(directory).count()",
+		"file('assignment/src').toPath().toRealPath()",
+		"resources.text.fromFile('assignment/src/Sort.java').asString()",
+		"file('assignment/src/sort').toURI()",
+	} {
+		if !containsAny("plugins { id 'java' }\ndef found = "+look+"\n", customLogic) {
+			t.Errorf("accepted %s", look)
+		}
+	}
+	for _, noticed := range []string{
+		"file('assignment/src/Sort.java').exists()", "file('assignment/src/Sort.java').isFile()",
+		"fileTree('assignment/src').files.size()", "sourceSets.main.java.files.size()",
+		"layout.projectDirectory.file('assignment/src/Sort.java')",
+	} {
+		if containsAny("def found = "+noticed+"\n", customLogic, changingValue) {
+			t.Errorf("refused %s", noticed)
+		}
+	}
+}
+
 // The current test repository of Artemis can be prepared with every script, and each
 // stage gets its own options.
 func TestSnapshotOfCurrentTemplate(t *testing.T) {
