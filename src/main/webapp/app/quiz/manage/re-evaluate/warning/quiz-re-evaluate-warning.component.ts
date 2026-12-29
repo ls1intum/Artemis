@@ -1,6 +1,6 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
 import { toQuizExerciseReEvaluate } from 'app/quiz/shared/util/quiz-exercise-reevaluate-request.util';
 import { toNamedFiles } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
@@ -47,6 +47,16 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     readonly questionInvalid = signal(false);
     readonly scoringChanged = signal(false);
     readonly solutionAdded = signal(false);
+
+    readonly resultsAffected = computed(
+        () =>
+            this.questionElementInvalid() ||
+            this.questionElementDeleted() ||
+            this.questionCorrectness() ||
+            this.questionInvalid() ||
+            this.questionDeleted() ||
+            this.scoringChanged(),
+    );
 
     quizExercise!: QuizExercise; // set in ngOnInit() from the dialog config data
     backUpQuiz!: QuizExercise; // set in ngOnInit() from the server response before it is read
@@ -216,6 +226,14 @@ export class QuizReEvaluateWarningComponent implements OnInit {
      * @param backUpQuestion
      */
     checkShortAnswerQuestion(question: ShortAnswerQuestion, backUpQuestion: ShortAnswerQuestion): void {
+        // The answers are compared with other settings.
+        if (question.matchLetterCase !== backUpQuestion.matchLetterCase || question.similarityValue !== backUpQuestion.similarityValue) {
+            this.scoringChanged.set(true);
+        }
+        // The comparison of the mappings below ignores the letter case, which can decide about the points.
+        if (question.solutions!.some((solution) => backUpQuestion.solutions!.some((saved) => saved.id === solution.id && saved.text !== solution.text))) {
+            this.questionCorrectness.set(true);
+        }
         // check if a spot or solution was deleted
         if (question.solutions!.length < backUpQuestion.solutions!.length || question.spots!.length < backUpQuestion.spots!.length) {
             this.questionElementDeleted.set(true);

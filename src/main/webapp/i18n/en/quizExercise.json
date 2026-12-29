@@ -265,15 +265,17 @@
                     "results": "The existing results must be recalculated!",
                     "exam": "This quiz is an exam exercise. Make sure the quiz was already evaluated once before attempting to re-evaluate it!",
                     "resulttext": {
-                        "element_deleted": "The question-element will be removed from all results",
-                        "element_invalid": "All participants will receive the points for the invalid question-element",
+                        "element_deleted": "The question-element will be removed from all results. Some participants may lose points.",
+                        "element_invalid": "The question-element will count as answered correctly for all participants.",
                         "answer_deleted": "The answer option will be removed from all results",
                         "answer_invalid": "All participants will receive the points for the invalid answer",
-                        "question_deleted": "The question will be removed from all results",
+                        "question_deleted": "The question will be removed from all results. Some participants may lose points.",
                         "question_invalid": "All participants will receive the points for the invalid question",
                         "scoring_change": "The points will be recalculated. Some participants may lose points."
                     },
                     "confirmtext": "Do you really want to apply these changes?",
+                    "saving": "Saving the changes…",
+                    "savingFailed": "The changes could not be saved.",
                     "succesfully_confirm": "Changes successfully applied!"
                 }
             },

@@ -347,6 +347,50 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
         expect(comp.questionElementInvalid()).toBe(true);
     });
 
+    it.each([
+        ['the letter case setting', (question: ShortAnswerQuestion) => (question.matchLetterCase = true), 'scoring_change'],
+        ['the similarity', (question: ShortAnswerQuestion) => (question.similarityValue = 70), 'scoring_change'],
+        ['only the letter case of a solution', (question: ShortAnswerQuestion) => (question.solutions![0].text = 'LOG'), 'element_correctness'],
+    ])('warns about recalculated points after changing %s', (_name, change, warning) => {
+        const withSettings = (quizExercise: QuizExercise) => {
+            const question = quizExercise.quizQuestions![2] as ShortAnswerQuestion;
+            question.matchLetterCase = false;
+            question.similarityValue = 85;
+            question.solutions![0].text = 'log';
+            return quizExercise;
+        };
+        vi.spyOn(quizService, 'find').mockReturnValue(of(withSettings(createQuizExercise())));
+        change(withSettings(dialogData.quizExercise).quizQuestions![2] as ShortAnswerQuestion);
+        const element: HTMLElement = fixture.nativeElement;
+
+        fixture.detectChanges();
+
+        expect(element.querySelector(`[jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.${warning}"]`)).not.toBeNull();
+        expect(element.querySelector('[jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.no_changes"]')).toBeNull();
+    });
+
+    it('only announces problems if there are any, and not after the changes are applied', () => {
+        vi.spyOn(quizExerciseCreationUpdateApi, 'updateQuizExercise').mockReturnValue(of({}));
+        const element: HTMLElement = fixture.nativeElement;
+        const isShown = (key: string) => !!element.querySelector(`[jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.${key}"]`);
+
+        fixture.detectChanges();
+        expect(isShown('no_changes')).toBe(true);
+        expect(isShown('problems')).toBe(false);
+
+        comp.questionDeleted.set(true);
+        fixture.detectChanges();
+        expect(isShown('problems')).toBe(true);
+        expect(isShown('warning')).toBe(true);
+
+        comp.confirmChange();
+        fixture.detectChanges();
+        expect(isShown('succesfully_confirm')).toBe(true);
+        expect(isShown('problems')).toBe(false);
+        expect(isShown('warning')).toBe(false);
+        expect(isShown('question_deleted')).toBe(false);
+    });
+
     it('should confirm change successfully', () => {
         vi.spyOn(quizExerciseCreationUpdateApi, 'updateQuizExercise').mockReturnValue(of({}));
         comp.files = new Map([['new.png', new File(['image'], 'new.png')]]);
