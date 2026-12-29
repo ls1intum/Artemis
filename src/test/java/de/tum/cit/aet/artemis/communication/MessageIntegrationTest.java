@@ -53,8 +53,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
-import tools.jackson.databind.JsonNode;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
@@ -79,6 +77,7 @@ import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.ReactionDTO;
+import de.tum.cit.aet.artemis.communication.dto.ReactionResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
@@ -619,7 +618,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void messagesWithAnswersAndReactionsMatchTheSpecification() throws Exception {
+    void getMessages_sendsEachReactionWithItsOwnMessageOrAnswer() throws Exception {
         String url = "/api/communication/courses/" + courseId;
         long conversationId = existingCourseWideMessages.getFirst().getConversation().getId();
         long messageId = request.postWithResponseBody(url + "/messages", new CreatePostDTO("text", "title", false, new CreatePostConversationDTO(conversationId)),
@@ -627,18 +626,22 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         long answerId = request
                 .postWithResponseBody(url + "/answer-messages", new CreateAnswerPostDTO("answer", new ParentPostDTO(messageId)), AnswerPostResponseDTO.class, HttpStatus.CREATED)
                 .id();
-        for (var reaction : List.of(new ReactionDTO(null, null, null, "smile", messageId, PostingType.POST),
-                new ReactionDTO(null, null, null, "smile", answerId, PostingType.ANSWER))) {
-            request.postWithResponseBody(url + "/postings/reactions", reaction, ReactionDTO.class, HttpStatus.CREATED);
-        }
+        long messageReactionId = request
+                .postWithResponseBody(url + "/postings/reactions", new ReactionDTO(null, null, null, "smile", messageId, PostingType.POST), ReactionDTO.class, HttpStatus.CREATED)
+                .id();
+        long answerReactionId = request
+                .postWithResponseBody(url + "/postings/reactions", new ReactionDTO(null, null, null, "smile", answerId, PostingType.ANSWER), ReactionDTO.class, HttpStatus.CREATED)
+                .id();
 
         var params = new LinkedMultiValueMap<String, String>();
         params.add("conversationIds", String.valueOf(conversationId));
         params.add("size", "50");
-        JsonNode messages = request.get(url + "/messages", HttpStatus.OK, JsonNode.class, params);
+        List<PostResponseDTO> messages = request.getList(url + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
 
-        // the reaction to the message and the one to its answer
-        assertThat(messages.findValuesAsString("emojiId")).hasSizeGreaterThanOrEqualTo(2);
+        PostResponseDTO message = messages.stream().filter(candidate -> candidate.id() == messageId).findFirst().orElseThrow();
+        AnswerPostResponseDTO answer = message.answers().stream().filter(candidate -> candidate.id() == answerId).findFirst().orElseThrow();
+        assertThat(message.reactions()).extracting(ReactionResponseDTO::id).containsExactly(messageReactionId);
+        assertThat(answer.reactions()).extracting(ReactionResponseDTO::id).containsExactly(answerReactionId);
     }
 
     @Test

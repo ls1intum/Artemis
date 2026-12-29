@@ -50,7 +50,7 @@ export class PostService {
         const response = postContextFilter.conversationIds
             ? this.getMessages(courseId, postContextFilter.conversationIds, postContextFilter)
             : this.getPlagiarismPosts(courseId, postContextFilter);
-        return response.pipe(map((res) => res.clone({ body: (res.body ?? []).map(toPost) })));
+        return response.pipe(map((res) => res.clone({ body: res.body && res.body.map(toPost) })));
     }
 
     /**

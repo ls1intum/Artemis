@@ -14,7 +14,6 @@ import { PostService } from 'app/communication/service/post.service';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ReactionApi } from 'app/openapi/api/reaction-api';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { CommunicationCrudAction, PageType, PostContextFilter } from 'app/communication/communication.util';
 import { DisplayPriority } from 'app/openapi/model/display-priority';
@@ -36,7 +35,6 @@ import {
     communicationLectureChannelDTO,
     communicationPostExerciseUser1,
     communicationPostInChannel,
-    communicationReactionUser2,
     communicationResolvingAnswerPostUser1,
     communicationUser1,
     communicationUser2,
@@ -68,14 +66,12 @@ describe('CommunicationService', () => {
     let communicationServiceCreateWebsocketSubscriptionSpy: ReturnType<typeof vi.spyOn>;
     let websocketServiceSubscribeSpy: ReturnType<typeof vi.spyOn>;
     let websocketService: WebsocketService;
-    let reactionApi: ReactionApi;
     let postService: PostService;
     let forwardedMessageService: ForwardedMessageService;
     let answerPostService: AnswerPostService;
     let conversationApi: ConversationApi;
     let post: Post;
     let answerPost: AnswerPost;
-    let reaction: Reaction;
     let course: Course;
     let savedPostService: SavedPostService;
     let setIsSavedAndStatusOfPostSpy: ReturnType<typeof vi.spyOn>;
@@ -105,7 +101,6 @@ describe('CommunicationService', () => {
         });
         communicationService = TestBed.inject(CommunicationService);
         websocketService = TestBed.inject(WebsocketService);
-        reactionApi = TestBed.inject(ReactionApi);
         postService = TestBed.inject(PostService);
         forwardedMessageService = TestBed.inject(ForwardedMessageService);
         answerPostService = TestBed.inject(AnswerPostService);
@@ -120,7 +115,6 @@ describe('CommunicationService', () => {
         post = communicationPostExerciseUser1;
         post.displayPriority = DisplayPriority.Pinned;
         answerPost = communicationResolvingAnswerPostUser1;
-        reaction = communicationReactionUser2;
         course = communicationCourse;
         originalPosts = [{ id: 111 }, { id: 222 }] as Posting[];
         targetConversation = { id: 999, type: ConversationType.CHANNEL } as Conversation;
@@ -231,6 +225,49 @@ describe('CommunicationService', () => {
             expect(handleUnread).toHaveBeenCalledExactlyOnceWith(77);
             vi.runOnlyPendingTimers();
             expect(directPatch).not.toHaveBeenCalled();
+        });
+
+        it('caches an updated message from the personal topic in the form of the message list', async () => {
+            await Promise.resolve();
+            const socket = TestBed.inject(WebsocketService);
+            if (!(socket instanceof MockWebsocketService)) {
+                throw new Error('Expected the shared websocket test service');
+            }
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse<Post[]>({ body: [{ id: 900, content: 'before' }] })));
+            communicationService.getFilteredPosts({ conversationIds: [77] });
+            const message = broadcastPost(900, 1, ConversationRefTypeEnum.GroupChat);
+            socket.emit<PostBroadcastDTO>('/topic/user/99/notifications/conversations', {
+                action: CommunicationCrudAction.UPDATE,
+                post: {
+                    ...message,
+                    content: 'after',
+                    updatedDate: '2026-12-29T10:01:00Z',
+                    reactions: [{ id: 41, emojiId: 'smile', creationDate: '2026-12-29T10:02:00Z', user: { id: 3 } }],
+                    answers: [
+                        {
+                            id: 901,
+                            author: { id: 2, bot: false },
+                            creationDate: '2026-12-29T10:03:00Z',
+                            resolvesPost: false,
+                            isSaved: false,
+                            hasForwardedMessages: false,
+                            verified: false,
+                            post: { id: 900, conversation: message.conversation },
+                        },
+                    ],
+                },
+            });
+
+            let cached: Post[] = [];
+            communicationService.posts.subscribe((posts) => (cached = posts)).unsubscribe();
+            expect(cached).toHaveLength(1);
+            expect(cached[0].content).toBe('after');
+            expect(cached[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
+            expect(cached[0].updatedDate?.toISOString()).toBe('2026-12-29T10:01:00.000Z');
+            expect(cached[0].reactions?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:02:00.000Z');
+            const answer = cached[0].answers?.[0];
+            expect(answer?.creationDate?.toISOString()).toBe('2026-12-29T10:03:00.000Z');
+            expect(answer?.post).toMatchObject({ id: 900, author: { id: 1 }, conversation: { id: 77, type: ConversationType.GROUP_CHAT } });
         });
 
         it('does not count own posts or edits received on the course-wide topic', async () => {
@@ -1287,43 +1324,25 @@ describe('CommunicationService', () => {
     });
 
     describe('Reactions', () => {
-        it('sends a new reaction with the message it belongs to and converts the response', () => {
-            const createReaction = vi
-                .spyOn(reactionApi, 'createReaction')
-                .mockReturnValue(
-                    of({ id: 9, emojiId: 'smile', relatedPostId: post.id!, postingType: PostingType.Post, creationDate: '2026-12-29T10:00:00Z', user: { id: 2, bot: false } }),
-                );
-            communicationService.setCourse(course);
-
+        it.each([
+            ['message', PostingType.Post, { post: { id: 42 } }],
+            ['answer', PostingType.Answer, { answerPost: { id: 42 } }],
+        ])('sends a new reaction to the %s with its id and type and converts the response', (_name, postingType, posting) => {
+            communicationService.setCourse({ id: 11 });
             let created: Reaction | undefined;
-            communicationService.createReaction({ emojiId: 'smile', post }).subscribe((createdReaction) => (created = createdReaction));
+            communicationService.createReaction({ emojiId: 'smile', ...posting }).subscribe((createdReaction) => (created = createdReaction));
 
-            expect(createReaction).toHaveBeenCalledExactlyOnceWith(course.id, { emojiId: 'smile', relatedPostId: post.id, postingType: PostingType.Post });
+            const req = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/11/postings/reactions' });
+            expect(req.request.body).toEqual({ emojiId: 'smile', relatedPostId: 42, postingType });
+            req.flush({ id: 9, emojiId: 'smile', relatedPostId: 42, postingType, creationDate: '2026-12-29T10:00:00Z', user: { id: 2, bot: false } });
             expect(created).toMatchObject({ id: 9, emojiId: 'smile', user: { id: 2 } });
             expect(created?.creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
         });
 
         it('deletes a reaction by its own id in the course', () => {
             communicationService.setCourse({ id: 11 });
-            communicationService.deleteReaction({ id: 21, emojiId: 'smile', post: { id: 31 } }).subscribe();
+            communicationService.deleteReaction({ id: 21, emojiId: 'smile' }).subscribe();
             TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/communication/courses/11/postings/reactions/21' }).flush(null);
-        });
-
-        it('should delete a reaction', () => {
-            const deleteReaction = vi.spyOn(reactionApi, 'deleteReaction').mockReturnValue(of(undefined));
-            post = { ...post, reactions: [reaction] };
-            reaction.post = post;
-            const createdPostSub = communicationService.createPost(post).subscribe();
-
-            communicationService.deleteReaction(reaction).subscribe(() => {
-                expect(communicationServiceGetFilteredPostsSpy).not.toHaveBeenCalled();
-            });
-            const cachedPostsSub = communicationService.posts.subscribe((posts) => expect(posts).toEqual([{ ...post, reactions: [] }]));
-
-            vi.advanceTimersByTime(0);
-            expect(deleteReaction).toHaveBeenCalledOnce();
-            createdPostSub.unsubscribe();
-            cachedPostsSub.unsubscribe();
         });
     });
 

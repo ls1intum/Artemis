@@ -1,6 +1,7 @@
 import dayjs from 'dayjs/esm';
 import { User } from 'app/account/user/user.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
+import { Channel } from 'app/communication/shared/entities/conversation/channel.model';
 import { Conversation, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
@@ -31,8 +32,11 @@ function toUser(source: Partial<UserSummary> & Partial<VerifiedBy>): User {
     return user;
 }
 
-function toConversation(source: ConversationRef): Conversation {
-    const conversation = {
+/** A conversation as a message carries it. The server sets the fields of a channel only if the conversation is one. */
+type MessageConversation = Conversation & Partial<Pick<Channel, 'name' | 'isPublic' | 'isAnnouncementChannel' | 'isArchived' | 'isCourseWide'>>;
+
+function toConversation(source: ConversationRef): MessageConversation {
+    return {
         id: source.id,
         type: CONVERSATION_TYPES[source.type],
         name: source.name,
@@ -42,7 +46,6 @@ function toConversation(source: ConversationRef): Conversation {
         isCourseWide: source.isCourseWide,
         lastMessageDate: convertDateStringFromServer(source.lastMessageDate),
     };
-    return conversation;
 }
 
 /**

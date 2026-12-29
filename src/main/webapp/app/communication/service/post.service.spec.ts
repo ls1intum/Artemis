@@ -125,6 +125,13 @@ describe('Post Service', () => {
             expect(requestedUrl({ conversationIds: [31], authorIds: [] })).toBe(`${messagesUrl}?conversationIds=31`);
         });
 
+        it('keeps a missing body missing, so that it does not count as an empty list', () => {
+            let body: Post[] | null | undefined;
+            service.getPosts(11, { conversationIds: [31] }).subscribe((posts) => (body = posts.body));
+            httpMock.expectOne(`${messagesUrl}?conversationIds=31`).flush(null);
+            expect(body).toBeNull();
+        });
+
         it('leaves out an empty list of conversations, which the server refuses either way', () => {
             expect(requestedUrl({ conversationIds: [] })).toBe(messagesUrl);
         });

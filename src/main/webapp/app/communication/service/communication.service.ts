@@ -95,10 +95,9 @@ export class CommunicationService implements OnDestroy {
                     const conversationTopic = `/topic/user/${this.user.id}/notifications/conversations`;
                     return this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic);
                 }),
-                map(toPostUpdate),
             )
-            .subscribe((update) => {
-                this.handleNewOrUpdatedMessage(update);
+            .subscribe((postDTO) => {
+                this.handleNewOrUpdatedMessage(toPostUpdate(postDTO));
             });
     }
 
@@ -547,23 +546,7 @@ export class CommunicationService implements OnDestroy {
      * @param {Reaction} reaction to be deleted
      */
     deleteReaction(reaction: Reaction): Observable<void> {
-        return this.reactionApi.deleteReaction(this.courseId, reaction.id!).pipe(
-            tap(() => {
-                const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === reaction.post?.id);
-                if (indexToUpdate > -1) {
-                    // Delete the reaction from the post if it is not already deleted (can happen due to WebSocket message)
-                    const cachedPost = this.cachedPosts[indexToUpdate];
-                    const indexOfReaction = cachedPost.reactions?.findIndex((r) => r.id == reaction.id) ?? -1;
-                    if (indexOfReaction > -1) {
-                        cachedPost.reactions!.splice(indexOfReaction, 1);
-                        // Need to create a new message object since Angular doesn't detect changes otherwise
-                        this.cachedPosts[indexToUpdate] = Post.withSameValues(cachedPost);
-                        this.posts$.next(this.cachedPosts);
-                        this.totalNumberOfPosts$.next(this.cachedTotalNumberOfPosts);
-                    }
-                }
-            }),
-        );
+        return this.reactionApi.deleteReaction(this.courseId, reaction.id!);
     }
 
     /**

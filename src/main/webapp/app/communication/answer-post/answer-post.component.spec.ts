@@ -451,7 +451,7 @@ describe('AnswerPostComponent', () => {
         component.approveAnswer();
 
         expect(component.posting()!.verified).toBe(true);
-        // the full parent post (incl. conversation) is retained, so getResourceEndpoint keeps routing edit/delete to the messaging endpoint
+        // the full parent post (incl. conversation) is retained, so AnswerPostService keeps routing edit/delete to the messaging endpoint
         expect(component.posting()!.post?.conversation).toBeDefined();
         expect(component.posting()!.post?.conversation?.id).toBe(7);
     });
