@@ -165,18 +165,14 @@ func TestScriptsMatchCurrentTemplates(t *testing.T) {
 }
 
 // The build files with all optional sections at once stand for every variant of the
-// template, because the search looks at single lines. If the fingerprint of
-// AresReservedPackages.gradle fails, add the one of the new content.
+// template, because the search looks at single lines.
 func TestCurrentBuildFilesAreAccepted(t *testing.T) {
 	t.Parallel()
 	template := resources + "java/test/gradle/projectTemplate"
 	for _, name := range []string{"build.gradle", "settings.gradle"} {
-		if hasCustomLogic(readFile(t, template, name)) {
+		if containsAny(readFile(t, template, name), customLogic, changingValue) {
 			t.Errorf("the current %s of the template is refused", name)
 		}
-	}
-	if check := fingerprint(readFile(t, template, reservedPackages)); !reservedPackageChecks[check] {
-		t.Errorf("the current %s with the fingerprint %s is unknown", reservedPackages, check)
 	}
 	for _, line := range []string{
 		"implementation 'org.json:json:20260814'",
@@ -185,9 +181,41 @@ func TestCurrentBuildFilesAreAccepted(t *testing.T) {
 		"'--add-opens', 'java.base/java.util=ALL-UNNAMED', 'java.base/java.net=ALL-UNNAMED',",
 		"        url = uri('https://example.org/releases')",
 	} {
-		if hasCustomLogic(line) {
+		if containsAny(line, customLogic, changingValue) {
 			t.Errorf("refused %q", line)
 		}
+	}
+}
+
+// Existing exercises have other copies of the reserved package check than the template. The
+// two in testdata come from real exercises, some of them without the final line break.
+func TestCopiesOfReservedPackageCheckAreAccepted(t *testing.T) {
+	t.Parallel()
+	contents := map[string]string{
+		"template": readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages)}
+	for _, name := range []string{"long", "short"} {
+		content := readFile(t, "testdata", "reserved-packages-"+name+".gradle")
+		contents[name] = content
+		contents[name+" without line break"] = strings.TrimSuffix(content, "\n")
+	}
+	keys := map[string]bool{}
+	for name, content := range contents {
+		if !strings.Contains(content, "new GradleException") {
+			t.Errorf("%s: the sample does not throw an exception", name)
+		}
+		tests := t.TempDir()
+		CopyTestTemplate(t, tests, false)
+		writeFile(t, tests, reservedPackages, content)
+		job, options := exampleJob(t, "standard")
+		plan, err := takeSnapshot(job, options, "image", tests)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		keys[plan.key] = true
+	}
+	if len(keys) != len(contents) {
+		t.Errorf("%d contents have %d keys", len(contents), len(keys))
 	}
 }
 
@@ -222,7 +250,7 @@ func TestChangingValuesAreRefused(t *testing.T) {
 		"own program": {"'date'.execute().text", "providers.exec { args 'date' }", "evaluate(file('other.txt'))"},
 	} {
 		for _, line := range lines {
-			if !hasCustomLogic("plugins { id 'java' }\n" + line + "\n") {
+			if !containsAny("plugins { id 'java' }\n"+line+"\n", customLogic, changingValue) {
 				t.Errorf("accepted %s: %s", kind, line)
 			}
 		}
@@ -315,11 +343,7 @@ func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range plan.files {
-		changed := string(file.content) + "\n"
-		if file.path == reservedPackages {
-			continue // only known contents are allowed, and every file is read the same way
-		}
-		writeFile(t, tests, file.path, changed)
+		writeFile(t, tests, file.path, string(file.content)+"\n")
 		expectNew(file.path, key("sha256:one"))
 		writeFile(t, tests, file.path, string(file.content))
 	}
@@ -395,7 +419,12 @@ func TestUnsupportedTestRepositories(t *testing.T) {
 	add("settings.gradle", "if (new Date() > deadline) { include 'x' }")
 	add("settings.gradle", strings.Repeat("\n", maxInputBytes+1))
 	check := readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages)
-	add(reservedPackages, check+"println 'verifyAresReservedPackagesV2'\n")
+	add(reservedPackages, "// verifyAresReservedPackagesV2")
+	for _, line := range []string{"if (Date.parse('yyyy', '2027').time > 0) { }",
+		"def start = System.currentTimeMillis()", "def start = System.nanoTime()", "def seed = Math.random()",
+		"def text = 'https://example.org'.toURL().text"} {
+		add(reservedPackages, check+line+"\n")
+	}
 	properties := readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties)
 	add(wrapperProperties, strings.Replace(properties, "gradle-9.", "gradle-8.", 1))
 	add(wrapperProperties, properties+"\ndistributionUrl=https\\://example.org/gradle-9.9.4-bin.zip\n")

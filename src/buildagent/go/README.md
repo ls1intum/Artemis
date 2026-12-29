@@ -55,7 +55,7 @@ The key of a state covers the course, the exercise, the ID of the image, the net
 
 The build log contains `Gradle preparation restored` and the message `Reusing configuration cache.` of Gradle. The log of the agent contains `Gradle preparation ready` or `Gradle preparation skipped`.
 
-When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it. The same applies to `gradle/AresReservedPackages.gradle` in the template of the test repository and `reservedPackageChecks`. An exercise with another content of this file builds normally, and the log of the agent contains its SHA-256. The test does not see changes in the Java code that assembles the scripts. Exercises then build normally until the agent knows the new scripts.
+When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it. The test does not see changes in the Java code that assembles the scripts. Exercises then build normally until the agent knows the new scripts.
 
 ## Compatibility tests
 

@@ -1,0 +1,40 @@
+import org.gradle.api.tasks.testing.Test
+
+def aresReservedPackageBoundaryVersion = '2'
+def aresReservedPackagePatterns = [
+        'java/**', 'javax/**', 'sun/**', 'jdk/**', 'com/sun/**',
+        'de/tum/cit/ase/ares/api/**', 'net/bytebuddy/**', 'org/aspectj/**',
+        'com/ibm/wala/**', 'com/tngtech/archunit/**', 'anonymous/toolclasses/**', 'metatest/**'
+]
+
+tasks.register('verifyAresReservedPackagesV2') {
+    dependsOn tasks.named('classes')
+    def studentClassesDirs = sourceSets.main.output.classesDirs
+    def reservedPrefixes = aresReservedPackagePatterns.collect { it.substring(0, it.length() - 2) }
+    def boundaryVersion = aresReservedPackageBoundaryVersion
+    inputs.files(studentClassesDirs).withPropertyName('studentClasses')
+    doLast {
+        def forbidden = []
+        studentClassesDirs.files.each { root ->
+            if (!root.isDirectory()) {
+                return
+            }
+            def rootPath = root.toPath()
+            root.eachFileRecurse { candidate ->
+                if (!candidate.isFile()) {
+                    return
+                }
+                def relative = rootPath.relativize(candidate.toPath()).toString().replace(File.separator, '/')
+                if (reservedPrefixes.any { relative.startsWith(it) }) {
+                    forbidden << relative
+                }
+            }
+        }
+        if (!forbidden.isEmpty()) {
+            throw new GradleException("Ares reserved-package validation ${boundaryVersion} rejected student output: ${forbidden.sort()}.")
+        }
+    }
+}
+
+tasks.named('check') { dependsOn tasks.named('verifyAresReservedPackagesV2') }
+tasks.withType(Test).configureEach { dependsOn tasks.named('verifyAresReservedPackagesV2') }

@@ -59,33 +59,15 @@ var launchers = map[string]launcher{
 	},
 }
 
-// reservedPackageChecks holds the known contents of AresReservedPackages.gradle. Nobody
-// has to edit this file, so it is not searched for own logic. All of them register the
-// task verifyAresReservedPackagesV2.
-var reservedPackageChecks = map[string]bool{
-	// The template since Artemis has the file.
-	"a6360e6512d0cc9186623f3691d6fe5d63c2ec9cd40e81f1076b820b007a6ff5": true,
-	// Copies in existing exercises with a shorter list of packages and other comments.
-	"a6d7b737295fb1cd72260aea6cb692983a35fa4c2fb358b11f29cef78eb19f77": true,
-	"a888d2baff1ed941c789819e850ccd58287500627b62e15fb6009b5617258ca5": true,
-	"7c8481cc0ad6e19bd138fdd6eadf44055793ba5da723ad28e230fdcb2573f4ad": true,
-	"57566742b604dba745ed967a86a80f79242154da46d56362e8354671ba961ec4": true,
-}
-
 // singlePhase tells whether the script calls Gradle only once.
 func (script launcher) singlePhase() bool { return len(script.phases) == 1 }
 
 // findLauncher looks up a build script. Only the exact text of a generated script is
 // known.
 func findLauncher(script string) (launcher, bool) {
-	found, ok := launchers[fingerprint(script)]
+	fingerprint := sha256.Sum256([]byte(script))
+	found, ok := launchers[hex.EncodeToString(fingerprint[:])]
 	return found, ok
-}
-
-// fingerprint returns the SHA-256 of a text.
-func fingerprint(text string) string {
-	hash := sha256.Sum256([]byte(text))
-	return hex.EncodeToString(hash[:])
 }
 
 var (
@@ -94,8 +76,9 @@ var (
 		`distributions/gradle-(9\.[89]\.[0-9]+)-bin\.zip\r?$`)
 
 	// customLogic finds build files that can depend on more than the files in the key, for
-	// example on the environment, on other projects or on a version that can change.
-	customLogic = regexp.MustCompile(`\b(?:include|includeBuild|buildSrc|sourceControl|` +
+	// example on the environment, on other projects or on a version that can change. An
+	// object of any class can hold such a value too.
+	customLogic = regexp.MustCompile(`\b(?:new|include|includeBuild|buildSrc|sourceControl|` +
 		`dependencyResolutionManagement|startParameter|credentials|` +
 		`commandLine|System|Runtime|ProcessBuilder|environmentVariable|gradleProperty|` +
 		`systemProperty|afterEvaluate|beforeEvaluate|doFirst|doLast|Exec|JavaExec|` +
@@ -106,11 +89,9 @@ var (
 	// file would then stay open or closed for as long as the prepared state is valid. The
 	// names of packages do not count, because the template opens them for Ares.
 	changingValue = regexp.MustCompile(`\b(?:` +
-		// objects of any class
-		`new|` +
 		// time
-		`now|Date|Calendar|Clock|Timestamp|currentTimeSeconds|ManagementFactory|` +
-		`ProcessHandle|\w*[lL]astModified\w*|` +
+		`now|Date|Calendar|Clock|Timestamp|currentTimeMillis|currentTimeSeconds|` +
+		`nanoTime|ManagementFactory|ProcessHandle|\w*[lL]astModified\w*|` +
 		// random values
 		`random|\w*Random\w*|UUID|shuffled?|` +
 		// network
@@ -224,11 +205,18 @@ func takeSnapshot(
 			return nil, fmt.Errorf("build.gradle does not contain %s", required)
 		}
 	}
-	if check := fingerprint(contents[reservedPackages]); !reservedPackageChecks[check] {
-		return nil, fmt.Errorf("unknown content %s of %s", check, reservedPackages)
+	check := contents[reservedPackages]
+	if !strings.Contains(check, "tasks.register('verifyAresReservedPackagesV2')") {
+		return nil, errors.New("unknown version of the reserved package check")
 	}
-	if hasCustomLogic(build) || hasCustomLogic(contents["settings.gradle"]) {
+	if containsAny(build, customLogic, changingValue) ||
+		containsAny(contents["settings.gradle"], customLogic, changingValue) {
 		return nil, errors.New("custom logic in a build file")
+	}
+	// The check itself needs an exception and an action of a task, which count as custom
+	// logic in the other files.
+	if containsAny(check, changingValue) {
+		return nil, errors.New("changing value in the reserved package check")
 	}
 	match := distribution.FindStringSubmatch(contents[wrapperProperties])
 	if match == nil || strings.Count(contents[wrapperProperties], "distributionUrl") != 1 {
@@ -242,17 +230,19 @@ func takeSnapshot(
 	return snapshot, nil
 }
 
-// hasCustomLogic checks a build file line by line. Lines that are only a comment do not
+// containsAny searches a build file line by line. Lines that are only a comment do not
 // count.
-func hasCustomLogic(script string) bool {
+func containsAny(script string, patterns ...*regexp.Regexp) bool {
 	isLineBreak := func(char rune) bool { return char == '\n' || char == '\r' }
 	for _, line := range strings.FieldsFunc(script, isLineBreak) {
 		if strings.HasPrefix(strings.TrimSpace(line), "//") {
 			continue
 		}
 		line = standardApply.ReplaceAllString(line, "")
-		if customLogic.MatchString(line) || changingValue.MatchString(line) {
-			return true
+		for _, pattern := range patterns {
+			if pattern.MatchString(line) {
+				return true
+			}
 		}
 	}
 	return false
