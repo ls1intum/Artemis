@@ -2036,6 +2036,18 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-inactive')).not.toBeNull();
     });
 
+    it('shows the load error of the versions for an inactive exercise that pins none, which can be activated after Retry', () => {
+        api.getFrameworkVersions.mockReturnValueOnce(throwError(() => new Error('LOAD_FAILED')));
+        const element = renderEdit({ status: 'INACTIVE' });
+        expect(query(element, 'sandbox-inactive')).not.toBeNull();
+        expect(query(element, 'sandbox-versions-load-error')).not.toBeNull();
+        expect((query(element, 'sandbox-activate') as HTMLButtonElement).disabled).toBe(true);
+
+        click('sandbox-versions-retry');
+        expect(query(element, 'sandbox-versions-load-error')).toBeNull();
+        expect((query(element, 'sandbox-activate') as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('shows a load error with Retry for the versions, and disables Repair when no version accepts the policy files', () => {
         api.getFrameworkVersions.mockReturnValueOnce(throwError(() => new Error('LOAD_FAILED')));
         const element = renderEdit(configuredConfig());

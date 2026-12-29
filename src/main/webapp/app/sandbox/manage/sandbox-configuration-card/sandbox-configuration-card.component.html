@@ -24,6 +24,8 @@
                         <ng-container [ngTemplateOutlet]="activateButton" />
                     </ng-template>
                 </tumaet-ui-empty-state>
+                <!-- Without the versions, an exercise that pins none cannot be activated, so the reason and its Retry are shown here as well. -->
+                <ng-container [ngTemplateOutlet]="versionsLoadError" />
             } @else {
                 <div class="flex flex-wrap items-start gap-4 rounded-md border border-(--tumaet-ui-border-color) p-4" data-testid="sandbox-card">
                     <tumaet-ui-tag [severity]="statusSeverity()" data-testid="sandbox-status-pill">
@@ -143,15 +145,7 @@
                                 <ng-container [ngTemplateOutlet]="activateButton" />
                             }
                         </div>
-                        @if (versionsLoadFailed()) {
-                            <div class="flex basis-full flex-wrap items-center gap-3" data-testid="sandbox-versions-load-error">
-                                <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
-                                <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
-                                    <fa-icon [icon]="faRotateRight" />
-                                    <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                                </button>
-                            </div>
-                        }
+                        <ng-container [ngTemplateOutlet]="versionsLoadError" />
                         @if (incompatibleVersions().length > 0) {
                             <ul class="text-muted-color m-0 basis-full list-disc ps-5 wrap-anywhere" data-testid="sandbox-incompatible-versions">
                                 @for (compatibility of incompatibleVersions(); track compatibility.version) {
@@ -263,6 +257,18 @@
         <fa-icon [icon]="faShieldHalved" />
         <span jhiTranslate="artemisApp.sandbox.activate"></span>
     </button>
+</ng-template>
+
+<ng-template #versionsLoadError>
+    @if (versionsLoadFailed()) {
+        <div class="flex basis-full flex-wrap items-center gap-3" data-testid="sandbox-versions-load-error">
+            <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
+            <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
+                <fa-icon [icon]="faRotateRight" />
+                <span jhiTranslate="artemisApp.sandbox.retry"></span>
+            </button>
+        </div>
+    }
 </ng-template>
 
 <ng-template #testClassDetails>
