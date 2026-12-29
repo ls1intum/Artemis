@@ -60,7 +60,7 @@ export interface QuizQuestionPoolItem {
     /** Title of the lecture of the question\'s lecture unit */
     lectureTitle?: string;
     /** The pages of the lecture unit\'s PDF that the question tests, from 1, ascending; absent for a text unit or a unit without a stored PDF */
-    testedPages: Array<number>;
+    testedPages?: Array<number>;
     /** The link of the lecture unit\'s stored PDF, present when the question tests pages of it */
     slidesLink?: string;
     /** The version of the lecture unit\'s stored PDF, present when the question tests pages of it */

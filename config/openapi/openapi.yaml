@@ -14960,7 +14960,7 @@ components:
             which an edit names, so that the edit of a question that changed since
             it was loaded is refused'}
       required: [competencies, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, testedPages, updatedAt, version]
+        reviewState, updatedAt, version]
     QuizQuestionReviewState:
       type: string
       enum: [PENDING, EXCLUDED]
@@ -20192,7 +20192,7 @@ components:
           description: The lecture units with material that no competency of the course
             links, in the order of the course; absent when there are none
           items: {$ref: '#/components/schemas/QuizQuestionPoolUnlinkedUnit'}
-      required: [competencyCount, unitsWithMaterial, unlinkedUnits]
+      required: [competencyCount, unitsWithMaterial]
     QuizQuestionPoolUnlinkedUnit:
       type: object
       description: A lecture unit with material that no competency of its course links

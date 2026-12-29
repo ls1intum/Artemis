@@ -19,5 +19,5 @@ export interface QuizQuestionPoolSetupMaterial {
     /** Lecture units of the course with material the pool can read: the content of a text unit, the stored PDF or the transcript of an attachment video unit, linked to a competency or not */
     unitsWithMaterial: number;
     /** The lecture units with material that no competency of the course links, in the order of the course; absent when there are none */
-    unlinkedUnits: Array<QuizQuestionPoolUnlinkedUnit>;
+    unlinkedUnits?: Array<QuizQuestionPoolUnlinkedUnit>;
 }
