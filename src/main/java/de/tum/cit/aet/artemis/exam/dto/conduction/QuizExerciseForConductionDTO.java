@@ -25,8 +25,8 @@ import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithoutSolutionDTO;
  * solution the caller did not ask for.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record QuizExerciseForConductionDTO(Integer allowedNumberOfAttempts, Integer duration, boolean quizStarted, boolean quizEnded, QuizMode quizMode,
-        Boolean randomizeQuestionOrder, @JsonDeserialize(contentAs = QuizQuestionWithSolutionDTO.class) List<QuizQuestionForExamDTO> quizQuestions) {
+public record QuizExerciseForConductionDTO(Integer duration, boolean quizStarted, boolean quizEnded, QuizMode quizMode, Boolean randomizeQuestionOrder,
+        @JsonDeserialize(contentAs = QuizQuestionWithSolutionDTO.class) List<QuizQuestionForExamDTO> quizQuestions) {
 
     /**
      * Extracts the quiz-specific fields, guarding against uninitialized lazy quiz-question collections.
@@ -42,7 +42,7 @@ public record QuizExerciseForConductionDTO(Integer allowedNumberOfAttempts, Inte
                 : entityQuestions.stream()
                         .<QuizQuestionForExamDTO>map(question -> includeSolutions ? QuizQuestionWithSolutionDTO.of(question) : QuizQuestionWithoutSolutionDTO.of(question))
                         .toList();
-        return new QuizExerciseForConductionDTO(quizExercise.getAllowedNumberOfAttempts(), quizExercise.getDuration(), quizExercise.isQuizStarted(), quizExercise.isQuizEnded(),
-                quizExercise.getQuizMode(), quizExercise.isRandomizeQuestionOrder(), quizQuestions);
+        return new QuizExerciseForConductionDTO(quizExercise.getDuration(), quizExercise.isQuizStarted(), quizExercise.isQuizEnded(), quizExercise.getQuizMode(),
+                quizExercise.isRandomizeQuestionOrder(), quizQuestions);
     }
 }

@@ -8,20 +8,16 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
-import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 /**
  * REST response payload for the tutorial group overview list of a course.
  * <p>
- * Contains the public attributes of a tutorial group plus flattened transient fields populated by
- * {@code TutorialGroupService.setTransientPropertiesForUser}. Privacy-sensitive fields are cleared
- * by {@code TutorialGroup.hidePrivacySensitiveInformation} for users who do not have managing
- * rights for the tutorial group. Course staff keep the tutor name and the number of registered users
- * of such groups, which the management overview needs to tell the groups apart and to show their capacity.
+ * {@code TutorialGroupService.findAllForCourse} decides what the requesting user may see. The tutor, the number of registered users and
+ * the course title are private and stay empty for users who do not have managing rights for the tutorial group. Course staff see the tutor
+ * name and the number of registered users of every group, which the management overview needs to tell the groups apart and to show their capacity.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record TutorialGroupSummaryDTO(Long id, String title, @Nullable Integer capacity, @Nullable String campus, @Nullable String language, @Nullable String additionalInformation,
@@ -29,21 +25,6 @@ public record TutorialGroupSummaryDTO(Long id, String title, @Nullable Integer c
         @Nullable ChannelDTO channel, @Nullable Boolean isUserRegistered, @Nullable Boolean isUserTutor, @Nullable Integer numberOfRegisteredUsers,
         @Nullable Boolean capacityReached, @Nullable String teachingAssistantName, @Nullable Long teachingAssistantId, @Nullable String teachingAssistantImageUrl,
         @Nullable String courseTitle, @Nullable TutorialGroupSummarySessionDTO nextSession, @Nullable Double averageAttendance, @Nullable Integer attendancePercentage) {
-
-    /**
-     * Builds a {@link TutorialGroupSummaryDTO} from a tutorial group entity enriched with summary information.
-     *
-     * @param tutorialGroup the tutorial group entity to convert
-     * @return the converted tutorial group summary DTO
-     */
-    public static TutorialGroupSummaryDTO from(TutorialGroup tutorialGroup) {
-        return new TutorialGroupSummaryDTO(tutorialGroup.getId(), tutorialGroup.getTitle(), tutorialGroup.getCapacity(), tutorialGroup.getCampus(), tutorialGroup.getLanguage(),
-                tutorialGroup.getAdditionalInformation(), tutorialGroup.getIsOnline(), TutorialGroupSummaryScheduleDTO.from(tutorialGroup.getTutorialGroupSchedule()), null,
-                tutorialGroup.getChannel(), tutorialGroup.getIsUserRegistered(), tutorialGroup.getIsUserTutor(), tutorialGroup.getNumberOfRegisteredUsers(),
-                tutorialGroup.getCapacityReached(), tutorialGroup.getTeachingAssistantName(), tutorialGroup.getTeachingAssistantId(), tutorialGroup.getTeachingAssistantImageUrl(),
-                tutorialGroup.getCourseTitle(), TutorialGroupSummarySessionDTO.from(tutorialGroup.getNextSession()), tutorialGroup.getAverageAttendance(),
-                TutorialGroupAttendance.percentage(tutorialGroup.getAverageAttendance(), tutorialGroup.getCapacity()));
-    }
 
     /**
      * The recurring schedule a tutorial group's sessions are generated from.

@@ -106,6 +106,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicySchema;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyTestAnnotations;
+import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyYaml;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
 
@@ -264,6 +265,7 @@ class SandboxActivationServiceTest {
         bareGitRepositoryService = mock(BareGitRepositoryService.class);
         when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean()))
                 .thenAnswer(_ -> new Repository(new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().setup(), remote, mock(LocalVCRepositoryUri.class)));
+        when(bareGitRepositoryService.getMaxRepositorySizeBytes(any(Repository.class))).thenReturn(Long.MAX_VALUE);
 
         tempFileUtilService = mock(TempFileUtilService.class);
         when(tempFileUtilService.createTempDirectory(anyString())).thenAnswer(call -> newDirectory(call.getArgument(0, String.class)));
@@ -1633,6 +1635,22 @@ class SandboxActivationServiceTest {
         // Reporting success would change nothing, and the same request would report success again.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.addMissingTestClasses(exercise, user))
                 .matches(exception -> "sandboxTestClassesNotAdded".equals(exception.getErrorKey()));
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+    }
+
+    @Test
+    void addingTestClassesToAPolicyThatWouldBecomeTooLargeNamesThePolicyInTheTranslation() throws Exception {
+        // Text outside ASCII takes two bytes per character, so the policy is below the limit in characters but reaches it in bytes with the new class.
+        String policy = CUSTOM_POLICY + "# " + "ä".repeat((SecurityPolicyYaml.MAX_POLICY_SIZE - CUSTOM_POLICY.getBytes(StandardCharsets.UTF_8).length - 13) / 2) + "\n";
+        pushPolicyAndVersion(policy, "2.2.1");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        int commitsBefore = pushedCommitCount();
+
+        // The translation names the policy, as the message in English does.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.addMissingTestClasses(exercise, user))
+                .matches(exception -> "sandboxPolicyTooLarge".equals(exception.getErrorKey()))
+                .matches(exception -> Map.of("path", TestRepositoryFiles.POLICY_FILE_NAME).equals(exception.getBody().getProperties().get("params")));
         assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
     }
 

@@ -49,7 +49,7 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     List<ModelingExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
     // The plagiarism detection configuration is not part of the exercise: the edit form reads it from this endpoint, so the
-    // single caller attaches it with PlagiarismDetectionConfigRepository.attachTo, because without it the response omits a
+    // single caller loads it with PlagiarismDetectionConfigRepository.loadFor, because without it the response omits a
     // stored config, the form falls back to its defaults, and the next save overwrites the instructor's settings. The nested
     // exampleParticipations.submissions.results path already fetches exampleParticipations, so it is not listed on its own.
     // exerciseVariantGroup is deliberately not listed: a sixth path would cross the query-quality over-fetch threshold.

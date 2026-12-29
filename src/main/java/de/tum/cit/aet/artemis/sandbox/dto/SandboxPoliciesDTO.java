@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyReadOnlyReason;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The security policies of a programming exercise as the policy editor shows them, read from one commit of its tests repository.
@@ -39,6 +40,7 @@ public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @N
      * @param date       when it was authored
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxPolicyCommitDTO")
     public record CommitDTO(String hash, @Nullable String authorName, ZonedDateTime date) {
     }
 
@@ -53,6 +55,7 @@ public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @N
      * @param assignedTests  the tests that use the policy: a test class for all of its test cases, or {@code Class#method} for a single test case
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxPolicyDTO")
     public record PolicyDTO(String policyPath, @Nullable String content, @Nullable SandboxPolicyDocumentDTO document, @Nullable PolicyReadOnlyReason readOnlyReason,
             @Nullable Integer errorLine, List<String> assignedTests) {
 

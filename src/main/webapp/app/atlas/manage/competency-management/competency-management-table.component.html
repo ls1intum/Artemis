@@ -102,7 +102,7 @@
                     </td>
                     <td class="hidden lg:table-cell">
                         @if (competency.courseProgress) {
-                            {{ competency.courseProgress.numberOfMasteredStudents ?? 0 }} / {{ competency.courseProgress.numberOfStudents ?? 0 }}
+                            {{ competency.courseProgress.numberOfMasteredStudents }} / {{ competency.courseProgress.numberOfStudents }}
                         } @else {
                             —
                         }

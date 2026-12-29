@@ -112,8 +112,7 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
         // load competencies and prerequisites of this course to disable their checkboxes
         const courseCompetencySubscription = this.courseCompetencyService.getAllForCourse(this.courseId);
         courseCompetencySubscription.subscribe({
-            next: (courseCompetenciesResponse) => {
-                const courseCompetencies = courseCompetenciesResponse.body ?? [];
+            next: (courseCompetencies) => {
                 this.disabledIds.set(
                     courseCompetencies
                         .flatMap((courseCompetency) => {

@@ -7,14 +7,8 @@ import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
-import {
-    CompetencyRelationType,
-    CompetencyTaxonomy,
-    CompetencyWithTailRelationDTO,
-    CourseCompetency,
-    CourseCompetencyProgress,
-    CourseCompetencyType,
-} from 'app/atlas/shared/entities/competency.model';
+import { CompetencyRelationType, CompetencyTaxonomy, CompetencyWithTailRelationDTO, CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { CourseCompetencyProgress } from 'app/openapi/model/course-competency-progress';
 import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -315,9 +309,9 @@ describe('CompetencyManagementTableComponent', () => {
         });
 
         it('should sort by masteredStudents ratio ascending', () => {
-            const progress1 = { numberOfStudents: 10, numberOfMasteredStudents: 8 } as CourseCompetencyProgress;
-            const progress2 = { numberOfStudents: 10, numberOfMasteredStudents: 2 } as CourseCompetencyProgress;
-            const progress3 = { numberOfStudents: 10, numberOfMasteredStudents: 5 } as CourseCompetencyProgress;
+            const progress1 = courseProgress(8);
+            const progress2 = courseProgress(2);
+            const progress3 = courseProgress(5);
             const competency1 = { id: 1, title: 'A', courseProgress: progress1 } as CourseCompetency;
             const competency2 = { id: 2, title: 'B', courseProgress: progress2 } as CourseCompetency;
             const competency3 = { id: 3, title: 'C', courseProgress: progress3 } as CourseCompetency;
@@ -331,7 +325,7 @@ describe('CompetencyManagementTableComponent', () => {
         });
 
         it('should treat competency without progress as 0% for masteredStudents sort', () => {
-            const progress = { numberOfStudents: 10, numberOfMasteredStudents: 3 } as CourseCompetencyProgress;
+            const progress = courseProgress(3);
             const competency1 = { id: 1, title: 'A', courseProgress: progress } as CourseCompetency;
             const competency2 = { id: 2, title: 'B' } as CourseCompetency;
             component.courseCompetencies.set([competency1, competency2]);
@@ -343,4 +337,8 @@ describe('CompetencyManagementTableComponent', () => {
             expect(result.map((c) => c.id)).toEqual([2, 1]);
         });
     });
+
+    function courseProgress(numberOfMasteredStudents: number): CourseCompetencyProgress {
+        return { competencyId: 1, numberOfStudents: 10, numberOfMasteredStudents, averageStudentScore: 0 };
+    }
 });

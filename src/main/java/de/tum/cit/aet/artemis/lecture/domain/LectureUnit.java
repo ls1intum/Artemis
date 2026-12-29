@@ -21,7 +21,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.annotations.ConcreteProxy;
 
@@ -42,9 +41,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
     /** Creation is known for new content; older undated content deliberately stays unknown. */
     @Column(name = "created_date")
     private ZonedDateTime createdDate;
-
-    @Transient
-    private boolean completed;
 
     @Column(name = "name")
     protected String name;
@@ -108,14 +104,6 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
     }
 
     // NOTE: we explicitly do not add LectureTranscription here to avoid Hibernate issues because of its OneToOne relationship which is EAGER and cannot be set to LAZY
-
-    public boolean isCompleted() {
-        return completed;
-    }
-
-    public void setCompleted(boolean completed) {
-        this.completed = completed;
-    }
 
     public Set<LectureUnitCompletion> getCompletedUsers() {
         return completedUsers;

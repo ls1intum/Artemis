@@ -95,7 +95,7 @@ public class BonusResource {
 
     /**
      * GET /courses/{courseId}/exams/{examId}/bonuses : Find bonus model for exam (where Bonus.bonusToGradingScale corresponds to the exam)
-     * Sets Bonus.bonusStrategy from the bonus strategy set on the exam's grading scale.
+     * The bonus strategy of the response is the one of the exam's grading scale.
      *
      * @param courseId                the course to which the exam belongs
      * @param examId                  the exam to which the bonus belongs
@@ -111,7 +111,6 @@ public class BonusResource {
         api.checkCourseAndExamAccessForStudentElseThrow(courseId, examId);
 
         var bonus = bonusRepository.findAllByBonusToExamId(examId).stream().findAny().orElseThrow(() -> new EntityNotFoundException("BonusToGradingScale exam", examId));
-        bonus.setBonusStrategy(bonus.getBonusToGradingScale().getBonusStrategy());
 
         GradingScale sourceGradingScale = bonus.getSourceGradingScale();
         if (sourceGradingScale != null && sourceGradingScale.getCourse() != null) {
@@ -205,7 +204,6 @@ public class BonusResource {
 
         Bonus bonus = new Bonus();
         bonus.setWeight(bonusDTO.weight());
-        bonus.setBonusStrategy(bonusDTO.bonusStrategy());
         bonus.setSourceGradingScale(sourceGradingScaleFromDb);
 
         GradingScale bonusToGradingScale = gradingScaleRepository.findWithEagerBonusFromByExamId(examId).orElseThrow();
@@ -215,7 +213,7 @@ public class BonusResource {
         }
 
         bonusToGradingScale.addBonusFrom(bonus);
-        bonusToGradingScale.setBonusStrategy(bonus.getBonusStrategy());
+        bonusToGradingScale.setBonusStrategy(bonusDTO.bonusStrategy());
 
         Bonus savedBonus = bonusService.saveBonus(bonus, true);
         gradingScaleRepository.save(bonusToGradingScale);
@@ -264,7 +262,6 @@ public class BonusResource {
 
         // Apply values from the request DTO to the managed entity
         existingBonus.setWeight(updatedBonus.weight());
-        existingBonus.setBonusStrategy(updatedBonus.bonusStrategy());
 
         bonusToGradingScale.addBonusFrom(existingBonus);
         bonusToGradingScale.setBonusStrategy(updatedBonus.bonusStrategy());

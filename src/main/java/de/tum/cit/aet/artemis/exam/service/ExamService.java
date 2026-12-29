@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -82,6 +83,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
@@ -119,7 +121,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
@@ -621,11 +622,12 @@ public class ExamService {
 
     private StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam) {
         var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
-        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, includeStudentExam, submissionSnapshot(studentExam, participations), Map.of());
+        var studentExamDetails = includeStudentExam ? StudentExamForDetailDTO.of(studentExam) : null;
+        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, submissionSnapshot(studentExam, participations), studentExamDetails);
     }
 
-    StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam,
-            SubmissionSnapshot snapshot, Map<Long, SubmissionPolicy> submissionPolicies) {
+    StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, SubmissionSnapshot snapshot,
+            @Nullable StudentExamForDetailDTO studentExamDetails) {
         // load again from the database because the exam object of the student exam might not have all the properties we need
         var exam = examRepository.findByIdElseThrow(studentExam.getExam().getId());
         var gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(exam.getId());
@@ -640,8 +642,7 @@ public class ExamService {
         var maxBonusPoints = calculateMaxBonusPointsSum(inputs.exercises(), exam.getCourse());
         var gradingType = gradingScale.map(GradingScale::getGradeType).orElse(null);
         var achievedPointsPerExercise = calculatePointsStudentAchievedInExercises(inputs.grades(), exam.getCourse(), plagiarismMapping);
-        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, includeStudentExam ? StudentExamForDetailDTO.of(studentExam, submissionPolicies) : null,
-                studentResult, achievedPointsPerExercise, inputs.pendingExerciseIds());
+        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, studentExamDetails, studentResult, achievedPointsPerExercise, inputs.pendingExerciseIds());
     }
 
     /** Use the same grading rules for detailed attempts and projected roster rows. */
@@ -1057,10 +1058,6 @@ public class ExamService {
 
         // add relevant submission (relevancy depends on InitializationState) with its result to participation
         if (participation != null) {
-
-            // we might need this information for programming exercises with submission policy
-            participation.setSubmissionCount(participation.getSubmissions().size());
-
             // only loaded the latest submission
             Optional<Submission> optionalLatestSubmission = participation.getSubmissions().stream().findFirst();
             if (optionalLatestSubmission.isPresent()) {
@@ -1470,8 +1467,7 @@ public class ExamService {
         long complaints = 0;
         long responses = 0;
         long forAssessment = 0;
-        // An exam without exercises has no count yet for any correction round.
-        List<Long> finished = Arrays.asList(new Long[settings.correctionRounds()]);
+        List<Long> finished = Collections.nCopies(settings.correctionRounds(), 0L);
         if (!exerciseIds.isEmpty()) {
             complaints = complaintRepository.countByExerciseIdsAndComplaintTypeIgnoreTestRuns(exerciseIds, ComplaintType.COMPLAINT);
             responses = complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
@@ -1540,26 +1536,27 @@ public class ExamService {
     }
 
     /**
-     * Sets exam transient properties for different exercise types
+     * Counts the registered students of an exam and the participations of its exercises.
      *
-     * @param exam - the exam for which we set the properties
+     * @param exam the exam with its exercise groups and exercises
+     * @return the counts, with an entry for each exercise
      */
-    public void setExamProperties(Exam exam) {
+    public ExamCountsDTO countUsersAndParticipations(Exam exam) {
         var exercises = exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, Function.identity()));
-        exercises.values().forEach(exercise -> exercise.setNumberOfParticipations(0L));
+        Map<Long, Long> participations = new HashMap<>();
+        Set<Long> quizExercisesWithTestRun = new HashSet<>();
+        exercises.keySet().forEach(exerciseId -> participations.put(exerciseId, 0L));
         if (!exercises.isEmpty()) {
             for (var row : studentParticipationRepository.countExamParticipations(exercises.keySet())) {
-                var exercise = exercises.get(row.exerciseId());
                 if (!row.testRun()) {
-                    exercise.setNumberOfParticipations(row.count());
+                    participations.put(row.exerciseId(), row.count());
                 }
-                else if (exercise instanceof QuizExercise) {
-                    exercise.setTestRunParticipationsExist(true);
+                else if (exercises.get(row.exerciseId()) instanceof QuizExercise) {
+                    quizExercisesWithTestRun.add(row.exerciseId());
                 }
             }
         }
-        // set transient number of registered users
-        examRepository.setNumberOfExamUsersForExams(List.of(exam));
+        return new ExamCountsDTO(examRepository.countExamUsersByExam(List.of(exam)).get(exam.getId()), participations, quizExercisesWithTestRun);
     }
 
     /**

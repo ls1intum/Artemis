@@ -17,11 +17,13 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
+import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
@@ -61,11 +63,10 @@ class TextExerciseVersionIntegrationTest extends AbstractSpringIntegrationIndepe
         textExercise.setId(null);
         textExercise.setTitle("New Text Exercise");
         textExercise.setDifficulty(DifficultyLevel.HARD);
-        textExercise.setChannelName("channel");
 
         // Act: Create the exercise
-        TextExerciseResponseDTO createdExercise = request.postWithResponseBody("/api/text/text-exercises", de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise),
-                TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        TextExerciseResponseDTO createdExercise = request.postWithResponseBody("/api/text/text-exercises",
+                UpdateTextExerciseDTO.of(textExercise, ExerciseSettingsDTO.NONE.withChannelName("channel")), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
         assertThat(createdExercise).isNotNull();
@@ -90,12 +91,11 @@ class TextExerciseVersionIntegrationTest extends AbstractSpringIntegrationIndepe
         // Act: Update the exercise
         TextExerciseResponseDTO updatedExercise;
         if (reEvaluate) {
-            updatedExercise = request.putWithResponseBody("/api/text/text-exercises/" + exerciseId + "/re-evaluate?deleteFeedback=false",
-                    de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.OK);
+            updatedExercise = request.putWithResponseBody("/api/text/text-exercises/" + exerciseId + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                    TextExerciseResponseDTO.class, HttpStatus.OK);
         }
         else {
-            updatedExercise = request.putWithResponseBody("/api/text/text-exercises", de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise),
-                    TextExerciseResponseDTO.class, HttpStatus.OK);
+            updatedExercise = request.putWithResponseBody("/api/text/text-exercises", UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.OK);
         }
 
         // Assert: Verify operation succeeded
@@ -118,8 +118,8 @@ class TextExerciseVersionIntegrationTest extends AbstractSpringIntegrationIndepe
 
         ExerciseVersion originalVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(textExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.TEXT);
 
-        var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+        var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
         assertThat(newTextExercise).isNotNull();

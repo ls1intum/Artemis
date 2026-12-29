@@ -41,7 +41,7 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads, the competencies and prerequisites of a course, and the learning paths use the generated client so far, so
+     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, and the course competencies use the generated client, so
      * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
      */
     @Test
@@ -65,7 +65,16 @@ class OpenApiSpecificationTest {
                 "get /api/atlas/learning-paths/{learningPathId}/competency-graph", "get /api/atlas/learning-paths/{learningPathId}/competencies",
                 "get /api/atlas/learning-paths/{learningPathId}/competencies/{competencyId}/learning-objects", "get /api/atlas/courses/{courseId}/learning-paths",
                 "get /api/atlas/courses/{courseId}/learning-path/me", "get /api/atlas/courses/{courseId}/learning-path/competency-instructor-graph",
-                "get /api/atlas/courses/{courseId}/learning-path/average-progress", "get /api/atlas/courses/{courseId}/learning-path-health");
+                "get /api/atlas/courses/{courseId}/learning-path/average-progress", "get /api/atlas/courses/{courseId}/learning-path-health",
+                "get /api/atlas/course-competencies/{competencyId}/title", "get /api/atlas/course-competencies/for-import", "get /api/atlas/courses/{courseId}/course-competencies",
+                "get /api/atlas/courses/{courseId}/course-competencies/titles", "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}",
+                "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}/student-progress",
+                "get /api/atlas/courses/{courseId}/course-competencies/{competencyId}/course-progress", "get /api/atlas/courses/{courseId}/course-competencies/course-progress",
+                "post /api/atlas/courses/{courseId}/course-competencies/import-all", "get /api/atlas/courses/{courseId}/course-competencies/relations",
+                "post /api/atlas/courses/{courseId}/course-competencies/relations", "delete /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
+                "patch /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
+                "post /api/atlas/courses/{courseId}/course-competencies/generate-from-description", "get /api/atlas/exercises/{exerciseId}/contributions",
+                "get /api/atlas/lecture-units/{lectureUnitId}/contributions");
     }
 
     /**

@@ -15,18 +15,17 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.CreatedConversationMessage;
 import de.tum.cit.aet.artemis.communication.domain.DefaultChannelType;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Faq;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateFaqDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
@@ -266,7 +265,7 @@ public class CommunicationDemoService {
         User asker = students.get(2);
         startThread(course, existingPosts, defaultChannel(course, DefaultChannelType.TECH_SUPPORT), asker, null, CLONE_QUESTION).ifPresent(question -> {
             react(course, question, students.get(6), "+1");
-            AnswerPost answer = answer(course, question, tutor, CLONE_ANSWER);
+            AnswerPostResponseDTO answer = answer(course, question, tutor, CLONE_ANSWER);
             markAsResolving(course, answer, asker);
             react(course, answer, asker, "pray");
             react(course, answer, students.get(8), "+1");
@@ -276,11 +275,11 @@ public class CommunicationDemoService {
     private void seedWordLimitThread(Course course, List<Post> existingPosts, Optional<Channel> exerciseChannel, List<User> students, User tutor) {
         User asker = students.get(3);
         startThread(course, existingPosts, exerciseChannel, asker, null, WORD_LIMIT_QUESTION).ifPresent(question -> {
-            AnswerPost answer = answer(course, question, tutor, WORD_LIMIT_ANSWER);
+            AnswerPostResponseDTO answer = answer(course, question, tutor, WORD_LIMIT_ANSWER);
             react(course, answer, asker, "pray");
             react(course, answer, students.get(5), "+1");
             answer(course, question, students.get(4), WORD_LIMIT_FOLLOW_UP);
-            AnswerPost followUpAnswer = answer(course, question, tutor, WORD_LIMIT_FOLLOW_UP_ANSWER);
+            AnswerPostResponseDTO followUpAnswer = answer(course, question, tutor, WORD_LIMIT_FOLLOW_UP_ANSWER);
             react(course, followUpAnswer, students.get(4), "+1");
         });
     }
@@ -396,28 +395,35 @@ public class CommunicationDemoService {
     /**
      * Replies to a message as its author like {@code AnswerMessageResource#createAnswerMessage}.
      */
-    private AnswerPost answer(Course course, Post post, User author, String content) {
+    private AnswerPostResponseDTO answer(Course course, Post post, User author, String content) {
         return SecurityUtils.runAs(author, () -> answerMessageService.createAnswerMessage(course.getId(), new CreateAnswerPostDTO(content, new ParentPostDTO(post.getId()))));
     }
 
     /**
      * Marks the reply as the one that resolves its thread like {@code AnswerMessageResource#updateAnswerMessage}, which the author of the thread may do.
      */
-    private void markAsResolving(Course course, AnswerPost answer, User threadAuthor) {
+    private void markAsResolving(Course course, AnswerPostResponseDTO answer, User threadAuthor) {
         SecurityUtils.runAs(threadAuthor,
-                () -> answerMessageService.updateAnswerMessage(course.getId(), answer.getId(), new UpdatePostingDTO(answer.getId(), answer.getContent(), null, true)));
+                () -> answerMessageService.updateAnswerMessage(course.getId(), answer.id(), new UpdatePostingDTO(answer.id(), answer.content(), null, true)));
+    }
+
+    private void react(Course course, Post post, User user, String emojiId) {
+        react(course, post.getId(), PostingType.POST, user, emojiId);
+    }
+
+    private void react(Course course, AnswerPostResponseDTO answer, User user, String emojiId) {
+        react(course, answer.id(), PostingType.ANSWER, user, emojiId);
     }
 
     /**
      * Reacts to a message or a reply like {@code ReactionResource#createReaction}, with the id that the emoji picker of the client sends for the emoji. Reactions are saved through
      * the post API of the plagiarism module, so without it the messages get none.
      */
-    private void react(Course course, Posting posting, User user, String emojiId) {
+    private void react(Course course, long postingId, PostingType type, User user, String emojiId) {
         if (plagiarismPostApi.isEmpty()) {
             return;
         }
-        PostingType type = posting instanceof AnswerPost ? PostingType.ANSWER : PostingType.POST;
-        SecurityUtils.runAs(user, () -> reactionService.createReaction(course.getId(), new ReactionDTO(null, null, null, emojiId, posting.getId(), type)));
+        SecurityUtils.runAs(user, () -> reactionService.createReaction(course.getId(), new ReactionDTO(null, null, null, emojiId, postingId, type)));
     }
 
 }

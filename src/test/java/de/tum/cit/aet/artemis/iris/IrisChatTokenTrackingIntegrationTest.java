@@ -23,10 +23,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
@@ -148,7 +148,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(savedTokenUsageRequests).hasSize(5);
         for (int i = 0; i < savedTokenUsageRequests.size(); i++) {
             LLMTokenUsageRequest usage = savedTokenUsageRequests.get(i);
-            LLMRequest expectedCost = tokens.get(i);
+            LLMRequestDTO expectedCost = tokens.get(i);
             assertThat(usage.getModel()).isEqualTo(expectedCost.model());
             assertThat(usage.getNumInputTokens()).isEqualTo(expectedCost.numInputTokens());
             assertThat(usage.getNumOutputTokens()).isEqualTo(expectedCost.numOutputTokens());
@@ -163,7 +163,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCourseLlmCostUsesCompleteProviderUsdAmount() {
         // 2M input tokens: 1M read from the cache, 0.4M written to it, 0.6M uncached
-        var request = new LLMRequest("gpt-6-luna", 2_000_000, 100_000, "IRIS_CHAT_EXERCISE_MESSAGE", 1_000_000, 400_000, 0.9);
+        var request = new LLMRequestDTO("gpt-6-luna", 2_000_000, 100_000, "IRIS_CHAT_EXERCISE_MESSAGE", 1_000_000, 400_000, 0.9);
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         // The reported USD amount supersedes the historical unit-rate estimate.
@@ -211,7 +211,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(savedTokenUsageRequests).hasSize(5);
         for (int i = 0; i < savedTokenUsageRequests.size(); i++) {
             LLMTokenUsageRequest usage = savedTokenUsageRequests.get(i);
-            LLMRequest expectedCost = tokens.get(i);
+            LLMRequestDTO expectedCost = tokens.get(i);
             assertThat(usage.getModel()).isEqualTo(expectedCost.model());
             assertThat(usage.getNumInputTokens()).isEqualTo(expectedCost.numInputTokens());
             assertThat(usage.getNumOutputTokens()).isEqualTo(expectedCost.numOutputTokens());
@@ -220,7 +220,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         }
     }
 
-    private void sendStatus(String jobId, String result, PyrisRunState runState, List<LLMRequest> tokens) throws Exception {
+    private void sendStatus(String jobId, String result, PyrisRunState runState, List<LLMRequestDTO> tokens) throws Exception {
         var callback = pyrisCallbackCredentials(jobId);
         request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/status",
                 new PyrisChatStatusUpdateDTO(result, runState, null, null, null, tokens), HttpStatus.OK, callback.headers());

@@ -22,7 +22,7 @@ import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.FaqRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamMetricsApi;
@@ -119,14 +119,11 @@ public class CourseAdminService {
      * @return the course summary containing counts of all relevant data
      */
     public CourseSummaryDTO getCourseSummary(long courseId) {
-        Course course = courseRepository.findByIdElseThrow(courseId);
+        // An unknown course has no summary
+        courseRepository.findByIdElseThrow(courseId);
 
-        // Users - batch query instead of 4 separate queries
-        userRepository.setUserCountsForCourse(course);
-        long numberOfStudents = course.getNumberOfStudents();
-        long numberOfTutors = course.getNumberOfTeachingAssistants();
-        long numberOfEditors = course.getNumberOfEditors();
-        long numberOfInstructors = course.getNumberOfInstructors();
+        // Users - one query for all roles instead of 4 separate queries
+        CourseMemberCountsDTO memberCounts = userRepository.countMembersByCourseId(courseId);
 
         Set<Long> exerciseIds = exerciseRepository.findExerciseIdsByCourseId(courseId);
 
@@ -167,10 +164,10 @@ public class CourseAdminService {
         long numberOfFileUploadExercises = countByExerciseType.get(ExerciseType.FILE_UPLOAD);
         long numberOfExercises = countByExerciseType.values().stream().mapToLong(Long::longValue).sum();
 
-        return new CourseSummaryDTO(numberOfStudents, numberOfTutors, numberOfEditors, numberOfInstructors, numberOfParticipations, numberOfSubmissions, numberOfResults,
-                numberOfConversations, numberOfPosts, numberOfAnswerPosts, numberOfCompetencies, numberOfCompetencyProgress, numberOfLearnerProfiles, numberOfIrisChatSessions,
-                numberOfLLMTraces, numberOfBuilds, numberOfExams, numberOfExercises, numberOfProgrammingExercises, numberOfTextExercises, numberOfModelingExercises,
-                numberOfQuizExercises, numberOfFileUploadExercises, numberOfLectures, numberOfFaqs, numberOfTutorialGroups);
+        return new CourseSummaryDTO(memberCounts.students(), memberCounts.teachingAssistants(), memberCounts.editors(), memberCounts.instructors(), numberOfParticipations,
+                numberOfSubmissions, numberOfResults, numberOfConversations, numberOfPosts, numberOfAnswerPosts, numberOfCompetencies, numberOfCompetencyProgress,
+                numberOfLearnerProfiles, numberOfIrisChatSessions, numberOfLLMTraces, numberOfBuilds, numberOfExams, numberOfExercises, numberOfProgrammingExercises,
+                numberOfTextExercises, numberOfModelingExercises, numberOfQuizExercises, numberOfFileUploadExercises, numberOfLectures, numberOfFaqs, numberOfTutorialGroups);
     }
 
     /**

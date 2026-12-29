@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 
 /**
  * The statements that give a course its permanent default settings rows and repair a course that is missing some. They are
@@ -30,41 +30,17 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 public interface CourseDefaultConfigurationsRepository {
 
     /**
-     * Applies the settings the creating request carried on the course's slots to the permanent rows that were just created
-     * for it. A slot that is empty leaves the defaults in place.
+     * Writes the requested settings into the permanent configuration row that was just created for a course.
      *
-     * @param course   the course that was just stored, carrying the requested settings on its slots
-     * @param courseId the id of the stored course
+     * @param courseId               the id of the stored course
+     * @param requestedConfiguration the requested settings; only its values are read
      */
-    default void applyRequestedConfigurations(Course course, long courseId) {
-        var athenaConfig = course.getAthenaConfig();
-        if (athenaConfig != null) {
-            updateAthenaConfig(courseId, athenaConfig.isGradingFeedbackEnabled(), athenaConfig.isFormativeFeedbackEnabled());
-        }
-        var courseConfiguration = course.getCourseConfiguration();
-        if (courseConfiguration != null) {
-            updateCourseConfiguration(courseId, courseConfiguration.isGradeRelevant(), courseConfiguration.isDataRetentionHold(),
-                    courseConfiguration.isPresentationAssessmentsEnabled(), courseConfiguration.isAutoOrchestratorEnabled(), courseConfiguration.getDebounceWindowSecondsOverride(),
-                    courseConfiguration.getMaxDailyOrchestrationOverride(), courseConfiguration.getStudentWelcomeContext());
-        }
+    default void applyRequestedConfiguration(long courseId, CourseConfiguration requestedConfiguration) {
+        updateCourseConfiguration(courseId, requestedConfiguration.isGradeRelevant(), requestedConfiguration.isDataRetentionHold(),
+                requestedConfiguration.isPresentationAssessmentsEnabled(), requestedConfiguration.isAutoOrchestratorEnabled(),
+                requestedConfiguration.getDebounceWindowSecondsOverride(), requestedConfiguration.getMaxDailyOrchestrationOverride(),
+                requestedConfiguration.getStudentWelcomeContext());
     }
-
-    /**
-     * Changes the Athena settings of a course in place.
-     *
-     * @param courseId                 the id of the course
-     * @param gradingFeedbackEnabled   whether Athena grading feedback is on
-     * @param formativeFeedbackEnabled whether Athena formative feedback is on
-     */
-    @Modifying
-    @Transactional // ok because of the update
-    @Query("""
-            UPDATE CourseAthenaConfig config
-            SET config.gradingFeedbackEnabled = :gradingFeedbackEnabled, config.formativeFeedbackEnabled = :formativeFeedbackEnabled
-            WHERE config.course.id = :courseId
-            """)
-    void updateAthenaConfig(@Param("courseId") long courseId, @Param("gradingFeedbackEnabled") boolean gradingFeedbackEnabled,
-            @Param("formativeFeedbackEnabled") boolean formativeFeedbackEnabled);
 
     /**
      * Changes the general settings of a course in place.

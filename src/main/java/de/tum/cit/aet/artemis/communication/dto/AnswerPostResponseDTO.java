@@ -28,12 +28,12 @@ import de.tum.cit.aet.artemis.communication.domain.UserRole;
  *
  * @param id                   the answer id
  * @param author               the author of the answer
- * @param authorRole           the transient author role computed by the service layer; nullable when not enriched
+ * @param authorRole           the role of the author in the course, {@code null} if it was not determined
  * @param creationDate         when the answer was created
  * @param updatedDate          when the answer was last edited, {@code null} if never edited
  * @param content              the answer content
  * @param resolvesPost         whether the answer resolves the parent post
- * @param isSaved              whether the requesting user has bookmarked the answer; transient
+ * @param isSaved              whether the requesting user has bookmarked the answer
  * @param hasForwardedMessages whether this answer has forwarded messages attached
  * @param post                 cycle-free parent-post reference (id + conversation) for client routing
  * @param reactions            reactions on the answer
@@ -51,19 +51,20 @@ public record AnswerPostResponseDTO(Long id, @Nullable UserSummaryDTO author, @N
      * Build an {@link AnswerPostResponseDTO} from an {@link AnswerPost} entity.
      *
      * @param answerPost the entity to project; must not be {@code null}
+     * @param details    the author roles and the bookmarks of the viewer
      * @return the projected response
      */
-    public static AnswerPostResponseDTO from(AnswerPost answerPost) {
+    public static AnswerPostResponseDTO from(AnswerPost answerPost, PostingDetailsDTO details) {
         Set<ReactionResponseDTO> reactions = answerPost.getReactions() == null ? Set.of()
                 : answerPost.getReactions().stream().map(ReactionResponseDTO::from).collect(Collectors.toUnmodifiableSet());
-        return new AnswerPostResponseDTO(answerPost.getId(), UserSummaryDTO.from(answerPost.getAuthor()), answerPost.getAuthorRole(), answerPost.getCreationDate(),
-                answerPost.getUpdatedDate(), answerPost.getContent(), Boolean.TRUE.equals(answerPost.doesResolvePost()), answerPost.getIsSaved(),
+        return new AnswerPostResponseDTO(answerPost.getId(), UserSummaryDTO.from(answerPost.getAuthor()), details.authorRole(answerPost), answerPost.getCreationDate(),
+                answerPost.getUpdatedDate(), answerPost.getContent(), Boolean.TRUE.equals(answerPost.doesResolvePost()), details.savedAnswerIds().contains(answerPost.getId()),
                 answerPost.getHasForwardedMessages(), AnswerParentPostRefDTO.from(answerPost.getPost()), reactions, answerPost.isVerified());
     }
 
     /** Returns the intentionally shared message without private conversation metadata, reactions, or thread contents. */
     public static AnswerPostResponseDTO fromForwardedSource(AnswerPost post) {
-        return new AnswerPostResponseDTO(post.getId(), UserSummaryDTO.from(post.getAuthor()), post.getAuthorRole(), post.getCreationDate(), post.getUpdatedDate(),
-                post.getContent(), Boolean.TRUE.equals(post.doesResolvePost()), false, false, null, Set.of(), post.isVerified());
+        return new AnswerPostResponseDTO(post.getId(), UserSummaryDTO.from(post.getAuthor()), null, post.getCreationDate(), post.getUpdatedDate(), post.getContent(),
+                Boolean.TRUE.equals(post.doesResolvePost()), false, false, null, Set.of(), post.isVerified());
     }
 }

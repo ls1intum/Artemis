@@ -140,9 +140,9 @@ public class PrerequisiteResource {
         var prerequisite = prerequisiteService.findPrerequisiteWithExercisesAndLectureUnitsAndProgressForUser(prerequisiteId, currentUser.getId());
         checkCourseForPrerequisite(course, prerequisite);
 
-        courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(prerequisite, currentUser);
+        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(prerequisite, currentUser);
 
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(prerequisite));
+        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(prerequisite, learningObjectStates));
     }
 
     /**

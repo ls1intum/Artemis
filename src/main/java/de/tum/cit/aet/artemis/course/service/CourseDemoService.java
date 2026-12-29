@@ -26,8 +26,6 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
-import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.factories.CourseFactory;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
@@ -137,13 +135,6 @@ public class CourseDemoService {
         // The demo course is complete, so the instructor should land on it instead of being sent through the setup wizard for new courses.
         course.setOnboardingDone(true);
 
-        // Mirrors CourseCreateDTO.toCourse(): Athena starts disabled, and the retention configuration is attached on creation and defaults to grade-relevant.
-        course.setAthenaConfig(new CourseAthenaConfig());
-        CourseConfiguration configuration = new CourseConfiguration();
-        configuration.setGradeRelevant(true);
-        configuration.setCourse(course);
-        course.setCourseConfiguration(configuration);
-
         // Mirrors AdminCourseResource#createCourse.
         CourseValidator.validateShortName(course);
         CourseValidator.validateEnrollmentConfirmationMessage(course);
@@ -155,6 +146,7 @@ public class CourseDemoService {
         CourseValidator.validateSemester(course);
         CourseValidator.validateTimeZone(course.getTimeZone());
 
+        // The default configurations are what the demo course needs: Athena starts disabled, and the course is grade-relevant.
         Course createdCourse = courseRepository.saveWithDefaultConfigurations(course);
 
         log.info("Created demo course '{}' with id {}", DEMO_COURSE_SHORT_NAME, createdCourse.getId());

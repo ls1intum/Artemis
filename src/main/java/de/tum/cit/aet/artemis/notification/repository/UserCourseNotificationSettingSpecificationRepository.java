@@ -15,9 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId;
@@ -44,14 +42,11 @@ public interface UserCourseNotificationSettingSpecificationRepository
     default void applyChannelChanges(long userId, long courseId, Map<Short, Map<NotificationChannelOption, Boolean>> changes) {
         var existing = findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(userId, courseId, List.copyOf(changes.keySet())).stream()
                 .collect(Collectors.toMap(UserCourseNotificationSettingSpecification::getCourseNotificationType, spec -> spec));
-        var user = new User(userId);
-        var course = new Course();
-        course.setId(courseId);
         changes.forEach((type, channels) -> {
             var setting = existing.get(type);
             if (setting == null) {
-                save(new UserCourseNotificationSettingSpecification(user, course, type, channels.getOrDefault(NotificationChannelOption.EMAIL, false),
-                        channels.getOrDefault(NotificationChannelOption.PUSH, false), channels.getOrDefault(NotificationChannelOption.WEBAPP, false), false));
+                insertSetting(userId, courseId, type, channels.getOrDefault(NotificationChannelOption.EMAIL, false), channels.getOrDefault(NotificationChannelOption.PUSH, false),
+                        channels.getOrDefault(NotificationChannelOption.WEBAPP, false));
             }
             else {
                 setting.setEmail(channels.getOrDefault(NotificationChannelOption.EMAIL, setting.isEmail()));
@@ -60,6 +55,28 @@ public interface UserCourseNotificationSettingSpecificationRepository
             }
         });
     }
+
+    /**
+     * Creates the setting of a user for a notification type that has none yet in the course.
+     *
+     * @param userId   owner of the setting
+     * @param courseId course for the setting
+     * @param type     identifier of the notification type
+     * @param email    whether the user receives emails
+     * @param push     whether the user receives push notifications
+     * @param webapp   whether the user sees the notifications in the web application
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            INSERT INTO UserCourseNotificationSettingSpecification (user, course, courseNotificationType, email, push, webapp, summary)
+            SELECT user, course, :type, :email, :push, :webapp, FALSE
+            FROM User user, Course course
+            WHERE user.id = :userId
+                AND course.id = :courseId
+            """)
+    void insertSetting(@Param("userId") long userId, @Param("courseId") long courseId, @Param("type") short type, @Param("email") boolean email, @Param("push") boolean push,
+            @Param("webapp") boolean webapp);
 
     /***
      * Get the user setting specification for a given notification type id, user id and course id. Not cached.
@@ -116,18 +133,6 @@ public interface UserCourseNotificationSettingSpecificationRepository
             WHERE s.user.id = :userId AND s.course.id = :courseId
             """)
     void deleteSpecifications(long userId, long courseId);
-
-    /***
-     * Saving will clear the user's cached settings.
-     *
-     * @param userCourseNotificationSettingSpecification to store
-     *
-     * @return Newly stored {@link UserCourseNotificationSettingSpecification}
-     */
-    @Transactional // OK because of modifying query
-    @Modifying
-    @Override
-    <S extends UserCourseNotificationSettingSpecification> S save(S userCourseNotificationSettingSpecification);
 
     /***
      * Deleting will clear the user's cached settings.

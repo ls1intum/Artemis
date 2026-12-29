@@ -467,7 +467,9 @@ export const examManagementRoutes: Routes = [
             // Edit File Upload Exercise
             fileUploadExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/file-upload-exercises/:exerciseId/edit'),
             // Import File Upload Exercise
-            fileUploadExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/file-upload-exercises/import/:exerciseId', 'artemisApp.fileUploadExercise.home.importLabel'),
+            fileUploadExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/file-upload-exercises/import/:exerciseId', {
+                pageTitle: 'artemisApp.fileUploadExercise.home.importLabel',
+            }),
             // Create Quiz Exercise
             quizExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/quiz-exercises/new'),
             // Import Quiz Exercise
@@ -477,11 +479,15 @@ export const examManagementRoutes: Routes = [
             // Create Programming Exercise
             programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/new'),
             // Import programming exercise
-            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
+            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import/:exerciseId', {
+                pageTitle: 'artemisApp.programmingExercise.home.importLabel',
+            }),
             // Import programming exercise from file
-            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
+            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import-from-file', {
+                pageTitle: 'artemisApp.programmingExercise.home.importLabel',
+            }),
             // Edit Programming Exercise
-            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit'),
+            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
             {
                 path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId',
                 loadComponent: () => import('app/text/manage/detail/text-exercise-detail.component').then((m) => m.TextExerciseDetailComponent),

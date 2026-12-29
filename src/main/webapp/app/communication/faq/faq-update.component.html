@@ -10,8 +10,10 @@
                     controlId="field_title"
                     [label]="'artemisApp.faq.form.question' | artemisTranslate"
                     [required]="true"
-                    [invalid]="isQuestionMissing() && !!questionModel.dirty"
-                    [error]="'artemisApp.faq.form.questionRequired' | artemisTranslate"
+                    [invalid]="isQuestionTooLong() || (isQuestionMissing() && !!questionModel.dirty)"
+                    [error]="
+                        (isQuestionTooLong() ? 'artemisApp.faq.form.questionTooLong' : 'artemisApp.faq.form.questionRequired') | artemisTranslate: { max: FAQ_TEXT_MAX_LENGTH }
+                    "
                 >
                     <input
                         id="field_title"
@@ -25,6 +27,9 @@
                         [ngModel]="faq.questionTitle"
                         (ngModelChange)="handleQuestionChange($event)"
                     />
+                    <div class="text-sm mt-1 text-right" [class]="isQuestionTooLong() ? 'text-state-danger' : 'text-muted-color'" data-testid="faq-question-counter">
+                        {{ questionLength() }} / {{ FAQ_TEXT_MAX_LENGTH }}
+                    </div>
                 </tumaet-ui-form-field>
                 <div class="relative mb-4">
                     <label for="field_categories" jhiTranslate="artemisApp.exercise.categories"></label>
@@ -35,6 +40,7 @@
                         <span jhiTranslate="artemisApp.faq.form.answer"></span><span class="ms-1 text-state-danger" aria-hidden="true">*</span>
                     </span>
                     <jhi-markdown-editor-monaco
+                        #answerEditor
                         id="field_description"
                         class="markdown-editor"
                         aria-labelledby="field_description_label"
@@ -43,7 +49,20 @@
                         [artemisIntelligenceActions]="artemisIntelligenceActions()"
                         [markdown]="faq.questionAnswer || ''"
                         (markdownChange)="handleMarkdownChange($event)"
+                        [ariaDescribedBy]="isAnswerTooLong() ? 'field_description_error' : undefined"
+                        [ariaInvalid]="isAnswerTooLong()"
                     />
+                    <div class="text-sm mt-1 text-right" [class]="isAnswerTooLong() ? 'text-state-danger' : 'text-muted-color'" data-testid="faq-answer-counter">
+                        {{ answerLength() }} / {{ FAQ_TEXT_MAX_LENGTH }}
+                    </div>
+                    @if (isAnswerTooLong()) {
+                        <div
+                            id="field_description_error"
+                            class="text-sm text-state-danger"
+                            jhiTranslate="artemisApp.faq.form.answerTooLong"
+                            [translateValues]="{ max: FAQ_TEXT_MAX_LENGTH }"
+                        ></div>
+                    }
                 </div>
                 @if (showConsistencyCheck()) {
                     <faq-consistency-check

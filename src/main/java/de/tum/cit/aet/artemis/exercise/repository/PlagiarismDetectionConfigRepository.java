@@ -20,24 +20,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 
 /**
  * Spring Data JPA repository for the {@link PlagiarismDetectionConfig} entity. The configuration holds the key to its
- * exercise and the exercise carries no mapped association to it, so loading an exercise never reads the configuration. A
- * flow that needs it reads it here and may attach it to the exercise it already holds with {@link #attachTo(Exercise)} or
- * {@link #attachTo(Collection)}. Every exercise owns exactly one row, created together with the exercise by
- * {@link #insertDefaultsFor(long)}; a flow that changes the settings updates that row in place with
- * {@link #applyTo(Exercise, PlagiarismDetectionConfig)}.
+ * exercise and the exercise carries nothing of it, so loading an exercise never reads the configuration. A flow that needs
+ * it reads it here with {@link #loadFor(long)} or {@link #loadAllFor(Collection)} and passes it on next to the exercise.
+ * Every exercise owns exactly one row, created together with the exercise by {@link #insertDefaultsFor(long)}; a flow that
+ * changes the settings updates that row in place with {@link #applyTo(long, PlagiarismDetectionConfigDTO)}.
  */
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface PlagiarismDetectionConfigRepository extends ArtemisJpaRepository<PlagiarismDetectionConfig, Long> {
 
-    /** The number of exercises whose configurations are read by one query when attaching them in bulk. */
-    int ATTACH_BATCH_SIZE = 1000;
+    /** The number of exercises whose configurations are read by one query when loading them in bulk. */
+    int LOAD_BATCH_SIZE = 1000;
 
     /**
      * Finds the plagiarism detection configuration of the given exercise, if one exists.
@@ -117,32 +116,31 @@ public interface PlagiarismDetectionConfigRepository extends ArtemisJpaRepositor
             @Param("minimumSize") int minimumSize);
 
     /**
-     * Puts the configuration of an exercise onto it, for a flow that reads or maps it through the exercise. An exercise
-     * without a configuration is left empty, which reads as "no plagiarism detection configuration".
+     * Reads the plagiarism detection settings of an exercise.
      *
-     * @param exercise the exercise; one that is not persisted yet has no stored configuration and is left untouched
+     * @param exerciseId the id of the stored exercise
+     * @return the settings, or null if the exercise has none
      */
-    default void attachTo(Exercise exercise) {
-        if (exercise.getId() != null) {
-            exercise.setPlagiarismDetectionConfig(findByExerciseId(exercise.getId()).orElse(null));
-        }
+    @Nullable
+    default PlagiarismDetectionConfigDTO loadFor(long exerciseId) {
+        return PlagiarismDetectionConfigDTO.of(findByExerciseId(exerciseId).orElse(null));
     }
 
     /**
-     * Puts the configurations of several exercises onto them with one query per {@value #ATTACH_BATCH_SIZE} exercises,
+     * Reads the plagiarism detection settings of several exercises with one query per {@value #LOAD_BATCH_SIZE} exercises,
      * so that a list of exercises does not read one configuration per exercise.
      *
-     * @param exercises the exercises to attach the configurations to
+     * @param exerciseIds the ids of the stored exercises
+     * @return the settings by the id of the exercise; an exercise without settings has no entry
      */
-    default void attachTo(Collection<? extends Exercise> exercises) {
-        Map<Long, Exercise> exercisesById = new HashMap<>();
-        exercises.stream().filter(exercise -> exercise.getId() != null).forEach(exercise -> exercisesById.put(exercise.getId(), exercise));
-        exercisesById.values().forEach(exercise -> exercise.setPlagiarismDetectionConfig(null));
-        List<Long> exerciseIds = List.copyOf(exercisesById.keySet());
-        for (int from = 0; from < exerciseIds.size(); from += ATTACH_BATCH_SIZE) {
-            List<Long> batch = exerciseIds.subList(from, Math.min(from + ATTACH_BATCH_SIZE, exerciseIds.size()));
-            findAllByExerciseIdIn(batch).forEach(configuration -> exercisesById.get(configuration.getExerciseId()).setPlagiarismDetectionConfig(configuration));
+    default Map<Long, PlagiarismDetectionConfigDTO> loadAllFor(Collection<Long> exerciseIds) {
+        List<Long> distinctIds = exerciseIds.stream().distinct().toList();
+        Map<Long, PlagiarismDetectionConfigDTO> configurations = new HashMap<>();
+        for (int from = 0; from < distinctIds.size(); from += LOAD_BATCH_SIZE) {
+            List<Long> batch = distinctIds.subList(from, Math.min(from + LOAD_BATCH_SIZE, distinctIds.size()));
+            findAllByExerciseIdIn(batch).forEach(configuration -> configurations.put(configuration.getExerciseId(), PlagiarismDetectionConfigDTO.of(configuration)));
         }
+        return configurations;
     }
 
     /**
@@ -171,38 +169,20 @@ public interface PlagiarismDetectionConfigRepository extends ArtemisJpaRepositor
     }
 
     /**
-     * Gives a newly stored exercise its permanent plagiarism detection row and applies the requested settings to it. Calling
-     * this again for the same exercise is safe.
+     * Gives a stored exercise its permanent plagiarism detection row if it has none, which a newly stored exercise never has,
+     * and applies the requested settings to it. The row is updated in place and never replaced; requesting nothing keeps what
+     * is stored, which are the defaults for a new exercise. Calling this again for the same exercise is safe.
      *
-     * @param exercise  the exercise that was just stored
-     * @param requested the settings the creating request carried, or null for the defaults
-     * @return the stored settings
-     */
-    default PlagiarismDetectionConfig initializeFor(Exercise exercise, @Nullable PlagiarismDetectionConfig requested) {
-        return applyTo(exercise, requested);
-    }
-
-    /**
-     * Applies the requested plagiarism detection settings to a saved exercise's permanent row and leaves the stored settings
-     * on the exercise's slot. The row is updated in place and never replaced; requesting nothing keeps what is stored.
-     *
-     * @param exercise  the saved exercise
-     * @param requested the settings the exercise should have afterwards, or null to keep the stored ones
-     * @return the stored settings
+     * @param exerciseId the id of the stored exercise
+     * @param requested  the settings the exercise should have afterwards, or null to keep the stored ones
      * @throws EntityNotFoundException if the exercise does not exist
      */
-    default PlagiarismDetectionConfig applyTo(Exercise exercise, @Nullable PlagiarismDetectionConfig requested) {
-        ensureExistsFor(exercise.getId());
-        if (requested != null && updateSettings(exercise.getId(), requested.isContinuousPlagiarismControlEnabled(),
-                requested.isContinuousPlagiarismControlPostDueDateChecksEnabled(), requested.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(),
-                requested.getSimilarityThreshold(), requested.getMinimumScore(), requested.getMinimumSize()) != 1) {
-            throw new EntityNotFoundException("PlagiarismDetectionConfig", exercise.getId());
+    default void applyTo(long exerciseId, @Nullable PlagiarismDetectionConfigDTO requested) {
+        ensureExistsFor(exerciseId);
+        if (requested != null && updateSettings(exerciseId, requested.continuousPlagiarismControlEnabled(), requested.continuousPlagiarismControlPostDueDateChecksEnabled(),
+                requested.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(), requested.similarityThreshold(), requested.minimumScore(),
+                requested.minimumSize()) != 1) {
+            throw new EntityNotFoundException("PlagiarismDetectionConfig", exerciseId);
         }
-        attachTo(exercise);
-        PlagiarismDetectionConfig stored = exercise.getPlagiarismDetectionConfig();
-        if (stored == null) {
-            throw new EntityNotFoundException("PlagiarismDetectionConfig", exercise.getId());
-        }
-        return stored;
     }
 }

@@ -15,7 +15,6 @@ import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.Reaction;
-import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ReactionDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
@@ -176,8 +175,7 @@ public class ReactionService {
         }
 
         PlagiarismPostApi api = plagiarismPostApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismPostApi.class));
-        api.preparePostForBroadcast(updatedPost);
-        api.broadcastForPost(updatedPost, CommunicationCrudAction.UPDATE, course.getId(), null);
+        api.broadcastPostUpdate(updatedPost, course.getId(), user.getId());
         reactionRepository.deleteById(reactionId);
     }
 
@@ -216,7 +214,7 @@ public class ReactionService {
         AnswerPost updatedAnswerPost = answerPostRepository.save(answerPost);
         updatedAnswerPost.getPost().setConversation(answerPost.getPost().getConversation());
 
-        api.preparePostAndBroadcast(answerPost, course);
+        api.preparePostAndBroadcast(answerPost, course.getId(), user.getId());
         return savedReaction;
     }
 
@@ -242,8 +240,7 @@ public class ReactionService {
         Post updatedPost = postRepository.save(post);
         updatedPost.setConversation(post.getConversation());
 
-        api.preparePostForBroadcast(post);
-        api.broadcastForPost(post, CommunicationCrudAction.UPDATE, course.getId(), null);
+        api.broadcastPostUpdate(post, course.getId(), user.getId());
         return savedReaction;
     }
 

@@ -125,8 +125,7 @@ class GradingCriteriaUpdateIntegrationTest extends AbstractSpringIntegrationLoca
         Exercise exercise = type == ExerciseType.FILE_UPLOAD ? ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released")
                 : course.getExercises().iterator().next();
         gradingCriterionRepository.saveAll(exerciseUtilService.addGradingInstructionsToExercise(exercise));
-        return exercise instanceof ProgrammingExercise ? programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(exercise.getId()).orElseThrow()
-                : exercise;
+        return exercise instanceof ProgrammingExercise ? programmingExerciseUtilService.findWithGradingCriteriaById(exercise.getId()).orElseThrow() : exercise;
     }
 
     private static GradingCriterion criterion(Long criterionId, Long instructionId) {

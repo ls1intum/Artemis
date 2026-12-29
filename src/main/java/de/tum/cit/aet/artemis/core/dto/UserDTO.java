@@ -107,6 +107,11 @@ public class UserDTO extends AuditingEntityDTO {
         // Empty constructor needed for Jackson.
     }
 
+    /**
+     * Copies the values of a user except the registration number, which only few responses may contain, see {@link #ofWithRegistrationNumber(User)}.
+     *
+     * @param user the user to show
+     */
     public UserDTO(User user) {
         this.id = user.getId();
         this.login = user.getLogin();
@@ -114,7 +119,6 @@ public class UserDTO extends AuditingEntityDTO {
         this.firstName = user.getFirstName();
         this.lastName = user.getLastName();
         this.email = user.getEmail();
-        this.visibleRegistrationNumber = user.getVisibleRegistrationNumber();
         this.activated = user.getActivated();
         this.imageUrl = user.getImageUrl();
         this.langKey = user.getLangKey();
@@ -142,6 +146,18 @@ public class UserDTO extends AuditingEntityDTO {
         }
         // The AI preferences live in user_ai_preference, so they are set by the endpoints that actually surface them
         // rather than read off the user here.
+    }
+
+    /**
+     * Only use this for the user's own account and for administrators.
+     *
+     * @param user the user to show
+     * @return the values of the user including the registration number
+     */
+    public static UserDTO ofWithRegistrationNumber(User user) {
+        UserDTO userDTO = new UserDTO(user);
+        userDTO.visibleRegistrationNumber = user.getRegistrationNumber();
+        return userDTO;
     }
 
     public Long getId() {

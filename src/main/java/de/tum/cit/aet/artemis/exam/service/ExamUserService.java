@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.dto.ImageDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
-import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.service.FileService;
@@ -42,12 +40,10 @@ import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
-import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUsersNotFoundDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
-import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -64,8 +60,6 @@ public class ExamUserService {
 
     /** An eight digit registration number, which is what the second word of a scanned exam user line has to be. */
     private static final Pattern REGISTRATION_NUMBER = Pattern.compile("^[0-9]{8}$");
-
-    private static final String ENTITY_NAME = "examUserService";
 
     private final ExamUserRepository examUserRepository;
 
@@ -199,52 +193,6 @@ public class ExamUserService {
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamUserWithImageDTO(String studentRegistrationNumber, ImageDTO image) {
-    }
-
-    /**
-     * Sets the transient room and seat fields for all {@link ExamUser}s.
-     * The exam users must all belong to the same exam.
-     *
-     * @param examUsers All exam users for which the transient fields should be set.
-     */
-    public void setPlannedRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers) {
-        List<Long> usedExams = examUsers.stream().map(user -> user.getExam().getId()).distinct().toList();
-        if (usedExams.size() != 1) {
-            throw new BadRequestAlertException("All exam users must belong to the same exam", ENTITY_NAME, "examUserService.multipleExams", Map.of("foundExams", usedExams.size()));
-        }
-        long examId = usedExams.getFirst();
-        Set<ExamRoom> examRoomsUsedInExam = examRoomRepository.findAllByExamId(examId);
-
-        if (examRoomsUsedInExam.isEmpty()) {
-            // pure legacy distribution
-            return;
-        }
-
-        for (ExamUser examUser : examUsers) {
-            final String roomNumber = examUser.getPlannedRoom();
-            final String seatName = examUser.getPlannedSeat();
-
-            if (!StringUtils.hasText(roomNumber) || !StringUtils.hasText(seatName)) {
-                // examUser does not have this location data
-                continue;
-            }
-
-            Optional<ExamRoom> matchingRoomEntity = examRoomsUsedInExam.stream().filter(room -> room.getRoomNumber().equalsIgnoreCase(roomNumber)).findFirst();
-            if (matchingRoomEntity.isEmpty()) {
-                // we can't just return here in order to not break exams where a mix of the modern and legacy system was used.
-                // while this is discouraged, it would be naive to not account for that possibility.
-                // if we were to return here, a single legacy-inserted student could steal the modern mode from modern-inserted ones.
-                continue;
-            }
-
-            Optional<ExamSeatDTO> matchingSeatEntity = matchingRoomEntity.get().getSeats().stream().filter(seat -> seat.name().equalsIgnoreCase(seatName)).findFirst();
-            if (matchingSeatEntity.isEmpty()) {
-                // reasoning analogue to the empty matching room case
-                continue;
-            }
-
-            examUser.setTransientPlannedRoomAndSeat(matchingRoomEntity.get(), matchingSeatEntity.get());
-        }
     }
 
     public void checkExamUserExistsAndBelongsToExamElseThrow(long examUserId, long examId) {

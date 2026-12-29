@@ -54,6 +54,8 @@ public class ParticipationDeletionService {
 
     private final SubmissionRepository submissionRepository;
 
+    private final SubmissionDeletionService submissionDeletionService;
+
     private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
     private final ResultService resultService;
@@ -73,12 +75,13 @@ public class ParticipationDeletionService {
     private final Optional<SharedQueueManagementService> localCISharedBuildJobQueueService;
 
     public ParticipationDeletionService(StudentParticipationRepository studentParticipationRepository, SubmissionRepository submissionRepository,
-            Optional<CompetencyProgressApi> competencyProgressApi, ParticipationRepository participationRepository, ResultService resultService,
-            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
+            SubmissionDeletionService submissionDeletionService, Optional<CompetencyProgressApi> competencyProgressApi, ParticipationRepository participationRepository,
+            ResultService resultService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService, GitService gitService,
             BuildLogEntryService buildLogEntryService, StudentGitTokenService studentGitTokenService, Optional<SharedQueueManagementService> localCISharedBuildJobQueueService) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.submissionRepository = submissionRepository;
+        this.submissionDeletionService = submissionDeletionService;
         this.competencyProgressApi = competencyProgressApi;
         this.participationRepository = participationRepository;
         this.resultService = resultService;
@@ -196,7 +199,7 @@ public class ParticipationDeletionService {
 
         Set<Submission> submissions = participation.getSubmissions();
         // Delete all results for this participation.
-        // submission.getResults() can contain null entries (see Submission#removeNullResults), so filter those out to avoid an NPE below.
+        // submission.getResults() can contain null entries, so filter those out to avoid an NPE below.
         Set<Result> resultsToBeDeleted = submissions.stream().flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull).collect(Collectors.toSet());
         resultService.deleteResultsOfParticipation(resultsToBeDeleted);
         for (var submission : submissions) {
@@ -204,7 +207,7 @@ public class ParticipationDeletionService {
                 deleteProgrammingSubmission(programmingSubmission, resultsToBeDeleted);
             }
             else {
-                submissionRepository.deleteById(submission.getId());
+                submissionDeletionService.delete(submission);
             }
         }
     }

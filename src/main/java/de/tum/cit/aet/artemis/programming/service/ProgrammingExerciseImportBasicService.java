@@ -30,13 +30,13 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -158,14 +158,12 @@ public class ProgrammingExerciseImportBasicService {
      * @param newExercise       the new exercise (potentially already carrying caller-provided overrides) to be persisted
      * @param newBuildConfig    the build configuration the caller supplied, or {@code null} to copy the source's
      * @param submissionPolicy  the submission policy of the new exercise, or {@code null} for none; the source's is not copied
+     * @param settings          the team assignment, plagiarism detection and channel settings of the new exercise; the defaults are used for a missing one, the source's are not
+     *                              copied
      * @return the newly created exercise, re-fetched with its import-relevant associations initialized
      */
     public ProgrammingExercise importProgrammingExerciseBasis(final ProgrammingExercise sourceExercise, final ProgrammingExerciseBuildConfig sourceBuildConfig,
-            ProgrammingExercise newExercise, @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy) {
-        // The channel name is a transient, client-supplied field, so it does not survive the re-fetch at the end of this
-        // method. Capture it here to create the channel with the name the user chose during the import.
-        final String channelName = newExercise.getChannelName();
-
+            ProgrammingExercise newExercise, @Nullable ProgrammingExerciseBuildConfig newBuildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings) {
         final ProgrammingExerciseBuildConfig buildConfig = prepareBasicExerciseInformation(sourceExercise, sourceBuildConfig, newExercise, newBuildConfig);
 
         // Set the branch and reuse the source build plan configuration if the caller did not provide one.
@@ -199,19 +197,16 @@ public class ProgrammingExerciseImportBasicService {
         // Persist the exercise once (cascading the grading criteria) so that the template and solution participations,
         // the test cases and the tasks created below can reference it. Competency links are added afterwards because they
         // must point at the persisted exercise.
-        // An exam exercise is always individual: whatever team settings the request brought along are ignored, and its permanent
-        // row keeps the defaults.
-        final var desiredTeamAssignmentConfig = newExercise.isExamExercise() ? null : newExercise.getTeamAssignmentConfig();
-        // Likewise an exam exercise keeps the default plagiarism detection settings in its permanent row.
-        final var desiredPlagiarismDetectionConfig = newExercise.isExamExercise() ? null : newExercise.getPlagiarismDetectionConfig();
         newExercise = programmingExerciseRepository.save(newExercise);
         // The configurations name the exercise, so they are written once that exercise exists.
         programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, newExercise);
         // The same three calls ExerciseConfigurationService.initialize makes; this service goes to the repositories because it
         // is already at the limit of constructor dependencies the code quality check allows. The import gets its own Metis
         // configuration with the defaults rather than a copy of the source's.
-        final var storedTeamAssignmentConfig = teamAssignmentConfigRepository.initializeFor(newExercise, desiredTeamAssignmentConfig);
-        final var storedPlagiarismDetectionConfig = plagiarismDetectionConfigRepository.initializeFor(newExercise, desiredPlagiarismDetectionConfig);
+        // An exam exercise is always individual and keeps the default plagiarism detection settings: whatever the request brought
+        // along for it is ignored. An individual course exercise keeps the default team settings as well.
+        teamAssignmentConfigRepository.applyTo(newExercise.getId(), newExercise.isCourseExercise() && newExercise.isTeamMode() ? settings.teamAssignmentConfig() : null);
+        plagiarismDetectionConfigRepository.applyTo(newExercise.getId(), newExercise.isExamExercise() ? null : settings.plagiarismDetectionConfig());
         if (submissionPolicy != null) {
             submissionPolicyRepository.createFor(newExercise, submissionPolicy);
         }
@@ -248,7 +243,7 @@ public class ProgrammingExerciseImportBasicService {
             staticCodeAnalysisService.createDefaultCategories(newExercise);
         }
 
-        // Exam exercises are always individual; their stored team settings stay unused (the getter hides them outside team mode).
+        // Exam exercises are always individual; their stored team settings stay unused.
         if (newExercise.isExamExercise()) {
             newExercise.setMode(ExerciseMode.INDIVIDUAL);
         }
@@ -267,13 +262,8 @@ public class ProgrammingExerciseImportBasicService {
         // than relying on lazy proxies. saveForCreation re-fetches the complete new-exercise graph for exactly this
         // reason, so we reuse it here (the import produces a new exercise just like a regular creation).
         newExercise = programmingExerciseRepository.saveForCreation(newExercise);
-        newExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
-        newExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
-        // Restore the transient channel name on the re-fetched exercise, so the serialized import response reports the
-        // channel the caller asked for.
-        newExercise.setChannelName(channelName);
 
-        channelService.createExerciseChannel(newExercise, Optional.ofNullable(channelName));
+        channelService.createExerciseChannel(newExercise, Optional.ofNullable(settings.channelName()));
 
         return newExercise;
     }
@@ -489,8 +479,7 @@ public class ProgrammingExerciseImportBasicService {
     /**
      * Clears the values that must not be carried over when the new exercise is persisted: identifiers, participations,
      * statistics counters, and the collections for which fresh entities are created later (e.g. test cases). This
-     * ensures nothing from the source is copied by accident. Team assignment and plagiarism configs are reset or
-     * defaulted depending on whether the exercise belongs to a course or an exam.
+     * ensures nothing from the source is copied by accident.
      *
      * @param newExercise the exercise being prepared for persistence
      */
@@ -499,9 +488,6 @@ public class ProgrammingExerciseImportBasicService {
         newExercise.setExampleSolutionPublicationDate(null);
         newExercise.setTemplateParticipation(null);
         newExercise.setSolutionParticipation(null);
-        newExercise.setNumberOfMoreFeedbackRequests(null);
-        newExercise.setNumberOfComplaints(null);
-        newExercise.setTotalNumberOfAssessments(null);
 
         newExercise.disconnectRelatedEntities();
 
@@ -511,26 +497,8 @@ public class ProgrammingExerciseImportBasicService {
         newExercise.ensureGradingCriteriaSet();
         newExercise.setGradingCriteria(newExercise.copyGradingCriteria(new HashMap<>()));
 
-        // only copy the config for team programming exercise in courses
-        if (newExercise.getMode() == ExerciseMode.TEAM && newExercise.isCourseExercise() && newExercise.getTeamAssignmentConfig() != null) {
-            newExercise.setTeamAssignmentConfig(newExercise.getTeamAssignmentConfig().copyTeamAssignmentConfig());
-        }
         // We have to rebuild the auxiliary repositories
         newExercise.setAuxiliaryRepositories(new LinkedHashSet<>());
-
-        if (newExercise.isTeamMode() && newExercise.getTeamAssignmentConfig() != null) {
-            newExercise.getTeamAssignmentConfig().setId(null);
-        }
-
-        // The configuration is stored once the new exercise exists, as a row of its own: only its values are carried over.
-        if (newExercise.isCourseExercise()) {
-            if (newExercise.getPlagiarismDetectionConfig() == null) {
-                newExercise.setPlagiarismDetectionConfig(PlagiarismDetectionConfig.createDefault());
-            }
-        }
-        else {
-            newExercise.setPlagiarismDetectionConfig(null);
-        }
     }
 
     /**

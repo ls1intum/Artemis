@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.CreatedConversationMessage;
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
@@ -330,7 +331,7 @@ class AutonomousTutorForwardingServiceIntegrationTest extends AbstractIrisIntegr
         irisRequestMockProvider.mockAutonomousTutorResponse(dto -> pipelineCalled.set(true));
 
         // Trigger via the messaging service (async) - this tests the wiring
-        conversationMessagingService.notifyAboutMessageCreation(new CreatedConversationMessage(post, channel, Set.of(), false));
+        conversationMessagingService.notifyAboutMessageCreation(new CreatedConversationMessage(post, channel, Set.of(), false, UserRole.USER));
 
         await().atMost(Duration.ofSeconds(5)).until(pipelineCalled::get);
     }

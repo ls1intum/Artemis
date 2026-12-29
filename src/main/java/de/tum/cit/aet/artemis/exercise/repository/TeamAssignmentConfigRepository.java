@@ -22,22 +22,22 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 
 /**
  * Spring Data JPA repository for the {@link TeamAssignmentConfig} entity. The configuration holds the key to its exercise
- * and the exercise carries no mapped association to it, so loading an exercise never reads the configuration. A flow that
- * needs it reads it here and may attach it to the exercise it already holds with {@link #attachTo(Exercise)} or
- * {@link #attachTo(Collection)}. Every exercise owns exactly one row, created together with the exercise by
- * {@link #insertDefaultsFor(long)}; a flow that changes the settings updates that row in place with
- * {@link #applyTo(Exercise, TeamAssignmentConfig)}.
+ * and the exercise carries nothing of it, so loading an exercise never reads the configuration. A flow that needs it reads
+ * it here with {@link #loadFor(Exercise)} or {@link #loadAllFor(Collection)} and passes it on next to the exercise. Every
+ * exercise owns exactly one row, created together with the exercise by {@link #insertDefaultsFor(long)}; a flow that changes
+ * the settings updates that row in place with {@link #applyTo(long, TeamAssignmentConfigDTO)}.
  */
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<TeamAssignmentConfig, Long> {
 
-    /** The number of exercises whose configurations are read by one query when attaching them in bulk. */
-    int ATTACH_BATCH_SIZE = 1000;
+    /** The number of exercises whose configurations are read by one query when loading them in bulk. */
+    int LOAD_BATCH_SIZE = 1000;
 
     /**
      * Finds the team assignment configuration of the given exercise, if one exists.
@@ -108,32 +108,32 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
     int updateSizes(@Param("exerciseId") long exerciseId, @Param("minTeamSize") Integer minTeamSize, @Param("maxTeamSize") Integer maxTeamSize);
 
     /**
-     * Puts the configuration of an exercise onto it, for a flow that reads or maps it through the exercise. An exercise
-     * without a configuration is left empty, which reads as "not a team exercise".
+     * Reads the team settings of an exercise. Every exercise has the row, but only a team exercise uses it, so nothing is
+     * read for an individual exercise.
      *
-     * @param exercise the exercise; one that is not persisted yet has no stored configuration and is left untouched
+     * @param exercise the stored exercise
+     * @return the team settings, or null if the exercise is no team exercise
      */
-    default void attachTo(Exercise exercise) {
-        if (exercise.getId() != null) {
-            exercise.setTeamAssignmentConfig(findByExerciseId(exercise.getId()).orElse(null));
-        }
+    @Nullable
+    default TeamAssignmentConfigDTO loadFor(Exercise exercise) {
+        return exercise.isTeamMode() ? TeamAssignmentConfigDTO.of(findByExerciseId(exercise.getId()).orElse(null)) : null;
     }
 
     /**
-     * Puts the configurations of several exercises onto them with one query per {@value #ATTACH_BATCH_SIZE} exercises,
-     * so that a list of exercises does not read one configuration per exercise.
+     * Reads the team settings of several exercises with one query per {@value #LOAD_BATCH_SIZE} team exercises, so that a
+     * list of exercises does not read one configuration per exercise.
      *
-     * @param exercises the exercises to attach the configurations to
+     * @param exercises the stored exercises
+     * @return the team settings by the id of the exercise; an individual exercise has no entry
      */
-    default void attachTo(Collection<? extends Exercise> exercises) {
-        Map<Long, Exercise> exercisesById = new HashMap<>();
-        exercises.stream().filter(exercise -> exercise.getId() != null).forEach(exercise -> exercisesById.put(exercise.getId(), exercise));
-        exercisesById.values().forEach(exercise -> exercise.setTeamAssignmentConfig(null));
-        List<Long> exerciseIds = List.copyOf(exercisesById.keySet());
-        for (int from = 0; from < exerciseIds.size(); from += ATTACH_BATCH_SIZE) {
-            List<Long> batch = exerciseIds.subList(from, Math.min(from + ATTACH_BATCH_SIZE, exerciseIds.size()));
-            findAllByExerciseIdIn(batch).forEach(configuration -> exercisesById.get(configuration.getExerciseId()).setTeamAssignmentConfig(configuration));
+    default Map<Long, TeamAssignmentConfigDTO> loadAllFor(Collection<? extends Exercise> exercises) {
+        List<Long> exerciseIds = exercises.stream().filter(Exercise::isTeamMode).map(Exercise::getId).distinct().toList();
+        Map<Long, TeamAssignmentConfigDTO> configurations = new HashMap<>();
+        for (int from = 0; from < exerciseIds.size(); from += LOAD_BATCH_SIZE) {
+            List<Long> batch = exerciseIds.subList(from, Math.min(from + LOAD_BATCH_SIZE, exerciseIds.size()));
+            findAllByExerciseIdIn(batch).forEach(configuration -> configurations.put(configuration.getExerciseId(), TeamAssignmentConfigDTO.of(configuration)));
         }
+        return configurations;
     }
 
     /**
@@ -162,36 +162,18 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
     }
 
     /**
-     * Gives a newly stored exercise its permanent team settings row and applies the requested settings to it. Calling this
-     * again for the same exercise is safe.
+     * Gives a stored exercise its permanent team settings row if it has none, which a newly stored exercise never has, and
+     * applies the requested settings to it. The row is updated in place and never replaced; requesting nothing keeps what is
+     * stored, which are the defaults for a new exercise. Calling this again for the same exercise is safe.
      *
-     * @param exercise  the exercise that was just stored
-     * @param requested the settings the creating request carried, or null for the defaults
-     * @return the stored settings
-     */
-    default TeamAssignmentConfig initializeFor(Exercise exercise, @Nullable TeamAssignmentConfig requested) {
-        return applyTo(exercise, requested);
-    }
-
-    /**
-     * Applies the requested team settings to a saved exercise's permanent row and leaves the stored settings on the
-     * exercise's slot. The row is updated in place and never replaced; requesting nothing keeps what is stored.
-     *
-     * @param exercise  the saved exercise
-     * @param requested the settings the exercise should have afterwards, or null to keep the stored ones
-     * @return the stored settings
+     * @param exerciseId the id of the stored exercise
+     * @param requested  the settings the exercise should have afterwards, or null to keep the stored ones
      * @throws EntityNotFoundException if the exercise does not exist
      */
-    default TeamAssignmentConfig applyTo(Exercise exercise, @Nullable TeamAssignmentConfig requested) {
-        ensureExistsFor(exercise.getId());
-        if (requested != null && updateSizes(exercise.getId(), requested.getMinTeamSize(), requested.getMaxTeamSize()) != 1) {
-            throw new EntityNotFoundException("TeamAssignmentConfig", exercise.getId());
+    default void applyTo(long exerciseId, @Nullable TeamAssignmentConfigDTO requested) {
+        ensureExistsFor(exerciseId);
+        if (requested != null && updateSizes(exerciseId, requested.minTeamSize(), requested.maxTeamSize()) != 1) {
+            throw new EntityNotFoundException("TeamAssignmentConfig", exerciseId);
         }
-        attachTo(exercise);
-        TeamAssignmentConfig stored = exercise.getStoredTeamAssignmentConfig();
-        if (stored == null) {
-            throw new EntityNotFoundException("TeamAssignmentConfig", exercise.getId());
-        }
-        return stored;
     }
 }

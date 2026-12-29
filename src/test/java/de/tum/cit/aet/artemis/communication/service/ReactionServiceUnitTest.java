@@ -79,7 +79,9 @@ class ReactionServiceUnitTest {
         course.setId(COURSE_ID);
 
         when(courseRepository.findByIdElseThrow(COURSE_ID)).thenReturn(course);
-        when(userRepository.getUserWithAuthorities()).thenReturn(new User());
+        User user = new User();
+        user.setId(1L);
+        when(userRepository.getUserWithAuthorities()).thenReturn(user);
     }
 
     @Test

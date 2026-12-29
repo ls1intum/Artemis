@@ -71,8 +71,7 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
         configuration.setGradeRelevant(false);
         configuration.setDataRetentionHold(true);
         configuration.setResetWarningSentDate(warningSentDate);
-        course.setCourseConfiguration(configuration);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     private CourseManagementDTO updateCourse(long courseId, Object courseToUpdate) throws Exception {

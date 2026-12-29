@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.RateLimitTestUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseRequest;
 import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestCreateDTO;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseRequestDecisionDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseRepository.NewCourse;
 import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -929,7 +931,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void saveAllWithDefaultConfigurations_keepsNoEarlierCourseWhenALaterOneFails() {
+    void createAllWithConfigurations_keepsNoEarlierCourseWhenALaterOneFails() {
         String takenShortName = "atcdup";
         saveCourseWithExactShortName(takenShortName);
         Course first = CourseFactory.generateMinimalCourse();
@@ -937,7 +939,9 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         Course second = CourseFactory.generateMinimalCourse();
         second.setShortName(takenShortName);
 
-        assertThatThrownBy(() -> courseRepository.saveAllWithDefaultConfigurations(List.of(first, second))).isInstanceOf(DataAccessException.class);
+        List<NewCourse> newCourses = List.of(new NewCourse(first, new CourseConfiguration()), new NewCourse(second, new CourseConfiguration()));
+
+        assertThatThrownBy(() -> courseRepository.createAllWithConfigurations(newCourses)).isInstanceOf(DataAccessException.class);
 
         // The next attempt must not be refused because of the short name of the first course
         assertThat(courseRepository.existsByShortNameIgnoreCase("atcfirst")).isFalse();

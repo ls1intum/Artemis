@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -478,9 +479,9 @@ public class TextAssessmentResource extends AssessmentResource {
         textSubmission.removeNotNeededResults(correctionRound, resultId);
 
         // the assessment editor gates feedback suggestions on the course's Athena setting
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
         final TextParticipationDTO participationDTO = TextParticipationDTO.of(participation, isAtLeastInstructorForExercise)
-                .withExercise(TextExerciseResponseDTO.of((TextExercise) exercise));
+                .withExercise(TextExerciseResponseDTO.ofForAssessment((TextExercise) exercise, athenaConfig));
         return ResponseEntity.ok().body(participationDTO);
     }
 
@@ -702,9 +703,9 @@ public class TextAssessmentResource extends AssessmentResource {
      * Send feedback to Athena (if enabled for both the Artemis instance and the exercise).
      */
     private void sendFeedbackToAthena(final TextExercise exercise, final TextSubmission textSubmission, final Collection<Feedback> feedbacks) {
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (athenaFeedbackApi.isPresent() && exercise.areFeedbackSuggestionsEnabled()) {
-            athenaFeedbackApi.get().sendFeedback(exercise, textSubmission, new ArrayList<>(feedbacks));
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (athenaFeedbackApi.isPresent() && exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
+            athenaFeedbackApi.get().sendFeedback(exercise, athenaConfig, textSubmission, new ArrayList<>(feedbacks));
         }
     }
 }
