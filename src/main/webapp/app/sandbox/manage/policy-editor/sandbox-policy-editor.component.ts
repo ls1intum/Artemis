@@ -228,6 +228,7 @@ export class SandboxPolicyEditorComponent {
      * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, and for users who
      * may not save.
      */
+    readonly editingDisabled = computed(() => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded());
     /**
      * Whether a language model can suggest the policies: for an instructor, on a server that offers the suggestion, while the sandbox is configured, since the
      * suggestion reads the build results that the sandbox produces.
@@ -238,11 +239,11 @@ export class SandboxPolicyEditorComponent {
             !!this.programmingExercise().isAtLeastInstructor &&
             this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION),
     );
+    /** Whether the suggestion dialog is shown. */
     protected readonly suggestionOpen = signal(false);
     /** Whether the suggestion was opened once; its dialog is loaded only then. */
     protected readonly suggestionRequested = signal(false);
 
-    readonly editingDisabled = computed(() => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded());
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed; an exam exercise has its course through its exam. */
@@ -614,10 +615,7 @@ export class SandboxPolicyEditorComponent {
         }
     }
 
-    /**
-     * Reads the newer policies after a conflict. The unsaved changes stay if the policies they change are the same in the newer commit, e.g. after a commit
-     * that changed something else; otherwise the instructor confirms that they are discarded.
-     */
+    /** Opens the suggestion dialog, which is loaded the first time. */
     protected openSuggestion(): void {
         this.suggestionRequested.set(true);
         this.suggestionOpen.set(true);
@@ -633,6 +631,10 @@ export class SandboxPolicyEditorComponent {
         }
     }
 
+    /**
+     * Reads the newer policies after a conflict. The unsaved changes stay if the policies they change are the same in the newer commit, e.g. after a commit
+     * that changed something else; otherwise the instructor confirms that they are discarded.
+     */
     protected reload(): void {
         const exerciseId = this.exerciseId();
         if (exerciseId === undefined || this.editingDisabled()) {
@@ -911,9 +913,11 @@ export class SandboxPolicyEditorComponent {
                     this.pendingScan.set(undefined);
                     const errorKey = errorKeyOf(error);
                     if (errorKey === 'error.sandboxProcessingFailed') {
-                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes; a switch of library scanning
-                        // saved none of them.
-                        if (!scan) {
+                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes. A switch of library scanning
+                        // saved none of them, so they are rebased onto the policies of its commit, like after a switch whose builds started.
+                        if (scan) {
+                            this.readSwitched(exerciseId, scan === 'scanOn');
+                        } else {
                             this.dropChanges();
                         }
                         this.reloadRequested.emit();
@@ -1004,6 +1008,31 @@ export class SandboxPolicyEditorComponent {
         if (!this.isSaving()) {
             this.pendingScan.set(undefined);
         }
+    }
+
+    /**
+     * Reads the policies of a switch of library scanning whose save returned none, because its builds did not start, and shows them with the unsaved changes.
+     * If they cannot be read, the unsaved changes keep their base, and their save reports the conflict.
+     */
+    private readSwitched(exerciseId: number, on: boolean): void {
+        const request = ++this.loadRequests;
+        this.loading.set(true);
+        this.policyApi
+            .getPolicies(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.showSwitched(toLoadedPolicies(policies), on);
+                        this.loading.set(false);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                    }
+                },
+            });
     }
 
     /** Shows the policies after a switch of library scanning, which changed only their language configuration, so the unsaved changes apply as before. */
