@@ -117,8 +117,8 @@ class SandboxBuildCommandsTest {
     void onlyCompileTheReadinessFixtureAndKeepTheGradleDaemonForGeneratedTests() {
         var commands = new SandboxBuildCommands(new GenerationResources());
 
-        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew clean compileJava compileTestJava")
-                .doesNotContain("./gradlew test'", "./gradlew test -x");
+        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew clean testClasses").doesNotContain("./gradlew test'",
+                "./gradlew test -x");
         assertThat(commands.verifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew test -x", "find \"$BUILD_DIR\" \"$WORKSPACE\"");
     }
 

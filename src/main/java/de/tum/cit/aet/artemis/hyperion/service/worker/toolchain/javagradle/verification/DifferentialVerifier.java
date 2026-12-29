@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,6 +71,9 @@ public class DifferentialVerifier {
 
     private final ApprovedSpecRegistry approvedSpecs;
 
+    @Nullable
+    private GradleFeedback feedback;
+
     private final BooleanSupplier stopVerification;
 
     private final Predicate<String> validDiagram;
@@ -100,6 +102,39 @@ public class DifferentialVerifier {
         this(sandboxBuildCommandService, new ApprovedSpecRegistry(), () -> false, validDiagram);
     }
 
+    /**
+     * Prepare feedback for new exercises using the standard Java Gradle template.
+     *
+     * @param sandbox   the job's sandbox
+     * @param sessionId the active session
+     * @param exercise  the generation request
+     * @param tests     the immutable tests seed
+     */
+    public void prepareFeedback(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, Map<String, String> tests) {
+        String gradle = tests.getOrDefault("build.gradle", "");
+        if (exercise.buildTool() == GenerationBuildTool.GRADLE && gradle.contains("io.freefair.aspectj.post-compile-weaving") && gradle.contains("AresJvmArguments")
+                && gradle.contains("srcDir 'test'") && !gradle.contains("structuralTests")) {
+            feedback = new GradleFeedback(sessionId);
+            feedback.start(sandbox);
+        }
+    }
+
+    /** Shell commands can change files outside the structured editor. */
+    public void invalidateFeedback() {
+        if (feedback != null) {
+            feedback.invalidate();
+        }
+    }
+
+    /**
+     * @return whether the sandbox must discard the authoring JVMs before the next grading build
+     */
+    public boolean finishFeedback() {
+        boolean active = feedback != null;
+        feedback = null;
+        return active;
+    }
+
     boolean hasInvalidDiagramSyntax(String statement) {
         return ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, validDiagram);
     }
@@ -111,10 +146,9 @@ public class DifferentialVerifier {
     /**
      * Preserves core-captured hidden visibility when no new plan is available. An explicit plan entry replaces that test's saved visibility; unknown tests gain no exemption.
      */
-    private Set<String> readHiddenTestNames(InteractiveSandbox sandbox, String sessionId, Set<String> baselineHiddenTestNames) {
+    private Set<String> hiddenTestNames(@Nullable String plan, Set<String> baselineHiddenTestNames) {
         Set<String> hidden = baselineHiddenTestNames.stream().map(ProblemStatementBindingChecker::normalizeTestName).collect(Collectors.toCollection(LinkedHashSet::new));
         try {
-            String plan = GenerationWorkspace.readRootArtifact(sandbox, sessionId, "test-plan.json");
             if (plan == null || plan.isBlank()) {
                 return Set.copyOf(hidden);
             }
@@ -138,56 +172,6 @@ public class DifferentialVerifier {
         return Objects.requireNonNullElse(GenerationWorkspace.readRootArtifact(sandbox, sessionId, filename), "");
     }
 
-    private static final int MAX_POSSIBLY_DEAD_FILES = 20;
-
-    /**
-     * Advisory (never a gate) probe for the agent's self-check: a source file present in exactly one of {@code solution/} and {@code template/} is a likely abandoned orphan,
-     * because the two repositories should differ only in method bodies. Never throws.
-     */
-    private static List<String> possiblyDeadWorkspaceFiles(InteractiveSandbox sandbox, String sessionId) {
-        try {
-            Set<String> solution = listSourceFiles(sandbox, sessionId, GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
-            Set<String> template = listSourceFiles(sandbox, sessionId, GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
-            if (solution.isEmpty() && template.isEmpty()) {
-                return List.of();
-            }
-            List<String> dead = new ArrayList<>();
-            solution.stream().filter(path -> !template.contains(path)).sorted().forEach(path -> dead.add("solution/" + path));
-            template.stream().filter(path -> !solution.contains(path)).sorted().forEach(path -> dead.add("template/" + path));
-            return dead.size() <= MAX_POSSIBLY_DEAD_FILES ? List.copyOf(dead) : List.copyOf(dead.subList(0, MAX_POSSIBLY_DEAD_FILES));
-        }
-        catch (RuntimeException e) {
-            log.debug("Dead-file probe failed; omitting the hint from the self-check: {}", e.getMessage());
-            return List.of();
-        }
-    }
-
-    /** Build manifests and wrapper launchers are repository-specific and must not be reported as dead source files. */
-    private static final Set<String> BUILD_MANIFEST_NAMES = Set.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.properties",
-            "gradlew", "gradlew.bat");
-
-    /** Empty on any non-success, so the advisory disappears rather than misreporting. */
-    private static Set<String> listSourceFiles(InteractiveSandbox sandbox, String sessionId, String repoDirectory) {
-        String repoRoot = GenerationWorkspace.WORKSPACE + "/" + repoDirectory;
-        SandboxExecResultDTO result = sandbox.exec(sessionId, GenerationWorkspace.SANDBOX_READ_TIMEOUT, "sh", "-c",
-                "cd '" + repoRoot + "' 2>/dev/null && find . -type f | sed 's|^\\./||' | grep -v '/\\.' | grep -v '^\\.' || true");
-        if (!result.isSuccess()) {
-            return Set.of();
-        }
-        Set<String> files = new LinkedHashSet<>();
-        for (String line : result.stdout().split("\n")) {
-            String path = line.strip();
-            if (path.isEmpty()) {
-                continue;
-            }
-            String name = path.substring(path.lastIndexOf('/') + 1);
-            if (!BUILD_MANIFEST_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
-                files.add(path);
-            }
-        }
-        return files;
-    }
-
     /**
      * Runs the differential verification and the sandbox-free integrity gates; mechanical verification passes only when both do. Each build wipes and re-seeds the verifier
      * control directory and counts only reports written during that build. The integrity gates fail open on genuinely-empty inputs but fail closed on
@@ -204,7 +188,7 @@ public class DifferentialVerifier {
     public VerificationResult verify(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, VerificationRequest request, Runnable restoreCandidate) {
         Set<String> baselineHiddenTestNames = request.adaptation() ? exercise.baselineHiddenTestNames() : Set.of();
         DifferentialAnalysis analysis = runDifferential(sandbox, sessionId, exercise, request.seededStructuralTests(), request.producedProblemStatement(),
-                request.producedTestPlan(), baselineHiddenTestNames, restoreCandidate);
+                request.producedTestPlan(), baselineHiddenTestNames, restoreCandidate, null);
         BuildSummary solution = analysis.solution();
         BuildSummary template = analysis.template();
         List<String> reasons = new ArrayList<>(analysis.actionableReasons());
@@ -299,7 +283,7 @@ public class DifferentialVerifier {
     }
 
     /**
-     * The in-loop self-check the agent's {@code verify} tool calls: the same pristine builds, production parse and actionable gates as {@link #verify}, rendered as an
+     * The in-loop self-check the agent's {@code verify} tool calls: the same report parser and actionable gates as {@link #verify}, rendered as an
      * agent-readable {@link AgentVerifyReport}. It includes inspectable test-integrity gates, including deterministic grading, but cannot establish semantic quality or gates
      * requiring complete baseline snapshots. {@code includeStatementChecks} is false for the tests-stage entry point, which reports on test artifacts only.
      */
@@ -315,7 +299,7 @@ public class DifferentialVerifier {
         String problemStatement = includeStatementChecks ? readProblemStatement(sandbox, sessionId) : "";
         String testPlanJson = readWorkspaceRootFile(sandbox, sessionId, "test-plan.json");
         DifferentialAnalysis analysis = runDifferential(sandbox, sessionId, exercise, seededStructuralTests, problemStatement, testPlanJson, baselineHiddenTestNames,
-                () -> sourceSnapshot.restore(sandbox, sessionId));
+                () -> sourceSnapshot.restore(sandbox, sessionId), adaptation ? null : sourceSnapshot);
         BuildSummary solution = analysis.solution();
         BuildSummary template = analysis.template();
 
@@ -367,10 +351,10 @@ public class DifferentialVerifier {
 
         return new AgentVerifyReport(solution.tests(), solutionPassed, List.copyOf(solution.testFailedNames()), solution.failureEvidence(), template.tests(), templateCompiled,
                 analysis.templateFailed(), template.failureEvidence(), templateWronglyPassing, List.copyOf(solution.testNames()),
-                includeStatementChecks ? analysis.unresolvedTaskBindings() : List.of(), analysis.possiblyDeadFiles(),
+                includeStatementChecks ? analysis.unresolvedTaskBindings() : List.of(), sourceSnapshot.possiblyDeadFiles(),
                 (includeStatementChecks ? analysis.actionableGatesPass() : analysis.testArtifactGatesPass()) && gatesApartFromSolutionHold, reasons,
-                List.copyOf(readHiddenTestNames(sandbox, sessionId, baselineHiddenTestNames)), solution.buildDiagnostic(), template.buildDiagnostic(),
-                analysis.preservationTestNames(), analysis.gradingPlanValid());
+                List.copyOf(hiddenTestNames(testPlanJson, baselineHiddenTestNames)), solution.buildDiagnostic(), template.buildDiagnostic(), analysis.preservationTestNames(),
+                analysis.gradingPlanValid());
     }
 
     /**
@@ -444,10 +428,11 @@ public class DifferentialVerifier {
 
     /**
      * The sandbox-dependent half of verification: source-isolated behavioral builds plus, when present, exact server-owned structural builds for solution and template. Both the
-     * post-loop {@link #verify} and the in-loop {@link #selfCheck} consume this, so the agent's feedback and the verdict are computed by identical code.
+     * post-loop {@link #verify} and the in-loop {@link #selfCheck} consume this, so both interpret the reports identically.
      */
     private DifferentialAnalysis runDifferential(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests,
-            @Nullable String producedProblemStatement, @Nullable String producedTestPlan, Set<String> baselineHiddenTestNames, Runnable restoreCandidate) {
+            @Nullable String producedProblemStatement, @Nullable String producedTestPlan, Set<String> baselineHiddenTestNames, Runnable restoreCandidate,
+            @Nullable JavaSourceSnapshot sources) {
         List<String> reasons = new ArrayList<>();
         List<String> statementReasons = new ArrayList<>();
         Set<String> seededStructuralTestNames = seededStructuralTests.testNames();
@@ -469,28 +454,34 @@ public class DifferentialVerifier {
         BuildSummary behavioralTemplate;
         BuildSummary structuralSolution = null;
         BuildSummary structuralTemplate = null;
-        try {
-            restoreCandidate.run();
-            seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-            behavioralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralSolutionBuildCommand(),
-                    GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
-            restoreCandidate.run();
-            seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-            behavioralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralTemplateBuildCommand(),
-                    GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
-            if (!seededStructuralTestNames.isEmpty()) {
+        if (sources != null && feedback != null && feedback.activeFor(sessionId) && seededStructuralTestNames.isEmpty()) {
+            behavioralSolution = feedback.check(RepositoryRole.SOLUTION, sources, command -> runPristineBuild(sandbox, sessionId, command, "solution"), restoreCandidate);
+            behavioralTemplate = feedback.check(RepositoryRole.TEMPLATE, sources, command -> runPristineBuild(sandbox, sessionId, command, "template"), restoreCandidate);
+        }
+        else {
+            try {
                 restoreCandidate.run();
                 seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                structuralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralSolutionBuildCommand(),
+                behavioralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralSolutionBuildCommand(),
                         GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
                 restoreCandidate.run();
                 seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                structuralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralTemplateBuildCommand(),
+                behavioralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralTemplateBuildCommand(),
                         GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
+                if (!seededStructuralTestNames.isEmpty()) {
+                    restoreCandidate.run();
+                    seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
+                    structuralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralSolutionBuildCommand(),
+                            GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
+                    restoreCandidate.run();
+                    seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
+                    structuralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralTemplateBuildCommand(),
+                            GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
+                }
             }
-        }
-        finally {
-            restoreCandidate.run();
+            finally {
+                restoreCandidate.run();
+            }
         }
         BuildSummary solution = structuralSolution == null ? behavioralSolution : ProvenanceSeparatedBuilds.merge(behavioralSolution, structuralSolution);
         BuildSummary template = structuralTemplate == null ? behavioralTemplate : ProvenanceSeparatedBuilds.merge(behavioralTemplate, structuralTemplate);
@@ -538,7 +529,8 @@ public class DifferentialVerifier {
                             + "plain text and bind NO test (and leak the raw test names). Rewrite each as [task][Title](testName).");
         }
 
-        Set<String> hiddenTestNames = readHiddenTestNames(sandbox, sessionId, baselineHiddenTestNames);
+        String visibilityPlan = producedTestPlan == null ? readWorkspaceRootFile(sandbox, sessionId, "test-plan.json") : producedTestPlan;
+        Set<String> hiddenTestNames = hiddenTestNames(visibilityPlan, baselineHiddenTestNames);
         Set<String> unboundTestNames = new LinkedHashSet<>(hiddenTestNames);
         preservationTestNames.stream().map(ProblemStatementBindingChecker::normalizeTestName).forEach(unboundTestNames::add);
         List<String> unresolvedTaskBindings = ProblemStatementBindingChecker.unresolvedTaskBindings(problemStatement, solution.testNames(), testCount, seededStructuralTestNames);
@@ -613,23 +605,22 @@ public class DifferentialVerifier {
                 && noStrayUmlDirectives && diagramSyntaxValid && headingsUnique && statementHonoursDiagramPromise && noHiddenTestsExposed;
         boolean actionableGatesPass = testArtifactGatesPass && statementGatesPass;
 
-        List<String> possiblyDeadFiles = possiblyDeadWorkspaceFiles(sandbox, sessionId);
         List<String> actionableReasons = new ArrayList<>(reasons);
         actionableReasons.addAll(statementReasons);
         return new DifferentialAnalysis(solution, template, solutionPassed, templateFailed, testArtifactGatesPass, actionableGatesPass, testArtifactGatesPassApartFromSolution,
-                testArtifactGatesPassApartFromSolution && statementGatesPass, List.copyOf(reasons), List.copyOf(actionableReasons), unresolvedTaskBindings, possiblyDeadFiles,
+                testArtifactGatesPassApartFromSolution && statementGatesPass, List.copyOf(reasons), List.copyOf(actionableReasons), unresolvedTaskBindings,
                 gradableTestsPassingOnTemplate, preservationTestNames.stream().sorted().toList(), planValid);
     }
 
     /**
      * The two parsed build summaries, the actionable gate outcome and its reasons, plus the exact name lists the agent is shown verbatim.
      * {@code gradableTestsPassingOnTemplate} (non-structural, non-build-gate solution tests that also pass on the template; empty when the template did not build soundly) both
-     * drives the gate and is reported to the agent, so gate and feedback can never disagree.
+     * drives the gate and is reported to the agent. Only the independent grading run can approve a draft.
      */
     private record DifferentialAnalysis(BuildSummary solution, BuildSummary template, boolean solutionPassed, boolean templateFailed, boolean testArtifactGatesPass,
             boolean actionableGatesPass, boolean testArtifactGatesPassApartFromSolution, boolean actionableGatesPassApartFromSolution, List<String> testArtifactReasons,
-            List<String> actionableReasons, List<String> unresolvedTaskBindings, List<String> possiblyDeadFiles, List<String> gradableTestsPassingOnTemplate,
-            List<String> preservationTestNames, boolean gradingPlanValid) {
+            List<String> actionableReasons, List<String> unresolvedTaskBindings, List<String> gradableTestsPassingOnTemplate, List<String> preservationTestNames,
+            boolean gradingPlanValid) {
     }
 
     /**

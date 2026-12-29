@@ -200,7 +200,7 @@ public class GenerationOrchestrator {
             }
 
             emit(progress, "Checking the build environment");
-            Optional<String> buildEnvironmentFailure = checkBuildEnvironment(sandbox, sessionId, exercise);
+            Optional<String> buildEnvironmentFailure = checkBuildEnvironment(sandbox, sessionId, exercise, mode, testsSeedSnapshot);
             if (cancelled.getAsBoolean()) {
                 return stopOrPreserve(sandbox, sessionId, capture, new AgentLoopResult(AgentLoopResult.Status.CANCELLED, 0, "")).withTermination(TerminationReason.CANCELLED);
             }
@@ -482,10 +482,14 @@ public class GenerationOrchestrator {
         return workspace;
     }
 
-    private Optional<String> checkBuildEnvironment(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise) {
+    private Optional<String> checkBuildEnvironment(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, Mode mode, Map<String, String> tests) {
         try {
             workspace.stageBuildReadinessFixture(sandbox, sessionId, exercise);
-            return verifier.checkBuildEnvironment(sandbox, sessionId, exercise);
+            Optional<String> failure = verifier.checkBuildEnvironment(sandbox, sessionId, exercise);
+            if (failure.isEmpty() && mode == Mode.GENERATE) {
+                verifier.prepareFeedback(sandbox, sessionId, exercise, tests);
+            }
+            return failure;
         }
         catch (RuntimeException exception) {
             log.warn("Could not prepare the sandbox build-environment readiness probe for exercise {} ({}): {}", exercise.id(), exception.getClass().getSimpleName(),

@@ -507,7 +507,9 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         return latestMutationContent;
     }
 
-    /** Counts shell calls that can leave processes or changes outside the editable workspace. */
+    /**
+     * @return the number of shell calls that can leave processes or changes outside the editable workspace
+     */
     public int shellCommandCount() {
         return bashSequence;
     }
@@ -542,6 +544,9 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         }
         // Even a read-only inspection invalidates the cached passing check, because a shell command can mutate the workspace outside the file tools' guardrails.
         markDirty();
+        if (verifier != null) {
+            verifier.invalidateFeedback();
+        }
         int sequence = bashSequence++;
         String logPath = SPILL_DIR + "/bash-" + sequence + ".log";
         String commandPath = SPILL_DIR + "/bash-" + sequence + ".sh";

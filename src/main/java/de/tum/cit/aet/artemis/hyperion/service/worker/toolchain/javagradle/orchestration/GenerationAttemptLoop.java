@@ -623,12 +623,12 @@ class GenerationAttemptLoop {
         return new CandidateArtifacts(candidateFiles, Set.copyOf(extractionFailed), verificationRequest, testPlanSnapshot);
     }
 
-    /** Reuse Gradle across checks. After arbitrary shell commands, discard any out-of-workspace state once before trusting a build. */
+    /** Discard advisory test processes and shell state once before trusting a build. Keep Gradle warm across subsequent grading checks. */
     private Runnable candidateRestorer(Map<RepositoryRole, Map<String, String>> files, @Nullable String spec, @Nullable String plan) {
         String statement = producedProblemStatement;
         return () -> {
             int shellCommands = context.baseTools().shellCommandCount();
-            if (exercise.buildTool() != GenerationBuildTool.GRADLE || shellCommands != shellCommandsAtLastReset) {
+            if (verifier.finishFeedback() || exercise.buildTool() != GenerationBuildTool.GRADLE || shellCommands != shellCommandsAtLastReset) {
                 sandbox.resetSession(sessionId);
                 shellCommandsAtLastReset = shellCommands;
             }

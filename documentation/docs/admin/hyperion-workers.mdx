@@ -48,7 +48,12 @@ approved specification assigns test classes to students. The supervised package 
 all other resource permissions stay as seeded.
 Before the first model call, Gradle compiles a sample solution and its tests. Ares 2 runs when the first generated tests execute, so a runtime policy error can surface after authoring starts. Maven still runs the sample tests before authoring.
 
-During a Gradle job, the worker reuses the Gradle daemon and dependency cache. Each check gets fresh source files and test results. After the agent uses the shell, the worker restarts the sandbox before verification to discard processes and changes outside the workspace. Jobs never share a daemon.
+For new exercises using the standard Java Gradle template, the worker keeps a compiler and test JVM warm for each side of the exercise in a single authoring sandbox.
+A solution edit reruns only the solution. A test or policy edit reruns both sides. A shell command invalidates both results.
+Adaptations and checks with server-supplied structural tests use the ordinary build.
+
+Before final grading, the worker discards the authoring JVMs and their files by restarting the sandbox.
+Gradle and Ares then check the captured draft independently. Grading builds share the Gradle daemon and dependency cache within that job, with fresh build outputs and test reports for each check.
 
 The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
 against that snapshot before persisting them, and checks repository heads and

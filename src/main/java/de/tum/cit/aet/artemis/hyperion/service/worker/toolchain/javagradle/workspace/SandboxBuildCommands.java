@@ -363,7 +363,12 @@ public class SandboxBuildCommands {
         if (executePhases.isEmpty()) {
             return "run_phase 'echo \"Source-isolated verification requires a standalone Gradle test phase\" >&2; exit 65'";
         }
+        // testClasses already depends on both compilers. Fuse only the matching plain Gradle phases with identical wrapper options.
         String compilation = buildPhaseSection(setupPhases) + "\n" + buildPhaseSection(compilePhases);
+        if (setupPhases.size() == 1 && compilePhases.size() == 1 && setupPhases.getFirst().endsWith("./gradlew clean compileJava compileTestJava")
+                && setupPhases.getFirst().equals(compilePhases.getFirst().replace("./gradlew testClasses", "./gradlew clean compileJava compileTestJava"))) {
+            compilation = buildPhaseSection(List.of(compilePhases.getFirst().replace("./gradlew testClasses", "./gradlew clean testClasses")));
+        }
         if (compileOnly) {
             // A successful no-op (e.g. a misconfigured source set) is not evidence that the trusted fixture compiled.
             return compilation + """

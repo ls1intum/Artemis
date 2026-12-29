@@ -561,6 +561,57 @@ class DockerGradleBuildTest {
         assertThat(gradleDaemonPid(session)).isEqualTo(daemon);
     }
 
+    @Test
+    void editAndRecheckInWarmJavaProcessesBeforeIndependentGrading() throws IOException {
+        String session = sandbox.createSession();
+        // Load the complete authored draft, including the source files removed from an empty generation seed.
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(verifier.checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();
+        assertThat(first.exactTestNames()).containsExactlyInAnyOrder("testPublicApi", "testRepresentativeScores", "testBoundaryScores", "testEmptyInput");
+        assertThat(first.templateTests()).isEqualTo(4);
+        assertThat(first.templateWronglyPassing()).containsExactly("testPublicApi");
+        assertThat(first.templateFailureEvidence()).extracting(AgentVerifyReport.TestFailureEvidence::testName).containsExactlyInAnyOrder("testRepresentativeScores",
+                "testBoundaryScores", "testEmptyInput");
+        var processes = feedbackProcesses(session);
+        String solution = "src/de/tum/cit/aet/reference/ScoreCalculator.java";
+        String correct = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION).get(solution);
+        String helper = "solution/src/de/tum/cit/aet/reference/Threshold.java";
+        writeWorkspaceFiles(session, Map.of("solution/" + solution, correct.replace(">= 50", "> Threshold.VALUE"), helper,
+                "package de.tum.cit.aet.reference; class Threshold { static final int VALUE = 50; }"));
+        var wrong = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testBoundaryScores");
+
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "rm", "/workspace/" + helper).isSuccess()).isTrue();
+        var broken = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(broken.solutionTests()).isZero();
+        assertThat(broken.solutionBuildDiagnostic()).contains("Threshold");
+        writeWorkspaceFiles(session, Map.of("solution/" + solution, correct));
+        var restored = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(restored.solutionPassed()).as(restored.toObservation()).isTrue();
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(verifier.finishFeedback()).isTrue();
+        assertThat(verifier.finishFeedback()).isFalse();
+        sandbox.resetSession(session);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/tmp/hyperion-feedback").isSuccess()).isTrue();
+        candidateRestorer(session, seed).run();
+        installVerifyScript(session, exercise);
+        BuildSummary grading = build(session, "solution", "behavior-isolated");
+        assertThat(grading.tests()).as(grading.buildDiagnostic()).isEqualTo(4);
+        assertThat(grading.testNames()).containsExactlyInAnyOrderElementsOf(first.exactTestNames());
+        assertThat(grading.failures()).isZero();
+    }
+
+    private String feedbackProcesses(String session) {
+        var result = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo pid,args | awk '/[j]ava .*JavaFeedback[.]java/ {print $1}'");
+        assertThat(result.stdout().lines().toList()).as(result.combinedOutput()).hasSize(2);
+        return result.stdout();
+    }
+
     private String gradleDaemonPid(String session) {
         var result = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo pid,args | awk '/[o]rg.gradle.launcher.daemon.bootstrap.GradleDaemon/ {print $1}'");
         assertThat(result.isSuccess()).as(result.combinedOutput()).isTrue();
