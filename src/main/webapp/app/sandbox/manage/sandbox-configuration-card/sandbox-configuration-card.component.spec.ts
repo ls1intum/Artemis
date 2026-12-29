@@ -2029,11 +2029,17 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         clickDialogButton('entity.action.cancel');
         expect(statusLabel()).toBe('artemisApp.sandbox.status.configured');
         expect(api.deactivate).not.toHaveBeenCalled();
+        const announcement = query(element, 'sandbox-inactive-announcement');
+        expect(announcement).toBeInstanceOf(HTMLOutputElement);
+        expect(announcement?.textContent?.trim()).toBe('');
 
         click('sandbox-deactivate');
         clickDialogButton('artemisApp.sandbox.deactivateConfirmation.confirm');
         expect(api.deactivate).toHaveBeenCalledExactlyOnceWith(42);
         expect(query(element, 'sandbox-inactive')).not.toBeNull();
+        // Screen readers announce only a change inside a live region that was already there.
+        expect(query(element, 'sandbox-inactive-announcement')).toBe(announcement);
+        expect(announcement?.textContent).toContain('artemisApp.sandbox.desc.inactive');
     });
 
     it('shows the load error of the versions for an inactive exercise that pins none, which can be activated after Retry', () => {

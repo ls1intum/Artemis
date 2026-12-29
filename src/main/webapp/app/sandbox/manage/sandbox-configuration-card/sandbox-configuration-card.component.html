@@ -13,6 +13,12 @@
         }
         <!-- A failed change stays shown with its Retry also when a load fails afterwards, e.g. a saved change whose builds did not start yet. -->
         @if (!loadFailed() || hasFailedOperation()) {
+            <!-- A live region has to exist before its text changes, so it stays outside the two layouts and tells screen readers that a deactivation completed. -->
+            <output class="sr-only" data-testid="sandbox-inactive-announcement">
+                @if (isInactive()) {
+                    <span jhiTranslate="artemisApp.sandbox.desc.inactive"></span>
+                }
+            </output>
             @if (isInactive()) {
                 <tumaet-ui-empty-state
                     [icon]="faShieldHalved"
