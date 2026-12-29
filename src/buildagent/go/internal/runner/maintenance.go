@@ -94,7 +94,8 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 
 // cleanupContainers removes the containers of this agent that belong to no running job.
 // The first run ignores their age, so that the containers of an earlier process are gone
-// soon after a restart.
+// soon after a restart. The jobs of that process can still be registered then, but nobody
+// waits for their containers any more. So this run only spares the jobs of this process.
 func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 	containers, err := runner.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", agentLabel+"="+runner.config.Name)})
 	if err != nil || len(containers.Items) == 0 {
@@ -113,7 +114,8 @@ func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 			continue
 		}
 		jobID := strings.TrimPrefix(container.Names[0], prefix)
-		if _, ok := active[jobID]; !ok {
+		job, ok := active[jobID]
+		if !ok || first && model.Value(job.BuildAgent.MemberAddress) != runner.config.Member {
 			runner.remove(container.ID)
 		}
 	}

@@ -104,7 +104,7 @@ func startDaemon(t *testing.T, answers map[string]http.HandlerFunc) (*fakeDaemon
 	server := httptest.NewServer(daemon)
 	t.Cleanup(server.Close)
 	origin, _ := url.Parse(server.URL)
-	runner, err := New(t.Context(), config.Config{Name: "agent", LogLines: 100, LogChars: 1024,
+	runner, err := New(t.Context(), config.Config{Name: "agent", Member: "artemis-new", LogLines: 100, LogChars: 1024,
 		Git:    config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: "tcp://" + origin.Host, Prefix: "test-", Architecture: "amd64", PullTimeout: time.Minute, StallTimeout: time.Minute}})
 	if err != nil {
@@ -290,7 +290,8 @@ func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error)
 // ImageUsage is not needed to clean up containers.
 func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
 
-// The agent may only remove its own containers, and only those whose job has ended. The fake
+// The agent may only remove its own containers, and only those whose job has ended. A job of an
+// earlier process counts as ended in the first cleanup, even if it is still registered. The fake
 // daemon ignores the filter of the request, so the agent has to check the label itself too.
 func TestContainerCleanup(t *testing.T) {
 	old, now := time.Now().Add(-time.Hour).Unix(), time.Now().Unix()
@@ -299,7 +300,7 @@ func TestContainerCleanup(t *testing.T) {
 	}
 	own := map[string]string{agentLabel: "agent"}
 	list, err := json.Marshal([]any{
-		container("finished", old, own), container("young", now, own), container("running", old, own),
+		container("finished", old, own), container("young", now, own), container("running", old, own), container("crashed", old, own),
 		container("foreign", old, map[string]string{agentLabel: "agent-2"}), container("unlabeled", old, nil),
 	})
 	if err != nil {
@@ -314,12 +315,15 @@ func TestContainerCleanup(t *testing.T) {
 		},
 	})
 	runner.config.Docker.ContainerExpiry = 5 * time.Minute
-	runner.usage = fakeUsage{"running": {}}
+	runner.usage = fakeUsage{
+		"running": {BuildAgent: model.NewAgent("agent", "artemis-new", "")},
+		"crashed": {BuildAgent: model.NewAgent("agent", "artemis-old", "")},
+	}
 	for _, first := range []bool{false, true} {
 		if err := runner.cleanupContainers(t.Context(), first); err != nil {
 			t.Fatal(err)
 		}
-		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "foreign": false, "unlabeled": false} {
+		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "crashed": first, "foreign": false, "unlabeled": false} {
 			if removed := daemon.count("DELETE /containers/"+name) > 0; removed != want {
 				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
 			}
