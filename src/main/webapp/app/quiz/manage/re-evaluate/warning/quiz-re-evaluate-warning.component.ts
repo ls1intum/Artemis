@@ -37,6 +37,8 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     readonly successful = signal(false);
     readonly failed = signal(false);
     readonly busy = signal(false);
+    /** Whether the saved quiz is loaded, so the changes are known. */
+    readonly changesKnown = signal(false);
 
     readonly questionElementDeleted = signal(false);
     readonly questionElementInvalid = signal(false);
@@ -69,6 +71,7 @@ export class QuizReEvaluateWarningComponent implements OnInit {
             (quizExercise) => {
                 this.backUpQuiz = quizExercise;
                 this.loadQuizSuccess();
+                this.changesKnown.set(true);
             },
         );
     }

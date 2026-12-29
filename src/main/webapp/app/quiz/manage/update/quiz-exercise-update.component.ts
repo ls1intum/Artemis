@@ -854,6 +854,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      * Callback function for when the save fails
      */
     private onSaveError = (errorRes?: HttpErrorResponse): void => {
+        if (errorRes?.status === 403) {
+            // The reason, e.g. that the quiz has started in the meantime, is already shown for every refused request.
+            this.isSaving.set(false);
+            return;
+        }
         if (errorRes?.error && errorRes.error.title) {
             this.alertService.addErrorAlert(errorRes.error.title, errorRes.error.message, errorRes.error.params);
         }

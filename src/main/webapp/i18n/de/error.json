@@ -89,6 +89,8 @@
         "quizAlreadyVisible": "Das Quiz ist bereits sichtbar.",
         "quizAlreadyStarted": "Das Quiz wurde bereits gestartet.",
         "quizNotEndedYet": "Das Quiz hat noch nicht geendet.",
+        "quizEndedBeforeSaving": "Das Quiz wurde inzwischen beendet, deshalb wurden deine Änderungen nicht gespeichert. Lehrende können das Quiz erneut öffnen und korrigieren.",
+        "quizStartedBeforeSaving": "Das Quiz hat inzwischen begonnen, deshalb wurden deine Änderungen nicht gespeichert. Lehrende können es nach dem Ende korrigieren.",
         "quizOfPracticeExam": "Quizze von Übungsklausuren werden bei der Abgabe eines Versuchs ausgewertet.",
         "quizAlreadyOpenForPractice": "Das Quiz ist bereits zur Übung geöffnet.",
         "unknownAction": "Diese Aktion kann nicht durchgeführt werden.",

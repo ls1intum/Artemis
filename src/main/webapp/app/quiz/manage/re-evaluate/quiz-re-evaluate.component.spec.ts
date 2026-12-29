@@ -386,6 +386,25 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.quizIsValid()).toBe(comp.isValidQuiz());
     });
 
+    it.each([false, true])('leaves the page when the dialog is dismissed only if the changes were saved=%s', async (saved) => {
+        comp.ngOnInit();
+        vi.advanceTimersByTime(0);
+        const close = new Subject<undefined>();
+        const dialog = Object.assign(new TumAetUiDialogRef(vi.fn(), vi.fn()), { onClose: close, componentInstance: { successful: () => saved } });
+        vi.spyOn(comp.popupService, 'open').mockResolvedValue(dialog);
+        const back = vi.spyOn(comp, 'back').mockImplementation(() => {});
+        comp.quizState.patch('title', `Title changed, saved=${saved}`);
+        expect(comp.pendingChanges()).toBe(true);
+
+        comp.save();
+        await Promise.resolve();
+        close.next(undefined);
+        vi.advanceTimersByTime(0);
+
+        expect(comp.pendingChanges()).toBe(!saved);
+        expect(back).toHaveBeenCalledTimes(saved ? 1 : 0);
+    });
+
     describe('Category changes', () => {
         const initWithCategories = () => {
             const quiz = new QuizExercise(course, undefined);

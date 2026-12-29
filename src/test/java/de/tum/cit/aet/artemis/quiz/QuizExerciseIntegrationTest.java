@@ -127,6 +127,7 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDT
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.UpdateQuizExerciseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.DragAndDropQuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
@@ -899,6 +900,10 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), HttpStatus.FORBIDDEN);
         assertThat(updatedQuizExercise).isNull();
+
+        var exercisePart = new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(UpdateQuizExerciseDTO.of(quizExercise)));
+        request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExercise.getId()).file(exercisePart))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("error.quizEndedBeforeSaving"));
     }
 
     @Test
