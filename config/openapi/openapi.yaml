@@ -5928,8 +5928,9 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Reaction'}
         '400': {description: 'The request has an ID, no emoji or no posting ID, the
-            posting belongs to another course, or communication is disabled in the
-            course.'}
+            posting ID fits both a message and an answer in the course and postingType
+            is missing, the posting belongs to another course, or communication is
+            disabled in the course.'}
         '403': {description: The caller may not access the conversation.}
         '404': {description: The course or the posting does not exist.}
         '409': {description: The caller already added this reaction.}
@@ -5970,24 +5971,6 @@ paths:
         read for the caller.
       operationId: ConversationMessage_getMessages
       parameters:
-      - name: page
-        in: query
-        description: Zero-based page index (0..N)
-        required: false
-        schema: {type: integer, default: 0, minimum: 0}
-      - name: size
-        in: query
-        description: The size of the page to be returned
-        required: false
-        schema: {type: integer, default: 20, minimum: 1}
-      - name: sort
-        in: query
-        description: 'Sorting criteria in the format: property,(asc|desc). Default
-          sort order is ascending. Multiple sort criteria are supported.'
-        required: false
-        schema:
-          type: array
-          items: {type: string}
       - name: courseId
         in: path
         required: true
@@ -6040,6 +6023,14 @@ paths:
         in: query
         required: false
         schema: {type: boolean}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        schema: {type: integer, default: 20, minimum: 1}
       responses:
         '200':
           description: One page of messages with their answers and reactions
@@ -6662,8 +6653,8 @@ paths:
             does not match a user, the channel is not an announcement channel of the
             course, the course has no default announcement channel, or communication
             is disabled in the course.'}
-        '403': {description: 'The caller is not an instructor of the course, or the
-            token lacks the scope for this operation.'}
+        '403': {description: 'The caller is not an instructor of the course, the announcement
+            channel is archived, or the token lacks the scope for this operation.'}
   /api/calendar/subscription-token/rotate:
     post:
       tags: [calendar]
@@ -17801,7 +17792,7 @@ components:
       properties:
         id: {type: integer, format: int64, description: Same ID as in the path}
         content: {type: string, maxLength: 5000, minLength: 0}
-        title: {type: string}
+        title: {type: string, maxLength: 200}
         resolvesPost: {type: boolean, description: Applies to answers only. Missing
             means false.}
       required: [id]
@@ -20526,9 +20517,9 @@ components:
         emojiId: {type: string, minLength: 1}
         relatedPostId: {type: integer, format: int64, description: ID of the message
             or answer, exclusiveMinimum: 0}
-        postingType: {$ref: '#/components/schemas/PostingType', description: 'Whether
-            relatedPostId belongs to a message or an answer, because their IDs overlap.
-            Always set in responses.'}
+        postingType: {$ref: '#/components/schemas/PostingType', description: Whether
+            relatedPostId belongs to a message or an answer. Required if a message
+            and an answer in the course both have this ID. Always set in responses.}
       required: [emojiId, relatedPostId]
     OneToOneChatCreation:
       type: object
@@ -20573,8 +20564,8 @@ components:
     CreatePost:
       type: object
       properties:
-        content: {type: string}
-        title: {type: string}
+        content: {type: string, maxLength: 5000}
+        title: {type: string, maxLength: 200}
         hasForwardedMessages: {type: boolean}
         conversation: {$ref: '#/components/schemas/CreatePostConversation'}
       required: [conversation]

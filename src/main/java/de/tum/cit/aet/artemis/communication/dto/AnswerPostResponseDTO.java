@@ -19,7 +19,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p>
  * The {@link #post} field carries only a {@link AnswerParentPostRefDTO} — the parent post's id
  * plus a cycle-free {@link ConversationRefDTO}. That is enough for the web client to route the
- * answer to the correct conversation (its {@code AnswerPostService.getResourceEndpoint} reads
+ * answer to the correct conversation (its {@code AnswerPostService} reads
  * {@code answerPost.post.conversation} to disambiguate communication vs plagiarism answer-post
  * endpoints) while still cutting the {@code Post ↔ AnswerPost} JSON cycle that triggers Jackson's
  * cyclic-reference race during integration test deserialization. {@link AnswerParentPostRefDTO}

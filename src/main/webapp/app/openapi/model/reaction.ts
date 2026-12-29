@@ -19,6 +19,6 @@ export interface Reaction {
     emojiId: string;
     /** ID of the message or answer */
     relatedPostId: number;
-    /** Whether relatedPostId belongs to a message or an answer, because their IDs overlap. Always set in responses. */
+    /** Whether relatedPostId belongs to a message or an answer. Required if a message and an answer in the course both have this ID. Always set in responses. */
     postingType?: PostingType;
 }

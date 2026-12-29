@@ -70,9 +70,6 @@ export class ConversationMessageApi {
      * Loading one conversation without a search text also marks it as read for the caller.
      * @param courseId
      * @param conversationIds IDs of the conversations, separated by commas
-     * @param page Zero-based page index (0..N)
-     * @param size The size of the page to be returned
-     * @param sort Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
      * @param authorIds IDs of the authors, separated by commas
      * @param searchText
      * @param filterToCourseWide
@@ -82,13 +79,12 @@ export class ConversationMessageApi {
      * @param sortingOrder
      * @param pinnedOnly
      * @param filterToUnverifiedIris
+     * @param page Zero-based page index (0..N)
+     * @param size The size of the page to be returned
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getMessages(courseId: number, conversationIds: Array<number>, page?: number, size?: number, sort?: Array<string>, authorIds?: Array<number>, searchText?: string, filterToCourseWide?: boolean, filterToUnresolved?: boolean, filterToAnsweredOrReacted?: boolean, postSortCriterion?: PostSortCriterion, sortingOrder?: SortingOrder, pinnedOnly?: boolean, filterToUnverifiedIris?: boolean, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<PostResponse>>> {
+    getMessages(courseId: number, conversationIds: Array<number>, authorIds?: Array<number>, searchText?: string, filterToCourseWide?: boolean, filterToUnresolved?: boolean, filterToAnsweredOrReacted?: boolean, postSortCriterion?: PostSortCriterion, sortingOrder?: SortingOrder, pinnedOnly?: boolean, filterToUnverifiedIris?: boolean, page?: number, size?: number, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<PostResponse>>> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'page', page);
-        appendQueryParam(queryParams, 'size', size);
-        appendQueryParam(queryParams, 'sort', sort);
         appendQueryParam(queryParams, 'conversationIds', conversationIds, 'form', false);
         appendQueryParam(queryParams, 'authorIds', authorIds, 'form', false);
         appendQueryParam(queryParams, 'searchText', searchText);
@@ -99,6 +95,8 @@ export class ConversationMessageApi {
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         appendQueryParam(queryParams, 'pinnedOnly', pinnedOnly);
         appendQueryParam(queryParams, 'filterToUnverifiedIris', filterToUnverifiedIris);
+        appendQueryParam(queryParams, 'page', page);
+        appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/communication/courses/${courseId}/messages${query}`;

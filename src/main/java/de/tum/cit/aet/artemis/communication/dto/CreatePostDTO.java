@@ -11,7 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record CreatePostDTO(String content, String title, boolean hasForwardedMessages,
+public record CreatePostDTO(@Schema(maxLength = 5000) String content, @Schema(maxLength = 200) String title, boolean hasForwardedMessages,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CreatePostConversationDTO conversation) {
 
     /**

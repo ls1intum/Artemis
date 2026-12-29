@@ -63,6 +63,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -152,7 +153,7 @@ public class ConversationMessageResource {
             instructor before calling this. Requires at least the instructor role in the course.""")
     @ApiResponse(responseCode = "201", description = "The announcement was posted.")
     @ApiResponse(responseCode = "400", description = "The text is blank, the headline is too long, a mention does not match a user, the channel is not an announcement channel of the course, the course has no default announcement channel, or communication is disabled in the course.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course, or the token lacks the scope for this operation.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course, the announcement channel is archived, or the token lacks the scope for this operation.", content = @Content)
     public ResponseEntity<PostResponseDTO> createAnnouncement(@PathVariable long courseId, @Valid @RequestBody CreateAnnouncementDTO announcement) throws URISyntaxException {
         long channelId = channelService.findAnnouncementChannelIdElseThrow(courseId, announcement.channelId());
         var post = new CreatePostDTO(announcement.content(), announcement.title(), false, new CreatePostConversationDTO(channelId));
@@ -169,6 +170,9 @@ public class ConversationMessageResource {
      *         or 400 (Bad Request) if the checks on user, course or post validity fail
      */
     @Operation(summary = "List messages of one or more conversations", description = "Loading one conversation without a search text also marks it as read for the caller.")
+    // postSortCriterion and sortingOrder order the messages. The page has no effect on the order, so its sort parameter stays out of the specification.
+    @Parameter(name = "page", in = ParameterIn.QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
+    @Parameter(name = "size", in = ParameterIn.QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
     @ApiResponse(responseCode = "200", description = "One page of messages with their answers and reactions", headers = {
             @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
     @ApiResponse(responseCode = "400", description = "The request names no conversation, or a filter has an unknown value.", content = @Content)
@@ -176,7 +180,8 @@ public class ConversationMessageResource {
     @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/messages")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostResponseDTO>> getMessages(@ParameterObject Pageable pageable, @ParameterObject PostContextFilterDTO postContextFilter, Principal principal) {
+    public ResponseEntity<List<PostResponseDTO>> getMessages(@Parameter(hidden = true) Pageable pageable, @ParameterObject PostContextFilterDTO postContextFilter,
+            Principal principal) {
         long timeNanoStart = System.nanoTime();
         Page<PostResponseDTO> posts;
 

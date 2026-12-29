@@ -11,8 +11,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * Minimal back-reference from an {@link AnswerPostResponseDTO} to its parent {@link Post}.
  * <p>
  * Carries only the parent post id and a cycle-free {@link ConversationRefDTO} so the client can
- * route an answer to the correct conversation (the {@code AnswerPostService.getResourceEndpoint}
- * path inspects {@code answerPost.post.conversation} to pick between the communication and the
+ * route an answer to the correct conversation (its {@code AnswerPostService} inspects
+ * {@code answerPost.post.conversation} to pick between the communication and the
  * plagiarism answer-post endpoints) without re-introducing the JSON cycle that the broader DTO
  * migration was written to close. The parent {@link Post}'s {@code reactions} and {@code answers}
  * collections are intentionally not exposed here — including them would walk the same chain

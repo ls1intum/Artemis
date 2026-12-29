@@ -106,7 +106,7 @@ describe('Post Service', () => {
                 page: 3,
                 pageSize: 50,
             });
-            expect(url).toBe(`${messagesUrl}?page=3&size=50&conversationIds=32%2C31&authorIds=42%2C41&searchText=a+b%26c&postSortCriterion=CREATION_DATE&sortingOrder=DESCENDING`);
+            expect(url).toBe(`${messagesUrl}?conversationIds=32%2C31&authorIds=42%2C41&searchText=a+b%26c&postSortCriterion=CREATION_DATE&sortingOrder=DESCENDING&page=3&size=50`);
         });
 
         it.each(['filterToCourseWide', 'filterToUnresolved', 'filterToAnsweredOrReacted', 'pinnedOnly', 'filterToUnverifiedIris'] as const)(
@@ -130,7 +130,7 @@ describe('Post Service', () => {
         });
 
         it('asks for the first page', () => {
-            expect(requestedUrl({ conversationIds: [31], pagingEnabled: true, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?page=0&size=50&conversationIds=31`);
+            expect(requestedUrl({ conversationIds: [31], pagingEnabled: true, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&page=0&size=50`);
         });
 
         it('keeps the total number of messages next to the converted page', () => {

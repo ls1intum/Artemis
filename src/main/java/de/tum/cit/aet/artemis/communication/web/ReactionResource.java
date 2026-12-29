@@ -60,7 +60,7 @@ public class ReactionResource {
      */
     @Operation(summary = "React to a message or an answer")
     @ApiResponse(responseCode = "201", description = "The created reaction")
-    @ApiResponse(responseCode = "400", description = "The request has an ID, no emoji or no posting ID, the posting belongs to another course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The request has an ID, no emoji or no posting ID, the posting ID fits both a message and an answer in the course and postingType is missing, the posting belongs to another course, or communication is disabled in the course.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller may not access the conversation.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The course or the posting does not exist.", content = @Content)
     @ApiResponse(responseCode = "409", description = "The caller already added this reaction.", content = @Content)

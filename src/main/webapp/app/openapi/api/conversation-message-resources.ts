@@ -26,9 +26,6 @@ const BASE_PATH = '';
  * Query parameters for getMessages
  */
 export interface GetMessagesParams {
-    page?: number;
-    size?: number;
-    sort?: Array<string>;
     conversationIds: Array<number>;
     authorIds?: Array<number>;
     searchText?: string;
@@ -39,6 +36,8 @@ export interface GetMessagesParams {
     sortingOrder?: SortingOrder;
     pinnedOnly?: boolean;
     filterToUnverifiedIris?: boolean;
+    page?: number;
+    size?: number;
 }
 
 /**
@@ -56,9 +55,6 @@ export function getMessagesResource(courseId: Signal<number | undefined> | numbe
         }
         const queryParams = params();
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'page', queryParams.page);
-        appendQueryParam(searchParams, 'size', queryParams.size);
-        appendQueryParam(searchParams, 'sort', queryParams.sort);
         appendQueryParam(searchParams, 'conversationIds', queryParams.conversationIds, 'form', false);
         appendQueryParam(searchParams, 'authorIds', queryParams.authorIds, 'form', false);
         appendQueryParam(searchParams, 'searchText', queryParams.searchText);
@@ -69,6 +65,8 @@ export function getMessagesResource(courseId: Signal<number | undefined> | numbe
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'pinnedOnly', queryParams.pinnedOnly);
         appendQueryParam(searchParams, 'filterToUnverifiedIris', queryParams.filterToUnverifiedIris);
+        appendQueryParam(searchParams, 'page', queryParams.page);
+        appendQueryParam(searchParams, 'size', queryParams.size);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';
         return `${BASE_PATH}/api/communication/courses/${courseIdValue}/messages${query}`;

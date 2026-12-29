@@ -111,9 +111,6 @@ export class PostService {
         return this.conversationMessageApi.getMessages(
             courseId,
             conversationIds,
-            filter.pagingEnabled ? filter.page : undefined,
-            filter.pagingEnabled ? filter.pageSize : undefined,
-            undefined,
             filter.authorIds,
             filter.searchText || undefined,
             filter.filterToCourseWide || undefined,
@@ -123,6 +120,8 @@ export class PostService {
             filter.sortingOrder,
             filter.pinnedOnly || undefined,
             filter.filterToUnverifiedIris || undefined,
+            filter.pagingEnabled ? filter.page : undefined,
+            filter.pagingEnabled ? filter.pageSize : undefined,
         );
     }
 

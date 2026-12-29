@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record UpdatePostingDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Same ID as in the path") long id, @Size(max = 5000) String content, String title,
-        @Schema(description = "Applies to answers only. Missing means false.") boolean resolvesPost) {
+public record UpdatePostingDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Same ID as in the path") long id, @Size(max = 5000) String content,
+        @Schema(maxLength = 200) String title, @Schema(description = "Applies to answers only. Missing means false.") boolean resolvesPost) {
 
 }

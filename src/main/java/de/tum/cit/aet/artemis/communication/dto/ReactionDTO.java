@@ -25,7 +25,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ReactionDTO(@Schema(description = "Set only in responses. The server refuses a new reaction with an ID.") Long id, AuthorDTO user, ZonedDateTime creationDate,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank String emojiId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "ID of the message or answer") @Positive long relatedPostId,
-        @Schema(description = "Whether relatedPostId belongs to a message or an answer, because their IDs overlap. Always set in responses.") PostingType postingType) {
+        @Schema(description = "Whether relatedPostId belongs to a message or an answer. Required if a message and an answer in the course both have this ID. Always set in responses.") PostingType postingType) {
 
     /**
      * Maps a Reaction entity to a ReactionDTO for data transfer to clients.

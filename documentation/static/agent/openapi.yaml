@@ -485,8 +485,8 @@ paths:
             does not match a user, the channel is not an announcement channel of the
             course, the course has no default announcement channel, or communication
             is disabled in the course.'}
-        '403': {description: 'The caller is not an instructor of the course, or the
-            token lacks the scope for this operation.'}
+        '403': {description: 'The caller is not an instructor of the course, the announcement
+            channel is archived, or the token lacks the scope for this operation.'}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
         '404': {description: 'The course or object does not exist, or is not visible
