@@ -165,6 +165,11 @@ api/online-unit-api.ts
 api/online-unit-resources.ts
 api/participant-score-api.ts
 api/participant-score-resources.ts
+api/participation-api.ts
+api/participation-deletion-api.ts
+api/participation-retrieval-api.ts
+api/participation-retrieval-resources.ts
+api/participation-update-api.ts
 api/plagiarism-answer-post-api.ts
 api/plagiarism-api.ts
 api/plagiarism-case-api.ts
@@ -218,6 +223,8 @@ api/student-exam-api.ts
 api/student-exam-conduction-api.ts
 api/student-exam-conduction-resources.ts
 api/student-exam-resources.ts
+api/submission-api.ts
+api/submission-resources.ts
 api/team-api.ts
 api/team-resources.ts
 api/text-assessment-api.ts
@@ -371,6 +378,7 @@ model/conversation-ref.ts
 model/conversation-type.ts
 model/conversation-user.ts
 model/conversation.ts
+model/correction-round-result.ts
 model/costs.ts
 model/course-browser-data.ts
 model/course-competency-progress.ts
@@ -427,6 +435,9 @@ model/deep-linking-target.ts
 model/deep-linking-type.ts
 model/deregistered-from-tutorial-group-course-notification.ts
 model/deregistered-from-tutorial-group-payload.ts
+model/detailed-participation.ts
+model/detailed-result.ts
+model/detailed-submission.ts
 model/diagram-type.ts
 model/difficulty-assessment.ts
 model/difficulty-delta.ts
@@ -470,6 +481,7 @@ model/exam-attendance-update.ts
 model/exam-checklist.ts
 model/exam-complaints-query.ts
 model/exam-conduction-counts.ts
+model/exam-context.ts
 model/exam-deletion-summary.ts
 model/exam-distribution-capacity.ts
 model/exam-exercise-deletion-counts.ts
@@ -541,6 +553,7 @@ model/exercise-brief-request.ts
 model/exercise-competency-mapping.ts
 model/exercise-complaints-for-tutor-query.ts
 model/exercise-complaints-query.ts
+model/exercise-course.ts
 model/exercise-for-assessment-dashboard.ts
 model/exercise-for-competency.ts
 model/exercise-for-exercise-group.ts
@@ -567,6 +580,7 @@ model/exercise-generation-status.ts
 model/exercise-generation-usage.ts
 model/exercise-generation-verdict.ts
 model/exercise-generation-wedged-slot.ts
+model/exercise-group-context.ts
 model/exercise-group-create.ts
 model/exercise-group-deletion-summary.ts
 model/exercise-group-for-assessment-dashboard.ts
@@ -584,7 +598,9 @@ model/exercise-open-for-practice-course-notification.ts
 model/exercise-open-for-practice-payload.ts
 model/exercise-overview.ts
 model/exercise-reference.ts
+model/exercise-response.ts
 model/exercise-result.ts
+model/exercise-tutor-participation.ts
 model/exercise-type.ts
 model/exercise-unit-exercise-reference.ts
 model/exercise-unit.ts
@@ -846,12 +862,18 @@ model/online-unit.ts
 model/orchestrator-defaults.ts
 model/own-student-exam.ts
 model/parent-post.ts
+model/participant-team.ts
+model/participant-user.ts
 model/participant.ts
+model/participation-due-date-update.ts
 model/participation-exercise.ts
 model/participation-for-export.ts
+model/participation-management.ts
+model/participation-name-export.ts
 model/participation-overview.ts
 model/participation-submission-result.ts
 model/participation-submission.ts
+model/participation-update.ts
 model/participation-with-exercise.ts
 model/participation.ts
 model/phase.ts
@@ -932,6 +954,7 @@ model/programming-exam-submission.ts
 model/programming-exercise-test-case-type.ts
 model/programming-feedback.ts
 model/programming-language.ts
+model/programming-submission-with-results.ts
 model/programming-test-cases-changed-course-notification.ts
 model/programming-test-cases-changed-payload.ts
 model/project-type.ts
@@ -1038,6 +1061,7 @@ model/result-for-conduction.ts
 model/result-for-export.ts
 model/result-overview.ts
 model/result-request.ts
+model/result-response.ts
 model/result-simple.ts
 model/result-with-points-per-grading-criterion.ts
 model/result.ts
@@ -1092,6 +1116,7 @@ model/search-result-page-dto-learning-path-information.ts
 model/search-result-page-dto-modeling-exercise-list-item.ts
 model/search-result-page-dto-quiz-exercise-for-search.ts
 model/search-result-page-dto-simple-lecture.ts
+model/search-result-page-dto-submission-response.ts
 model/search-result-page-dto-text-exercise-list-item.ts
 model/seat-condition.ts
 model/seats-of-exam-room.ts
@@ -1173,6 +1198,8 @@ model/submission-request.ts
 model/submission-response.ts
 model/submission-result.ts
 model/submission-type.ts
+model/submission-version.ts
+model/submission-with-complaint.ts
 model/submission-with-participation.ts
 model/submission.ts
 model/submit-exam-exercise.ts
@@ -1199,6 +1226,7 @@ model/team-participation.ts
 model/team-response.ts
 model/team-search-user.ts
 model/team.ts
+model/template-solution-participation.ts
 model/termination-reason.ts
 model/test-case.ts
 model/test-run-complaints-query.ts

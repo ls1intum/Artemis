@@ -15,13 +15,13 @@ import type { Team } from './team';
 import type { UserPublicInfo } from './user-public-info';
 
 export interface StudentParticipation {
-    id?: number;
+    id: number;
     initializationState?: InitializationState;
     initializationDate?: string;
     individualDueDate?: string;
     presentationScore?: number;
-    testRun?: boolean;
-    type?: string;
+    testRun: boolean;
+    type: string;
     participantName?: string;
     participantIdentifier?: string;
     student?: UserPublicInfo;
