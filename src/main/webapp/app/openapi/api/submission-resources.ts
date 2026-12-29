@@ -127,7 +127,7 @@ export function getSubmissionsWithMoreFeedbackRequestForAssessmentDashboardResou
 
 /**
  * List the test run submission of the caller
- * Creates a result to assess if the submission has none.
+ * Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param exerciseId
  */

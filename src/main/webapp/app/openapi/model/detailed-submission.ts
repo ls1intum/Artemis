@@ -18,7 +18,6 @@ export interface DetailedSubmission {
     submissionExerciseType: DetailedSubmissionSubmissionExerciseTypeEnum;
     submitted?: boolean;
     type?: SubmissionType;
-    exampleSubmission?: boolean;
     submissionDate?: string;
     durationInMinutes?: number;
     empty?: boolean;

@@ -11935,7 +11935,9 @@ paths:
     get:
       tags: [submission]
       summary: List the test run submission of the caller
-      description: Creates a result to assess if the submission has none.
+      description: Creates a draft assessment for the caller if there is no manual
+        result, even if there is an automatic one. The draft starts with the automatic
+        feedback.
       operationId: Submission_getTestRunSubmissionsForAssessment
       parameters:
       - name: exerciseId
@@ -16839,7 +16841,9 @@ components:
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
-        type: {type: string}
+        type:
+          type: string
+          enum: [student, programming]
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfo'}
@@ -25396,7 +25400,9 @@ components:
     DetailedParticipation:
       type: object
       properties:
-        type: {type: string}
+        type:
+          type: string
+          enum: [student, programming]
         id: {type: integer, format: int64}
         initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
@@ -25429,7 +25435,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}
@@ -25444,7 +25449,6 @@ components:
           enum: [programming, modeling, quiz, text, file-upload]
         submitted: {type: boolean}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         durationInMinutes: {type: integer, format: int64}
         empty: {type: boolean}
@@ -25695,7 +25699,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}

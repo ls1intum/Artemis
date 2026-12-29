@@ -21,7 +21,7 @@ export interface StudentParticipation {
     individualDueDate?: string;
     presentationScore?: number;
     testRun: boolean;
-    type: string;
+    type: StudentParticipationTypeEnum;
     participantName?: string;
     participantIdentifier?: string;
     student?: UserPublicInfo;
@@ -32,3 +32,12 @@ export interface StudentParticipation {
     buildPlanId?: string;
     branch?: string;
 }
+
+export type StudentParticipationTypeEnum = 'student' | 'programming';
+
+export const StudentParticipationTypeEnum = {
+    Student: 'student' as const,
+    Programming: 'programming' as const,
+} as const;
+
+export const StudentParticipationTypeEnumValues = ['student', 'programming'] as const;

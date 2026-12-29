@@ -1400,7 +1400,9 @@ components:
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
-        type: {type: string}
+        type:
+          type: string
+          enum: [student, programming]
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfoDTO'}

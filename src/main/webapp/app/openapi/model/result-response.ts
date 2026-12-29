@@ -25,7 +25,6 @@ export interface ResultResponse {
     assessmentType?: AssessmentType;
     correctionRound?: number;
     hasComplaint?: boolean;
-    exampleResult?: boolean;
     testCaseCount?: number;
     passedTestCaseCount?: number;
     codeIssueCount?: number;

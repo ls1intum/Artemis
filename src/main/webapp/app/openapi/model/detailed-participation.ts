@@ -15,7 +15,7 @@ import type { ExerciseResponse } from './exercise-response';
 import type { DetailedSubmission } from './detailed-submission';
 
 export interface DetailedParticipation {
-    type: string;
+    type: DetailedParticipationTypeEnum;
     id: number;
     initializationState?: InitializationState;
     initializationDate?: string;
@@ -34,3 +34,12 @@ export interface DetailedParticipation {
     branch?: string;
     userIndependentRepositoryUri?: string;
 }
+
+export type DetailedParticipationTypeEnum = 'student' | 'programming';
+
+export const DetailedParticipationTypeEnum = {
+    Student: 'student' as const,
+    Programming: 'programming' as const,
+} as const;
+
+export const DetailedParticipationTypeEnumValues = ['student', 'programming'] as const;

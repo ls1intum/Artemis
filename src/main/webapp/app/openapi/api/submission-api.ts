@@ -108,7 +108,7 @@ export class SubmissionApi {
 
     /**
      * List the test run submission of the caller
-     * Creates a result to assess if the submission has none.
+     * Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
