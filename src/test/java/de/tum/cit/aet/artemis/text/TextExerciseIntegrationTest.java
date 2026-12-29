@@ -1267,7 +1267,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExercise = textExerciseRepository.save(textExercise);
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
         exampleSubmission.setTitle("Missing argument");
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
 
@@ -1288,6 +1288,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(newTextExercise.getExampleParticipations()).hasSize(1);
         ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
         assertThat(newExampleSubmission.getTitle()).isEqualTo("Missing argument");
+        assertThat(newExampleSubmission.isUsedForTutorial()).as("tutors still assess the example themselves").isTrue();
         var textBlocks = ((TextSubmission) newExampleSubmission.getSubmission()).getBlocks();
         assertThat(textBlocks).hasSize(2);
 
