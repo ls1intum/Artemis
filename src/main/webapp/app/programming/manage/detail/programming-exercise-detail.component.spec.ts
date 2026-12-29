@@ -59,8 +59,7 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { DeimosBatchTriggerResponse, DeimosService } from 'app/programming/shared/services/deimos.service';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
-import { ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { MockProgrammingExerciseGradingService } from 'test/helpers/mocks/service/mock-programming-exercise-grading.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -377,7 +376,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
     });
 
     it('checks the displayed exercise for inconsistencies when an editor opens its details', () => {
-        const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([{ type: ErrorType.TEMPLATE_REPO_MISSING }]));
+        const check = vi
+            .spyOn(TestBed.inject(ConsistencyCheckApi), 'checkConsistencyOfProgrammingExercise')
+            .mockReturnValue(of([{ programmingExercise: { id: 1, title: 'Exercise' }, type: 'TEMPLATE_REPO_MISSING' }]));
         const warning = vi.spyOn(alertService, 'warning');
         comp.programmingExercise.set({ ...mockProgrammingExercise, isAtLeastEditor: false });
         comp.checkAndAlertInconsistencies();
@@ -468,7 +469,7 @@ describe('ProgrammingExerciseDetailComponent', () => {
             programmingExercise.id = 123;
             programmingExercise.isAtLeastEditor = isEditor;
             TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise };
-            const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check = vi.spyOn(TestBed.inject(ConsistencyCheckApi), 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
 
             comp.ngOnInit();
 
