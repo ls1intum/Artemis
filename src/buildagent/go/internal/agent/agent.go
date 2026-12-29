@@ -38,6 +38,9 @@ type Runner interface {
 	ObservedAddress(context.Context) (string, error)
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
 	Active(context.Context, *runner.Progress) bool
+	// PrepareWhenIdle may use the free slot until InterruptPreparation. Neither waits.
+	PrepareWhenIdle()
+	InterruptPreparation()
 }
 
 type Agent struct {
@@ -262,6 +265,7 @@ func (a *Agent) fill(ctx context.Context) {
 			return
 		}
 		if job == nil {
+			a.runner.PrepareWhenIdle()
 			return
 		}
 		budget := a.c.Timeout
@@ -277,6 +281,9 @@ func (a *Agent) fill(ctx context.Context) {
 			old.cancel(context.Canceled)
 		}
 		a.active[job.ID] = att
+		if len(a.active) >= a.c.Slots {
+			a.runner.InterruptPreparation()
+		}
 		if err = a.register(ctx); err != nil {
 			slog.Warn("could not register active job", "error", err)
 		}
@@ -332,6 +339,7 @@ func (a *Agent) pause(status model.AgentStatus) {
 		return
 	}
 	a.paused = status
+	a.runner.InterruptPreparation()
 	if len(a.active) > 0 {
 		a.grace = time.After(a.c.PauseGrace)
 	}

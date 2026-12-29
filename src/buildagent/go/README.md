@@ -24,6 +24,7 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS` | Comma-separated list of permitted build networks. `none` is always permitted |
 | `ARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION` | Set to `false` to enable `no-new-privileges` |
 | `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` | Docker endpoint, default `unix:///var/run/docker.sock` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED` | Set to `false` to turn off the [Gradle preparation](#gradle-preparation). The default is `true` |
 
 Keep the Docker socket and the data store out of the build containers. Configure the build network on the core and allow the same network on the agents. Give the agent access to the data store and the Git endpoint. Verify the network isolation check in the agent log. When agents share a daemon, give each one its own `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, and never start one prefix with another. The Java agent removes every old container whose name starts with its prefix, so `local-ci-` would also hit `local-ci-go-`.
 
@@ -37,6 +38,25 @@ The agent exposes `/management/health/readiness` on port 8080. Readiness goes do
 
 Use a restart policy such as `restart: on-failure`. After a short outage of the data store the agent reconnects and then hands over its finished builds. It drops a result if the job is no longer registered and the core has not canceled it, because the core then builds the job again. This also happens to a canceled job if its cancellation is lost during the outage. It exits if the connection breaks while it writes a result, because the result may or may not have arrived. The core then recovers the unfinished work. Send SIGTERM with enough time for the configured pause grace period and container cleanup. A paused agent returns interrupted jobs to the queue after the grace period.
 
+## Gradle preparation
+
+Gradle spends much of the time of a small Java build on its own start: it compiles the build files, resolves the dependencies and configures the project. The agent does this once for each exercise and gives every later build a copy of the result. Nobody has to change an exercise, an image or a build plan. The code is in `internal/gradle`.
+
+1. The first build of an exercise runs normally. The agent keeps a copy of its build files.
+2. When a slot is free and the queue is empty, the agent starts a container with the image, the network and the limits of the exercise. It contains the build files, an empty class and an empty test, but no submission, solution, real tests, Git data or credentials. Gradle runs the phases of the build plan and stores its state.
+3. A second container without network gets this state. Every phase has to reuse the configuration, and the empty test and the static code analysis have to run.
+4. Each later build gets a copy before its container starts and compiles its own code. The agent never takes files back from such a container.
+
+A job that needs the last free slot interrupts the preparation, which starts again later. A pause and the end of the agent interrupt it too.
+
+The agent prepares plain Gradle exercises in Java with one of the build scripts that Artemis generates, an image `ls1tum/artemis-maven-template:java25-<number>`, Gradle 9.8 or 9.9, the reserved package check of Ares and the default checkout paths. It builds normally if the script was changed, if the exercise has more repositories, environment variables or sequential test runs, if the build files contain logic of their own, or if the agent uses a proxy for the containers. It also builds normally whenever a step fails.
+
+The key of a state covers the course, the exercise, the ID of the image, the network, the limits, the script and all build files. A state is valid for one hour and only for the running agent. The archives are in the checkout directory and use up to 512 MiB, 128 MiB for one exercise. The agent streams them and does not hold them in memory. After a failed preparation it waits ten minutes before it tries this exercise again.
+
+The build log contains `Gradle preparation restored` and the message `Reusing configuration cache.` of Gradle. The log of the agent contains `Gradle preparation ready` or `Gradle preparation skipped`.
+
+When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it.
+
 ## Compatibility tests
 
 The runtime targets the Docker runner and distributed data schema 3 with standalone Redis or Valkey. Atomic claims touch several keys in different hash slots, so the agent rejects Redis Cluster and Sentinel configurations. It waits for the core to initialize the schema.
@@ -49,7 +69,7 @@ Keep the Java agent for builds on Kubernetes. The Go agent also has these limits
 
 Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
 
-Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. From the repository root, run
+Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. It downloads the default Java image of Artemis for the Gradle preparation. From the repository root, run
 
 ```sh
 ./gradlew -Pprod -Pwar bootBuildAgentWar verifyBuildAgentWarResources

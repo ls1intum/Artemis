@@ -1,0 +1,269 @@
+// Package gradle prepares the Gradle state of an exercise, so that later builds start with its configuration cache, script caches and dependencies. The agent creates the state in
+// a disposable container that sees only the build files of the exercise and an empty sample project, and proves it in a second container without network. Each grading container
+// then gets a copy before it starts. Nothing ever comes back from a grading container. Any doubt leads to a normal build.
+package gradle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/moby/moby/client"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
+)
+
+const (
+	maxPending   = 16
+	maxStates    = 64
+	maxDiskBytes = 512 << 20
+	stateExpiry  = time.Hour
+	retryDelay   = 10 * time.Minute
+	closeTimeout = 5 * time.Second
+)
+
+// Settings connects the cache to the runner of the agent.
+type Settings struct {
+	Enabled         bool
+	Docker          *client.Client
+	Directory       string        // a private directory for the archives, which must exist when the first exercise is prepared
+	ContainerExpiry time.Duration // the age at which the agent removes an unknown container
+	Execute         func(ctx context.Context, container string, command ...string) error
+	Remove          func(container string)
+}
+
+// Cache holds the exercises that wait for a preparation and the prepared states. Only the state of this process counts, and the archives stay on the disk.
+type Cache struct {
+	settings Settings
+	lifetime time.Duration // of a container for a preparation
+
+	mutex     sync.Mutex // protects the fields below and is never held during a call to Docker
+	pending   []*exercisePlan
+	states    map[string]*preparedState
+	interrupt context.CancelFunc // stops the running preparation, nil if there is none
+	finished  chan struct{}      // closed when the running preparation has ended
+	closed    bool
+}
+
+// preparedState is the result of a preparation. After a failed one the archive is empty, and the agent does not try again until the state expires.
+type preparedState struct {
+	plan    *exercisePlan
+	archive string
+	size    int64
+	expires time.Time
+	used    time.Time
+}
+
+// New creates an empty cache.
+func New(settings Settings) *Cache {
+	// The agent must not mistake a running preparation for a forgotten container.
+	lifetime := min(4*time.Minute, settings.ContainerExpiry) - 5*time.Second
+	return &Cache{settings: settings, lifetime: lifetime, states: map[string]*preparedState{}}
+}
+
+// CreateContainer creates the container of a job. If the exercise is prepared, the container gets a copy of the state before it starts. In all other cases, and if anything goes
+// wrong, the result is the normal container. The repository with the tests must be checked out at the default place, next to nothing but the assignment. The function create is the
+// one of the runner, and the log is the one of the job.
+func (cache *Cache) CreateContainer(ctx context.Context, job model.Job, options client.ContainerCreateOptions, tests string,
+	create func(context.Context, client.ContainerCreateOptions) (client.ContainerCreateResult, error), log func(format string, values ...any)) (client.ContainerCreateResult, error) {
+	state := cache.find(ctx, job, options, tests, log)
+	if state == nil {
+		return create(ctx, options)
+	}
+	created, err := create(ctx, state.gradingOptions(options))
+	if err == nil {
+		if err = cache.restore(ctx, created.ID, state); err == nil {
+			log("Gradle preparation restored %s", state.plan.shortKey())
+			return created, nil
+		}
+		cache.settings.Remove(created.ID)
+	}
+	if ctx.Err() != nil {
+		return client.ContainerCreateResult{}, ctx.Err()
+	}
+	slog.Warn("Gradle preparation not restored", "job", job.ID, "error", err)
+	log("Gradle preparation unavailable, using the original build")
+	cache.discard(state)
+	return create(ctx, options)
+}
+
+// find returns the state for a job, or nil for a normal build. An exercise that can be prepared then waits for a free slot.
+func (cache *Cache) find(ctx context.Context, job model.Job, options client.ContainerCreateOptions, tests string, log func(format string, values ...any)) *preparedState {
+	if !cache.settings.Enabled || !supported(job.BuildConfig, options.Config.Image) {
+		return nil
+	}
+	image, err := cache.settings.Docker.ImageInspect(ctx, options.Config.Image)
+	if err != nil || image.Config == nil || !hasPlainEnvironment(image.Config.User, image.Config.Env) {
+		slog.Debug("Gradle preparation is not possible with this image", "job", job.ID, "error", err)
+		return nil
+	}
+	plan, err := takeSnapshot(job, options, image.ID, tests)
+	if err != nil {
+		slog.Debug("Gradle preparation is not possible", "job", job.ID, "error", err)
+		return nil
+	}
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	cache.expire()
+	if state := cache.states[plan.key]; state != nil {
+		state.used = time.Now()
+		if state.archive == "" {
+			return nil
+		}
+		return state
+	}
+	waiting := slices.ContainsFunc(cache.pending, func(other *exercisePlan) bool { return other.key == plan.key })
+	if !cache.closed && !waiting && len(cache.pending) < maxPending {
+		cache.pending = append(cache.pending, plan)
+		log("Gradle preparation scheduled %s", plan.shortKey())
+	}
+	return nil
+}
+
+// gradingOptions changes the options of a job, so that its container uses the prepared state. The options of the caller stay as they are for a normal build.
+func (state *preparedState) gradingOptions(options client.ContainerCreateOptions) client.ContainerCreateOptions {
+	config := *options.Config
+	config.Image = state.plan.image
+	config.Env = append(slices.Clone(config.Env), state.plan.environment(grading))
+	options.Config = &config
+	return options
+}
+
+// restore copies the state into a container that has not started yet.
+func (cache *Cache) restore(ctx context.Context, container string, state *preparedState) error {
+	info, err := os.Stat(state.archive)
+	if err != nil {
+		return err
+	}
+	if info.Size() != state.size {
+		return errors.New("incomplete Gradle archive")
+	}
+	return cache.upload(ctx, container, state.archive)
+}
+
+// discard forgets a state that could not be restored. The next build of the exercise schedules a new preparation.
+func (cache *Cache) discard(state *preparedState) {
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if cache.states[state.plan.key] == state {
+		cache.drop(state)
+	}
+}
+
+// PrepareNext starts the preparation of the next exercise, if there is one and none is running. The caller must have a free slot and an empty queue.
+func (cache *Cache) PrepareNext() {
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	cache.expire()
+	if cache.closed || cache.interrupt != nil || len(cache.pending) == 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan struct{})
+	cache.interrupt, cache.finished = cancel, finished
+	next := cache.pending[0]
+	go func() {
+		defer close(finished)
+		cache.run(ctx, next)
+	}()
+}
+
+// run prepares one exercise and stores the result. An interrupted exercise keeps its place.
+func (cache *Cache) run(ctx context.Context, plan *exercisePlan) {
+	start := time.Now()
+	archive, size, err := cache.prepare(ctx, plan)
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	interrupted := ctx.Err() != nil
+	cache.interrupt()
+	cache.interrupt = nil
+	if interrupted {
+		if archive != "" {
+			os.Remove(archive)
+		}
+		return
+	}
+	state := &preparedState{plan: plan, archive: archive, size: size, used: time.Now(), expires: time.Now().Add(stateExpiry)}
+	if err != nil {
+		state.expires = time.Now().Add(retryDelay)
+		slog.Info(fmt.Sprintf("Gradle preparation skipped %s", plan.shortKey()), "error", err)
+	} else {
+		slog.Info(fmt.Sprintf("Gradle preparation ready %s (%d bytes, %d ms)", plan.shortKey(), size, time.Since(start).Milliseconds()))
+	}
+	cache.remember(state)
+}
+
+// remember replaces a waiting exercise by its state and drops the states that were not used for the longest time if there are too many.
+func (cache *Cache) remember(state *preparedState) {
+	cache.pending = slices.DeleteFunc(cache.pending, func(other *exercisePlan) bool { return other.key == state.plan.key })
+	state.plan.files = nil // only the preparation needs them
+	cache.states[state.plan.key] = state
+	for {
+		var total int64
+		oldest := state
+		for _, other := range cache.states {
+			total += other.size
+			if other.used.Before(oldest.used) {
+				oldest = other
+			}
+		}
+		if len(cache.states) <= maxStates && total <= maxDiskBytes {
+			return
+		}
+		cache.drop(oldest)
+	}
+}
+
+// expire drops the states that are too old.
+func (cache *Cache) expire() {
+	for _, state := range cache.states {
+		if time.Now().After(state.expires) {
+			cache.drop(state)
+		}
+	}
+}
+
+// drop removes a state and its archive.
+func (cache *Cache) drop(state *preparedState) {
+	delete(cache.states, state.plan.key)
+	if state.archive != "" {
+		if err := os.Remove(state.archive); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("Gradle archive not removed", "error", err)
+		}
+	}
+}
+
+// Interrupt stops the running preparation to free its slot. It does not wait for the removal of the container.
+func (cache *Cache) Interrupt() {
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if cache.interrupt != nil {
+		cache.interrupt()
+	}
+}
+
+// Close stops the running preparation, gives it time to remove its container and deletes all archives.
+func (cache *Cache) Close() {
+	cache.mutex.Lock()
+	cache.closed = true
+	cache.pending = nil
+	for _, state := range cache.states {
+		cache.drop(state)
+	}
+	finished := cache.finished
+	cache.mutex.Unlock()
+	if finished == nil {
+		return
+	}
+	cache.Interrupt()
+	select {
+	case <-finished:
+	case <-time.After(closeTimeout):
+		slog.Warn("Gradle preparation did not stop in time")
+	}
+}

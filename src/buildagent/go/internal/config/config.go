@@ -57,6 +57,7 @@ type Docker struct {
 	ImageExpiry, DiskCheck            time.Duration
 	DiskThreshold                     int
 	CleanupSchedule                   string
+	GradleCache                       bool // Prepare the Gradle state of an exercise while the agent is idle.
 }
 
 const (
@@ -253,6 +254,7 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 			DiskCheck:       minutes(ci+"IMAGECLEANUP_DISKSPACECHECKINTERVALMINUTES", 60),
 			DiskThreshold:   num(ci+"IMAGECLEANUP_DISKSPACETHRESHOLDMB", 2000, 0),
 			CleanupSchedule: str(ci+"IMAGECLEANUP_CLEANUPSCHEDULETIME", "0 0 3 * * *"),
+			GradleCache:     flag(ci+"GRADLECACHE_ENABLED", true),
 		},
 	}
 	if !prefix.MatchString(c.Docker.Prefix) {

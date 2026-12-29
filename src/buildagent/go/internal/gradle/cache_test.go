@@ -1,0 +1,467 @@
+package gradle
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
+)
+
+// createdContainer records a request to create a container.
+type createdContainer struct {
+	container.Config
+	HostConfig container.HostConfig
+	name       string
+	uploads    [][]byte
+	started    bool
+}
+
+// lab is a cache with a fake Docker API. Tests replace the functions before they use the cache.
+type lab struct {
+	*Cache
+	t       *testing.T
+	job     model.Job
+	options client.ContainerCreateOptions
+	tests   string
+	logs    []string
+
+	mutex      sync.Mutex
+	containers []*createdContainer
+	removed    []string
+	commands   [][]string
+	imageEnv   string
+	execute    func(ctx context.Context, id string) error
+	onCreate   func(name string) error // before the answer
+	onUpload   func(id string) error
+	state      []byte
+}
+
+func newLab(t *testing.T, change func(*Settings)) *lab {
+	t.Helper()
+	lab := &lab{t: t, tests: filepath.Join(t.TempDir(), "tests"), imageEnv: "PATH=/bin", state: validState(t)}
+	lab.execute = func(context.Context, string) error { return nil }
+	lab.onCreate = func(string) error { return nil }
+	lab.onUpload = func(string) error { return nil }
+	lab.job, lab.options = exampleJob(t, "standard")
+	CopyTestTemplate(t, lab.tests, false)
+	server := httptest.NewServer(http.HandlerFunc(lab.serve))
+	t.Cleanup(server.Close)
+	docker, err := client.New(client.WithHost("tcp://" + server.Listener.Addr().String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := Settings{Enabled: true, Docker: docker, Directory: t.TempDir(), ContainerExpiry: 5 * time.Minute,
+		Execute: func(ctx context.Context, id string, command ...string) error {
+			lab.mutex.Lock()
+			lab.commands = append(lab.commands, command)
+			lab.mutex.Unlock()
+			return lab.execute(ctx, id)
+		},
+		Remove: func(id string) {
+			lab.mutex.Lock()
+			defer lab.mutex.Unlock()
+			lab.removed = append(lab.removed, id)
+		}}
+	if change != nil {
+		change(&settings)
+	}
+	lab.Cache = New(settings)
+	t.Cleanup(lab.Close)
+	return lab
+}
+
+// serve answers the requests of the Docker client. The ID of a container is its number.
+func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
+	parts := strings.Split(request.URL.Path, "/")
+	fail := func(err error) bool {
+		if err != nil {
+			writer.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(writer).Encode(map[string]string{"message": err.Error()})
+		}
+		return err != nil
+	}
+	find := func() *createdContainer {
+		lab.mutex.Lock()
+		defer lab.mutex.Unlock()
+		var number int
+		fmt.Sscan(parts[len(parts)-2], &number)
+		return lab.containers[number]
+	}
+	switch action := parts[len(parts)-1]; {
+	case strings.Contains(request.URL.Path, "/images/"):
+		json.NewEncoder(writer).Encode(map[string]any{"Id": "sha256:base", "Config": map[string]any{"Env": []string{lab.imageEnv}}})
+	case action == "create":
+		created := &createdContainer{name: request.URL.Query().Get("name")}
+		if err := json.NewDecoder(request.Body).Decode(created); err != nil {
+			lab.t.Error(err)
+		}
+		lab.mutex.Lock()
+		id := len(lab.containers)
+		lab.containers = append(lab.containers, created)
+		lab.mutex.Unlock()
+		if !fail(lab.onCreate(created.name)) {
+			writer.WriteHeader(http.StatusCreated)
+			fmt.Fprintf(writer, `{"Id":"%d"}`, id)
+		}
+	case action == "start":
+		find().started = true
+		writer.WriteHeader(http.StatusNoContent)
+	case action == "archive" && request.Method == http.MethodPut:
+		content, _ := io.ReadAll(request.Body)
+		created := find()
+		created.uploads = append(created.uploads, content)
+		fail(lab.onUpload(parts[len(parts)-2]))
+	case action == "archive":
+		writer.Header().Set("X-Docker-Container-Path-Stat", "e30=")
+		writer.Write(lab.state)
+	}
+}
+
+// build creates the container of a job like the runner and returns its ID.
+func (lab *lab) build(ctx context.Context) (string, error) {
+	lab.logs = nil
+	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.tests, func(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
+		return lab.settings.Docker.ContainerCreate(ctx, options)
+	}, func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) })
+	return created.ID, err
+}
+
+// expectNormalBuild checks that a job gets an unchanged container without any upload.
+func (lab *lab) expectNormalBuild(logs ...string) {
+	lab.t.Helper()
+	if _, err := lab.build(lab.t.Context()); err != nil {
+		lab.t.Fatal(err)
+	}
+	created := lab.containers[len(lab.containers)-1]
+	if created.Image != lab.options.Config.Image || !slices.Equal(created.Env, lab.options.Config.Env) || len(created.uploads) != 0 || created.name != lab.options.Name {
+		lab.t.Fatalf("not a normal container: %+v", created)
+	}
+	if len(lab.logs) != len(logs) {
+		lab.t.Fatalf("unexpected build log %q", lab.logs)
+	}
+	for i, log := range logs {
+		if !strings.HasPrefix(lab.logs[i], log) {
+			lab.t.Fatalf("unexpected build log %q", lab.logs)
+		}
+	}
+}
+
+// wait returns when the running preparation has ended.
+func (lab *lab) wait() {
+	lab.t.Helper()
+	select {
+	case <-lab.finished:
+	case <-time.After(10 * time.Second):
+		lab.t.Fatal("the preparation did not end")
+	}
+}
+
+// prepare builds once and runs the preparation that this build has scheduled.
+func (lab *lab) prepare() {
+	lab.t.Helper()
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.PrepareNext()
+	lab.wait()
+}
+
+// archives counts the files that are on the disk.
+func (lab *lab) archives() int {
+	entries, err := os.ReadDir(lab.settings.Directory)
+	if err != nil {
+		lab.t.Fatal(err)
+	}
+	return len(entries)
+}
+
+func TestPreparedBuild(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.expectNormalBuild() // the exercise already waits
+	if len(lab.containers) != 2 || lab.archives() != 0 {
+		t.Fatal("prepared without a free slot")
+	}
+	lab.PrepareNext()
+	lab.PrepareNext()
+	lab.wait()
+	if len(lab.containers) != 4 || !slices.Equal(lab.removed, []string{"2", "3"}) || lab.archives() != 1 {
+		t.Fatalf("expected two disposable containers, removed %v", lab.removed)
+	}
+	for i, probe := range lab.containers[2:] {
+		network := []container.NetworkMode{"builds", "none"}[i]
+		if !strings.HasPrefix(probe.name, "agent-gradle-") || probe.Image != "sha256:base" || !probe.started || probe.HostConfig.NetworkMode != network || probe.HostConfig.Memory != 2<<30 ||
+			!probe.HostConfig.AutoRemove || probe.Labels["agent"] != "one" || !slices.Equal(probe.Cmd, []string{"sleep", "235"}) || len(probe.Env) != 1 || !strings.HasPrefix(probe.Env[0], "GRADLE_OPTS=") {
+			t.Errorf("unexpected container for the preparation: %+v", probe)
+		}
+		if command := lab.commands[i]; !slices.Equal(command[4:], []string{"9.9.4", []string{"seed", "verify"}[i], "clean compileJava compileTestJava", "test"}) {
+			t.Errorf("unexpected command %q", command[4:])
+		}
+	}
+	if len(lab.containers[2].uploads) != 1 || len(lab.containers[3].uploads) != 2 {
+		t.Error("only the second container gets the archive")
+	}
+
+	id, err := lab.build(t.Context())
+	if err != nil || id != "4" || len(lab.logs) != 1 || !strings.HasPrefix(lab.logs[0], "Gradle preparation restored ") {
+		t.Fatalf("not prepared: %v, %v", lab.logs, err)
+	}
+	graded := lab.containers[4]
+	if graded.started || len(graded.uploads) != 1 || graded.Image != "sha256:base" || graded.name != "agent-job-1" || graded.HostConfig.NetworkMode != "builds" || !slices.Equal(graded.Cmd, []string{"wait"}) ||
+		len(graded.Env) != 2 || graded.Env[0] != lab.options.Config.Env[0] || !strings.Contains(graded.Env[1], "read-only=true") {
+		t.Errorf("unexpected container for the build: %+v", graded)
+	}
+	if headers, _ := readArchive(t, graded.uploads[0]); len(headers) != 2 || headers[0].Name != configurationEntry {
+		t.Errorf("unexpected files in the container: %v", headers)
+	}
+	if len(lab.options.Config.Env) != 1 || lab.options.HostConfig.NetworkMode != "builds" || lab.options.Config.Image == "sha256:base" {
+		t.Error("the options of the caller were changed")
+	}
+	lab.Close()
+	if lab.archives() != 0 {
+		t.Error("the archive is still there after the end")
+	}
+}
+
+func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	settings := readFile(t, lab.tests, "settings.gradle")
+	writeFile(t, lab.tests, "settings.gradle", settings+"// changed\n")
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	writeFile(t, lab.tests, "settings.gradle", settings)
+	if _, err := lab.build(t.Context()); err != nil || !strings.HasPrefix(lab.logs[0], "Gradle preparation restored ") {
+		t.Fatalf("the first state is lost: %v, %v", lab.logs, err)
+	}
+}
+
+func TestNoPreparation(t *testing.T) {
+	t.Parallel()
+	disabled := newLab(t, func(settings *Settings) { settings.Enabled = false })
+	disabled.expectNormalBuild()
+	unknown := newLab(t, nil)
+	unknown.job.BuildConfig.BuildScript += "echo own command\n"
+	unknown.expectNormalBuild()
+	image := newLab(t, nil)
+	image.imageEnv = "GRADLE_OPTS=-Xmx4g"
+	image.expectNormalBuild()
+	custom := newLab(t, nil)
+	writeFile(t, custom.tests, "gradle.properties", "")
+	custom.expectNormalBuild()
+	for _, lab := range []*lab{disabled, unknown, image, custom} {
+		if lab.PrepareNext(); lab.finished != nil || len(lab.containers) != 1 {
+			t.Error("started a preparation")
+		}
+	}
+}
+
+func TestFailedVerificationIsNotUsed(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.execute = func(_ context.Context, id string) error {
+		if id == "2" {
+			return errors.New("exit code 1")
+		}
+		return nil
+	}
+	lab.prepare()
+	if lab.archives() != 0 || !slices.Equal(lab.removed, []string{"1", "2"}) {
+		t.Fatal("kept the files of a failed preparation")
+	}
+	lab.expectNormalBuild()
+	if lab.PrepareNext(); len(lab.containers) != 4 {
+		t.Fatal("tried again without a delay")
+	}
+	for _, state := range lab.states {
+		if delay := time.Until(state.expires); delay > 10*time.Minute || delay < 9*time.Minute {
+			t.Errorf("unexpected delay %s", delay)
+		}
+		state.expires = time.Now()
+	}
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+}
+
+func TestUnexpectedStateIsNotUsed(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.state = []byte("no archive")
+	lab.prepare()
+	if lab.archives() != 0 || len(lab.containers) != 2 {
+		t.Fatal("continued with a wrong archive")
+	}
+	lab.expectNormalBuild()
+}
+
+func TestInterruptedPreparationStartsAgain(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	running := make(chan struct{})
+	lab.execute = func(ctx context.Context, _ string) error {
+		close(running)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.PrepareNext()
+	<-running
+	lab.Interrupt()
+	lab.wait()
+	if !slices.Equal(lab.removed, []string{"1"}) || lab.archives() != 0 || len(lab.states) != 0 {
+		t.Fatal("the interrupted preparation left something behind")
+	}
+	lab.expectNormalBuild() // still waits
+	lab.execute = func(context.Context, string) error { return nil }
+	lab.PrepareNext()
+	lab.wait()
+	if _, err := lab.build(t.Context()); err != nil || !strings.HasPrefix(lab.logs[0], "Gradle preparation restored ") {
+		t.Fatalf("not prepared after the interruption: %v, %v", lab.logs, err)
+	}
+}
+
+// Docker can create a container although the agent has already lost its interest. The agent must still learn the ID.
+func TestInterruptWhileDockerCreatesAContainer(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	creating, answer := make(chan struct{}), make(chan struct{})
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.onCreate = func(string) error {
+		close(creating)
+		<-answer
+		return nil
+	}
+	lab.PrepareNext()
+	<-creating
+	lab.Interrupt()
+	time.Sleep(20 * time.Millisecond)
+	close(answer)
+	lab.wait()
+	if !slices.Equal(lab.removed, []string{"1"}) || lab.containers[1].started || len(lab.commands) != 0 {
+		t.Fatalf("removed %v", lab.removed)
+	}
+}
+
+func TestLostAnswerOfDocker(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.onCreate = func(string) error { return errors.New("answer lost") }
+	lab.PrepareNext()
+	lab.wait()
+	if !slices.Equal(lab.removed, []string{lab.containers[1].name}) || !strings.HasPrefix(lab.removed[0], "agent-gradle-") {
+		t.Fatalf("removed %v", lab.removed)
+	}
+}
+
+func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
+	t.Parallel()
+	for name, damage := range map[string]func(*lab, string) error{
+		"truncated": func(_ *lab, archive string) error { return os.Truncate(archive, 100) },
+		"missing":   func(_ *lab, archive string) error { return os.Remove(archive) },
+		"refused by Docker": func(lab *lab, _ string) error {
+			lab.onUpload = func(string) error { return errors.New("transfer failed") }
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lab := newLab(t, nil)
+			lab.prepare()
+			for _, state := range lab.states {
+				if err := damage(lab, state.archive); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lab.expectNormalBuild("Gradle preparation unavailable")
+			if len(lab.containers) != 5 || lab.removed[len(lab.removed)-1] != "3" || lab.archives() != 0 {
+				t.Fatal("the first container or the archive is still there")
+			}
+			lab.expectNormalBuild("Gradle preparation scheduled ")
+		})
+	}
+}
+
+func TestCanceledJobDoesNotStartAgain(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	ctx, cancel := context.WithCancel(t.Context())
+	lab.onUpload = func(string) error {
+		cancel()
+		return errors.New("canceled")
+	}
+	if _, err := lab.build(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("unexpected result %v", err)
+	}
+	if len(lab.containers) != 4 || lab.removed[len(lab.removed)-1] != "3" || lab.archives() != 1 {
+		t.Fatal("a canceled job must neither get a second container nor cost the prepared state")
+	}
+}
+
+func TestStatesExpire(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	for _, state := range lab.states {
+		if rest := time.Until(state.expires); rest > time.Hour || rest < 59*time.Minute {
+			t.Errorf("unexpected lifetime %s", rest)
+		}
+		state.expires = time.Now()
+	}
+	if lab.PrepareNext(); lab.archives() != 0 {
+		t.Fatal("an idle agent keeps an expired archive")
+	}
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+}
+
+func TestLimitsOfTheCache(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	cache := New(Settings{Enabled: true, Directory: directory, ContainerExpiry: time.Minute})
+	add := func(key string, size int64) string {
+		archive := filepath.Join(directory, key)
+		writeFile(t, directory, key, "")
+		cache.remember(&preparedState{plan: &exercisePlan{key: key + strings.Repeat("0", 16)}, archive: archive, size: size, used: time.Now(), expires: time.Now().Add(time.Hour)})
+		return archive
+	}
+	exists := func(archive string) bool {
+		_, err := os.Stat(archive)
+		return err == nil
+	}
+	first, second := add("first", 200<<20), add("second", 200<<20)
+	cache.states["first"+strings.Repeat("0", 16)].used = time.Now().Add(time.Second)
+	add("third", 200<<20)
+	if !exists(first) || exists(second) || len(cache.states) != 2 {
+		t.Fatal("expected to lose the state that was not used for the longest time")
+	}
+	cache.states = map[string]*preparedState{}
+	for i := range maxStates + 1 {
+		add(fmt.Sprintf("small-%d", i), 1)
+	}
+	if len(cache.states) != maxStates || exists(filepath.Join(directory, "small-0")) {
+		t.Fatalf("%d states", len(cache.states))
+	}
+
+	lab := newLab(t, nil)
+	for lab.job.ExerciseID = range int64(maxPending) {
+		lab.expectNormalBuild("Gradle preparation scheduled ")
+	}
+	lab.job.ExerciseID = maxPending
+	lab.expectNormalBuild()
+	if len(lab.pending) != maxPending {
+		t.Fatalf("%d exercises wait", len(lab.pending))
+	}
+}

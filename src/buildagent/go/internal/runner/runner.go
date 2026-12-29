@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
+	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
@@ -32,6 +33,7 @@ type Runner struct {
 	ssh     *sshIdentity
 	pull    chan struct{}
 	usage   Usage
+	gradle  *gradle.Cache
 	cleanMu sync.Mutex
 }
 
@@ -68,10 +70,14 @@ func New(ctx context.Context, c config.Config) (*Runner, error) {
 		return nil, err
 	}
 	r.docker = docker
+	r.gradle = gradle.New(r.gradleSettings())
 	return r, nil
 }
 
-func (r *Runner) Close() error { return r.docker.Close() }
+func (r *Runner) Close() error {
+	r.gradle.Close()
+	return r.docker.Close()
+}
 
 func (r *Runner) PublicKey() *string {
 	if r.ssh == nil {
@@ -189,7 +195,7 @@ func (r *Runner) run(ctx context.Context, j model.Job, progress *Progress, logs 
 		return result, fmt.Errorf("%w: %s (%v)", ErrImage, opts.Config.Image, err)
 	}
 
-	created, err := r.create(ctx, opts, j)
+	created, err := r.createPrepared(ctx, opts, j, repos, logs)
 	if err != nil {
 		return result, err
 	}
