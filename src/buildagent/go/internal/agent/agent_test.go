@@ -8,6 +8,7 @@ import (
 	"log"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -553,6 +554,49 @@ func TestMissingJobsWaitSeparately(t *testing.T) {
 	})
 }
 
+// busyStore needs two seconds for each registration while slow is set.
+type busyStore struct {
+	*testLab
+	slow atomic.Bool
+}
+
+// Register keeps the event loop busy.
+func (store *busyStore) Register(ctx context.Context, registration model.Registration) error {
+	if store.slow.Load() {
+		time.Sleep(2 * time.Second)
+	}
+	return store.testLab.Register(ctx, registration)
+}
+
+// During a shutdown a build ends in time, but the event loop is busy until after the grace
+// period. It then finds both events and takes one of them at random, so the test runs several
+// times. The finished result must win each time.
+func TestFinishedBuildIsNotRepeated(t *testing.T) {
+	for range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			lab := newLab()
+			store := &busyStore{testLab: lab}
+			agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, PauseGrace: time.Second, FailureLimit: 2}, store, lab)
+			ctx, shutdown := context.WithCancel(t.Context())
+			stopped := make(chan error, 1)
+			go func() { stopped <- agent.Run(ctx) }()
+			lab.submit("job")
+			receive(t, lab.started)
+			synctest.Wait()
+			store.slow.Store(true)
+			shutdown()
+			synctest.Wait()
+			lab.returns <- runner.Outcome{}
+			if err := <-stopped; err != nil {
+				t.Fatal(err)
+			}
+			if len(lab.retried) != 0 || len(lab.completed) != 1 || (<-lab.completed).BuildJobQueueItem.Status != model.Successful {
+				t.Fatal("the finished build was queued again")
+			}
+		})
+	}
+}
+
 // Core removes a canceled job, so nobody else would report its end.
 func TestCancellationDuringShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -645,5 +689,28 @@ func TestStaleDetectionAndConcurrentCancellation(t *testing.T) {
 	}
 	if result := receive(t, store.completed); result.BuildJobQueueItem.Status != model.Cancelled {
 		t.Fatal("lost external cancellation during requeue")
+	}
+}
+
+// The container of a build is gone before the event loop receives its result. The check for
+// stale jobs must not take this for a lost build.
+func TestStaleDetectionKeepsFinishedBuild(t *testing.T) {
+	old := time.Now().UTC().Add(-3 * time.Minute)
+	job := model.Job{ID: "finished"}.Start(model.NewAgent("agent", "artemis-test", ""), old)
+	store := &staleLab{testLab: newLab(), processing: map[string]model.Job{"finished": job}}
+	agent := New(config.Config{Member: "artemis-test", FailureLimit: 2}, store, store)
+	agent.details.StartDate = old
+	ctx, cancel := context.WithCancelCause(t.Context())
+	attempt := &buildAttempt{job: job, ctx: ctx, cancel: cancel, ended: make(chan struct{})}
+	agent.active["finished"] = attempt
+	close(attempt.ended)
+	for range 10 {
+		agent.checkStale(t.Context())
+	}
+	if err := agent.finish(t.Context(), &completion{attempt: attempt}); err != nil {
+		t.Fatal(err)
+	}
+	if result := receive(t, store.completed); result.BuildJobQueueItem.Status != model.Successful {
+		t.Fatalf("the finished build ended as %s", result.BuildJobQueueItem.Status)
 	}
 }

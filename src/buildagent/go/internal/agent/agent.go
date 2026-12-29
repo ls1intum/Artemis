@@ -420,8 +420,14 @@ func (agent *Agent) pause(status model.AgentStatus) {
 }
 
 // interrupt stops a build so that its job is queued again. A job that has already
-// been retried five times is canceled instead, as in the Java agent.
+// been retried five times is canceled instead, as in the Java agent. A build that has
+// ended keeps its result, which is already on its way to the event loop.
 func (attempt *buildAttempt) interrupt() {
+	select {
+	case <-attempt.ended:
+		return
+	default:
+	}
 	if attempt.job.RetryCount < 5 {
 		attempt.cancel(errRequeue)
 	} else {
