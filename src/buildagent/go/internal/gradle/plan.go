@@ -87,6 +87,7 @@ var (
 	// changingVersion finds versions that can mean another file tomorrow. The ones with a
 	// plus or a range do not match the patterns above.
 	changingVersion = regexp.MustCompile(`SNAPSHOT|latest\.`)
+	secureAddress   = regexp.MustCompile(`^url (?:= )?['"]https://`)
 
 	// reservedPackageChecks holds the known versions of reservedPackages by the SHA-256 of
 	// their statements. This file has real code, so the order of its lines matters.
@@ -200,11 +201,12 @@ func takeSnapshot(
 		}
 	}
 	for _, name := range []string{"build.gradle", "settings.gradle"} {
-		if line := findUnknownLine(contents[name]); line != "" {
-			return nil, fmt.Errorf("unknown line in %s: %.100s", name, line)
+		if number := findUnknownLine(contents[name]); number > 0 {
+			return nil, fmt.Errorf("unknown line %d in %s", number, name)
 		}
 	}
-	check := sha256.Sum256([]byte(strings.Join(statements(contents[reservedPackages]), "\n")))
+	code := slices.DeleteFunc(statements(contents[reservedPackages]), func(line string) bool { return line == "" })
+	check := sha256.Sum256([]byte(strings.Join(code, "\n")))
 	if !slices.Contains(reservedPackageChecks, hex.EncodeToString(check[:])) {
 		return nil, errors.New("unknown version of the reserved package check")
 	}
@@ -237,31 +239,34 @@ var knownLinesFile string
 
 var knownLines = statements(knownLinesFile)
 
-// statements returns the lines of a build file without comments, empty lines and
-// additional spaces. For Gradle a carriage return ends a comment too.
+// statements returns the lines of a build file without additional spaces. Comments become
+// empty lines, so that the position of a line is its number. For Gradle a carriage return
+// ends a line and a comment too.
 func statements(script string) []string {
-	var lines []string
-	for _, line := range strings.FieldsFunc(script, func(char rune) bool { return char == '\n' || char == '\r' }) {
-		line = strings.Join(strings.Fields(line), " ")
-		if line != "" && !strings.HasPrefix(line, "//") {
-			lines = append(lines, line)
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(script), "\n")
+	for i, line := range lines {
+		lines[i] = strings.Join(strings.Fields(line), " ")
+		if strings.HasPrefix(lines[i], "//") {
+			lines[i] = ""
 		}
 	}
 	return lines
 }
 
-// findUnknownLine returns the first line that the agent cannot judge, or an empty text.
-func findUnknownLine(script string) string {
-	for _, line := range statements(script) {
-		harmless := (plainText.MatchString(line) || dependency.MatchString(line)) && !changingVersion.MatchString(line)
-		if strings.HasPrefix(line, "url ") && !strings.Contains(line, "https://") {
+// findUnknownLine returns the number of the first line that the agent cannot judge, or 0.
+// The text of the line can be secret, for example an address with a token, so nobody may
+// log it.
+func findUnknownLine(script string) int {
+	for i, line := range statements(script) {
+		harmless := line == "" || (plainText.MatchString(line) || dependency.MatchString(line)) && !changingVersion.MatchString(line)
+		if strings.HasPrefix(line, "url ") && !secureAddress.MatchString(line) {
 			harmless = false // a directory, maybe one of the submission
 		}
 		if !harmless && !slices.Contains(knownLines, line) {
-			return line
+			return i + 1
 		}
 	}
-	return ""
+	return 0
 }
 
 // checkLayout refuses a test repository with links or with files that can change the

@@ -174,8 +174,8 @@ func TestLinesOfCurrentTemplateAreKnown(t *testing.T) {
 		content := sequential.ReplaceAllString(readFile(t, resources+"java/test/gradle/projectTemplate", name), "")
 		content = strings.NewReplacer("${studentWorkingDirectoryNoSlash}", "assignment/src",
 			"${mavenCentralMirrorUrl}", "https://example.org/maven").Replace(content)
-		if line := findUnknownLine(content); line != "" {
-			t.Errorf("unknown line in the current %s: %s", name, line)
+		if number := findUnknownLine(content); number > 0 {
+			t.Errorf("unknown line in the current %s: %s", name, statements(content)[number-1])
 		}
 	}
 }
@@ -201,7 +201,7 @@ func TestUnknownLines(t *testing.T) {
 		"implementation 'org.json:json:20260814'", "testImplementation \"org.easymock:easymock:5.7.0\"",
 		"testImplementation \"net.sourceforge.pmd:pmd-java:${pmdVersion}\"",
 	} {
-		if findUnknownLine(line) != "" {
+		if findUnknownLine(line) != 0 {
 			t.Errorf("refused %q", line)
 		}
 	}
@@ -209,7 +209,7 @@ func TestUnknownLines(t *testing.T) {
 		"time":          {"if (new Date() > deadline) {", "def today = java.time.LocalDate.now()", "version = \"${System.nanoTime()}\""},
 		"random value":  {"def seed = Math.random()"},
 		"environment":   {"def home = providers.environmentVariable('HOME').get()", "def home = \"$home\""},
-		"file":          {"def found = fileTree('assignment/src').isEmpty()", "url = 'assignment/libs'"},
+		"file":          {"def found = fileTree('assignment/src').isEmpty()", "url = 'assignment/libs'", "url = 'assignment/https://mirror'", "url \"assignment/https://mirror\""},
 		"effect":        {"copy { from 'a'; into 'b' }", "delete 'test/Hidden.java'", "delete 'a:b:1.0'", "mkdir 'build'", "file('a').text = 'b'"},
 		"other program": {"'date'.execute()", "evaluate 'other.txt'", "apply from: 'other.gradle'", "commandLine 'date'"},
 		"changing version": {"implementation 'a:b:1.+'", "implementation 'a:b:latest.release'", "implementation 'a:b:1-SNAPSHOT'",
@@ -219,9 +219,24 @@ func TestUnknownLines(t *testing.T) {
 		"end of a text": {"version = 'a' + b + 'c'", "version = 'a\\'"},
 	} {
 		for _, line := range lines {
-			if findUnknownLine("plugins {\n"+line+"\n}\n") == "" {
+			if findUnknownLine("plugins {\n"+line+"\n}\n") == 0 {
 				t.Errorf("accepted %s: %q", kind, line)
 			}
+		}
+	}
+}
+
+// A build file can contain a token. The log of the agent names only the place of an unknown
+// line, counted as in an editor.
+func TestUnknownLineIsNotInTheError(t *testing.T) {
+	t.Parallel()
+	for _, lineBreak := range []string{"\n", "\r\n", "\r"} {
+		tests := t.TempDir()
+		CopyTestTemplate(t, tests, false)
+		writeFile(t, tests, "settings.gradle", strings.Join([]string{"// first", "", "repositories {", "url = 'https://user:secret@example.org'", "}"}, lineBreak))
+		job, options := exampleJob(t, "standard")
+		if _, err := takeSnapshot(job, options, "image", tests); err == nil || err.Error() != "unknown line 4 in settings.gradle" {
+			t.Errorf("unexpected error %v", err)
 		}
 	}
 }
