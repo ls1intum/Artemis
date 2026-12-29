@@ -62,6 +62,9 @@ type Runner interface {
 	ObservedAddress(context.Context) (string, error)
 	// Run executes a build until it ends or the context is canceled.
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
+	// CheckDocker starts a test container like the one of the job. It returns an error
+	// if Docker is broken.
+	CheckDocker(context.Context, model.Job) error
 	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
 }
@@ -76,6 +79,8 @@ type Agent struct {
 	identity model.Agent
 	details  model.Details            // statistics and versions for the overview of the agents
 	ready    atomic.Bool              // registered and Docker is available
+	broken   bool                     // Docker answers, but it cannot start containers
+	repaired chan struct{}            // waitForDocker reports here that Docker works again
 	active   map[string]*buildAttempt // the used build slots by job ID
 	finished chan completion          // the builds report here that they have ended
 	paused   model.AgentStatus        // the kind of pause, or empty if the agent is not paused
@@ -114,7 +119,7 @@ func New(settings config.Config, provider DistributedDataProvider, buildRunner R
 		config: settings, store: provider, runner: buildRunner, identity: model.NewAgent(settings.Name, settings.Member, settings.DisplayName),
 		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &settings.Revision, BuildRunner: "Docker",
 			OperatingSystem: new(readOperatingSystem("/etc/os-release"))},
-		active: map[string]*buildAttempt{}, finished: make(chan completion),
+		active: map[string]*buildAttempt{}, finished: make(chan completion), repaired: make(chan struct{}),
 	}
 }
 
@@ -143,7 +148,7 @@ func (agent *Agent) register(ctx context.Context) error {
 		MaxNumberOfConcurrentBuildJobs: agent.config.Slots, NumberOfCurrentBuildJobs: len(jobs), RunningBuildJobs: jobs,
 		Status: status, PauseAfterConsecutiveBuildFailures: agent.config.FailureLimit}
 	err := agent.store.Register(ctx, registration)
-	agent.ready.Store(err == nil && agent.details.DockerVersion != nil)
+	agent.ready.Store(err == nil && agent.details.DockerVersion != nil && !agent.broken)
 	return err
 }
 
@@ -164,6 +169,27 @@ func (agent *Agent) refreshDocker(ctx context.Context) {
 	}
 	if system != "" {
 		agent.details.OperatingSystem = &system
+	}
+}
+
+// waitForDocker starts a test container every 30 seconds until Docker works again. A build
+// has failed because of Docker before, so the agent takes no jobs in the meantime.
+func (agent *Agent) waitForDocker(ctx context.Context, job model.Job) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(30 * time.Second):
+		}
+		err := agent.runner.CheckDocker(ctx, job)
+		if err == nil {
+			break
+		}
+		slog.Error("Docker still cannot start containers", "error", err)
+	}
+	select {
+	case agent.repaired <- struct{}{}:
+	case <-ctx.Done():
 	}
 }
 
@@ -273,7 +299,16 @@ func (agent *Agent) Run(parent context.Context) error {
 				}
 			}
 		case done := <-agent.finished:
+			if errors.Is(done.outcome.Err, runner.ErrDocker) && !agent.broken {
+				slog.Error("Docker cannot start containers, agent takes no jobs until it can", "error", done.outcome.Err)
+				agent.broken = true
+				go agent.waitForDocker(ctx, done.attempt.job)
+			}
 			handoff(&done)
+			update = true
+		case <-agent.repaired:
+			slog.Info("Docker can start containers again")
+			agent.broken = false
 			update = true
 		case <-retry:
 			retry = nil
@@ -419,6 +454,9 @@ func (agent *Agent) pause(status model.AgentStatus) {
 	}
 }
 
+// maxRetries is how often a job goes back to the queue, as in the Java agent.
+const maxRetries = 5
+
 // interrupt stops a build so that its job is queued again. A job that has already
 // been retried five times is canceled instead, as in the Java agent. A build that has
 // ended keeps its result, which is already on its way to the event loop.
@@ -428,7 +466,7 @@ func (attempt *buildAttempt) interrupt() {
 		return
 	default:
 	}
-	if attempt.job.RetryCount < 5 {
+	if attempt.job.RetryCount < maxRetries {
 		attempt.cancel(errRequeue)
 	} else {
 		attempt.cancel(context.Canceled)
@@ -534,7 +572,8 @@ func (agent *Agent) finish(ctx context.Context, done *completion) error {
 }
 
 // publish requeues an interrupted job or sends its result, and then counts the
-// result. It also returns nil if another attempt has replaced this one.
+// result. A job that Docker could not start is requeued too, because it says nothing
+// about the submission. It also returns nil if another attempt has replaced this one.
 func (agent *Agent) publish(ctx context.Context, done *completion) error {
 	attempt := done.attempt
 	job := attempt.job
@@ -544,6 +583,9 @@ func (agent *Agent) publish(ctx context.Context, done *completion) error {
 		// its ID only, so the command can be meant for a later attempt on another
 		// agent. No other result of this attempt may count then.
 		cause = context.Canceled
+	}
+	if cause == nil && errors.Is(done.outcome.Err, runner.ErrDocker) && job.RetryCount < maxRetries {
+		cause = errRequeue
 	}
 	if done.item == nil && errors.Is(cause, errRequeue) {
 		requeued, err := agent.store.Requeue(ctx, job)

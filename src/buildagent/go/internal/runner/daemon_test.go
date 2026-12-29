@@ -281,6 +281,75 @@ func TestLeftoverWithSameNameIsReplaced(t *testing.T) {
 	}
 }
 
+// Only a test container shows whether Docker or the job is the reason of an error. The fake
+// daemon recognizes it by its image.
+func TestBrokenDockerIsRecognized(t *testing.T) {
+	full := reply(http.StatusInternalServerError, `{"message":"no space left on device"}`)
+	created := reply(http.StatusCreated, `{"Id":"created"}`)
+	hang := func(_ http.ResponseWriter, request *http.Request) {
+		io.Copy(io.Discard, request.Body) // the server only notices a closed connection after that
+		<-request.Context().Done()
+	}
+	for _, test := range []struct {
+		name             string
+		job, check       http.HandlerFunc // the answers to the creation of both containers
+		start, image     http.HandlerFunc // the answers for the start and the test image
+		broken, isTested bool
+	}{
+		{"Docker creates no container", full, full, nil, nil, true, true},
+		{"Docker starts no container", created, created, full, nil, true, true},
+		{"only this job fails", full, created, nil, nil, false, true},
+		{"wrong setting of the exercise", reply(http.StatusBadRequest, `{"message":"minimum memory limit allowed is 6MB"}`), full, nil, nil, false, false},
+		{"missing test image", full, full, nil, reply(http.StatusNotFound, `{"message":"no such image"}`), false, false},
+	} {
+		var checked atomic.Bool
+		answers := map[string]http.HandlerFunc{
+			createRequest: func(response http.ResponseWriter, request *http.Request) {
+				body, _ := io.ReadAll(request.Body)
+				if strings.Contains(string(body), "probe-image") {
+					checked.Store(true)
+					test.check(response, request)
+				} else {
+					test.job(response, request)
+				}
+			},
+			"GET /images/probe-image/json": test.image,
+			"POST /images/create":          reply(http.StatusInternalServerError, `{"message":"registry does not answer"}`),
+		}
+		if test.start != nil {
+			answers["POST /containers/created/start"] = test.start
+		}
+		_, runner, job := startDaemon(t, answers)
+		runner.config.Docker.ProbeImage = "probe-image"
+		outcome := runner.Run(t.Context(), job, &Progress{})
+		if outcome.Err == nil || errors.Is(outcome.Err, ErrDocker) != test.broken || checked.Load() != test.isTested {
+			t.Errorf("%s: error %v, test container %v", test.name, outcome.Err, checked.Load())
+		}
+	}
+
+	_, runner, job := startDaemon(t, map[string]http.HandlerFunc{createRequest: hang})
+	runner.config.Docker.ProbeImage = "probe-image"
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := runner.CheckDocker(ctx, job); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Docker that does not answer: %v", err)
+	}
+	ctx, cancel = context.WithCancel(t.Context())
+	cancel()
+	if err := runner.CheckDocker(ctx, job); err != nil {
+		t.Errorf("canceled check: %v", err)
+	}
+	runner.config.Docker.URI = "tcp://127.0.0.1:1"
+	unreachable, err := New(t.Context(), runner.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unreachable.Close()
+	if outcome := unreachable.Run(t.Context(), job, &Progress{}); !errors.Is(outcome.Err, ErrDocker) {
+		t.Errorf("Docker is down: %v", outcome.Err)
+	}
+}
+
 // fakeUsage plays the core, which knows the jobs that still run.
 type fakeUsage map[string]model.Job
 

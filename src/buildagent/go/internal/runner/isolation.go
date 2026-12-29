@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -15,10 +16,54 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
-// This file checks that build containers cannot reach the data store and other protected
-// services. It only writes the result to the log. An administrator has to react.
+// This file starts small test containers. They show whether Docker works, and that build
+// containers cannot reach the data store and other protected services. The result of the
+// second check is only written to the log. An administrator has to react.
+
+// CheckDocker starts a test container in the network of a job. It returns an error only if
+// Docker is broken. Without the test image it cannot decide that, for example because the
+// registry does not answer, and returns nil.
+func (runner *Runner) CheckDocker(ctx context.Context, job model.Job) error {
+	options, err := containerOptions(runner.config.Docker, job)
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err = runner.ensureProbeImage(ctx)
+	if err == nil {
+		var id string
+		id, err = runner.startProbe(ctx, string(options.HostConfig.NetworkMode), "true")
+		if id != "" {
+			runner.remove(id)
+		}
+	}
+	// A Docker that does not answer in time is broken as well.
+	if err == nil || dockerFault(err) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	slog.Warn("Docker check is inconclusive", "error", err)
+	return nil
+}
+
+// ensureProbeImage pulls the image of the test containers if it is missing.
+func (runner *Runner) ensureProbeImage(ctx context.Context) error {
+	settings := runner.config.Docker
+	_, err := runner.docker.ImageInspect(ctx, settings.ProbeImage)
+	if errdefs.IsNotFound(err) {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		if err = runner.pullImage(ctx, settings.ProbeImage, settings.Architecture); err != nil {
+			// Keep only the text, because a registry also causes internal errors.
+			return fmt.Errorf("could not pull the image of the test containers: %v", err)
+		}
+	}
+	return err
+}
 
 // checkIsolation starts small containers in each configured build network and tries to
 // connect to each protected service.
@@ -27,13 +72,7 @@ import (
 // networks. The agent and the build container may use different DNS servers.
 func (runner *Runner) checkIsolation(ctx context.Context) error {
 	settings := runner.config.Docker
-	if _, err := runner.docker.ImageInspect(ctx, settings.ProbeImage); errdefs.IsNotFound(err) {
-		pullCtx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		if err = runner.pullImage(pullCtx, settings.ProbeImage, settings.Architecture); err != nil {
-			return err
-		}
-	} else if err != nil {
+	if err := runner.ensureProbeImage(ctx); err != nil {
 		return err
 	}
 	type target struct{ host, port string }
@@ -130,11 +169,9 @@ func inContainer() bool {
 	return false
 }
 
-// probe returns the exit code of a script in a container on the network, or -1
-// if it did not finish.
-func (runner *Runner) probe(ctx context.Context, network, script string) int64 {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+// startProbe starts a test container that runs a script. The caller removes the container,
+// also after an error if there is an ID.
+func (runner *Runner) startProbe(ctx context.Context, network, script string) (string, error) {
 	hostConfig := &container.HostConfig{NetworkMode: container.NetworkMode(network), CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"}}
 	if strings.Contains(script, hostName) {
 		hostConfig.ExtraHosts = []string{hostName + ":host-gateway"}
@@ -142,12 +179,24 @@ func (runner *Runner) probe(ctx context.Context, network, script string) int64 {
 	created, err := runner.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{Image: runner.config.Docker.ProbeImage, Entrypoint: []string{""}, Cmd: []string{"sh", "-c", script}}, HostConfig: hostConfig,
 	})
-	if err == nil {
-		defer runner.remove(created.ID)
-		_, err = runner.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{})
+	if err != nil {
+		return "", err
+	}
+	_, err = runner.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{})
+	return created.ID, err
+}
+
+// probe returns the exit code of a script in a container on the network, or -1
+// if it did not finish.
+func (runner *Runner) probe(ctx context.Context, network, script string) int64 {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	id, err := runner.startProbe(ctx, network, script)
+	if id != "" {
+		defer runner.remove(id)
 	}
 	if err == nil {
-		waiting := runner.docker.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{})
+		waiting := runner.docker.ContainerWait(ctx, id, client.ContainerWaitOptions{})
 		select {
 		case <-ctx.Done():
 			err = ctx.Err()

@@ -86,6 +86,7 @@ func (*testLab) Version(context.Context) (string, error)                  { retu
 func (*testLab) OperatingSystem(context.Context) (string, error)          { return "", nil }
 func (*testLab) PublicKey() *string                                       { return nil }
 func (*testLab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
+func (*testLab) CheckDocker(context.Context, model.Job) error             { return nil }
 func (*testLab) Active(context.Context, *runner.Progress) bool            { return true }
 
 // Run plays a build that lasts until a test sends its outcome or the agent stops it.
