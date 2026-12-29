@@ -25,7 +25,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  * @param submissionType              how the submission came to be
  * @param submissionDate              when the submission was made
  * @param submitted                   whether the submission was submitted
- * @param exampleSubmission           whether the submission is an example submission
  * @param latestResultId              the newest result of the submission, null when it has none
  * @param latestResultType            the assessment type of that newest result
  * @param latestResultCompletionDate  when that newest result was completed
@@ -33,8 +32,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record BuildResultSubmissionDTO(long submissionId, boolean buildFailed, @Nullable String commitHash, @Nullable SubmissionType submissionType,
-        @Nullable ZonedDateTime submissionDate, @Nullable Boolean submitted, @Nullable Boolean exampleSubmission, @Nullable Long latestResultId,
-        @Nullable AssessmentType latestResultType, @Nullable ZonedDateTime latestResultCompletionDate, @Nullable Integer latestResultCorrectionRound) {
+        @Nullable ZonedDateTime submissionDate, @Nullable Boolean submitted, @Nullable Long latestResultId, @Nullable AssessmentType latestResultType,
+        @Nullable ZonedDateTime latestResultCompletionDate, @Nullable Integer latestResultCorrectionRound) {
 
     /**
      * Builds the detached submission the grading code works on, carrying its newest result and the participation the
@@ -54,7 +53,6 @@ public record BuildResultSubmissionDTO(long submissionId, boolean buildFailed, @
         submission.setType(submissionType);
         submission.setSubmissionDate(submissionDate);
         submission.setSubmitted(submitted);
-        submission.setExampleSubmission(exampleSubmission);
         submission.setParticipation(participation);
         if (latestResultId != null) {
             var latestResult = new Result();

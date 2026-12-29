@@ -179,7 +179,7 @@ class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     private ExampleParticipation addExample() {
-        ExampleParticipation example = participationUtilService.generateExampleSubmission("An example", exercise, true);
+        ExampleParticipation example = participationUtilService.generateExampleSubmission("An example", exercise);
         example.getSubmission().setSubmissionDate(SUBMITTED);
         example.getSubmission().setSubmitted(true);
         return participationUtilService.addExampleSubmission(example);

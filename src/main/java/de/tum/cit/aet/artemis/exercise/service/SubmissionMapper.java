@@ -44,11 +44,11 @@ public final class SubmissionMapper {
         ParticipationDTO participation = ParticipationMapper.of(submission.getParticipation(), submissionCount);
         if (submission instanceof ProgrammingSubmission programmingSubmission) {
             // For programming submissions we need to extract additional information (e.g. the commit hash) and send it to the client
-            return new SubmissionDTO(programmingSubmission.getId(), programmingSubmission.isSubmitted(), programmingSubmission.getType(),
-                    programmingSubmission.isExampleSubmission(), programmingSubmission.getSubmissionDate(), programmingSubmission.getCommitHash(),
-                    programmingSubmission.isBuildFailed(), participation, programmingSubmission.getSubmissionExerciseType(), isProcessing, buildStartDate, estimatedCompletionDate);
+            return new SubmissionDTO(programmingSubmission.getId(), programmingSubmission.isSubmitted(), programmingSubmission.getType(), programmingSubmission.getSubmissionDate(),
+                    programmingSubmission.getCommitHash(), programmingSubmission.isBuildFailed(), participation, programmingSubmission.getSubmissionExerciseType(), isProcessing,
+                    buildStartDate, estimatedCompletionDate);
         }
-        return new SubmissionDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.isExampleSubmission(), submission.getSubmissionDate(), null, null,
-                participation, submission.getSubmissionExerciseType(), false, null, null);
+        return new SubmissionDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.getSubmissionDate(), null, null, participation,
+                submission.getSubmissionExerciseType(), false, null, null);
     }
 }

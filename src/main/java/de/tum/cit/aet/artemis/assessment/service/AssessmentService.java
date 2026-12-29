@@ -349,7 +349,6 @@ public class AssessmentService {
             result.setHasComplaint(false);
         }
 
-        result.setExampleResult(submission.isExampleSubmission());
         result.setAssessmentType(AssessmentType.MANUAL);
         User user = userRepository.getUser();
         Long previousAssessorId = result.getAssessor() != null ? result.getAssessor().getId() : null;
