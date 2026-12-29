@@ -1682,7 +1682,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         GradingInstruction gradingInstruction = GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getFeedback() != null).orElseThrow();
 
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true, true);
         exampleSubmission.setTitle("Missing association");
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, modelingExercise.getId());
@@ -1702,6 +1702,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var importedModelingExerciseFromDb = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExercise.id()).orElseThrow();
         var importedExampleSubmission = importedModelingExerciseFromDb.getExampleParticipations().stream().findFirst().orElseThrow();
         assertThat(importedExampleSubmission.getTitle()).isEqualTo("Missing association");
+        assertThat(importedExampleSubmission.isUsedForTutorial()).as("tutors still assess the example themselves").isTrue();
         GradingInstruction importedFeedbackGradingInstruction = importedExampleSubmission.getSubmission().getLatestResult().getFeedbacks().iterator().next()
                 .getGradingInstruction();
         assertThat(importedFeedbackGradingInstruction).isNotNull();

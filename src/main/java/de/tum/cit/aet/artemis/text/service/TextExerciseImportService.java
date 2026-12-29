@@ -187,6 +187,7 @@ public class TextExerciseImportService extends ExerciseImportService {
             ExampleParticipation newExampleParticipation = new ExampleParticipation();
             newExampleParticipation.setExercise(newExercise);
             newExampleParticipation.setTitle(originalExampleParticipation.getTitle());
+            newExampleParticipation.setUsedForTutorial(originalExampleParticipation.isUsedForTutorial());
             newExampleParticipation.setAssessmentExplanation(originalExampleParticipation.getAssessmentExplanation());
             newExampleParticipation = exampleParticipationRepository.save(newExampleParticipation);
 

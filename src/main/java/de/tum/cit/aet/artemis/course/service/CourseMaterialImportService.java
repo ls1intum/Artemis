@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadImportApi;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.lecture.api.LectureImportApi;
@@ -81,6 +82,8 @@ public class CourseMaterialImportService {
 
     private final GradingCriterionRepository gradingCriterionRepository;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     private final QuizExerciseImportService quizExerciseImportService;
 
     private final QuizExerciseRepository quizExerciseRepository;
@@ -107,11 +110,11 @@ public class CourseMaterialImportService {
     public CourseMaterialImportService(CourseRepository courseRepository, ExerciseRepository exerciseRepository, Optional<LectureRepositoryApi> lectureRepositoryApi,
             Optional<ExamRepositoryApi> examRepositoryApi, ProgrammingExerciseImportService programmingExerciseImportService,
             ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskRepository programmingExerciseTaskRepository,
-            SubmissionPolicyRepository submissionPolicyRepository, GradingCriterionRepository gradingCriterionRepository, QuizExerciseImportService quizExerciseImportService,
-            QuizExerciseRepository quizExerciseRepository, Optional<ModelingExerciseImportApi> modelingExerciseImportApi, Optional<ModelingRepositoryApi> modelingRepositoryApi,
-            Optional<TextExerciseImportApi> textExerciseImportApi, Optional<FileUploadImportApi> fileUploadImportApi, Optional<LectureImportApi> lectureImportApi,
-            Optional<ExamImportApi> examImportApi, Optional<CompetencyImportApi> competencyImportApi, Optional<TutorialGroupImportApi> tutorialGroupImportApi,
-            FaqImportService faqImportService) {
+            SubmissionPolicyRepository submissionPolicyRepository, GradingCriterionRepository gradingCriterionRepository, ExerciseConfigurationService exerciseConfigurationService,
+            QuizExerciseImportService quizExerciseImportService, QuizExerciseRepository quizExerciseRepository, Optional<ModelingExerciseImportApi> modelingExerciseImportApi,
+            Optional<ModelingRepositoryApi> modelingRepositoryApi, Optional<TextExerciseImportApi> textExerciseImportApi, Optional<FileUploadImportApi> fileUploadImportApi,
+            Optional<LectureImportApi> lectureImportApi, Optional<ExamImportApi> examImportApi, Optional<CompetencyImportApi> competencyImportApi,
+            Optional<TutorialGroupImportApi> tutorialGroupImportApi, FaqImportService faqImportService) {
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
         this.lectureRepositoryApi = lectureRepositoryApi;
@@ -121,6 +124,7 @@ public class CourseMaterialImportService {
         this.programmingExerciseTaskRepository = programmingExerciseTaskRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
+        this.exerciseConfigurationService = exerciseConfigurationService;
         this.quizExerciseImportService = quizExerciseImportService;
         this.quizExerciseRepository = quizExerciseRepository;
         this.modelingExerciseImportApi = modelingExerciseImportApi;
@@ -298,8 +302,11 @@ public class CourseMaterialImportService {
         // The import stores this policy as a new row for the new exercise.
         SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(originalExercise.getId());
 
+        // Unlike the other import services, this one takes only the settings it is given and no missing ones from the source exercise.
+        ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(originalExercise);
+
         // Not caught here: importExercises reports the failure to the caller instead of counting a failed import as skipped.
-        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, submissionPolicy, ExerciseSettingsDTO.NONE, false, false));
+        return Optional.of(programmingExerciseImportService.importProgrammingExercise(originalExercise, newExercise, submissionPolicy, settings, false, false));
     }
 
     private Optional<QuizExercise> importQuizExercise(QuizExercise exercise, Course targetCourse) throws IOException {
