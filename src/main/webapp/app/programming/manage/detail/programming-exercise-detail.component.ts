@@ -1,7 +1,7 @@
 import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-link.component';
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -26,18 +26,9 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
-import {
-    MODULE_FEATURE_DEIMOS,
-    MODULE_FEATURE_METIS,
-    MODULE_FEATURE_PLAGIARISM,
-    MODULE_FEATURE_SANDBOX,
-    MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION,
-    PROFILE_JENKINS,
-    PROFILE_LOCALCI,
-} from 'app/app.constants';
+import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ExerciseMode, ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exercise-detail-statistic/exercise-detail-statistics.component';
@@ -92,8 +83,6 @@ import { RepositoryType } from 'app/programming/shared/code-editor/model/code-ed
 import { ExerciseDetailHeaderComponent } from 'app/exercise/detail/exercise-detail-header.component';
 import { ExerciseDetailActionsComponent } from 'app/exercise/detail/exercise-detail-actions.component';
 import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
-import { SandboxApi } from 'app/openapi/api/sandbox-api';
-import { SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
 
 @Component({
     selector: 'jhi-programming-exercise-detail',
@@ -124,7 +113,6 @@ import { SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/polic
         AtlasOrchestrationTriggerComponent,
         ConsistencyCheckComponent,
         CreateVariantWithAiButtonComponent,
-        SandboxPolicySuggestionDialogComponent,
     ],
 })
 export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
@@ -148,7 +136,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private readonly externalExport = inject(PROGRAMMING_EXERCISE_EXPORT_ACTION, { optional: true });
     private buildPhasesTemplateService = inject(BuildPhasesTemplateService);
     private featureToggleService = inject(FeatureToggleService);
-    private sandboxApi = inject(SandboxApi);
     private destroyRef = inject(DestroyRef);
     private metisService = inject(MetisService);
     private artemisDatePipe = inject(ArtemisDatePipe);
@@ -159,15 +146,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
 
     protected deimosDateRangeModal = viewChild.required<DeimosDateRangeModalComponent>('deimosDateRangeModal');
     protected deimosSubmitting = signal(false);
-
-    /**
-     * Whether a language model can suggest the security policies of the exercise: for an instructor of a Java exercise whose sandbox is active and
-     * configured, on a server that offers the suggestion.
-     */
-    protected readonly policySuggestionAvailable = signal(false);
-    protected readonly policySuggestionOpen = signal(false);
-    /** Whether the suggestion was opened once; its dialog is loaded only then. */
-    protected readonly policySuggestionRequested = signal(false);
 
     protected readonly dayjs = dayjs;
     protected readonly FeatureToggle = FeatureToggle;
@@ -319,7 +297,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
         this.courseId = this.isExamExercise() ? this.programmingExercise().exerciseGroup!.exam!.course!.id! : this.programmingExercise().course!.id!;
         this.isAdmin = this.accountService.isAdmin();
         this.formattedGradingInstructions = this.artemisMarkdown.safeHtmlForMarkdown(this.programmingExercise().gradingInstructions);
-        this.checkPolicySuggestion();
 
         if (!this.isExamExercise()) {
             this.baseResource.set(`/course-management/${this.courseId}/programming-exercises/${exerciseId}/`);
@@ -843,35 +820,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             },
             error: () => this.alertService.error('error.exportFailed'),
         });
-    }
-
-    /**
-     * Offers the suggestion of the security policies if the sandbox of the exercise is active and configured. Only an instructor of a Java exercise is asked
-     * for, and only on a server that offers the suggestion, so no other page load sends the request.
-     */
-    private checkPolicySuggestion(): void {
-        const exercise = this.programmingExercise();
-        if (
-            exercise.id === undefined ||
-            !exercise.isAtLeastInstructor ||
-            exercise.programmingLanguage !== ProgrammingLanguage.JAVA ||
-            !this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION)
-        ) {
-            return;
-        }
-        this.sandboxApi
-            .getConfiguration(exercise.id, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (configuration) => this.policySuggestionAvailable.set(configuration.status === 'CONFIGURED'),
-                // Without the configuration the action is not offered; the sandbox card of the edit page says why it cannot be read.
-                error: () => this.policySuggestionAvailable.set(false),
-            });
-    }
-
-    protected openPolicySuggestion(): void {
-        this.policySuggestionRequested.set(true);
-        this.policySuggestionOpen.set(true);
     }
 
     generateStructureOracle() {

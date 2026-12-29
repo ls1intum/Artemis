@@ -8,6 +8,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { AccountService } from 'app/core/auth/account.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -89,9 +90,11 @@ describe('SandboxPolicyEditorComponent', () => {
     };
     let sandboxApi: { resumeProcessing: ReturnType<typeof vi.fn> };
     let editor: boolean;
+    let suggestionOffered: boolean;
 
     beforeEach(() => {
         editor = true;
+        suggestionOffered = false;
         api = {
             getPolicies: vi.fn().mockReturnValue(of(loaded())),
             getTestStructure: vi.fn().mockReturnValue(of({ testClasses: [] })),
@@ -107,6 +110,7 @@ describe('SandboxPolicyEditorComponent', () => {
                 { provide: SandboxPolicyApi, useValue: api },
                 { provide: SandboxApi, useValue: sandboxApi },
                 { provide: AccountService, useValue: { isAtLeastEditorForExercise: () => editor } },
+                { provide: ProfileService, useValue: { isModuleFeatureActive: () => suggestionOffered } },
             ],
         });
     });
@@ -1169,6 +1173,57 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(added.working?.files).toEqual(first.working?.files);
         // The new file lists them, so each counts as a change of the new policy.
         expect(comp.summaries().get(added.id)?.restrictions).toBeGreaterThan(0);
+    });
+
+    describe('policy suggestion', () => {
+        function createFor(instructor: boolean, configuration: SandboxConfiguration | undefined = configured()): void {
+            fixture = TestBed.createComponent(SandboxPolicyEditorComponent);
+            comp = fixture.componentInstance;
+            handlers = comp as unknown as Handlers;
+            const programmingExercise = exercise();
+            programmingExercise.isAtLeastInstructor = instructor;
+            fixture.componentRef.setInput('programmingExercise', programmingExercise);
+            fixture.componentRef.setInput('configuration', configuration);
+            fixture.detectChanges();
+        }
+
+        it('offers the suggestion to an instructor while the sandbox is configured, on a server that offers it', () => {
+            suggestionOffered = true;
+            createFor(true);
+            expect(element('sandbox-policies-suggest')).not.toBeNull();
+        });
+
+        it('does not offer the suggestion to a non-instructor, without the server feature or while the sandbox is not configured', () => {
+            suggestionOffered = true;
+            createFor(false);
+            expect(element('sandbox-policies-suggest')).toBeNull();
+
+            suggestionOffered = false;
+            createFor(true);
+            expect(element('sandbox-policies-suggest')).toBeNull();
+
+            suggestionOffered = true;
+            createFor(true, { ...configured(), status: 'MISCONFIGURED' } as SandboxConfiguration);
+            expect(element('sandbox-policies-suggest')).toBeNull();
+        });
+
+        it('opens the suggestion and lets the card read the policies again once it closes', () => {
+            suggestionOffered = true;
+            createFor(true);
+            let reloads = 0;
+            comp.reloadRequested.subscribe(() => reloads++);
+
+            element('sandbox-policies-suggest')!.click();
+            fixture.detectChanges();
+            const suggestion = comp as unknown as { suggestionOpen: () => boolean; suggestionRequested: () => boolean; onSuggestionClosed: (visible: boolean) => void };
+            expect(suggestion.suggestionOpen()).toBe(true);
+            expect(suggestion.suggestionRequested()).toBe(true);
+
+            suggestion.onSuggestionClosed(true);
+            expect(reloads).toBe(0);
+            suggestion.onSuggestionClosed(false);
+            expect(reloads).toBe(1);
+        });
     });
 
     describe('library scanning', () => {
