@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.PreDestroy;
 
@@ -56,6 +58,11 @@ public class BuildAgentInformationService {
     private volatile String buildRunnerVersion;
 
     private volatile boolean buildRunnerAvailable;
+
+    /** The distribution name in an os-release file, whose value may be enclosed in single or double quotes. */
+    private static final Pattern PRETTY_NAME_PATTERN = Pattern.compile("PRETTY_NAME=(?<quote>[\"']?)(?<value>.*)\\k<quote>\\s*");
+
+    private static final Pattern ESCAPED_CHARACTER_PATTERN = Pattern.compile("\\\\([\"'$`\\\\])");
 
     /** The operating system this process sees, until the build runner reports the one of its host. */
     private volatile String operatingSystem = readOperatingSystem(Path.of("/etc/os-release"));
@@ -287,13 +294,19 @@ public class BuildAgentInformationService {
     static String readOperatingSystem(Path osReleaseFile) {
         String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
         try (var lines = Files.lines(osReleaseFile)) {
-            return lines.filter(line -> line.startsWith("PRETTY_NAME=")).map(line -> line.substring("PRETTY_NAME=".length()).replace("\"", "").replace("'", "").strip())
-                    .filter(name -> !name.isEmpty()).findFirst().map(name -> name + " (" + kernel + ")").orElse(kernel);
+            return lines.map(PRETTY_NAME_PATTERN::matcher).filter(Matcher::matches).map(BuildAgentInformationService::unquote).filter(name -> !name.isBlank()).findFirst()
+                    .map(name -> name + " (" + kernel + ")").orElse(kernel);
         }
         catch (IOException | UncheckedIOException e) {
             log.debug("Could not read the operating system name from {}: {}", osReleaseFile, e.getMessage());
             return kernel;
         }
+    }
+
+    /** Backslash escapes are only resolved outside single quotes, as in a shell. */
+    private static String unquote(Matcher prettyName) {
+        String value = prettyName.group("value");
+        return "'".equals(prettyName.group("quote")) ? value : ESCAPED_CHARACTER_PATTERN.matcher(value).replaceAll("$1");
     }
 
     private ZonedDateTime getLastBuildDate(BuildAgentInformation agent, BuildJobQueueItem recentBuildJob) {

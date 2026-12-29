@@ -49,6 +49,8 @@ import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 
 class BuildAgentInformationLifecycleTest {
 
+    private static final String KERNEL = System.getProperty("os.name") + " " + System.getProperty("os.version");
+
     private final BuildAgentConfiguration configuration = mock(BuildAgentConfiguration.class);
 
     private final BuildAgentSshKeyService ssh = mock(BuildAgentSshKeyService.class);
@@ -121,20 +123,23 @@ class BuildAgentInformationLifecycleTest {
         assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 26.04.1 LTS (Linux 7.0.0)");
     }
 
-    @Test
-    void readsTheDistributionNameAndFallsBackToTheKernel(@TempDir Path directory) throws Exception {
-        String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '#', value = { "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\" | Ubuntu 26.04.1 LTS", "PRETTY_NAME='Ubuntu 22.04 LTS' | Ubuntu 22.04 LTS",
+            "PRETTY_NAME=Alpine | Alpine", "PRETTY_NAME=\"The \\\"Best\\\" OS\" | The \"Best\" OS", "PRETTY_NAME=\"Bob's Linux\" | Bob's Linux" })
+    void readsTheDistributionName(String line, String expectedName, @TempDir Path directory) throws Exception {
         Path osRelease = directory.resolve("os-release");
-        FileUtils.writeStringToFile(osRelease.toFile(), "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nID=ubuntu\n", StandardCharsets.UTF_8);
-        Path singleQuotes = directory.resolve("single-quotes");
-        FileUtils.writeStringToFile(singleQuotes.toFile(), "PRETTY_NAME='Custom Linux 1'\n", StandardCharsets.UTF_8);
-        Path withoutName = directory.resolve("without-name");
-        FileUtils.writeStringToFile(withoutName.toFile(), "ID=custom\n", StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(osRelease.toFile(), "NAME=Other\n" + line + "\nID=other\n", StandardCharsets.UTF_8);
 
-        assertThat(BuildAgentInformationService.readOperatingSystem(osRelease)).isEqualTo("Ubuntu 26.04.1 LTS (" + kernel + ")");
-        assertThat(BuildAgentInformationService.readOperatingSystem(singleQuotes)).isEqualTo("Custom Linux 1 (" + kernel + ")");
-        assertThat(BuildAgentInformationService.readOperatingSystem(withoutName)).isEqualTo(kernel);
-        assertThat(BuildAgentInformationService.readOperatingSystem(directory.resolve("missing"))).isEqualTo(kernel);
+        assertThat(BuildAgentInformationService.readOperatingSystem(osRelease)).isEqualTo(expectedName + " (" + KERNEL + ")");
+    }
+
+    @Test
+    void fallsBackToTheKernelWithoutADistributionName(@TempDir Path directory) throws Exception {
+        Path withoutName = directory.resolve("without-name");
+        FileUtils.writeStringToFile(withoutName.toFile(), "PRETTY_NAME=\"\"\nID=custom\n", StandardCharsets.UTF_8);
+
+        assertThat(BuildAgentInformationService.readOperatingSystem(withoutName)).isEqualTo(KERNEL);
+        assertThat(BuildAgentInformationService.readOperatingSystem(directory.resolve("missing"))).isEqualTo(KERNEL);
     }
 
     @ParameterizedTest
