@@ -16,18 +16,19 @@ import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
 import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { PostService } from 'app/communication/service/post.service';
-import { ReactionService } from 'app/communication/service/reaction.service';
+import { toPostUpdate, toReaction, toReactionRequest } from 'app/communication/service/posting-dto-mapper';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ReactionApi } from 'app/openapi/api/reaction-api';
 import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { getAsGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { getAsOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { Faq } from 'app/communication/shared/entities/faq.model';
 import { ForwardedMessage, ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
-import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
+import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
 import { PostingType } from 'app/openapi/model/posting-type';
@@ -48,7 +49,7 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 export class CommunicationService implements OnDestroy {
     private postService = inject(PostService);
     private answerPostService = inject(AnswerPostService);
-    private reactionService = inject(ReactionService);
+    private reactionApi = inject(ReactionApi);
     private accountService = inject(AccountService);
     private websocketService = inject(WebsocketService);
     private conversationApi = inject(ConversationApi);
@@ -63,7 +64,7 @@ export class CommunicationService implements OnDestroy {
     private currentPostContextFilter: PostContextFilter = {};
     private filteredPostsRequestId = 0;
     private filteredPostsRequestFailed = false;
-    private pendingPostUpdates?: PostBroadcastDTO[];
+    private pendingPostUpdates?: PostUpdate[];
     private pendingPostCountHistory?: number[];
     private cachedPostCountContext?: string;
     private currentConversation?: ConversationDTO = undefined;
@@ -94,9 +95,10 @@ export class CommunicationService implements OnDestroy {
                     const conversationTopic = `/topic/user/${this.user.id}/notifications/conversations`;
                     return this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic);
                 }),
+                map(toPostUpdate),
             )
-            .subscribe((postDTO) => {
-                this.handleNewOrUpdatedMessage(postDTO);
+            .subscribe((update) => {
+                this.handleNewOrUpdatedMessage(update);
             });
     }
 
@@ -200,7 +202,7 @@ export class CommunicationService implements OnDestroy {
                 if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post.author?.id !== this.user.id) {
                     this.courseConversationsService.handleNewMessage(conversationId);
                 }
-                this.handleNewOrUpdatedMessage(postDTO);
+                this.handleNewOrUpdatedMessage(toPostUpdate(postDTO));
             });
         }
     }
@@ -336,7 +338,6 @@ export class CommunicationService implements OnDestroy {
      */
     createPost(post: Post): Observable<Post> {
         return this.postService.create(this.courseId, post).pipe(
-            map((res: HttpResponse<Post>) => res.body!),
             tap((createdPost: Post) => {
                 // Apply the current conversation and search filters even when they changed while sending.
                 if (createdPost.conversation?.id !== undefined && this.currentPostContextFilter.conversationIds?.length) {
@@ -363,7 +364,6 @@ export class CommunicationService implements OnDestroy {
      */
     createAnswerPost(answerPost: AnswerPost): Observable<AnswerPost> {
         return this.answerPostService.create(this.courseId, answerPost).pipe(
-            map((res: HttpResponse<AnswerPost>) => res.body!),
             tap((createdAnswerPost: AnswerPost) => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -400,7 +400,6 @@ export class CommunicationService implements OnDestroy {
         }
 
         return this.postService.update(this.courseId, post).pipe(
-            map((res: HttpResponse<Post>) => res.body!),
             tap((updatedPost: Post) => {
                 this.pendingPostUpdates?.push({ action: CommunicationCrudAction.UPDATE, post: updatedPost });
                 const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === updatedPost.id);
@@ -422,7 +421,6 @@ export class CommunicationService implements OnDestroy {
      */
     updateAnswerPost(answerPost: AnswerPost): Observable<AnswerPost> {
         return this.answerPostService.update(this.courseId, answerPost).pipe(
-            map((res: HttpResponse<AnswerPost>) => res.body!),
             tap((updatedAnswerPost: AnswerPost) => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -446,7 +444,7 @@ export class CommunicationService implements OnDestroy {
      * @return updated post
      */
     updatePostDisplayPriority(postId: number, displayPriority: DisplayPriority): Observable<Post> {
-        return this.postService.updatePostDisplayPriority(this.courseId, postId, displayPriority).pipe(map((res: HttpResponse<Post>) => res.body!));
+        return this.postService.updatePostDisplayPriority(this.courseId, postId, displayPriority);
     }
 
     /**
@@ -511,7 +509,7 @@ export class CommunicationService implements OnDestroy {
      * triggered server-side will refresh cached posts so no manual cache mutation is needed here.
      */
     verifyAnswerPost(answerPost: AnswerPost, content?: string): Observable<AnswerPost> {
-        return this.answerPostService.verify(this.courseId, answerPost.id!, content).pipe(map((res) => res.body!));
+        return this.answerPostService.verify(this.courseId, answerPost.id!, content);
     }
 
     /**
@@ -520,7 +518,6 @@ export class CommunicationService implements OnDestroy {
      */
     deleteAnswerPost(answerPost: AnswerPost): Observable<void> {
         return this.answerPostService.delete(this.courseId, answerPost).pipe(
-            map(() => undefined),
             tap(() => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -542,25 +539,7 @@ export class CommunicationService implements OnDestroy {
      * @return {Observable<Reaction>} created reaction
      */
     createReaction(reaction: Reaction): Observable<Reaction> {
-        return this.reactionService.create(this.courseId, reaction).pipe(
-            map((res: HttpResponse<Reaction>) => res.body!),
-            tap((createdReaction: Reaction) => {
-                const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === createdReaction.post?.id);
-                if (indexToUpdate > -1) {
-                    const cachedPost = this.cachedPosts[indexToUpdate];
-                    const indexOfReaction = cachedPost.reactions?.findIndex((r) => r.id === createdReaction.id) ?? -1;
-                    // Only add reaction if not already there (can happen due to WebSocket update)
-                    if (indexOfReaction === -1) {
-                        cachedPost.reactions = cachedPost.reactions ?? [];
-                        cachedPost.reactions.push(createdReaction);
-                        // Need to create a new message object since Angular doesn't detect changes otherwise
-                        this.cachedPosts[indexToUpdate] = Post.withSameValues(cachedPost);
-                        this.posts$.next(this.cachedPosts);
-                        this.totalNumberOfPosts$.next(this.cachedTotalNumberOfPosts);
-                    }
-                }
-            }),
-        );
+        return this.reactionApi.createReaction(this.courseId, toReactionRequest(reaction)).pipe(map(toReaction));
     }
 
     /**
@@ -568,8 +547,7 @@ export class CommunicationService implements OnDestroy {
      * @param {Reaction} reaction to be deleted
      */
     deleteReaction(reaction: Reaction): Observable<void> {
-        return this.reactionService.delete(this.courseId, reaction).pipe(
-            map((res: HttpResponse<void>) => res.body!),
+        return this.reactionApi.deleteReaction(this.courseId, reaction.id!).pipe(
             tap(() => {
                 const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === reaction.post?.id);
                 if (indexToUpdate > -1) {
@@ -766,7 +744,9 @@ export class CommunicationService implements OnDestroy {
 
         // create new subscription
         this.subscriptionChannel = channel;
-        this.subscriptionChannelSubscription = this.websocketService.subscribe<PostBroadcastDTO>(this.subscriptionChannel).subscribe(this.handleNewOrUpdatedMessage);
+        this.subscriptionChannelSubscription = this.websocketService
+            .subscribe<PostBroadcastDTO>(this.subscriptionChannel)
+            .subscribe((postDTO) => this.handleNewOrUpdatedMessage(toPostUpdate(postDTO)));
     }
 
     public savePost(post: Posting) {
@@ -849,7 +829,7 @@ export class CommunicationService implements OnDestroy {
     }
 
     /** Applies live changes immediately; replay after a snapshot suppresses intermediate cache emissions. */
-    private handleNewOrUpdatedMessage = (postDTO: PostBroadcastDTO, publish = true): void => {
+    private handleNewOrUpdatedMessage = (postDTO: PostUpdate, publish = true): void => {
         const postConvId = postDTO.post.conversation?.id;
         const isValidPostContext = !!postConvId && !!this.currentPostContextFilter.conversationIds && this.currentPostContextFilter.conversationIds.length > 0;
         const postIsFromCurrentConversation = isValidPostContext && this.currentPostContextFilter.conversationIds?.includes(postConvId);
@@ -862,10 +842,6 @@ export class CommunicationService implements OnDestroy {
         }
 
         const previousPostCount = this.cachedPosts.length;
-        postDTO.post.creationDate = dayjs(postDTO.post.creationDate);
-        postDTO.post.answers?.forEach((answer: AnswerPost) => {
-            answer.creationDate = dayjs(answer.creationDate);
-        });
 
         switch (postDTO.action) {
             case CommunicationCrudAction.CREATE:
@@ -1064,12 +1040,10 @@ export class CommunicationService implements OnDestroy {
 
         // Create the new post on the server
         return this.postService.create(this.courseId, newPost).pipe(
-            switchMap((createdPost: HttpResponse<Post>) => {
-                const createdPostBody = createdPost.body!;
-
+            switchMap((createdPost: Post) => {
                 // Map original posts to ForwardedMessage instances referencing the newly created post
                 const forwardedMessages: ForwardedMessage[] = originalPosts.map(
-                    (post) => new ForwardedMessage(undefined, post.id, sourceType, { id: createdPostBody.id }, undefined, newContent || ''),
+                    (post) => new ForwardedMessage(undefined, post.id, sourceType, { id: createdPost.id }, undefined, newContent || ''),
                 );
 
                 // Send a creation request for each ForwardedMessage
@@ -1087,8 +1061,8 @@ export class CommunicationService implements OnDestroy {
                     tap(() => {
                         // If the target is the currently active conversation, update the local cache
                         if (targetConversation.id === this.currentConversation?.id) {
-                            createdPostBody.hasForwardedMessages = true;
-                            this.handleNewOrUpdatedMessage({ action: CommunicationCrudAction.CREATE, post: createdPostBody });
+                            createdPost.hasForwardedMessages = true;
+                            this.handleNewOrUpdatedMessage({ action: CommunicationCrudAction.CREATE, post: createdPost });
                         }
                     }),
                     catchError((error) => {

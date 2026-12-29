@@ -6,20 +6,20 @@ import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { messagesBetweenUser1User2, communicationCoursePosts, communicationPostExerciseUser1, communicationTags } from '../../sample/communication-sample-data';
 
 export class MockPostService {
-    create(courseId: number, post: Post): Observable<HttpResponse<Post>> {
-        return of({ body: post }) as Observable<HttpResponse<Post>>;
+    create(courseId: number, post: Post): Observable<Post> {
+        return of(post);
     }
 
-    update(courseId: number, post: Post): Observable<HttpResponse<Post>> {
-        return of({ body: post }) as Observable<HttpResponse<Post>>;
+    update(courseId: number, post: Post): Observable<Post> {
+        return of(post);
     }
 
-    updatePostDisplayPriority(courseId: number, postId: number, displayPriority: DisplayPriority): Observable<HttpResponse<Post>> {
-        return of({ body: { id: postId, displayPriority } as Post }) as Observable<HttpResponse<Post>>;
+    updatePostDisplayPriority(courseId: number, postId: number, displayPriority: DisplayPriority): Observable<Post> {
+        return of({ id: postId, displayPriority });
     }
 
-    delete(post: Post): Observable<HttpResponse<Post>> {
-        return of({ body: {} }) as Observable<HttpResponse<Post>>;
+    delete(courseId: number, post: Post): Observable<void> {
+        return of(undefined);
     }
 
     getPosts(courseId: number, postContextFilter: PostContextFilter): Observable<HttpResponse<Post[]>> {

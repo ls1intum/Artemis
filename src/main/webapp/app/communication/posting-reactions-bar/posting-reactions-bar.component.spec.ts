@@ -10,8 +10,6 @@ import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.
 import { getElement } from 'test/helpers/utils/general-test.utils';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ReactionService } from 'app/communication/service/reaction.service';
-import { MockReactionService } from 'test/helpers/mocks/service/mock-reaction.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { EmojiData } from '@ctrl/ngx-emoji-mart/ngx-emoji';
@@ -93,7 +91,6 @@ describe('PostingReactionsBarComponent', () => {
                 MockProvider(SessionStorageService),
                 MockProvider(CourseSidebarService),
                 { provide: CommunicationService, useClass: CommunicationService },
-                { provide: ReactionService, useClass: MockReactionService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useClass: MockRouter },
