@@ -4,7 +4,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO for creating and updating teams.
@@ -27,8 +27,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamInputDTO(@Nullable Long id, @NotNull @Size(max = 250) String name, @NotNull @Size(max = 10) String shortName, @Nullable @Size(max = 500) String image,
-        @Nullable Set<Long> students, @Nullable Long ownerId) {
+public record TeamInputDTO(@Nullable Long id, @NotNull @Schema(maxLength = 255) String name, @NotNull @Schema(maxLength = 255) String shortName,
+        @Nullable @Schema(maxLength = 255) String image, @Nullable Set<Long> students, @Nullable Long ownerId) {
 
     /**
      * Returns the students, defaulting to an empty set if null.

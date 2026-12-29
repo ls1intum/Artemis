@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ResultDTO.TestCaseDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A submission as the submission list endpoints report it.
@@ -59,9 +60,11 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param model                  the submitted model, for modeling submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, String submissionExerciseType,
+public record SubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Boolean submitted,
+        @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+                "programming", "modeling", "quiz", "text", "file-upload" }) String submissionExerciseType,
         @Nullable SubmissionParticipationDTO participation, @Nullable List<SubmissionResultDTO> results, @Nullable Boolean buildFailed, @Nullable String commitHash,
-        @Nullable String text, @Nullable Language language, @Nullable String model) {
+        @Nullable String text, @Nullable Language language, @Nullable String model){
 
     /**
      * Maps a submission without the sibling submissions of its participation. The results carry their stored feedback, if it is loaded, but not the automatic feedback of a
@@ -150,7 +153,8 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @param submissions         the other submissions of the participation, only where the caller asked for them
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record SubmissionParticipationDTO(Long id, String type, boolean testRun, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
+    public record SubmissionParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
             @Nullable ZonedDateTime individualDueDate, @Nullable String participantName, @Nullable List<ParticipationSubmissionDTO> submissions) {
 
         static SubmissionParticipationDTO of(Participation participation, boolean includeSubmissions) {
@@ -178,8 +182,10 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @param submissionExerciseType the polymorphic discriminator of {@link Submission}
      * @param results                the results of that submission, or null when they were not loaded
      */
+    @Schema(name = "SiblingSubmissionDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ParticipationSubmissionDTO(Long id, @Nullable ZonedDateTime submissionDate, String submissionExerciseType, @Nullable List<SubmissionResultDTO> results) {
+    public record ParticipationSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ZonedDateTime submissionDate,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, @Nullable List<SubmissionResultDTO> results) {
 
         static ParticipationSubmissionDTO of(Submission submission) {
             return new ParticipationSubmissionDTO(submission.getId(), submission.getSubmissionDate(), submission.getSubmissionExerciseType(), resultsOf(submission));
@@ -208,9 +214,10 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @param feedbacks           the feedback of the result, where it was loaded
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record SubmissionResultDTO(Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful, @Nullable Double score, @Nullable Boolean rated,
-            @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint, @Nullable Integer testCaseCount,
-            @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, @Nullable UserNameDTO assessor, @Nullable List<SubmissionFeedbackDTO> feedbacks) {
+    public record SubmissionResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful,
+            @Nullable Double score, @Nullable Boolean rated, @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint,
+            @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, @Nullable UserNameDTO assessor,
+            @Nullable List<SubmissionFeedbackDTO> feedbacks) {
 
         static SubmissionResultDTO of(Result result) {
             return of(result, Hibernate.isInitialized(result.getFeedbacks()) ? FeedbackItemDTO.ofStored(result) : null);
@@ -244,8 +251,8 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
          */
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         public record SubmissionFeedbackDTO(Long id, @Nullable String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) @Nullable String detailText,
-                boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type,
-                @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
+                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive,
+                @Nullable FeedbackType type, @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
 
             static SubmissionFeedbackDTO of(FeedbackItemDTO item) {
                 return new SubmissionFeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(),
