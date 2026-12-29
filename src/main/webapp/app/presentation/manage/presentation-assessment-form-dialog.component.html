@@ -114,7 +114,7 @@
         </div>
     } @else {
         <ol
-            class="presentation-assessment-steps m-0 flex list-none gap-4 rounded border border-(--border-color) bg-(--raised-bg) px-5 py-6 text-(--text-body-secondary)"
+            class="presentation-assessment-steps m-0 flex list-none gap-4 rounded-lg border border-(--border-color) bg-(--raised-bg) px-5 py-6 text-(--text-body-secondary)"
             data-testid="presentation-steps"
         >
             @for (candidate of steps(); track candidate.step; let index = $index) {
@@ -167,7 +167,7 @@
                     @for (method of gradingMethods; track method) {
                         @let selected = selectedGradingMethod() === method;
                         <label
-                            class="relative flex cursor-pointer flex-col gap-2 rounded border px-3.5 py-3.5"
+                            class="relative flex cursor-pointer flex-col gap-2 rounded-lg border px-3.5 py-3.5"
                             [class]="selected ? 'border-(--primary) bg-(--primary-bg)' : 'border-(--border-color) bg-(--module-bg)'"
                             [for]="'grading-method-' + method"
                             [attr.data-testid]="'grading-method-' + method"
@@ -183,7 +183,7 @@
                                     (selected)="editForm.controls.gradingMethod.setValue(method)"
                                 />
                             </span>
-                            <span class="mb-2 inline-flex size-10 items-center justify-center rounded bg-(--raised-bg) text-(--primary)" aria-hidden="true">
+                            <span class="mb-2 inline-flex size-10 items-center justify-center rounded-lg bg-(--raised-bg) text-(--primary)" aria-hidden="true">
                                 <fa-icon [icon]="gradingMethodIcons[method]" />
                             </span>
                             <strong>{{ 'artemisApp.presentationAssessment.gradingMethod.' + method | artemisTranslate }}</strong>

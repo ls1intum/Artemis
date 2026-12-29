@@ -54,6 +54,6 @@
     width: 4rem;
     height: var(--control-height);
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     cursor: pointer;
 }

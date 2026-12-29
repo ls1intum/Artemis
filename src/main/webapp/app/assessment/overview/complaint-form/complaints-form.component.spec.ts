@@ -233,7 +233,7 @@ describe('ComplaintsFormComponent', () => {
             const card = fixture.nativeElement.querySelector('[data-testid="complaint-form-card"]') as HTMLElement;
 
             expect(card).toBeTruthy();
-            for (const utility of ['mt-6', 'rounded', 'border', 'border-(--border-color)', 'bg-(--module-bg)', 'p-4']) {
+            for (const utility of ['mt-6', 'rounded-lg', 'border', 'border-(--border-color)', 'bg-(--module-bg)', 'p-4']) {
                 expect(card.classList.contains(utility), utility).toBe(true);
             }
             // The card holds everything of the form, and the width is left to the host.

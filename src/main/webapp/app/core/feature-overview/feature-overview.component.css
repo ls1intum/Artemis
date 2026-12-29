@@ -45,7 +45,7 @@
 .feature-overview__detail {
     padding: 1rem 1.25rem;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--module-bg);
     color: var(--body-color);
 }
@@ -76,7 +76,7 @@
     display: block;
     overflow: hidden;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .feature-overview__screenshot img {

@@ -71,7 +71,7 @@
     flex-direction: column;
     overflow: visible;
     pointer-events: auto;
-    border-radius: var(--radius) 0 var(--radius) var(--radius);
+    border-radius: var(--radius-lg) 0 var(--radius-lg) var(--radius-lg);
     background-color: var(--apollon-chrome-glass-solid);
     box-shadow: var(--apollon-chrome-shadow-floating), var(--apollon-chrome-inset-hairline);
 }

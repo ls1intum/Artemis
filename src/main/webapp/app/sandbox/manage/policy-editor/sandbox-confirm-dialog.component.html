@@ -3,7 +3,7 @@
         <p class="m-0">{{ question().key | artemisTranslate: question().params }}</p>
         @if (details().length) {
             <dl
-                class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded border border-(--tumaet-ui-border-color) p-3 text-sm"
+                class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-lg border border-(--tumaet-ui-border-color) p-3 text-sm"
                 data-testid="sandbox-confirm-details"
             >
                 @for (detail of details(); track detail.labelKey) {
@@ -13,7 +13,7 @@
             </dl>
         }
         @if (entry(); as affected) {
-            <div class="font-mono rounded border border-(--tumaet-ui-border-color) px-3 py-2 text-sm wrap-anywhere" data-testid="sandbox-confirm-entry">{{ affected }}</div>
+            <div class="font-mono rounded-lg border border-(--tumaet-ui-border-color) px-3 py-2 text-sm wrap-anywhere" data-testid="sandbox-confirm-entry">{{ affected }}</div>
         }
         @if (warning(); as warningText) {
             <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-confirm-warning">

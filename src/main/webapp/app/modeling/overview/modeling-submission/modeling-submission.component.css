@@ -157,7 +157,7 @@ jhi-modeling-assessment {
 
 .feedback-row {
     display: block;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     transition: box-shadow 120ms ease;
 }
 

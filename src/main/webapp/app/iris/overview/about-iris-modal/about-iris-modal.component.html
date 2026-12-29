@@ -19,7 +19,7 @@
             <div class="flex flex-col gap-5">
                 @for (card of whatIrisCanDo; track card.titleKey) {
                     <div class="flex items-start gap-4">
-                        <div class="about-iris__icon mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded" aria-hidden="true">
+                        <div class="about-iris__icon mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
                             <fa-icon [icon]="card.icon" />
                         </div>
                         <div>
@@ -36,7 +36,7 @@
             <div class="flex flex-col gap-5">
                 @for (card of whatToExpect; track card.titleKey) {
                     <div class="flex items-start gap-4">
-                        <div class="about-iris__icon about-iris__icon--expect mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded" aria-hidden="true">
+                        <div class="about-iris__icon about-iris__icon--expect mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
                             <fa-icon [icon]="card.icon" />
                         </div>
                         <div>

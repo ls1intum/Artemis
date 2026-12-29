@@ -248,7 +248,7 @@ style something.
 | Colour | `text-muted-color`, `text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`; in a stylesheet `var(--danger)`; a lighter variant with `color-mix()` | `#fff`, `rgb()`, `white`, `text-red-500`, `bg-white`, `text-(--danger)`, `--p-*`, `--bs-*`, names of other libraries such as `bg-muted` or `text-foreground`, a new variable with a colour |
 | Text | Nothing: text has 14px, `h1` to `h3` have 18px, `h4` to `h6` 14px semibold. `text-xs` (12px) for secondary details; in a stylesheet `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
 | Button | `<button tumAetUiButton severity="…">`, 32px high everywhere; `variant` for less emphasis; `size-8 p-0!` for a button with only an icon | `h-10`, `py-1`, `text-xs` or `size="small"` on a button; a `<button>` with its own border or background; a link with `bg-primary` |
-| Corner | `rounded` (4px), `rounded-t`; in a stylesheet `var(--radius)`; `rounded-full` only for a circle or a pill of one line | `rounded-lg`, `rounded-[8px]`, `border-radius: 8px`, a new variable with a radius |
+| Corner | `rounded` (4px) for sidebars, title bars, footers, content panels and small labels; `rounded-lg` (8px) for cards, boxes, dialogs, buttons and inputs; in a stylesheet `var(--radius)` and `var(--radius-lg)`; `rounded-full` only for a circle or a pill of one line | `rounded-md`, `rounded-xl`, `rounded-[8px]`, `border-radius: 8px`, a new variable with a radius |
 | Icon | `<fa-icon size="2x">` | `class="text-2xl"` |
 
 - Choose a colour by its meaning and not by its look. The checks do not notice a wrong meaning.

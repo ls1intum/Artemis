@@ -15,7 +15,7 @@
 
     @if (buildJob()) {
         <!-- Status Section -->
-        <div class="mb-4 rounded border border-(--border-color) p-6">
+        <div class="mb-4 rounded-lg border border-(--border-color) p-6">
             <div class="flex items-center gap-4">
                 <span
                     [ngClass]="{
@@ -68,7 +68,7 @@
         </div>
 
         <!-- Info Grid -->
-        <div class="mb-4 rounded border border-(--border-color)">
+        <div class="mb-4 rounded-lg border border-(--border-color)">
             <div class="border-b px-6 py-2 font-semibold" jhiTranslate="artemisApp.buildQueue.detail.infoSection"></div>
             <div class="p-6">
                 <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
@@ -197,7 +197,7 @@
         </div>
 
         <!-- Timing Section -->
-        <div class="mb-4 rounded border border-(--border-color)">
+        <div class="mb-4 rounded-lg border border-(--border-color)">
             <div class="border-b px-6 py-2 font-semibold" jhiTranslate="artemisApp.buildQueue.detail.timingSection"></div>
             <div class="p-6">
                 <dl class="mb-0 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
@@ -227,7 +227,7 @@
 
         <!-- Build Logs Section -->
         @if (isFinished()) {
-            <div class="mb-4 rounded border border-(--border-color)">
+            <div class="mb-4 rounded-lg border border-(--border-color)">
                 <div class="flex items-center justify-between border-b px-6 py-2">
                     <span class="font-semibold" jhiTranslate="artemisApp.buildQueue.detail.logsSection"></span>
                     @if (buildLogs()) {

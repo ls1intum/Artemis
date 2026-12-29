@@ -73,9 +73,9 @@
     --tumaet-ui-line-height-base: var(--text-sm--line-height);
     --tumaet-ui-line-height-xl: var(--text-lg--line-height);
     --tumaet-ui-radius-sm: var(--radius);
-    --tumaet-ui-radius-md: var(--radius);
-    --tumaet-ui-radius-xl: var(--radius);
-    --tumaet-ui-radius-2xl: var(--radius);
+    --tumaet-ui-radius-md: var(--radius-lg);
+    --tumaet-ui-radius-xl: var(--radius-lg);
+    --tumaet-ui-radius-2xl: var(--radius-lg);
     --tumaet-ui-primary-color: var(--primary);
     --tumaet-ui-primary-contrast-color: var(--text-on-dark);
 
@@ -209,12 +209,14 @@
 }
 
 /*
- * Every corner of the application has this radius: `rounded`, `rounded-t` and so on in a template, `var(--radius)` in a stylesheet.
- * The other radii of Tailwind are removed, so a class such as `rounded-lg` has no effect. `static` keeps the variable for the stylesheets.
+ * The application has two radii. The frame of a page (sidebars, title bars, footers and content panels) and very small elements
+ * have `rounded` or `var(--radius)`; cards, boxes, dialogs, buttons and inputs have `rounded-lg` or `var(--radius-lg)`.
+ * The other radii of Tailwind are removed, so a class such as `rounded-md` has no effect. `static` keeps the variables for the stylesheets.
  */
 @theme static {
     --radius-*: initial;
     --radius: 0.25rem;
+    --radius-lg: 0.5rem;
 }
 
 /* The three shadows the application uses have the values Artemis has always rendered, not Tailwind's defaults. */

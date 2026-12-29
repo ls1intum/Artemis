@@ -46,7 +46,7 @@
 .feedback-choice-box {
     flex: 1 1 20rem;
     border: 0.125rem solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 1.5rem 1.2rem 1.2rem;
     background: var(--module-bg);
     cursor: pointer;

@@ -68,7 +68,7 @@ jhi-iris-citation-text .iris-citation__summary {
     width: 280px;
     max-width: 70vw;
     padding: 12px 16px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background-color: var(--iris-citation-summary-bg);
     line-height: 1.4;
     white-space: normal;

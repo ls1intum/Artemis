@@ -18,7 +18,7 @@
     padding: 18px 24px 20px;
     transition: 0.2s box-shadow;
     box-shadow: var(--tumaet-ui-shadow-md);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .team-participate-info-box .sticky-box.docked-to-left-side {

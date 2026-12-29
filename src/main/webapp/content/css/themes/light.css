@@ -145,10 +145,10 @@ html,
     --apollon-border-subtle: var(--border-color);
 
     /* The controls and the panels of the modeling editor have the same corners as the rest of Artemis. */
-    --apollon-radius: var(--radius);
+    --apollon-radius: var(--radius-lg);
     --apollon-radius-sm: var(--radius);
-    --apollon-radius-md: var(--radius);
-    --apollon-radius-lg: var(--radius);
+    --apollon-radius-md: var(--radius-lg);
+    --apollon-radius-lg: var(--radius-lg);
     --apollon-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
     --apollon-hover-neutral: color-mix(in srgb, var(--body-color) 8%, transparent);
     --apollon-interactive-selection: var(--warning);
@@ -185,7 +185,7 @@ html,
     --apollon-chrome-accent: var(--apollon-primary);
     --apollon-chrome-radius-sm: var(--radius);
     --apollon-chrome-radius-md: var(--radius);
-    --apollon-chrome-radius-lg: var(--radius);
+    --apollon-chrome-radius-lg: var(--radius-lg);
     --apollon-chrome-edge: 10px;
     --apollon-chrome-gap: 12px;
 }

@@ -28,7 +28,7 @@
     align-items: center;
     justify-content: center;
     background-color: var(--raised-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 /* The row has the colour of the tile then. */

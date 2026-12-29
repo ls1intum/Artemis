@@ -9,7 +9,7 @@ jhi-quiz-question-list-edit {
     box-sizing: border-box;
     height: var(--title-bar-content-height);
     padding: 0 0.7rem;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     border: 1px solid;
     font-size: var(--text-sm);
     font-weight: 500;

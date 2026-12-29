@@ -1,7 +1,7 @@
 .unified-feedback {
     min-width: min(320px, 100%);
     max-width: 720px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     margin-bottom: 0.5rem;
     padding: 1rem;
     background-color: var(--module-bg);
@@ -256,7 +256,7 @@
     flex: 1;
     min-width: 0;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 0.25rem 0.5rem;
     font-family: inherit;
     font-weight: 600;
@@ -313,7 +313,7 @@
     flex: 1 1 auto;
     min-width: 0;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 0.5rem;
     font-size: var(--text-sm);
     line-height: 1.3;
@@ -370,7 +370,7 @@
 /* Assessment cards: the header markup is separate, so only the card's own elements are styled here. */
 .unified-feedback--assessment {
     padding: 0.75rem;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     border-inline-start: 0.25rem solid var(--text-body-secondary);
     box-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--border-color) 50%, transparent);
 }
@@ -478,7 +478,7 @@
     justify-content: center;
     color: var(--danger);
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .unified-feedback-section-label {

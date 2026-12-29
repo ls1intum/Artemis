@@ -208,10 +208,6 @@ jhi-form-fold + jhi-form-fold {
     font-weight: 400;
 }
 
-.form-page jhi-competency-selection .rounded {
-    border-radius: var(--radius);
-}
-
 /* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the style of the text, as do the labels inside the editors. */
 .form-page
     :is(label, legend, .form-field-label):not(

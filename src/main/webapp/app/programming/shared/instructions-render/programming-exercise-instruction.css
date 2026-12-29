@@ -36,7 +36,7 @@
     min-height: 300px;
     padding: 2rem;
     background: color-mix(in srgb, var(--primary) 2%, transparent);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     margin: 1rem;
 }
 

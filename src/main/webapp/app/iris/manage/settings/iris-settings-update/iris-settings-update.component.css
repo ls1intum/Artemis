@@ -1,7 +1,7 @@
 /* Chat bubble shared between the user and Iris example messages. */
 .iris-message-iris .bubble,
 .iris-message-user .bubble {
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     color: var(--body-color);
     padding: 0.5rem 0.75rem;
     font-size: var(--text-sm);
@@ -233,7 +233,7 @@
 
 .iris-example-conversation {
     background: var(--raised-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 1rem;
     margin-top: 1rem;
 }

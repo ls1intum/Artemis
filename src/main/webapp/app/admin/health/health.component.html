@@ -15,7 +15,7 @@
     @if (overview(); as o) {
         <!-- The answer to the question an administrator opens this page with: is everything working? -->
         <section
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded border-s-4 border-solid p-4"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border-s-4 border-solid p-4"
             [class]="bannerStyle().container"
             data-testid="overall-status"
             [attr.data-status]="o.status"
@@ -168,7 +168,7 @@
             </table>
             <div
                 tumAetUiTableFooter
-                class="mt-2 flex flex-none flex-wrap items-center gap-x-4 gap-y-1 rounded border border-solid border-border bg-surface-sunken px-3 py-1.5 text-xs"
+                class="mt-2 flex flex-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-solid border-border bg-surface-sunken px-3 py-1.5 text-xs"
                 data-testid="health-footer"
             >
                 <span class="font-semibold">{{ 'health.footer.services' | artemisTranslate: { total: o.serviceCount } }}</span>

@@ -50,7 +50,7 @@
 }
 
 .answer-post {
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .answer-post.unverified-iris {

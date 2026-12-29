@@ -9,7 +9,7 @@
 
     /* Reserved in every state, so marking the newest write does not shift the row it marks. */
     border-inline-start: 2px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     margin: 0;
     background: transparent;
     color: inherit;

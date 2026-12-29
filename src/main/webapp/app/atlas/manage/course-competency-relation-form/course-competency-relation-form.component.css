@@ -1,4 +1,4 @@
 .course-competency-relation-form-container {
     background-color: var(--body-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }

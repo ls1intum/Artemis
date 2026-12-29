@@ -4,7 +4,7 @@
     flex-direction: column;
     justify-content: flex-start;
     border: 2px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .frame .header {

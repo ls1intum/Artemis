@@ -1,5 +1,5 @@
 .chat-history-item {
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .chat-history-item:hover,

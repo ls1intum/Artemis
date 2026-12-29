@@ -4,7 +4,7 @@
 
 .assessment-upload .upload-drop-zone {
     border: 2px dashed var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 1.5rem;
     cursor: pointer;
     transition:

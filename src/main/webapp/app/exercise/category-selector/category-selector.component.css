@@ -27,7 +27,7 @@
     padding: 2px 4px;
     background: var(--tumaet-ui-control-background);
     border: 1px solid var(--tumaet-ui-control-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 :host-context(.form-page) .category-field:focus-within {

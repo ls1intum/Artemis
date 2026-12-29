@@ -241,7 +241,7 @@
 
 :host .dismiss-all button {
     pointer-events: all;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     width: 100%;
 }

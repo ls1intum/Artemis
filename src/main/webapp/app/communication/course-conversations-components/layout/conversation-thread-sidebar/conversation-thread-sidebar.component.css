@@ -42,7 +42,7 @@
     min-width: 0;
     min-height: 0;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background-color: var(--tumaet-ui-content-background);
 }
 
@@ -53,8 +53,8 @@
     align-items: center;
     padding: 10px 15px;
     border-bottom: 1px solid var(--tumaet-ui-border-color);
-    border-top-left-radius: var(--radius);
-    border-top-right-radius: var(--radius);
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
     background-color: color-mix(in srgb, var(--tumaet-ui-text-color) 3%, transparent);
 }
 

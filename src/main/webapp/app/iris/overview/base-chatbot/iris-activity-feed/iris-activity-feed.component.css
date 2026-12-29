@@ -61,7 +61,7 @@
     margin: 0.4rem 0 0;
     padding: 0;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     list-style: none;
 }
 

@@ -80,7 +80,7 @@
                 } @else {
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
                         @for (draft of lectureDrafts(); track draft.id) {
-                            <div class="flex min-w-0 items-center gap-1 rounded border border-(--border-color) px-3 py-2" data-testid="lecture-series-draft">
+                            <div class="flex min-w-0 items-center gap-1 rounded-lg border border-(--border-color) px-3 py-2" data-testid="lecture-series-draft">
                                 <div class="min-w-0 flex-1">
                                     <div class="truncate font-medium">{{ draft.title }}</div>
                                     <div class="truncate text-muted-color">

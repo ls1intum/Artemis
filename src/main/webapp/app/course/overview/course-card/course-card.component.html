@@ -1,4 +1,4 @@
-<div class="course-card relative flex min-w-0 grow flex-col rounded">
+<div class="course-card relative flex min-w-0 grow flex-col rounded-lg">
     <jhi-course-card-header
         [courseId]="course().id!"
         [courseTitle]="course().title!"
@@ -7,7 +7,7 @@
         [archiveMode]="false"
         [courseNotificationCount]="courseNotificationCount()"
     />
-    <div class="course-card-body flex-auto rounded-b p-4">
+    <div class="course-card-body flex-auto rounded-b-lg p-4">
         <a class="cover-link" [routerLink]="['/courses', course().id!]"></a>
         <div class="flex flex-col justify-between gap-1">
             <div class="information-box-wrapper ms-1">

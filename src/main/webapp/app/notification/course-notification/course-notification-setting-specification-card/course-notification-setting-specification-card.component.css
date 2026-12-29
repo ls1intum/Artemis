@@ -6,7 +6,7 @@
     border: 1px solid var(--tumaet-ui-border-color);
     padding: 2em;
     height: 100%;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .course-notification-setting-specification-card-options {

@@ -22,7 +22,7 @@
                     @let unitName = lectureUnitService.getLectureUnitName(lectureUnit) || '';
                     @let isEditing = editingUnitId() !== undefined && lectureUnit.id === editingUnitId();
                     <li
-                        class="lecture-unit-row rounded"
+                        class="lecture-unit-row rounded-lg"
                         [class.lecture-unit-row-editing]="isEditing"
                         [class.opacity-60]="editingUnitId() !== undefined && !isEditing"
                         cdkDrag

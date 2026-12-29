@@ -9,7 +9,7 @@ import Callout from '../../../src/components/Callout/Callout';
 import { CalloutVariant } from '../../../src/components/Callout/Callout.types';
 import ThemeColor from '../../../src/components/ThemeColor/ThemeColor';
 
-Artemis has one set of colors, three text sizes, one size of buttons and one corner radius. They are the same on every page, for students and for
+Artemis has one set of colors, three text sizes, one size of buttons and two corner radii. They are the same on every page, for students and for
 instructors. Each of them is defined in one place, and CI fails when a pull request uses another one.
 
 ## The rules
@@ -19,7 +19,7 @@ instructors. Each of them is defined in one place, and CI fails when a pull requ
 | **Colors** | A [central color](#colors): a class such as `text-muted-color` or `bg-(--primary-bg)`, or a variable such as `var(--danger)` | A value (`#3779b4`, `rgb(…)`), the name of a color (`white`, `red`), the colors of Tailwind (`text-red-500`, `bg-white`), and a class or a variable that does not exist (`bg-muted`, `var(--brand)`) |
 | **Text sizes** | Nothing for text and headings, because they already have [their size](#text-sizes). Otherwise `text-lg`, `text-sm` or `text-xs`, or `var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
 | **Buttons** | `<button tumAetUiButton>` or `<a tumAetUiButton>` with a `severity` and, for less emphasis, a `variant` | A height, a vertical padding or a text size on [a button](#buttons) (`h-10`, `py-2`, `text-xs`), and a `<button>` or a filled link that is not from TUM AET UI |
-| **Corners** | `rounded`, or `var(--radius)` in a stylesheet. It is [4px](#corners) | `rounded-lg`, `rounded-[8px]`, `border-radius: 8px`, a variable with another radius |
+| **Corners** | `rounded` (4px) for the frame of a page, `rounded-lg` (8px) [for what is inside](#corners) | `rounded-md`, `rounded-xl`, `rounded-[8px]`, `border-radius: 8px`, a variable with another radius |
 
 The rules apply to templates, stylesheets and TypeScript, and to code that an AI agent writes. An [exception](#exceptions) needs a reason
 that a reviewer can read.
@@ -48,7 +48,7 @@ that a reviewer can read.
 | `size="small"`, `h-7` or `py-1` on a button | Nothing. `variant="text"` or `variant="outlined"` gives it less emphasis |
 | `h-10` or `text-lg` on an important button | Nothing. `severity="primary"` gives it more emphasis |
 | `<a class="rounded bg-primary px-4 py-2 text-white">` | `<a tumAetUiButton severity="primary">` |
-| `rounded-lg`, `rounded-md`, `border-radius: 8px` | `rounded`, `border-radius: var(--radius)` |
+| `rounded-md`, `rounded-xl`, `border-radius: 8px` | `rounded-lg`, `border-radius: var(--radius-lg)`, or `rounded`, `border-radius: var(--radius)` for the frame of a page |
 
 ## Colors
 
@@ -159,19 +159,27 @@ action gets.
 
 ## Corners
 
-Every corner has a radius of 4px: sidebars, title bars, footers, panels, cards, dialogs, menus, messages, buttons and inputs. `--radius` in
-`tailwind.css` defines it, and TUM AET UI and the modeling editor follow it.
+The large areas that divide a page have a radius of 4px, the elements inside them one of 8px. `--radius` and `--radius-lg` in `tailwind.css`
+define them, and TUM AET UI and the modeling editor follow them.
+
+| Radius | Elements |
+| --- | --- |
+| 4px | Sidebars and their entries, title bars, footers, content panels, sections of a form, and elements too small for 8px: checkboxes, small labels, key hints |
+| 8px | Cards, boxes, dialogs, menus, messages, buttons, inputs and search fields |
 
 | Shape | Template | Stylesheet |
 | --- | --- | --- |
-| Usual corners | `rounded` | `var(--radius)` |
-| Corners on one side only | `rounded-t`, `rounded-s` | `var(--radius) var(--radius) 0 0` |
+| Corners of the frame of a page | `rounded` | `var(--radius)` |
+| Corners of a card, a box, a button or an input | `rounded-lg` | `var(--radius-lg)` |
+| Corners on one side only | `rounded-t`, `rounded-t-lg` | `var(--radius) var(--radius) 0 0` |
 | Square corners, where two elements touch | `rounded-none` | `0` |
 | Circle: a profile picture, a dot, the number of a step | `rounded-full` | `50%` |
 | Pill: a counter, a small label, a progress bar | `rounded-full` | `9999px` |
-| An area that fits into the border of an element | | `calc(var(--radius) - 1px)` |
+| An area that fits into the border of an element | | `calc(var(--radius-lg) - 1px)` |
 
-- **The other radii of Tailwind do not exist.** `tailwind.css` removes them, so `rounded-lg` has no effect.
+- **The other radii of Tailwind do not exist.** `tailwind.css` removes them, so `rounded-md` has no effect.
+- **The checks know the frame of a page by its classes,** such as `shell-title-bar`, `page-top-bar`, `sidebar` and `scrollable-content`, and reject 8px
+  there. They also reject 4px for a button or an input. For other elements the reviewer decides.
 - **A circle or a pill is for a small element of one line.** The checks cannot see how large an element is, so they accept both everywhere. Do
   not use them for a panel or a card.
 

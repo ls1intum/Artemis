@@ -116,12 +116,12 @@
                     }
                     @case (DetailType.Image) {
                         <dd id="detail-value-{{ detail.title }}">
-                            <img [alt]="detail.data.altText" class="details-image rounded" [ngSrc]="addPublicFilePrefix(detail.data.imageUrl)!" width="48" height="48" />
+                            <img [alt]="detail.data.altText" class="details-image rounded-lg" [ngSrc]="addPublicFilePrefix(detail.data.imageUrl)!" width="48" height="48" />
                         </dd>
                     }
                     @case (DetailType.DefaultProfilePicture) {
                         <dd id="detail-value-{{ detail.title }}">
-                            <strong class="details-default-profile-picture rounded" [style.background-color]="detail.data.color">{{ detail.data.initials }}</strong>
+                            <strong class="details-default-profile-picture rounded-lg" [style.background-color]="detail.data.color">{{ detail.data.initials }}</strong>
                         </dd>
                     }
                     @default {

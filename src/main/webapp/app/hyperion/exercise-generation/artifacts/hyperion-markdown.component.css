@@ -135,7 +135,7 @@
     max-width: 100%;
     overflow-x: auto;
     padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--raised-bg);
     color: var(--body-color);
     font-family: monospace;
@@ -186,7 +186,7 @@
 .hyperion-markdown-body video {
     max-width: 100%;
     height: auto;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 /* In forced-colors the code surface disappears into the canvas, so the block needs a real boundary to stay a block. */

@@ -18,7 +18,7 @@
     width: inherit;
     min-width: 370px;
     border: 2px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background-color: var(--tumaet-ui-content-background);
 }
 
@@ -28,7 +28,7 @@
     align-items: center;
     cursor: pointer;
     padding: 10px 15px;
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background-color: transparent;
     border-bottom: 2px solid var(--tumaet-ui-border-color);
 }

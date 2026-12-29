@@ -12,7 +12,7 @@
     box-sizing: border-box;
     min-width: 0;
     border: 1px solid var(--tumaet-ui-control-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background-color: var(--tumaet-ui-control-background);
     color: var(--tumaet-ui-text-color);
 
@@ -76,7 +76,7 @@
     padding: 0;
     list-style: none;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     overflow: hidden;
 }
 
@@ -120,7 +120,7 @@
 
 .search-block.active {
     box-shadow: var(--tumaet-ui-shadow-lg);
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border: 1px solid var(--tumaet-ui-border-color);
 }
 

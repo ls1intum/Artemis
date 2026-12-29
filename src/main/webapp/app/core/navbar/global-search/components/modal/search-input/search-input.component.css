@@ -170,7 +170,7 @@
     flex-shrink: 0;
     padding: 0.3rem 0.6rem;
     border: 1px dashed var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--text-body-secondary);
     font-size: var(--text-sm);

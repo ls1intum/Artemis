@@ -172,7 +172,7 @@ interface ExploreArea {
                 gap: 0 12px;
                 padding: 12px;
                 text-align: start;
-                border-radius: var(--radius);
+                border-radius: var(--radius-lg);
             }
 
             .explore-grid--compact .explore-icon-wrapper {
@@ -181,7 +181,7 @@ interface ExploreArea {
                 height: var(--control-height);
                 margin: 0;
                 font-size: var(--text-sm);
-                border-radius: var(--radius);
+                border-radius: var(--radius-lg);
             }
 
             .explore-grid--compact .explore-card h5 {

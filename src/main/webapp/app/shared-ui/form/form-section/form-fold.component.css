@@ -12,7 +12,7 @@
     --tumaet-ui-accordion-icon-size: 12px;
 
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--raised-bg);
     color: var(--body-color);
     font-size: var(--text-sm);

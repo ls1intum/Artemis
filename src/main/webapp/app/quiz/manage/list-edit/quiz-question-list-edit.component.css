@@ -3,7 +3,7 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     overflow: hidden;
     margin-bottom: 1rem;
     background: var(--body-bg);
@@ -206,7 +206,7 @@
 
 /* In the form of a quiz the cards follow the rules for all forms in `layout.css`. The re-evaluation, which shows the same cards, is no such form. */
 .form-page .edit-quiz .question {
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .form-page .edit-quiz .question-type-badge {

@@ -1,14 +1,14 @@
 .competency-node {
     white-space: nowrap;
     background-color: var(--body-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 10px 12px;
 }
 
 .competency-node .progress-container {
     color: var(--text-on-dark);
     padding: 2px 8px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 .competency-node .green-competency {

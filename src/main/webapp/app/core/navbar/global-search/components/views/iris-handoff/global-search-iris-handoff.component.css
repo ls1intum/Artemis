@@ -10,7 +10,7 @@
     gap: 0.5rem;
     padding: 0.3rem 0.5rem 0.3rem 0.75rem;
     border-top: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
-    border-radius: 0 0 var(--radius) var(--radius);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     color: var(--body-color);
     font-size: var(--text-xs);
 }
@@ -45,7 +45,7 @@
     margin-left: auto;
     padding: 0.15rem 0.25rem;
     border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--iris-handoff-accent);
     font-family: inherit;

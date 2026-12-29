@@ -100,7 +100,7 @@
 .score-summary {
     text-align: center;
     padding: 1.5rem 1rem;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 
     /* Match the transparent received-message surface, as on develop. */
     background: transparent;

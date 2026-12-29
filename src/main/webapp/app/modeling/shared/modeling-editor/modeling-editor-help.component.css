@@ -35,7 +35,7 @@
     overflow: clip;
     grid-template-columns: minmax(20rem, 1.5fr) minmax(15rem, 1fr);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
 }
 
@@ -95,7 +95,7 @@
 .modeling-editor-help__shortcut-groups > section {
     padding: 1rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
 }
 

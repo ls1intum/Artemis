@@ -19,7 +19,7 @@
 
 .option-card {
     background: var(--raised-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 20px;
     cursor: pointer;
     transition:
@@ -87,7 +87,7 @@
     justify-content: center;
     padding: 16px;
     background: var(--module-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     min-height: 120px;
     align-items: center;
 }

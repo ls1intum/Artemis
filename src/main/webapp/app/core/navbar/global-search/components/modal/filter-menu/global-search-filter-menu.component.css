@@ -71,7 +71,7 @@
     margin: -0.25rem -0.45rem;
     padding: 0.25rem 0.45rem;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: transparent;
     font: inherit;
     letter-spacing: inherit;
@@ -145,7 +145,7 @@
     align-items: center;
     justify-content: center;
     background-color: var(--raised-bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
 }
 
 /* The row has the colour of the tile then. */
