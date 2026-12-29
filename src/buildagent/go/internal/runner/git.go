@@ -209,8 +209,10 @@ func (messages *gitMessages) String() string {
 }
 
 // clone stops when Git reports no progress for the given time. A large
-// repository may take longer than that as long as it moves on. The timeout of
-// the job still limits it.
+// repository may take longer than that as long as it moves on. Two other limits
+// remain: the timeout of the job, and checkStale in the package agent. The latter
+// interrupts a build that has no container about 150 seconds after its start, also
+// if the clone still moves on.
 func clone(parent context.Context, stall time.Duration, directory string, environment []string, uri, destination string) error {
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
