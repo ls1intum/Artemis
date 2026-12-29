@@ -42,7 +42,8 @@ import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { SandboxConfirmDialogComponent, SandboxTranslatable } from 'app/sandbox/manage/policy-editor/sandbox-confirm-dialog.component';
-import { LoadedPolicies, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
+import { isEqual } from 'lodash-es';
+import { LoadedPolicies, PolicyFile, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import {
     EditorPolicy,
     PolicyChangeSummary,
@@ -1037,7 +1038,18 @@ export class SandboxPolicyEditorComponent {
 
     /** Shows the policies after a switch of library scanning, which changed only their language configuration, so the unsaved changes apply as before. */
     private showSwitched(loaded: LoadedPolicies, on: boolean): void {
+        // Without unsaved changes, the policies of the commit are simply shown.
+        if (!this.totalChanges()) {
+            this.apply(loaded);
+            return;
+        }
         const files = new Map((loaded.policies ?? []).map((file) => [file.policyPath, file]));
+        // The commit may also contain a change of another instructor, which the unsaved changes would overwrite if they took it as their base; they keep
+        // their base then, so that their save reports the conflict.
+        if (!this.onlySwitched(files, on)) {
+            this.outdated.set(true);
+            return;
+        }
         const switched = (policy: EditorPolicy) =>
             cloneWith(policy, {
                 file: policy.file && (files.get(policy.file.policyPath) ?? policy.file),
@@ -1047,6 +1059,23 @@ export class SandboxPolicyEditorComponent {
         this.showLoaded(loaded);
         this.policies.update((policies) => policies.map(switched));
         this.deletedPolicies.update((policies) => policies.map(switched));
+    }
+
+    /** @returns whether the committed policies differ from those the unsaved changes are based on only by the switch of library scanning */
+    private onlySwitched(files: Map<string, PolicyFile>, on: boolean): boolean {
+        const committed = [...this.policies(), ...this.deletedPolicies()].filter((policy) => policy.file);
+        return (
+            committed.length === files.size &&
+            committed.every((policy) => {
+                const file = files.get(policy.file!.policyPath);
+                if (!file) {
+                    return false;
+                }
+                // Every field counts, also those the summary of changes leaves out, e.g. the timeouts.
+                const expected = policy.base ?? policy.file!.document;
+                return isEqual(file.document, expected && withScanning(expected, on)) && isEqual(file.assignedTests ?? [], policy.baseTests);
+            })
+        );
     }
 
     /** Renders the YAML of the selected policy with the unsaved changes; a policy without changes is shown as committed. */
