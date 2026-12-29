@@ -396,8 +396,9 @@ navigation and compact-screen behavior.
 ### Edit a Quiz After It Has Ended
 
 A mistake in a question often shows only once students have answered it. After the quiz has ended, select **Edit** as
-for any other exercise, correct the quiz and save. Artemis then re-evaluates the quiz: it calculates the results of
-all students again. Editing replaces the former re-evaluation action. Only instructors can edit a quiz that has ended.
+for any other exercise, correct the quiz and save. If a correction affects the results, Artemis re-evaluates the quiz: it
+calculates the results of all students again. Editing replaces the former re-evaluation action. Only instructors can edit
+a quiz that has ended.
 
 <Image src={editEndedQuiz} alt="Edit page of an ended quiz with a note about the changes that are no longer possible, the title and the categories" size={ImageSize.large} caption="Editing a quiz that has ended" />
 
@@ -407,7 +408,8 @@ all students again. Editing replaces the former re-evaluation action. Only instr
 | **Set question invalid** | Every student who took the quiz gets the full points for the question. |
 | **Set answer invalid** on a multiple-choice option | The option counts as answered correctly for every student, whether they selected it or not. |
 | Delete a question | The question and its points are removed from the quiz and from all results. Students who answered it correctly can end up with a lower score. |
-| Change only the **Categories** of a course quiz | None. Artemis saves them without a re-evaluation. |
+| Change titles, texts or explanations | None. |
+| Change the **Categories** of a course quiz | None. If nothing else changed, Artemis saves them without asking for confirmation. |
 
 You can no longer add questions or change the dates, the duration or the points of a question.
 

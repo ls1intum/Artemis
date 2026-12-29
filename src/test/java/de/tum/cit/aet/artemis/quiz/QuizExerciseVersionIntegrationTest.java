@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizAction;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.ScoringType;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseCategoriesDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDatesDTO;
 
 /**
@@ -162,22 +161,6 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
         assertThat(originalVersion.getId()).isNotEqualTo(newVersion.getId());
         assertThat(originalVersion.getExerciseSnapshot()).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class)
                 .isNotEqualTo(newVersion.getExerciseSnapshot());
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateCategoriesAfterEnd_createsExerciseVersion() throws Exception {
-        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
-                QuizMode.SYNCHRONIZED);
-        exerciseVersionService.createExerciseVersion(quizExercise);
-        ExerciseVersion originalVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(quizExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ);
-        Set<String> categories = Set.of("{\"category\":\"Week 2\",\"color\":\"#6ae8ac\"}");
-
-        request.put("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/categories", new QuizExerciseCategoriesDTO(categories), OK);
-
-        ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(quizExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ);
-        assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
-        assertThat(newVersion.getExerciseSnapshot().categories()).isEqualTo(categories);
     }
 
     @Test

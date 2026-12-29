@@ -669,8 +669,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     public QuizExercise reEvaluate(QuizExerciseReEvaluateDTO quizExerciseDTO, QuizExercise originalQuizExercise, @NonNull List<MultipartFile> files) throws IOException {
         Map<FilePathType, Set<String>> oldPaths = getAllPathsFromDragAndDropQuestionsOfExercise(originalQuizExercise);
-        boolean questionsChanged = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
-        questionsChanged = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || questionsChanged;
+        boolean recalculationNecessary = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
+        recalculationNecessary = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || recalculationNecessary;
         validateQuizExerciseFiles(originalQuizExercise, files, oldPaths);
         Map<FilePathType, Set<String>> filesToRemove = new HashMap<>(oldPaths);
 
@@ -678,10 +678,13 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         originalQuizExercise.setMaxPoints(originalQuizExercise.getOverallQuizPoints());
         originalQuizExercise.setParentOfChildren();
-        updateResultsOnQuizChanges(originalQuizExercise);
+        // Changed categories, titles or texts keep all results, so the submissions do not have to be loaded and saved.
+        if (recalculationNecessary) {
+            updateResultsOnQuizChanges(originalQuizExercise);
+        }
         QuizExercise savedQuizExercise = save(originalQuizExercise);
 
-        if (questionsChanged) {
+        if (recalculationNecessary) {
             quizStatisticsService.notifyStatisticsChanged(savedQuizExercise.getId());
         }
         return quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(savedQuizExercise.getId());
@@ -1467,28 +1470,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         quizExercise.setQuizQuestions(quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(quizExercise.getId())));
         return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise))
                 : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
-    }
-
-    /**
-     * Replaces the categories of a course quiz that has ended. Editing the rest of the quiz stays locked after its end, but the
-     * categories only organize the exercise list and do not affect any submission or result, so they remain editable.
-     * The quiz is loaded without its questions, so saving it neither touches the questions nor recalculates any result.
-     *
-     * @param quizExerciseId the id of the quiz exercise
-     * @param categories     the new categories, each serialized as a JSON document; an empty set removes all categories
-     * @return the quiz exercise, loaded without its categories
-     * @throws BadRequestAlertException if the quiz belongs to an exam or has not ended yet
-     */
-    public QuizExercise updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
-        QuizExercise quizExercise = quizExerciseRepository.findByIdElseThrow(quizExerciseId);
-        if (quizExercise.isExamExercise()) {
-            throw new BadRequestAlertException("Exam quiz exercises have no categories", ENTITY_NAME, "notAllowedInExam");
-        }
-        if (!quizExercise.isQuizEnded()) {
-            throw new BadRequestAlertException("Before the quiz has ended, change the categories by editing the quiz", ENTITY_NAME, "quizNotEnded");
-        }
-        quizExerciseRepository.replaceCategories(quizExerciseId, categories);
-        return quizExercise;
     }
 
     /**

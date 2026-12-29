@@ -37,6 +37,8 @@ import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-ev
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
+import { toQuizExerciseReEvaluate } from 'app/quiz/shared/util/quiz-exercise-reevaluate-request.util';
+import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -75,6 +77,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 })
 export class QuizReEvaluateComponent extends QuizExerciseValidationDirective implements OnInit, OnDestroy {
     private quizExerciseService = inject(QuizExerciseService);
+    private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
     private route = inject(ActivatedRoute);
     private quizExercisePopupService = inject(QuizExercisePopupService);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -194,7 +197,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
 
     /**
      * Whether the categories of a course quiz are the only change. They do not affect any result, so they are saved
-     * without a re-evaluation, which would recalculate and store the results of all students.
+     * without the confirmation that other changes need.
      */
     onlyCategoriesChanged(): boolean {
         if (!this.isCourseQuiz() || !this.categoriesChanged()) {
@@ -206,12 +209,12 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     }
 
     /**
-     * Saves only the categories, through the endpoint that changes nothing else of the quiz.
+     * Saves the quiz without a confirmation. The server keeps all results, because nothing that affects them has changed.
      */
     private saveCategories(): void {
         this.isSaving.set(true);
         const sentQuizExercise = deepClone(this.quizExercise());
-        this.quizExerciseService.updateCategoriesAfterEnd(sentQuizExercise.id!, sentQuizExercise.categories ?? []).subscribe({
+        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(sentQuizExercise.id!, toQuizExerciseReEvaluate(sentQuizExercise, true)).subscribe({
             next: () => {
                 this.isSaving.set(false);
                 this.savedEntity = sentQuizExercise;

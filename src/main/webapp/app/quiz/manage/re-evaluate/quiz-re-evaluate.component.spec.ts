@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject, asyncScheduler, of } from 'rxjs';
 import { observeOn } from 'rxjs/operators';
@@ -6,6 +6,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
+import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -398,9 +399,11 @@ describe('QuizExercise Re-evaluate Component', () => {
             vi.advanceTimersByTime(0);
         };
 
-        it('saves only changed categories through the categories endpoint, without a re-evaluation', () => {
+        const spyOnSave = () => vi.spyOn(TestBed.inject(QuizExerciseEvaluationApi), 'reEvaluateQuizExercise') as unknown as Mock;
+
+        it('saves only changed categories without a confirmation', () => {
             initWithCategories();
-            const updateCategories = vi.spyOn(quizService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
+            const save = spyOnSave().mockReturnValue(of(undefined));
             const open = vi.spyOn(comp.popupService, 'open');
             const newCategories = [new ExerciseCategory('hard', '#ff0000')];
 
@@ -408,7 +411,7 @@ describe('QuizExercise Re-evaluate Component', () => {
             expect(comp.onlyCategoriesChanged()).toBe(true);
             comp.save();
 
-            expect(updateCategories).toHaveBeenCalledExactlyOnceWith(456, newCategories);
+            expect(save).toHaveBeenCalledExactlyOnceWith(456, expect.objectContaining({ title: 'Quiz with categories', categories: [JSON.stringify(newCategories[0])] }));
             expect(open).not.toHaveBeenCalled();
             expect(comp.pendingChanges()).toBe(false);
             expect(comp.isSaving()).toBe(false);
@@ -425,7 +428,7 @@ describe('QuizExercise Re-evaluate Component', () => {
 
         it('warns before leaving with unsaved categories until they are saved', () => {
             initWithCategories();
-            vi.spyOn(quizService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
+            spyOnSave().mockReturnValue(of(undefined));
             const reload = () => {
                 const event = new Event('beforeunload', { cancelable: true });
                 window.dispatchEvent(event);
@@ -444,7 +447,7 @@ describe('QuizExercise Re-evaluate Component', () => {
 
         it('sends changed categories with a re-evaluation when other parts changed as well', async () => {
             initWithCategories();
-            const updateCategories = vi.spyOn(quizService, 'updateCategoriesAfterEnd');
+            const save = spyOnSave();
             const open = vi.spyOn(comp.popupService, 'open').mockResolvedValue(undefined);
 
             comp.updateCategories([new ExerciseCategory('hard', '#ff0000')]);
@@ -453,7 +456,7 @@ describe('QuizExercise Re-evaluate Component', () => {
             comp.save();
             await Promise.resolve();
 
-            expect(updateCategories).not.toHaveBeenCalled();
+            expect(save).not.toHaveBeenCalled();
             expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map(), true);
         });
     });
