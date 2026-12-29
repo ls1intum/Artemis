@@ -2,6 +2,10 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -52,6 +56,9 @@ public class BuildAgentInformationService {
     private volatile String buildRunnerVersion;
 
     private volatile boolean buildRunnerAvailable;
+
+    /** The operating system of this build agent. Read once, because it cannot change while the agent runs. */
+    private final String operatingSystem = readOperatingSystem(Path.of("/etc/os-release"));
 
     private final BuildJobRunner buildJobRunner;
 
@@ -264,7 +271,25 @@ public class BuildAgentInformationService {
         var timedOutBuilds = getTimedOutBuilds(agent, recentBuildJob);
 
         return new BuildAgentDetailsDTO(averageBuildDuration, successfulBuilds, failedBuilds, cancelledBuilds, timedOutBuilds, totalsBuilds, lastBuildDate, startDate, gitRevision,
-                consecutiveFailures, dockerVersion, buildJobRunner.type().displayName(), buildRunnerVersion);
+                consecutiveFailures, dockerVersion, buildJobRunner.type().displayName(), buildRunnerVersion, operatingSystem);
+    }
+
+    /**
+     * Determines the operating system together with its kernel version, for example {@code Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)}.
+     *
+     * @param osReleaseFile the os-release file that contains the name of the Linux distribution
+     * @return the name of the distribution and the kernel, or only the latter if there is no readable distribution name (e.g. on macOS)
+     */
+    static String readOperatingSystem(Path osReleaseFile) {
+        String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
+        try (var lines = Files.lines(osReleaseFile)) {
+            return lines.filter(line -> line.startsWith("PRETTY_NAME=")).map(line -> line.substring("PRETTY_NAME=".length()).replace("\"", "").strip())
+                    .filter(name -> !name.isEmpty()).findFirst().map(name -> name + " (" + kernel + ")").orElse(kernel);
+        }
+        catch (IOException | UncheckedIOException e) {
+            log.debug("Could not read the operating system name from {}: {}", osReleaseFile, e.getMessage());
+            return kernel;
+        }
     }
 
     private ZonedDateTime getLastBuildDate(BuildAgentInformation agent, BuildJobQueueItem recentBuildJob) {

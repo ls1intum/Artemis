@@ -3,9 +3,7 @@ import { subscribeToFinishedBuildJobSearch, subscribeToFinishedBuildJobs } from 
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { BuildAgentAddressInfo, BuildAgentInformation } from 'app/localci/shared/entities/build-agent-information.model';
 import { Subject, Subscription } from 'rxjs';
-import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
 import { faPause } from '@fortawesome/free-solid-svg-icons/faPause';
-import { faPauseCircle } from '@fortawesome/free-solid-svg-icons/faPauseCircle';
 import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -14,10 +12,12 @@ import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { BuildJobStatisticsComponent } from 'app/localci/build-job-statistics/build-job-statistics.component';
 import { BuildJob, BuildJobStatistics, FinishedBuildJob } from 'app/localci/shared/entities/build-job.model';
 import { ITEMS_PER_PAGE } from 'app/foundation/constants/pagination.constants';
@@ -47,6 +47,7 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
     templateUrl: './build-agent-details.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
         FinishedBuildsToolbarComponent,
         FontAwesomeModule,
@@ -56,6 +57,7 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
         TumAetUiMessageComponent,
         TranslateDirective,
         ArtemisDatePipe,
+        ArtemisTranslatePipe,
         BuildJobStatisticsComponent,
         SliceNavigatorComponent,
         AdminTitleBarTitleDirective,
@@ -134,8 +136,6 @@ export class BuildAgentDetailsComponent implements OnInit, OnDestroy {
     hasMore = signal(true);
 
     // Font Awesome icons for the UI
-    readonly faCircleCheck = faCircleCheck;
-    readonly faPauseCircle = faPauseCircle;
     readonly faPause = faPause;
     readonly faPlay = faPlay;
 
