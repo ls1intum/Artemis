@@ -27,6 +27,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -2929,6 +2930,38 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
 
         assertThat(resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId())).hasSize(1).extracting(Result::getScore).doesNotContain(42D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateLetterCase_usesNewSettingForResults() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        // The answers of the student now differ from the solutions only in the letter case.
+        shortAnswerQuestion(quizExercise).getSolutions().forEach(solution -> solution.setText(solution.getText().toUpperCase(Locale.ROOT)));
+
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, true)).isLessThan(100D);
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, false)).isEqualTo(100D);
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, true)).isLessThan(100D);
+    }
+
+    private double scoreAfterReEvaluatingLetterCase(QuizExercise quizExercise, boolean matchLetterCase) throws Exception {
+        shortAnswerQuestion(quizExercise).setMatchLetterCase(matchLetterCase);
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+        return resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst().getScore();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateWithTooLongCategory_keepsAnswersAndResults() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        quizExercise.setQuizQuestions(new ArrayList<>(quizExercise.getQuizQuestions().subList(1, 3)));
+        quizExercise.setCategories(Set.of("a".repeat(256)));
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), BAD_REQUEST);
+
+        Result result = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst();
+        assertThat(result.getScore()).isEqualTo(42D);
+        assertThat(quizSubmissionTestRepository.findWithEagerSubmittedAnswersById(result.getSubmission().getId()).getSubmittedAnswers()).hasSize(3);
     }
 
     @Test

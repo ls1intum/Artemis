@@ -656,7 +656,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions.
+     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions. The other answers refer to the changed questions
+     * afterwards.
      *
      * @param quizSubmission the submission with its submitted answers
      * @param quizExercise   the changed quiz exercise
@@ -666,6 +667,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             answer.checkAndDeleteReferences(quizExercise);
             return answer.getQuizQuestion() == null;
         });
+        // The answers refer to the stored questions, but e.g. the letter case setting has to be read from the changed ones, which are saved later.
+        quizSubmission.getSubmittedAnswers().forEach(answer -> answer.setQuizQuestion(quizExercise.findQuestionById(answer.getQuizQuestion().getId())));
     }
 
     /**

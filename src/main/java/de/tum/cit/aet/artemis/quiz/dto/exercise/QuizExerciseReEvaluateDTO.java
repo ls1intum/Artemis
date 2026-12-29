@@ -26,13 +26,14 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
  * @param includedInOverallScore how the exercise counts towards the overall score
  * @param randomizeQuestionOrder whether the question order is randomized
  * @param quizQuestions          the questions with their corrections
- * @param categories             the new categories of a course quiz, each serialized as a JSON document. Ignored for exam quizzes.
+ * @param categories             the new categories of a course quiz, each serialized as a JSON document. Ignored for exam quizzes. The length is checked here,
+ *                                   because the results are saved before the database would refuse a category that is too long.
  */
 @Schema(requiredProperties = { "type" })
 @SchemaProperty(name = "type", schema = @Schema(type = "string", allowableValues = { "re-evaluate" }, defaultValue = "re-evaluate"))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record QuizExerciseReEvaluateDTO(@Nullable @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*") String title, @Nullable IncludedInOverallScore includedInOverallScore,
-        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions, @Nullable Set<String> categories)
+        @Nullable Boolean randomizeQuestionOrder, @Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions, @Nullable Set<@Size(max = 255) String> categories)
         implements QuizExerciseEditDTO {
 
     public static QuizExerciseReEvaluateDTO of(QuizExercise quizExercise) {
