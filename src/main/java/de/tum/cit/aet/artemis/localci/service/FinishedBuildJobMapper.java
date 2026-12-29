@@ -29,7 +29,7 @@ public final class FinishedBuildJobMapper {
      * @return the converted DTO
      */
     private static ResultDTO result(Result result) {
-        SubmissionDTO submissionDTO = result.getSubmission() == null ? null : SubmissionMapper.of(result.getSubmission(), false, null, null);
+        SubmissionDTO submissionDTO = SubmissionMapper.of(result.getSubmission(), false, null, null);
 
         return new ResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(),
                 ParticipationMapper.of(result.getSubmission().getParticipation()), submissionDTO, result.getAssessmentType(), result.getTestCaseCount(),

@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 
@@ -20,7 +20,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisStruggleInterventionStatusUpdateDTO(@Nullable String result, @Nullable String action, @Nullable Double confidence, @Nullable String rationale,
-        @Nullable PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, @NonNull List<LLMRequest> tokens, @JsonProperty("anchor_file") @Nullable String anchorFile,
+        @Nullable PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, @NonNull List<LLMRequestDTO> tokens, @JsonProperty("anchor_file") @Nullable String anchorFile,
         @JsonProperty("anchor_line") @Nullable Integer anchorLine, @JsonProperty("inline_hint") @Nullable String inlineHint, @Nullable Boolean resolved,
         @JsonProperty("closing_sentence") @Nullable String closingSentence, @JsonProperty("episode_label") @Nullable String episodeLabel) {
 
