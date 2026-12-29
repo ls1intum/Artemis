@@ -149,6 +149,7 @@
                 // application-core.yml switches Metis off after application-artemis.yml switched it on, so only a system property enables it here
                 "-Dartemis.metis.enabled=true",
                 "-Dartemis.metis.local-llm-preset=docs",
+                "-Dartemis.sandbox.enabled=true",
                 "-Dartemis.weaviate.enabled=true",
                 "-Dartemis.openapi-docs-generation=true",
                 "-Denums-as-ref=true",
