@@ -13253,7 +13253,7 @@ components:
           minItems: 1
         categories:
           type: array
-          items: {type: string}
+          items: {type: string, maxLength: 255, minLength: 0}
           uniqueItems: true
     QuizQuestionReEvaluate:
       discriminator:
