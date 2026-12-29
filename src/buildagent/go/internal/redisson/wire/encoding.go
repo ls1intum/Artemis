@@ -201,9 +201,9 @@ func (encoder *kryoEncoder) writeObject(item any) {
 
 // writeField writes a component of a record. Its class is known from the record. A pointer
 // or a struct starts with a byte that tells whether it is null (0) or not (1). A text needs
-// no such byte, because null is a length of its own (0x80). Numbers and booleans are never
-// null, and writeValue handles null for enums and lists. An exception is written with its
-// class, because the record only declares a Throwable.
+// no such byte, because null is a length of its own (0x80). A plain number or boolean is
+// never null, only a pointer to one can be. writeValue handles null for enums and lists. An
+// exception is written with its class, because the record only declares a Throwable.
 func (encoder *kryoEncoder) writeField(value reflect.Value) {
 	valueType := value.Type()
 	if valueType.Kind() == reflect.Pointer {

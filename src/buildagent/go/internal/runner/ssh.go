@@ -108,6 +108,8 @@ func (identity *sshIdentity) fingerprints(ctx context.Context, refresh bool) map
 //
 // Only keys observed from the configured SSH endpoint and matching a
 // published fingerprint are written to this job's private known_hosts file.
+// If no fingerprints are known, the mode required refuses the clone, and the
+// mode if-available accepts all scanned keys with a warning.
 func (identity *sshIdentity) verify(ctx context.Context, scan string) (string, error) {
 	for _, refresh := range []bool{false, true} {
 		keys := identity.fingerprints(ctx, refresh)

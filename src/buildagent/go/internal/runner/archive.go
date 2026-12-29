@@ -126,6 +126,9 @@ func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []re
 		// A pipe connects the goroutine that writes the archive with the request that
 		// reads it, so the archive is never in memory as a whole.
 		reader, writer := io.Pipe()
+		// Closing the reader ends the goroutine below, which waits until its data is read.
+		// This call is for a panic of the copy. The normal way closes it before the wait.
+		defer reader.Close()
 		done := make(chan error, 1)
 		go func() {
 			var err error

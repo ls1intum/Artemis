@@ -118,7 +118,9 @@ func New(settings config.Config, provider DistributedDataProvider, buildRunner R
 	}
 }
 
-// Ready tells the health endpoint whether the agent can take jobs.
+// Ready tells the health endpoint whether the agent is registered and Docker is available.
+// It is also false after a failed claim, until the next registration. A paused agent takes
+// no jobs, but it is ready.
 func (agent *Agent) Ready() bool { return agent.ready.Load() }
 
 // register publishes the status, the running jobs and the statistics, which the

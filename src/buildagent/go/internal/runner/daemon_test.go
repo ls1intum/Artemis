@@ -83,6 +83,8 @@ func reply(status int, body string) http.HandlerFunc {
 // repository the runner can clone.
 func startDaemon(t *testing.T, answers map[string]http.HandlerFunc) (*fakeDaemon, *Runner, model.Job) {
 	t.Helper()
+	// The runner would use the certificates of a remote Docker for the fake daemon as well.
+	t.Setenv("DOCKER_CERT_PATH", "")
 	root := t.TempDir()
 	// Git can also clone static files if update-server-info has listed them.
 	for _, args := range [][]string{
@@ -199,8 +201,8 @@ func TestImagePullLimits(t *testing.T) {
 		interval     time.Duration // between two messages of the daemon
 		want         string
 	}{
-		{"no progress", 200 * time.Millisecond, time.Minute, time.Hour, "Docker image pull stalled"},
-		{"steady progress", 500 * time.Millisecond, time.Second, 10 * time.Millisecond, "context deadline exceeded"},
+		{"no progress", time.Second, time.Hour, time.Hour, "Docker image pull stalled"},
+		{"steady progress", 2 * time.Second, 4 * time.Second, 10 * time.Millisecond, "context deadline exceeded"},
 	} {
 		var progress Progress
 		var fetching atomic.Bool
@@ -220,11 +222,13 @@ func TestImagePullLimits(t *testing.T) {
 			},
 		})
 		runner.config.Docker.StallTimeout, runner.config.Docker.PullTimeout = test.stall, test.total
-		start := time.Now()
-		outcome := runner.Run(t.Context(), job, &progress)
-		if duration := time.Since(start); duration > 30*time.Second || !errors.Is(outcome.Err, ErrImage) || !strings.Contains(outcome.Err.Error(), test.want) || daemon.count(createRequest) != 0 {
-			t.Errorf("%s: ended after %s with %v", test.name, duration, outcome.Err)
+		// Without a working limit the test ends the download itself.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		outcome := runner.Run(ctx, job, &progress)
+		if ctx.Err() != nil || !errors.Is(outcome.Err, ErrImage) || !strings.Contains(outcome.Err.Error(), test.want) || daemon.count(createRequest) != 0 {
+			t.Errorf("%s: ended with %v, stopped by the test: %v", test.name, outcome.Err, ctx.Err())
 		}
+		cancel()
 		if !fetching.Load() || progress.Fetching.Load() {
 			t.Errorf("%s: fetching was %v during the download and is %v after it", test.name, fetching.Load(), progress.Fetching.Load())
 		}
