@@ -67,6 +67,8 @@ public class SavedPostResource {
 
     public static final String ENTITY_NAME = "savedPost";
 
+    private static final String TYPE_DESCRIPTION = "Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.";
+
     private final SavedPostService savedPostService;
 
     private final PostRepository postRepository;
@@ -156,8 +158,7 @@ public class SavedPostResource {
     @PostMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> savePost(@PathVariable Long postId,
-            @Parameter(description = "Whether the ID belongs to a message or an answer", schema = @Schema(type = "string", allowableValues = { "post",
-                    "answer" })) @RequestParam(name = "type") String type) {
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("POST savePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -203,8 +204,7 @@ public class SavedPostResource {
     @DeleteMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteSavedPost(@PathVariable Long postId,
-            @Parameter(description = "Whether the ID belongs to a message or an answer", schema = @Schema(type = "string", allowableValues = { "post",
-                    "answer" })) @RequestParam(name = "type") String type) {
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("DELETE deletePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -236,8 +236,7 @@ public class SavedPostResource {
     @PutMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> putSavedPost(@PathVariable Long postId,
-            @Parameter(description = "Whether the ID belongs to a message or an answer", schema = @Schema(type = "string", allowableValues = { "post",
-                    "answer" })) @RequestParam(name = "type") String type,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type,
             @Parameter(schema = @Schema(type = "string", allowableValues = { "in_progress", "completed", "archived" })) @RequestParam(name = "status") String status) {
         PostingType postingType = PostingType.fromString(type);
         SavedPostStatus savedPostStatus = SavedPostStatus.fromString(status);

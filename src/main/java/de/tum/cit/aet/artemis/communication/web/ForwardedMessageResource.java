@@ -125,7 +125,7 @@ public class ForwardedMessageResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<ForwardedMessagesGroupDTO>> getForwardedMessages(
             @Parameter(description = "IDs of the messages or answers, separated by commas", array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) @RequestParam Set<Long> postingIds,
-            @Parameter(description = "Whether the IDs belong to messages or answers", schema = @Schema(implementation = PostingType.class)) @RequestParam String type) {
+            @Parameter(description = "Whether the IDs belong to messages or answers. The saved messages spell the same values in lower case.", schema = @Schema(implementation = PostingType.class)) @RequestParam String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("GET getForwardedMessages invoked with postingIds {} and type {}", postingIds, type);
         long start = System.nanoTime();

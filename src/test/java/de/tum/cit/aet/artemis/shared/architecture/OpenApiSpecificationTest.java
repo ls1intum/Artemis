@@ -113,12 +113,13 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The posts of a plagiarism case and the messages share one filter record. The posts read only the plagiarism case, and the messages ignore it.
+     * The posts of a plagiarism case and the messages share one filter record. The posts read only the plagiarism case, which they need, and the messages ignore it.
      */
     @Test
     void onlyThePlagiarismPostsAreFilteredByPlagiarismCase() {
-        assertThat(queryParameters("/api/plagiarism/courses/{courseId}/posts")).containsExactly("plagiarismCaseId");
-        assertThat(queryParameters("/api/communication/courses/{courseId}/messages")).contains("conversationIds").doesNotContain("plagiarismCaseId");
+        assertThat(queryParameters("/api/plagiarism/courses/{courseId}/posts")).containsExactly("plagiarismCaseId required=true");
+        assertThat(queryParameters("/api/communication/courses/{courseId}/messages")).contains("conversationIds required=true")
+                .noneMatch(parameter -> parameter.startsWith("plagiarismCaseId"));
     }
 
     /**
@@ -267,13 +268,13 @@ class OpenApiSpecificationTest {
     }
 
     private static List<String> queryParameters(String path) {
-        List<String> names = new ArrayList<>();
+        List<String> parameters = new ArrayList<>();
         specification.path("paths").path(path).path("get").path("parameters").forEach(parameter -> {
             if ("query".equals(parameter.path("in").asString())) {
-                names.add(parameter.path("name").asString());
+                parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false));
             }
         });
-        return names;
+        return parameters;
     }
 
     private static List<String> operationsWithPrefix(String prefix) {
