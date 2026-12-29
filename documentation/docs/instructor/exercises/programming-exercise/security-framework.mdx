@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-29
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -52,6 +52,12 @@ for writing tests with Ares.
 
 ## Where to Find the Setting
 
+<Callout variant={CalloutVariant.info}>
+    The page is part of an optional module that is disabled by default. If you do not see the button **Security**, ask your
+    administrators to [enable it](#enable-the-page-for-your-instance). The sandbox itself does not depend on the module: the
+    policies in the tests repository are in effect either way.
+</Callout>
+
 Open an existing Java programming exercise and click **Security** next to **Grading**. This opens the
 **Security Policies** page of the exercise. It works the same for an exercise of a course and of an exam. The edit form
 shows the state of the sandbox in the **Build** section in advanced mode, with the button **Manage Security Policies**,
@@ -67,7 +73,21 @@ committed when you save them.
 
 There is no page before the exercise exists: a new exercise starts with the setup of its template, and an
 imported exercise keeps the setup of its source, see [New and Imported Exercises](#new-and-imported-exercises).
-Administrators can switch the page off for the whole instance with `artemis.sandbox.enabled: false`.
+
+### Enable the Page for Your Instance
+
+Administrators set `artemis.sandbox.enabled` to `true` on every node that runs the `core` profile, either in the
+configuration the server reads at startup from its configuration directory (for example `application-prod.yml`) or as
+the environment variable `ARTEMIS_SANDBOX_ENABLED=true`, and restart the server:
+
+```yaml
+artemis:
+    sandbox:
+        enabled: true
+```
+
+Build agents do not need the module. While it is disabled, the button, the summary in the edit form and the page are not
+available, and exercises keep the policies and annotations in their tests repositories.
 
 ## States of the Card
 

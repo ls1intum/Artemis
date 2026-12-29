@@ -12,6 +12,7 @@ import { routes as fileUploadRoutes } from 'app/fileupload/manage/file-upload-ex
 import { fileUploadExerciseUpdateRoute } from 'app/fileupload/manage/file-upload-exercise-update.route';
 import { routes as programmingRoutes } from 'app/programming/manage/programming-exercise-management.route';
 import { programmingExerciseUpdateRoute } from 'app/programming/manage/programming-exercise-shared.route';
+import { SandboxGuard } from 'app/sandbox/shared/sandbox-guard.service';
 import { quizManagementRoute as quizRoutes } from 'app/quiz/manage/quiz-management.route';
 import { quizExerciseUpdateRoute } from 'app/quiz/manage/quiz-exercise-update.route';
 
@@ -150,6 +151,7 @@ describe('exercise management route composition', () => {
                     resolve: { exercise: ProgrammingExerciseResolve },
                     buildPlan: false,
                     guarded: true,
+                    moduleGuard: SandboxGuard,
                 },
                 {
                     suffix: ':exerciseId/edit-build-plan',
@@ -164,7 +166,10 @@ describe('exercise management route composition', () => {
                 expect(route!.data).toEqual({ pageTitle: policy.title, authorities: policy.editor ? IS_AT_LEAST_EDITOR : IS_AT_LEAST_TUTOR });
                 expect(route!.resolve).toEqual(policy.resolve);
                 expect(route!.canActivate?.[0]).toBe(UserRouteAccessService);
-                expect(route!.canActivate).toHaveLength(policy.buildPlan ? 2 : 1);
+                expect(route!.canActivate).toHaveLength(policy.buildPlan || policy.moduleGuard ? 2 : 1);
+                if (policy.moduleGuard) {
+                    expect(route!.canActivate?.[1]).toBe(policy.moduleGuard);
+                }
                 expect(route!.canDeactivate).toEqual(policy.buildPlan || policy.guarded ? [PendingChangesGuard] : undefined);
                 if (policy.buildPlan) {
                     expect(route!.canActivate?.[1]).toBeTypeOf('function');
