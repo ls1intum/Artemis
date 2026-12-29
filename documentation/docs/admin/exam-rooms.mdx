@@ -56,7 +56,9 @@ shows how many exams use it.
 ## File format
 
 Each room is one JSON file named after its room number, for example `5602.EG.001.json`. Artemis rejects a file
-with a property it does not know, so that a misspelled property is reported instead of silently ignored.
+with a property it does not know, so that a misspelled property is reported instead of silently ignored. It also rejects
+a file that contains the same property twice or a value of the wrong type, such as `"2"` instead of `2`. The numbers
+and names of a room and the names of its layouts may have at most 255 characters.
 
 ```json
 {
@@ -126,7 +128,7 @@ only use usable seats.
 
 ### Layouts
 
-A layout says which seats students may use. Each layout has exactly one of the following two properties.
+A layout says which seats students may use. Each layout has at most one of the following two properties.
 
 `auto_layout` picks the seats from the usable seats, row by row from the front and from left to right, keeping a
 minimum distance between students. All three properties are required.
@@ -139,7 +141,7 @@ minimum distance between students. All three properties are required.
 
 `useable_seats` lists the seats explicitly, whatever their flag. `row_index` counts the rows from the front and `seat_index` the seats of
 that row from the left, both starting at 0 and counting every seat whatever its flag. Both are required and must name
-an existing seat. An empty list, or a layout without either property, selects no seats. `aisle_adjacent` is optional and marks a seat next to an aisle.
+an existing seat, and no seat may be listed twice. An empty list, or a layout without either property, selects no seats. `aisle_adjacent` is optional and marks a seat next to an aisle.
 
 <Callout variant={CalloutVariant.info}>
   The capacity of a layout is the number of seats it picks. Artemis computes it during the import, so the files do

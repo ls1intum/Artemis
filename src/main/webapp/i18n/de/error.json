@@ -297,6 +297,8 @@
             "negativeSeatPosition": "Raum {{ roomNumber }} hat einen Sitz mit einer negativen Koordinate",
             "unsupportedFileType": "{{ fileName }} ist weder eine JSON-Datei noch eine ZIP-Datei",
             "invalidZipFile": "{{ fileName }} ist keine gültige ZIP-Datei",
+            "textTooLong": "Raum {{ roomNumber }} hat einen Namen oder eine Nummer mit mehr als {{ maxLength }} Zeichen",
+            "duplicateSeatFixedSelection": "Layout {{ layoutName }} in Raum {{ roomNumber }} führt den Sitz mit Reihenindex {{ rowIndex }} und Sitzindex {{ seatIndex }} mehrfach auf",
             "unpackedFileTooLarge": "{{ fileName }} ist größer als {{ maxSize }}, die maximale Größe einer Raumdatei in einer ZIP-Datei",
             "unpackedUploadTooLarge": "Die ZIP-Dateien eines Uploads dürfen entpackt höchstens {{ maxSize }} enthalten",
             "noRoomFiles": "Der Upload enthält keine Raumdateien",

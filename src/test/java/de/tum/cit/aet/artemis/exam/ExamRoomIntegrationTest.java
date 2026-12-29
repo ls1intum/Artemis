@@ -707,6 +707,38 @@ class ExamRoomIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsRepeatedProperties() throws Exception {
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"building\": \"B1\"", "\"building\": \"B1\", \"building\": \"B2\"")),
+                "room.invalidJson");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"fixed\":", "\"default\":")), "room.invalidJson");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsValuesThatWouldHaveToBeConverted() throws Exception {
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"Small Room\"", "5")), "room.invalidJson");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"xspace\": 1", "\"xspace\": \"1\"")), "room.invalidJson");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"seat_index\": 1", "\"seat_index\": 1.7")), "room.invalidJson");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"aisle_adjacent\": false", "\"aisle_adjacent\": 0")), "room.invalidJson");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"x\": 2.0, \"y\": 2.0", "\"x\": 1e400, \"y\": 2.0")), "room.malformedSeat");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsTextThatIsTooLong() throws Exception {
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("Small Room", "n".repeat(256))), "room.textTooLong");
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"fixed\"", "\"" + "l".repeat(256) + "\"")), "room.textTooLong");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsLayoutThatListsASeatTwice() throws Exception {
+        String seat = "{ \"row_index\": 1, \"seat_index\": 1, \"aisle_adjacent\": false }";
+        expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace(seat, seat + ", " + seat)), "room.duplicateSeatFixedSelection");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
     void testUploadRejectsMissingName() throws Exception {
         expectUploadRejected(ExamRoomZipFiles.jsonFile("1.json", SMALL_ROOM_JSON.replace("\"name\": \"Small Room\",", "")), "room.missingNameOrBuilding");
     }

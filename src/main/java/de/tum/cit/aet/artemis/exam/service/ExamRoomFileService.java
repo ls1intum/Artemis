@@ -6,10 +6,12 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -23,9 +25,14 @@ import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -58,20 +65,29 @@ public class ExamRoomFileService {
     /** The largest unpacked size of all ZIP files of one upload together. */
     private static final DataSize MAX_UNPACKED_UPLOAD_SIZE = DataSize.ofMegabytes(100);
 
+    /** The longest text the database stores for the names and numbers of a room and for the name of a layout. */
+    private static final int MAX_TEXT_LENGTH = 255;
+
     /** Seat names are stored as {@code "<row label>, <seat label>"}, or as the seat label alone if the row has no label. */
     private static final String ROW_AND_SEAT_LABEL_SEPARATOR = ", ";
 
     private static final Map<SeatCondition, String> FLAG_OF_SEAT_CONDITION = Map.of(SeatCondition.USABLE, "", SeatCondition.NO_TABLE, "T", SeatCondition.DEFECT, "D",
             SeatCondition.WHEELCHAIR, "W");
 
-    /** Rejects unknown properties, unlike the application mapper, so that a misspelled property is reported instead of ignored. */
+    /**
+     * Rejects unknown and repeated properties and values of the wrong type, unlike the application mapper, so that they are reported instead of ignored or converted.
+     */
     private final JsonMapper strictMapper;
 
     private final JsonMapper objectMapper;
 
     public ExamRoomFileService(JsonMapper objectMapper) {
         this.objectMapper = objectMapper;
-        this.strictMapper = objectMapper.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+        this.strictMapper = objectMapper.rebuild().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+                .withCoercionConfig(LogicalType.Textual, config -> config.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail).setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
+                .build();
     }
 
     /**
@@ -266,6 +282,11 @@ public class ExamRoomFileService {
         if (isBlank(roomFile.name()) || isBlank(roomFile.building())) {
             throw new InvalidRoomFileException("room.missingNameOrBuilding", Map.of("roomNumber", roomNumber));
         }
+        checkLength(roomNumber, roomNumber);
+        checkLength(roomNumber, roomFile.number());
+        checkLength(roomNumber, roomFile.name());
+        checkLength(roomNumber, roomFile.shortname());
+        checkLength(roomNumber, roomFile.building());
 
         ExamRoom room = new ExamRoom();
         room.setRoomNumber(roomNumber);
@@ -277,6 +298,16 @@ public class ExamRoomFileService {
         room.setSeats(toSeats(roomNumber, roomFile.rows()));
         room.setLayoutStrategies(toLayoutStrategies(room, roomFile.layouts()));
         return room;
+    }
+
+    private static void checkLength(String roomNumber, @Nullable String value) {
+        if (value != null && value.length() > MAX_TEXT_LENGTH) {
+            throw new InvalidRoomFileException("room.textTooLong", Map.of("roomNumber", roomNumber, "maxLength", String.valueOf(MAX_TEXT_LENGTH)));
+        }
+    }
+
+    private static boolean isFinite(@Nullable Double value) {
+        return value != null && Double.isFinite(value);
     }
 
     private static boolean isBlank(@Nullable String value) {
@@ -295,7 +326,7 @@ public class ExamRoomFileService {
             }
             String rowLabel = row.label() == null ? "" : row.label();
             for (ExamRoomFileFormat.Seat seat : row.seats()) {
-                if (seat == null || seat.position() == null || seat.position().x() == null || seat.position().y() == null) {
+                if (seat == null || seat.position() == null || !isFinite(seat.position().x()) || !isFinite(seat.position().y())) {
                     throw new InvalidRoomFileException("room.malformedSeat", Map.of("roomNumber", roomNumber));
                 }
                 if (seat.position().x() < 0 || seat.position().y() < 0) {
@@ -330,12 +361,14 @@ public class ExamRoomFileService {
                 throw new InvalidRoomFileException("room.malformedLayout", params);
             }
 
+            checkLength(roomNumber, layoutName);
+
             LayoutStrategy layoutStrategy = new LayoutStrategy();
             layoutStrategy.setName(layoutName);
             layoutStrategy.setExamRoom(room);
             if (layout.autoLayout() != null) {
                 ExamRoomFileFormat.RelativeDistance parameters = layout.autoLayout();
-                if (parameters.firstRow() == null || parameters.xspace() == null || parameters.yspace() == null) {
+                if (parameters.firstRow() == null || !isFinite(parameters.xspace()) || !isFinite(parameters.yspace())) {
                     throw new InvalidRoomFileException("room.malformedLayout", params);
                 }
                 layoutStrategy.setType(LayoutStrategyType.RELATIVE_DISTANCE);
@@ -346,6 +379,7 @@ public class ExamRoomFileService {
                 // Export leaves out an empty list of selected seats, so a layout without either property selects no seats.
                 List<ExamRoomFileFormat.FixedSeat> selectedSeats = layout.useableSeats() == null ? List.of() : layout.useableSeats();
                 List<List<ExamSeatDTO>> sortedRows = ExamRoomService.getSortedRowsWithSortedSeats(room, false);
+                Set<List<Integer>> indicesOfSelectedSeats = new HashSet<>();
                 for (ExamRoomFileFormat.FixedSeat selectedSeat : selectedSeats) {
                     if (selectedSeat == null || selectedSeat.rowIndex() == null || selectedSeat.seatIndex() == null) {
                         throw new InvalidRoomFileException("room.malformedLayout", params);
@@ -355,6 +389,11 @@ public class ExamRoomFileService {
                     if (rowIndex < 0 || rowIndex >= sortedRows.size() || seatIndex < 0 || seatIndex >= sortedRows.get(rowIndex).size()) {
                         throw new InvalidRoomFileException("room.seatNotFoundFixedSelection",
                                 Map.of("roomNumber", roomNumber, "rowIndex", String.valueOf(rowIndex), "seatIndex", String.valueOf(seatIndex)));
+                    }
+                    // Two students would get the same seat
+                    if (!indicesOfSelectedSeats.add(List.of(rowIndex, seatIndex))) {
+                        throw new InvalidRoomFileException("room.duplicateSeatFixedSelection",
+                                Map.of("roomNumber", roomNumber, "layoutName", layoutName, "rowIndex", String.valueOf(rowIndex), "seatIndex", String.valueOf(seatIndex)));
                     }
                 }
                 layoutStrategy.setType(LayoutStrategyType.FIXED_SELECTION);
