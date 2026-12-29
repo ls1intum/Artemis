@@ -34,7 +34,6 @@ export abstract class QuestionStatisticComponent extends AbstractQuizStatisticCo
     showSolution = false;
     websocketChannelForData!: string; // set in ngOnInit() from the route params before use
 
-
     ngOnInit() {
         this.route.params
             .pipe(
