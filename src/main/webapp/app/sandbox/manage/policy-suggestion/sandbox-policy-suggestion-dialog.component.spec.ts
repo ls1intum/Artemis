@@ -661,6 +661,26 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.reviewOpen()).toBe(false);
     });
 
+    it.each([
+        ['succeeds', (saving: Subject<object>) => saving.next({ commitHash: 'd'.repeat(40) })],
+        ['fails', (saving: Subject<object>) => saving.error(new HttpErrorResponse({ status: 500 }))],
+    ])('tells the page when a save settles after the dialog was closed, so that it reads the policies again (save %s)', (_, settle) => {
+        const saving = new Subject<object>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
+        let settled = 0;
+        comp.saveSettled.subscribe(() => settled++);
+        openWith(succeeded());
+        reviewAndSave();
+        // The page reads the policies when the dialog closes, which can be before the save committed.
+        comp.visible.set(false);
+        fixture.detectChanges();
+        expect(settled).toBe(0);
+
+        settle(saving);
+
+        expect(settled).toBe(1);
+    });
+
     it('shows the result of a save only for the suggestion that was saved', () => {
         const saving = new Subject<object>();
         suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);

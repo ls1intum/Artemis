@@ -1,5 +1,5 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
@@ -118,6 +118,8 @@ export class SandboxPolicySuggestionDialogComponent {
 
     readonly visible = model(false);
     readonly exerciseId = input.required<number>();
+    /** Emits when a save of the suggested policies settles, also after the dialog was closed, since the page may have read the policies before the commit. */
+    readonly saveSettled = output<void>();
 
     /** The latest suggestion of the exercise; undefined if there is none or it is not loaded. */
     readonly suggestion = signal<SandboxPolicySuggestion | undefined>(undefined);
@@ -442,6 +444,7 @@ export class SandboxPolicySuggestionDialogComponent {
             .subscribe({
                 next: (result) => {
                     this.saving.set(false);
+                    this.saveSettled.emit();
                     if (sameExercise()) {
                         this.closeReview();
                         this.confirmedSave.set({ saved, hash: (result.commitHash ?? '').substring(0, 7) });
@@ -449,6 +452,7 @@ export class SandboxPolicySuggestionDialogComponent {
                 },
                 error: (error: HttpErrorResponse) => {
                     this.saving.set(false);
+                    this.saveSettled.emit();
                     if (!sameExercise()) {
                         return;
                     }
