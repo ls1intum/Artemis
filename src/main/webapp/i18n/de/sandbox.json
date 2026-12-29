@@ -3,6 +3,15 @@
         "sandbox": {
             "title": "Sicherheit",
             "description": "Ares 2 führt den Code der Studierenden während der Tests in einer Sandbox aus. Java-Aufgaben starten mit aktivierter Sandbox; beim Deaktivieren werden die Sandbox und alles, was die Sicherheitsrichtlinie für die Tests festlegt, abgeschaltet.",
+            "page": {
+                "title": "Sicherheitsrichtlinien",
+                "back": "Zurück zur Aufgabe"
+            },
+            "summary": {
+                "policy": "{{ count }} Richtlinie schützt die Tests.",
+                "policies": "{{ count }} Richtlinien schützen die Tests.",
+                "manage": "Sicherheitsrichtlinien verwalten"
+            },
             "activateLabel": "Security Framework aktivieren",
             "subtitle": "Sicherheitsframework für Programmieraufgaben",
             "frameworkVersion": "Framework-Version",

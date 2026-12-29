@@ -98,7 +98,6 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -920,7 +919,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
     });
 
-    describe('sandbox card', () => {
+    describe('sandbox summary', () => {
         let accountService: AccountService;
 
         beforeEach(() => {
@@ -937,90 +936,51 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
             const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
 
-            comp['updateSandboxCardAvailability']();
+            comp['updateSandboxSummaryAvailability']();
 
             expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
 
             expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
-            expect(comp.sandboxCardAvailable()).toBe(true);
+            expect(comp.sandboxSummaryAvailable()).toBe(true);
         });
 
-        const sandboxCard = (): SandboxConfigurationCardComponent =>
-            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
-
-        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+        it('is shown in the advanced mode only', () => {
             fixture.detectChanges();
-            comp.programmingExercise = new ProgrammingExercise(course, undefined);
-            comp.sandboxCardAvailable.set(true);
+            comp.sandboxSummaryAvailable.set(true);
             comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
-            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
-            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
-            expect(card).toBeDefined();
-            expect(container.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-summary')).not.toBeNull();
 
             comp.preferredSimpleMode.set(true);
             fixture.detectChanges();
-
-            expect(container.hidden).toBe(true);
-            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
-            expect(sandboxCard().visible()).toBe(false);
-
-            comp.preferredSimpleMode.set(false);
-            fixture.detectChanges();
-
-            expect(container.hidden).toBe(false);
-            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
-            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
-            expect(sandboxCard().visible()).toBe(true);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-summary')).toBeNull();
         });
 
-        it('asks before the page is left while the security policies have unsaved changes', () => {
-            fixture.detectChanges();
-            comp.sandboxCardAvailable.set(true);
-            comp.preferredSimpleMode.set(false);
-            fixture.detectChanges();
-            expect(comp.canDeactivate()).toBe(true);
-
-            const unsaved = vi.spyOn(sandboxCard(), 'hasUnsavedPolicyChanges').mockReturnValue(true);
-            expect(comp.canDeactivate()).toBe(false);
-            expect(comp.canDeactivateWarning).toBe('artemisApp.sandbox.editor.leaveWarning');
-            // Reloading or closing the browser tab asks as well.
-            const unload = new Event('beforeunload', { cancelable: true });
-            window.dispatchEvent(unload);
-            expect(unload.defaultPrevented).toBe(true);
-
-            unsaved.mockReturnValue(false);
-            const leave = new Event('beforeunload', { cancelable: true });
-            window.dispatchEvent(leave);
-            expect(leave.defaultPrevented).toBe(false);
-        });
-
-        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
+        it('is not available without the sandbox module, for another language, for a tutor or student, or while creating or importing an exercise', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
             const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             moduleFeature.mockReturnValue(true);
             editor.mockReturnValue(false);
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             editor.mockReturnValue(true);
             comp.isImportFromExistingExercise = true;
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             comp.isImportFromExistingExercise = false;
             comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             comp['externalImport'].set(undefined);
             comp.programmingExercise.id = undefined;
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
         });
     });
 
@@ -3882,22 +3842,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.formSections().map(({ title }) => title)).toContain(formSectionKey('build'));
             expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).toBeNull();
             expect(fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled')).not.toBeNull();
-        });
-
-        it('keeps a running sandbox change mounted in the simple mode', async () => {
-            const exercise = validExercise();
-            exercise.id = 42;
-            await setUp('edit', exercise);
-            comp.sandboxCardAvailable.set(true);
-            await fixture.whenStable();
-            const card = fixture.nativeElement.querySelector('jhi-sandbox-configuration-card');
-            expect(card).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(false);
-            comp.selectMode(true);
-            await fixture.whenStable();
-            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(true);
-            expect(section('build')!.hidden).toBe(true);
-            expect(fixture.nativeElement.querySelector('jhi-sandbox-configuration-card')).toBe(card);
         });
 
         // The language section changes the exercise and its config in place, which the inputs of the Build section do not signal.

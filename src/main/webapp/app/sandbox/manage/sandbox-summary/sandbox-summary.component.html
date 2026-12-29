@@ -1,0 +1,18 @@
+<div class="flex flex-wrap items-center gap-3" data-testid="sandbox-summary">
+    <span class="font-semibold" jhiTranslate="artemisApp.sandbox.title"></span>
+    @if (configuration()?.status; as status) {
+        <tumaet-ui-tag
+            [severity]="STATUS_SEVERITIES[status]"
+            [value]="'artemisApp.sandbox.status.' + status.toLowerCase() | artemisTranslate"
+            data-testid="sandbox-summary-status"
+        />
+        @if (status === SandboxStatus.Configured) {
+            <span class="text-muted-color" [jhiTranslate]="policyCountKey()" [translateValues]="{ count: policyCount() }" data-testid="sandbox-summary-policies"></span>
+        }
+    }
+    <!-- The page opens in a new tab, because the form does not keep its unsaved changes when it is left. -->
+    <a tumAetUiButton severity="warn" class="ms-auto" routerLink="../security-policies" target="_blank" data-testid="sandbox-summary-link">
+        <span jhiTranslate="artemisApp.sandbox.summary.manage"></span>
+        <fa-icon [icon]="faArrowUpRightFromSquare" />
+    </a>
+</div>
