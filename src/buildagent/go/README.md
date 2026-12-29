@@ -90,3 +90,5 @@ rm -rf "$classes"
 ```
 
 The tests use the Java codec, a real Redisson peer with a disposable Valkey instance, and the repository's JUnit and static analysis reports. The fixtures in `internal/redisson/wire/testdata` are synthetic. When a record, enum or serializer changes, check both message directions before updating the fixtures.
+
+The [fault lab](internal/faultlab/README.md) runs complete Go and Java agents while Docker, the data store or LocalVC fails. It does not run in CI.
