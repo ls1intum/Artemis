@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -51,9 +52,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
@@ -78,6 +82,9 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
     @Autowired
     private GradingCriterionRepository gradingCriterionRepository;
+
+    @Autowired
+    private SubmissionPolicyRepository submissionPolicyRepository;
 
     private Result result;
 
@@ -269,6 +276,94 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
         assertThat(afterFirstRun).isEqualTo(1);
         assertThat(countDuplicateTestCaseFeedback(result)).isEqualTo(afterFirstRun);
+    }
+
+    /**
+     * Re-evaluating an exercise grades stored results again that already carry the feedback of the submission penalty. The score of an assessed result is the sum of its
+     * feedback, so a second penalty would take points from the student without any new submission.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldDeductTheSubmissionPenaltyOnceWhenTheExerciseIsReEvaluatedSeveralTimes() throws Exception {
+        var penalized = createPenalizedResults();
+
+        reEvaluate();
+        reEvaluate();
+
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 1, 90.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 1, 70.0);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldTakeBackTheSubmissionPenaltyWhenTheExerciseIsReEvaluatedWithoutThePolicy() throws Exception {
+        var penalized = createPenalizedResults();
+        submissionPolicyRepository.deleteById(submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId()).getId());
+
+        reEvaluate();
+
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 0, 100.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 0, 80.0);
+    }
+
+    private record PenalizedResults(long automaticResultId, long assessedResultId) {
+    }
+
+    /**
+     * Stores an automatic result and its assessment for a student with one submission more than allowed. The build passed every test (100 points), the penalty takes 10 of
+     * them, and the tutor took 20 more in the assessment.
+     */
+    private PenalizedResults createPenalizedResults() {
+        programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        createTestCases(false);
+        SubmissionPenaltyPolicy policy = new SubmissionPenaltyPolicy();
+        policy.setSubmissionLimit(1);
+        policy.setExceedingPenalty(10.0);
+        policy.setActive(true);
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(policy, programmingExercise);
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, student2);
+        if (programmingExercise.isExamExercise()) {
+            createStudentExam(programmingExercise, student2);
+        }
+        var firstSubmission = participationUtilService.addSubmission(participation, manualSubmission("a"));
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), firstSubmission);
+        var assessedSubmission = participationUtilService.addSubmission(participation, manualSubmission("b"));
+        Result automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), assessedSubmission);
+        Result assessedResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now(), assessedSubmission);
+        assessedResult.addFeedback(new Feedback().detailText("Unclear names").credits(-20.0).type(FeedbackType.MANUAL_UNREFERENCED));
+
+        var penalized = new PenalizedResults(gradePassedBuild(automaticResult, policy).getId(), gradePassedBuild(assessedResult, policy).getId());
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 1, 90.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 1, 70.0);
+        return penalized;
+    }
+
+    private void reEvaluate() throws Exception {
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/grading/re-evaluate", "{}", Integer.class, HttpStatus.OK);
+    }
+
+    private void assertStoredPenaltyAndScore(long resultId, int penalties, double score) {
+        Result stored = resultRepository.findByIdWithEagerFeedbacksElseThrow(resultId);
+        assertThat(stored.getScore()).isEqualTo(score);
+        assertThat(stored.getFeedbacks()).filteredOn(feedback -> feedback.getText() != null && feedback.getText().startsWith(Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER))
+                .hasSize(penalties);
+    }
+
+    private Result gradePassedBuild(Result result, SubmissionPolicy policy) {
+        getTestCases(programmingExercise).values().forEach(testCase -> addTestCaseFeedback(result, testCase, true));
+        result.rated(true).setExerciseId(programmingExercise.getId());
+        gradingService.calculateScoreForResult(result, programmingExercise, true, policy);
+        return resultRepository.save(result);
+    }
+
+    private static ProgrammingSubmission manualSubmission(String commitHash) {
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setCommitHash(commitHash);
+        submission.setType(SubmissionType.MANUAL);
+        submission.setSubmitted(true);
+        submission.setSubmissionDate(ZonedDateTime.now());
+        return submission;
     }
 
     private static long countDuplicateTestCaseFeedback(Result result) {
