@@ -112,6 +112,10 @@ func TestIndexedSettings(t *testing.T) {
 		redisPrefix + "SENTINEL_NODES_0":                            "some-node",
 		"ARTEMIS_CONTINUOUS_INTEGRATION_ALLOW_PRIVILEGE_ESCALATION": "false",
 		"artemis.continuous-integration.allow-privilege-escalation": "false",
+		// The README names these settings of the core.
+		"ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE": "synthetic",
+		"ARTEMIS_VERSIONCONTROL_LOCALVCSREPOPATH":                       "/repos",
+		"ARTEMIS_VERSIONCONTROL_REPOSITORYAUTHENTICATIONMECHANISMS":     "token",
 	} {
 		if _, err := fromEnv(map[string]string{versionControlPrefix + "URL": "https://core", key: value}, "test"); err == nil {
 			t.Errorf("%s would silently be ignored", key)
