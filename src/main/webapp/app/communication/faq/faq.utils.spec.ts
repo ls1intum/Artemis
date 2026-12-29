@@ -26,7 +26,9 @@ describe('FAQ category audience', () => {
     it.each([undefined, ...FaqStateValues])('uses explicit management context for state %s', (state) => {
         let received: unknown;
         loadCourseFaqCategories(1, alerts, faqApi, state, 'management').subscribe((categories) => (received = categories));
-        const request = http.expectOne((req) => new URL(req.urlWithParams, 'http://localhost').pathname === '/api/communication/courses/1/faq-categories/for-management');
+        const request = http.expectOne(
+            (req) => req.method === 'GET' && new URL(req.urlWithParams, 'http://localhost').pathname === '/api/communication/courses/1/faq-categories/for-management',
+        );
         const query = new URL(request.request.urlWithParams, 'http://localhost').searchParams;
         expect(query.get('faqState')).toBe(state ?? null);
         expect(query.has('faqState')).toBe(state !== undefined);
@@ -37,14 +39,14 @@ describe('FAQ category audience', () => {
     it('keeps accepted student categories on the student URL', () => {
         let received: unknown;
         loadCourseFaqCategories(1, alerts, faqApi, FaqState.Accepted).subscribe((categories) => (received = categories));
-        http.expectOne('/api/communication/courses/1/faq-categories/ACCEPTED').flush([JSON.stringify({ category: 'Exams', color: '#123456' })]);
+        http.expectOne({ method: 'GET', url: '/api/communication/courses/1/faq-categories/ACCEPTED' }).flush([JSON.stringify({ category: 'Exams', color: '#123456' })]);
         expect(received).toEqual([{ category: 'Exams', color: '#123456' }]);
     });
 
     it('keeps the unfiltered category catalogue URL', () => {
         let received: unknown;
         loadCourseFaqCategories(1, alerts, faqApi).subscribe((categories) => (received = categories));
-        http.expectOne('/api/communication/courses/1/faq-categories').flush([]);
+        http.expectOne({ method: 'GET', url: '/api/communication/courses/1/faq-categories' }).flush([]);
         expect(received).toEqual([]);
     });
 

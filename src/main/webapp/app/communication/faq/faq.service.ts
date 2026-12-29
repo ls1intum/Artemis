@@ -59,7 +59,7 @@ export class FaqService {
         return {
             courseId: createFaq.courseId ?? courseId,
             questionTitle: createFaq.questionTitle,
-            questionAnswer: createFaq.questionAnswer!, // the form requires an answer
+            questionAnswer: createFaq.questionAnswer ?? '',
             categories: FaqService.stringifyFaqCategories(createFaq),
             faqState: createFaq.faqState,
         };
@@ -73,8 +73,8 @@ export class FaqService {
         return {
             id: updateFaq.id,
             questionTitle: updateFaq.questionTitle,
-            // The server leaves out an empty answer. Accepting or rejecting such an FAQ then sends none, and the server refuses it.
-            questionAnswer: updateFaq.questionAnswer!,
+            // The server leaves an empty answer out of its response, but requires the field here.
+            questionAnswer: updateFaq.questionAnswer ?? '',
             categories: FaqService.stringifyFaqCategories(updateFaq),
             faqState: updateFaq.faqState,
         };

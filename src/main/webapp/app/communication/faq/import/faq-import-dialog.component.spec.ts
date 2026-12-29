@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { MockDirective, MockPipe } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -218,11 +220,14 @@ describe('FAQ import dialog with the generated client', () => {
         return { request, query: new URL(request.request.urlWithParams, 'http://localhost').searchParams };
     }
 
-    it('sends the search text and page, shows an omitted page as empty and imports the selected IDs', () => {
+    it('sends the search text and page, shows the page of the answer and reports the copies of an import', () => {
         TestBed.configureTestingModule({
             imports: [FaqImportDialogComponent],
             providers: [provideHttpClient(), provideHttpClientTesting(), { provide: TranslateService, useClass: MockTranslateService }],
-        }).overrideComponent(FaqImportDialogComponent, { set: { template: '', templateUrl: undefined, imports: [] } });
+        }).overrideComponent(FaqImportDialogComponent, {
+            remove: { imports: [MarkdownDirective, ArtemisTranslatePipe] },
+            add: { imports: [MockDirective(MarkdownDirective), MockPipe(ArtemisTranslatePipe, (key: string) => key)] },
+        });
         const fixture = TestBed.createComponent(FaqImportDialogComponent);
         const component = fixture.componentInstance;
         const httpMock = TestBed.inject(HttpTestingController);
@@ -242,12 +247,29 @@ describe('FAQ import dialog with the generated client', () => {
         const secondSearch = searchRequest(httpMock);
         expect(secondSearch.query.get('searchTerm')).toBe('C++ & "50%" / ä?');
         expect(secondSearch.query.get('page')).toBe('2');
-        secondSearch.request.flush(page([second]));
+        secondSearch.request.flush({ resultsOnPage: [second], numberOfPages: 3, totalElements: 21 } satisfies FaqImportSearchResult);
+        fixture.detectChanges();
+        expect(document.body.querySelector('[data-testid="faq-import-row-20"]')).not.toBeNull();
+        const paginator = fixture.debugElement.query(By.directive(TumAetUiPaginatorComponent)).componentInstance as TumAetUiPaginatorComponent;
+        expect(paginator.totalRecords()).toBe(21);
 
+        const imported = vi.fn();
+        component.imported.subscribe(imported);
         component['toggleFaq'](20, true);
+        component['toggleFaq'](10, true);
         component['importSelected']();
         const request = httpMock.expectOne({ method: 'POST', url: `${importUrl}/import` });
-        expect(request.request.body).toEqual({ faqIds: [20] });
+        expect(request.request.body).toEqual({ faqIds: [20, 10] });
+        const copy = { questionTitle: 'Copy', faqState: FaqState.Accepted };
+        request.flush(
+            [
+                { id: 31, ...copy },
+                { id: 32, ...copy },
+            ],
+            { status: 201, statusText: 'Created' },
+        );
+        expect(imported).toHaveBeenCalledExactlyOnceWith(2);
+        expect(component.visible()).toBe(false);
         httpMock.verify();
         fixture.destroy();
     });

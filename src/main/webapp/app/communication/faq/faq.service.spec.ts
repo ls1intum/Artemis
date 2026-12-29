@@ -161,10 +161,10 @@ describe('Faq Service', () => {
         });
 
         it('passes a course ID that differs from the path on to the server', () => {
-            const createFaqDTO = new CreateFaqDTO(FaqState.Proposed, 'Title', 2);
+            const createFaqDTO = new CreateFaqDTO(FaqState.Proposed, 'Title', 2, undefined, 'Answer');
             service.create(COURSE_ID, createFaqDTO).subscribe({ error: () => undefined });
             const request = expectRequest(httpMock, 'POST', `${BASE}/faqs`);
-            expect(request.request.body).toEqual({ courseId: 2, questionTitle: 'Title', faqState: 'PROPOSED' });
+            expect(request.request.body).toEqual({ courseId: 2, questionTitle: 'Title', questionAnswer: 'Answer', faqState: 'PROPOSED' });
             request.flush({ title: 'Course ID in path and FAQ do not match' }, { status: 400, statusText: 'Bad Request' });
         });
 
