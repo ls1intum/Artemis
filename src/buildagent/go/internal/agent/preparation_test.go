@@ -29,7 +29,8 @@ func (counter *preparingLab) PrepareWhenIdle() { counter.offered++ }
 // InterruptPreparation counts a slot that was taken back.
 func (counter *preparingLab) InterruptPreparation() { counter.interrupted++ }
 
-// The agent offers a slot only if it is free and the queue is empty, and takes it back for the last slot, a pause and the end.
+// The agent offers a slot only if it is free and the queue is empty, and takes it back
+// for the last slot, a pause and the end.
 func TestPreparationOnlyUsesAFreeSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		counter := &preparingLab{lab: newLab()}
