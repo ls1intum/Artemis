@@ -123,6 +123,16 @@ describe('ExerciseReviewCommentService', () => {
         expect(syncServiceMock.subscribeToUpdates).toHaveBeenCalledTimes(1);
     });
 
+    it('should append a reply to a thread that was loaded without comments', () => {
+        service.setExercise(2);
+        service.reloadThreads();
+        httpMock.expectOne('/api/exercise/exercises/2/review-threads').flush([{ id: 11 }]);
+
+        syncSubject.next(createReviewSyncEvent({ action: ReviewThreadSyncAction.COMMENT_CREATED, exerciseId: 2, comment: { id: 5, threadId: 11 } as any }));
+
+        expect(service.threads()).toEqual([{ id: 11, comments: [{ id: 5, threadId: 11 }] }] as any);
+    });
+
     it('reloadThreads should retain feedback after a failed reload until an authoritative response', () => {
         service.setExercise(2);
         service.threads.set([{ id: 99 } as any]);

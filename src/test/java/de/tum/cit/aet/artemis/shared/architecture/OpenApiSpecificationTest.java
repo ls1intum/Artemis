@@ -212,14 +212,18 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Without the mapping, the client could not tell a user comment from a consistency issue by its content type.
+     * Without the mapping, or if a content could leave out its type, the client could not tell a user comment from a consistency issue.
      */
     @Test
     void reviewCommentContentIsToldApartByItsContentType() {
-        JsonNode discriminator = specification.path("components").path("schemas").path("CommentContent").path("discriminator");
+        JsonNode schemas = specification.path("components").path("schemas");
+        JsonNode discriminator = schemas.path("CommentContent").path("discriminator");
         assertThat(discriminator.path("propertyName").asString()).isEqualTo("contentType");
         assertThat(discriminator.path("mapping").path("USER").asString()).endsWith("/UserCommentContent");
         assertThat(discriminator.path("mapping").path("CONSISTENCY_CHECK").asString()).endsWith("/ConsistencyIssueCommentContent");
+        for (String content : List.of("UserCommentContent", "ConsistencyIssueCommentContent")) {
+            assertThat(schemas.path(content).path("required").valueStream().map(JsonNode::asString)).as(content).contains("contentType");
+        }
     }
 
     /**

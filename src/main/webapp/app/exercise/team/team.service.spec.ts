@@ -62,10 +62,12 @@ describe('Team overview service', () => {
                     results: [{ id: 14, completionDate: '2026-01-02T10:00:00Z', assessmentType: 'SEMI_AUTOMATIC', correctionRound: 0, assessor: { id: 4, login: 'tutor' } }],
                 },
             },
+            { id: 21, participationId: 22, shortName: 'trio', submission: { id: 23, submitted: true, submissionExerciseType: 'programming' } },
         ]);
 
-        expect(queue).toHaveLength(1);
+        expect(queue).toHaveLength(2);
         expect(queue[0]).toMatchObject({ id: 11, participationId: 12, shortName: 'pair' });
+        expect(queue[1]).toMatchObject({ id: 21, participationId: 22, shortName: 'trio', submission: { id: 23 } });
         const submission = queue[0].submission;
         expect(submission).toBeInstanceOf(ProgrammingSubmission);
         expect(submission).toMatchObject({ id: 13, submitted: true, type: 'OTHER', submissionExerciseType: 'programming' });
@@ -241,7 +243,9 @@ describe('Team overview service', () => {
                 TeamImportStrategyType.PurgeExisting,
             )
             .subscribe((teams) => (importedTeams = teams));
-        http.expectOne({ method: 'PUT', url: '/api/exercise/exercises/7/teams/import-from-exercise?sourceExerciseId=8&importStrategyType=PURGE_EXISTING' }).flush([{ id: 10 }]);
+        const copyRequest = http.expectOne({ method: 'PUT', url: '/api/exercise/exercises/7/teams/import-from-exercise?sourceExerciseId=8&importStrategyType=PURGE_EXISTING' });
+        expect(copyRequest.request.body).toBeNull();
+        copyRequest.flush([{ id: 10 }]);
         expect(importedTeams.map((team) => team.id)).toEqual([10]);
     });
 
