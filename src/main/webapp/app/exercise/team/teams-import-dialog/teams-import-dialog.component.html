@@ -190,8 +190,8 @@
                             name="importStrategy"
                             class="radio-input-with-explanation"
                             [ngModel]="importStrategy()"
-                            (selected)="updateImportStrategy(ImportStrategy.PURGE_EXISTING)"
-                            [value]="ImportStrategy.PURGE_EXISTING"
+                            (selected)="updateImportStrategy(ImportStrategy.PurgeExisting)"
+                            [value]="ImportStrategy.PurgeExisting"
                         />
                         <div class="ms-2! radio-label-with-explanation">
                             <strong>
@@ -202,7 +202,7 @@
                                 ></span>
                             </strong>
                             <p
-                                [class.text-muted-color]="importStrategy() !== ImportStrategy.PURGE_EXISTING"
+                                [class.text-muted-color]="importStrategy() !== ImportStrategy.PurgeExisting"
                                 class="explanation mb-2"
                                 jhiTranslate="artemisApp.team.importStrategy.options.purgeExisting.explanation"
                             ></p>
@@ -214,8 +214,8 @@
                             name="importStrategy"
                             class="radio-input-with-explanation"
                             [ngModel]="importStrategy()"
-                            (selected)="updateImportStrategy(ImportStrategy.CREATE_ONLY)"
-                            [value]="ImportStrategy.CREATE_ONLY"
+                            (selected)="updateImportStrategy(ImportStrategy.CreateOnly)"
+                            [value]="ImportStrategy.CreateOnly"
                         />
                         <div class="ms-2! radio-label-with-explanation">
                             <strong>
@@ -226,7 +226,7 @@
                                 ></span>
                             </strong>
                             <p
-                                [class.text-muted-color]="importStrategy() !== ImportStrategy.CREATE_ONLY"
+                                [class.text-muted-color]="importStrategy() !== ImportStrategy.CreateOnly"
                                 class="explanation mb-0"
                                 jhiTranslate="artemisApp.team.importStrategy.options.createOnly.explanation"
                             ></p>
@@ -277,14 +277,14 @@
             <button variant="outlined" severity="secondary" tumAetUiButton type="button" class="cancel" (click)="clear()">
                 <fa-icon [icon]="faBan" />&nbsp;<span jhiTranslate="entity.action.cancel"></span>
             </button>
-            @if (importStrategy() !== ImportStrategy.PURGE_EXISTING) {
+            @if (importStrategy() !== ImportStrategy.PurgeExisting) {
                 <button severity="secondary" tumAetUiButton type="submit" [disabled]="editForm.invalid || isSubmitDisabled">
                     <fa-icon [icon]="faUpload" class="me-2" />
                     <span jhiTranslate="entity.action.to-import"></span>
                     <fa-icon class="ms-1!" [hidden]="!isImporting()" animation="spin" [icon]="faCircleNotch" />
                 </button>
             }
-            @if (importStrategy() === ImportStrategy.PURGE_EXISTING) {
+            @if (importStrategy() === ImportStrategy.PurgeExisting) {
                 <button
                     data-button-intent="destructive"
                     data-button-intent-reason="Deletes the existing teams before importing replacements"

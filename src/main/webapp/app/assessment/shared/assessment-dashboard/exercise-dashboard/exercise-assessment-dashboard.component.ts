@@ -79,7 +79,8 @@ import { TutorParticipationApi } from 'app/openapi/api/tutor-participation-api';
 import type { TutorParticipationStatus as TutorParticipationStatusEnum } from 'app/openapi/model/tutor-participation-status';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetReason } from 'app/assessment/shared/util/assessment-availability.util';
-import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
+import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
+import { TeamService } from 'app/exercise/team/team.service';
 import { areManualResultsAllowed } from 'app/exercise/util/exercise.utils';
 import { AssessmentUploadDialogComponent } from 'app/assessment/manage/assessment-upload/assessment-upload-dialog.component';
 

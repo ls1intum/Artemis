@@ -183,8 +183,8 @@ export class TeamParticipationTableComponent implements OnInit {
     loadAll() {
         this.isLoading.set(true);
         this.teamService.findCourseWithExercisesAndParticipationsForTeam(this.course(), this.team(), this.overviewPurpose()).subscribe({
-            next: (courseResponse) => {
-                const exercises = this.transformExercisesFromServer(courseResponse.body!.exercises || []).map((exercise) => {
+            next: (course) => {
+                const exercises = this.transformExercisesFromServer(course.exercises || []).map((exercise) => {
                     return cloneWith(exercise, {
                         isAtLeastTutor: this.accountService.isAtLeastTutorInCourse(exercise.course),
                         isAtLeastEditor: this.accountService.isAtLeastEditorInCourse(exercise.course),
