@@ -11,27 +11,27 @@ import (
 
 // gradleSettings connects the Gradle preparation to this runner. The archives lie next to the checkouts, so the first job also deletes what a killed process left behind. Containers
 // that use a proxy are not supported.
-func (r *Runner) gradleSettings() gradle.Settings {
-	settings := r.c.Docker
-	return gradle.Settings{Enabled: settings.GradleCache && len(settings.Proxy) == 0, Docker: r.docker, Directory: r.jobs,
-		ContainerExpiry: settings.ContainerExpiry, Execute: r.setup, Remove: r.remove}
+func (runner *Runner) gradleSettings() gradle.Settings {
+	settings := runner.c.Docker
+	return gradle.Settings{Enabled: settings.GradleCache && len(settings.Proxy) == 0, Docker: runner.docker, Directory: runner.jobs,
+		ContainerExpiry: settings.ContainerExpiry, Execute: runner.setup, Remove: runner.remove}
 }
 
 // PrepareWhenIdle starts to prepare an exercise in the background. The agent calls it when it has a free slot and the queue is empty.
-func (r *Runner) PrepareWhenIdle() { r.gradle.PrepareNext() }
+func (runner *Runner) PrepareWhenIdle() { runner.gradle.PrepareNext() }
 
 // InterruptPreparation gives the slot of a running preparation back.
-func (r *Runner) InterruptPreparation() { r.gradle.Interrupt() }
+func (runner *Runner) InterruptPreparation() { runner.gradle.Interrupt() }
 
 // createPrepared creates the container of a job, with the prepared Gradle state of the exercise if there is one.
-func (r *Runner) createPrepared(ctx context.Context, options client.ContainerCreateOptions, job model.Job, repositories []repository, logs *buildLogs) (client.ContainerCreateResult, error) {
+func (runner *Runner) createPrepared(ctx context.Context, options client.ContainerCreateOptions, job model.Job, repositories []repository, logs *buildLogs) (client.ContainerCreateResult, error) {
 	create := func(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
-		return r.create(ctx, options, job)
+		return runner.create(ctx, options, job)
 	}
 	if !hasStandardLayout(repositories) {
 		return create(ctx, options)
 	}
-	return r.gradle.CreateContainer(ctx, job, options, repositories[1].dir, create, logs.line)
+	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].dir, create, logs.line)
 }
 
 // hasStandardLayout tells whether the job has exactly one assignment and one test repository at their default places.

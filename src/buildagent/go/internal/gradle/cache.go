@@ -252,6 +252,9 @@ func (cache *Cache) Close() {
 	cache.mutex.Lock()
 	cache.closed = true
 	cache.pending = nil
+	if cache.interrupt != nil {
+		cache.interrupt() // under the lock, so that the preparation cannot store a state any more
+	}
 	for _, state := range cache.states {
 		cache.drop(state)
 	}
@@ -260,7 +263,6 @@ func (cache *Cache) Close() {
 	if finished == nil {
 		return
 	}
-	cache.Interrupt()
 	select {
 	case <-finished:
 	case <-time.After(closeTimeout):

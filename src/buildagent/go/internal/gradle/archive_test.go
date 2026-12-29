@@ -61,10 +61,12 @@ func readArchive(t *testing.T, content []byte) (headers []*tar.Header, contents 
 	}
 }
 
+// examplePlan is a plan with two build files and the given phases.
 func examplePlan(phases ...string) *exercisePlan {
 	return &exercisePlan{version: "9.9.4", script: launcher{phases: phases}, sourceDirectory: "assignment/src", files: []buildFile{{"build.gradle", []byte("build")}, {"gradlew", []byte("wrapper")}}}
 }
 
+// Only the name, the size, the time and the content of a file survive.
 func TestCopyStateRewritesHeaders(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
@@ -81,6 +83,7 @@ func TestCopyStateRewritesHeaders(t *testing.T) {
 	}
 }
 
+// One file outside the caches, one link or one duplicate makes the whole state unusable.
 func TestCopyStateRefusesUnexpectedEntries(t *testing.T) {
 	t.Parallel()
 	entry := tar.Header{Name: configurationEntry}
@@ -119,6 +122,7 @@ func TestCopyStateRefusesUnexpectedEntries(t *testing.T) {
 	}
 }
 
+// A container cannot fill the disk of the agent.
 func TestCopyStateLimits(t *testing.T) {
 	t.Parallel()
 	entry := tar.Header{Name: configurationEntry}
@@ -139,6 +143,7 @@ func TestCopyStateLimits(t *testing.T) {
 	}
 }
 
+// The disposable containers see the build files and two empty classes, and nothing from a submission or a real test.
 func TestProbeProjectHasOnlyBuildFilesAndSamples(t *testing.T) {
 	t.Parallel()
 	const initScript = "root/.gradle/init.d/artemis-compile.gradle"

@@ -14,6 +14,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// resources are the templates of Artemis in the same repository.
 const resources = "../../../../main/resources/templates/"
 
 // GeneratedScript reads a script that LocalCIBuildConfigurationService generated from a template.
@@ -52,6 +53,7 @@ func CopyTestTemplate(t *testing.T, directory string, analysis bool) {
 	}
 }
 
+// readFile returns the content of a file as text.
 func readFile(t *testing.T, directory, name string) string {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(directory, name))
@@ -61,6 +63,7 @@ func readFile(t *testing.T, directory, name string) string {
 	return string(content)
 }
 
+// writeFile creates or replaces a file and its directories.
 func writeFile(t *testing.T, directory, name, content string) {
 	t.Helper()
 	file := filepath.Join(directory, name)
@@ -83,6 +86,7 @@ func exampleJob(t *testing.T, script string) (model.Job, client.ContainerCreateO
 	}
 }
 
+// The agent knows exactly the four scripts that Artemis generates. A single other character makes a script unknown.
 func TestGeneratedScripts(t *testing.T) {
 	t.Parallel()
 	for name, phases := range map[string][]string{
@@ -104,7 +108,7 @@ func TestGeneratedScripts(t *testing.T) {
 	}
 }
 
-// If this test fails, Artemis generates other scripts than the ones in testdata, and the agent does not prepare new exercises any more. Add the new script and its fingerprint.
+// TestScriptsMatchCurrentTemplates compares the scripts with the build phases in the templates. If it fails, Artemis generates other scripts than the ones in testdata, and the agent does not prepare new exercises any more. Add the new script and its fingerprint.
 func TestScriptsMatchCurrentTemplates(t *testing.T) {
 	t.Parallel()
 	for file, script := range map[string]string{"plain_gradle.yaml": "standard", "plain_gradle_static.yaml": "standard-analysis"} {
@@ -133,6 +137,7 @@ func TestScriptsMatchCurrentTemplates(t *testing.T) {
 	}
 }
 
+// The current test repository of Artemis can be prepared with every script, and each stage gets its own options.
 func TestSnapshotOfCurrentTemplate(t *testing.T) {
 	t.Parallel()
 	version := regexp.MustCompile(`gradle-([0-9.]+)-bin`).FindStringSubmatch(readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties))[1]
@@ -166,6 +171,7 @@ func TestSnapshotOfCurrentTemplate(t *testing.T) {
 	}
 }
 
+// Everything that can change the result of the preparation changes the key, and nothing else does.
 func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 	t.Parallel()
 	tests := t.TempDir()
@@ -222,6 +228,7 @@ func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 	}
 }
 
+// Each setting that differs from the standard leads to a normal build.
 func TestUnsupportedJobs(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(*model.BuildConfig){
@@ -253,6 +260,7 @@ func TestUnsupportedJobs(t *testing.T) {
 	}
 }
 
+// Additional build inputs, own logic and links in the test repository lead to a normal build.
 func TestUnsupportedTestRepositories(t *testing.T) {
 	t.Parallel()
 	refuse := func(name string, change func(tests string, job *model.Job)) {

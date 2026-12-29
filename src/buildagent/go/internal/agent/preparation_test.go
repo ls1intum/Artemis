@@ -11,7 +11,10 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
-func (*lab) PrepareWhenIdle()      {}
+// PrepareWhenIdle ignores the offer, because most tests are not about preparations.
+func (*lab) PrepareWhenIdle() {}
+
+// InterruptPreparation has nothing to stop.
 func (*lab) InterruptPreparation() {}
 
 // preparingLab counts how often the agent offers its free slot and takes it back.
@@ -20,39 +23,43 @@ type preparingLab struct {
 	offered, interrupted int
 }
 
-func (l *preparingLab) PrepareWhenIdle()      { l.offered++ }
-func (l *preparingLab) InterruptPreparation() { l.interrupted++ }
+// PrepareWhenIdle counts an offered slot.
+func (counter *preparingLab) PrepareWhenIdle() { counter.offered++ }
 
+// InterruptPreparation counts a slot that was taken back.
+func (counter *preparingLab) InterruptPreparation() { counter.interrupted++ }
+
+// The agent offers a slot only if it is free and the queue is empty, and takes it back for the last slot, a pause and the end.
 func TestPreparationOnlyUsesAFreeSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := &preparingLab{lab: newLab()}
-		a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Hour, FailureLimit: 2}, l, l)
+		counter := &preparingLab{lab: newLab()}
+		agent := New(config.Config{Name: "local", Slots: 2, Timeout: time.Hour, FailureLimit: 2}, counter, counter)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
-		go func() { stopped <- a.Run(ctx) }()
+		go func() { stopped <- agent.Run(ctx) }()
 		// expect lets the agent handle all events and compares the calls since the last step.
 		expect := func(step string, offered, interrupted bool) {
 			t.Helper()
 			synctest.Wait()
-			if l.offered > 0 != offered || l.interrupted > 0 != interrupted {
-				t.Errorf("%s: offered %d times, interrupted %d times", step, l.offered, l.interrupted)
+			if counter.offered > 0 != offered || counter.interrupted > 0 != interrupted {
+				t.Errorf("%s: offered %d times, interrupted %d times", step, counter.offered, counter.interrupted)
 			}
-			l.offered, l.interrupted = 0, 0
+			counter.offered, counter.interrupted = 0, 0
 		}
 		expect("empty queue", true, false)
-		l.submit("first")
+		counter.submit("first")
 		expect("one slot is still free", true, false)
-		l.submit("second")
+		counter.submit("second")
 		expect("the job needs the last slot", false, true)
-		l.commands <- model.Command{Action: model.JobAvailable}
+		counter.commands <- model.Command{Action: model.JobAvailable}
 		expect("no free slot", false, false)
-		l.returns <- runner.Outcome{}
+		counter.returns <- runner.Outcome{}
 		expect("a build has ended", true, false)
-		l.commands <- model.Command{Action: model.Pause, Target: "local"}
+		counter.commands <- model.Command{Action: model.Pause, Target: "local"}
 		expect("pause", false, true)
-		l.commands <- model.Command{Action: model.JobAvailable}
+		counter.commands <- model.Command{Action: model.JobAvailable}
 		expect("still paused", false, false)
-		l.commands <- model.Command{Action: model.Resume, Target: "local"}
+		counter.commands <- model.Command{Action: model.Resume, Target: "local"}
 		expect("resume", true, false)
 		cancel()
 		expect("shutdown", false, true)

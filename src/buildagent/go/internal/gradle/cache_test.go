@@ -51,6 +51,7 @@ type lab struct {
 	state      []byte
 }
 
+// newLab creates a cache for a prepared test repository and a successful Docker. The function can change the settings.
 func newLab(t *testing.T, change func(*Settings)) *lab {
 	t.Helper()
 	lab := &lab{t: t, tests: filepath.Join(t.TempDir(), "tests"), imageEnv: "PATH=/bin", state: validState(t)}
@@ -188,6 +189,7 @@ func (lab *lab) archives() int {
 	return len(entries)
 }
 
+// The first build is normal, a free slot leads to two disposable containers, and the next build starts with the state.
 func TestPreparedBuild(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -237,6 +239,7 @@ func TestPreparedBuild(t *testing.T) {
 	}
 }
 
+// A changed build file never uses the old state, but the old state stays valid for the old file.
 func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -250,6 +253,7 @@ func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {
 	}
 }
 
+// The switch, an unknown script, a special image and additional build files all lead to a normal build.
 func TestNoPreparation(t *testing.T) {
 	t.Parallel()
 	disabled := newLab(t, func(settings *Settings) { settings.Enabled = false })
@@ -270,6 +274,7 @@ func TestNoPreparation(t *testing.T) {
 	}
 }
 
+// A failed second container means that the state is not used, and the agent waits before it tries again.
 func TestFailedVerificationIsNotUsed(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -296,6 +301,7 @@ func TestFailedVerificationIsNotUsed(t *testing.T) {
 	lab.expectNormalBuild("Gradle preparation scheduled ")
 }
 
+// The files of the first container are refused before a second container gets them.
 func TestUnexpectedStateIsNotUsed(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -307,6 +313,7 @@ func TestUnexpectedStateIsNotUsed(t *testing.T) {
 	lab.expectNormalBuild()
 }
 
+// A job that arrives stops the preparation, and the exercise keeps its place.
 func TestInterruptedPreparationStartsAgain(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -333,6 +340,29 @@ func TestInterruptedPreparationStartsAgain(t *testing.T) {
 	}
 }
 
+// The end of the agent stops a running preparation and leaves nothing behind.
+func TestCloseDuringAPreparation(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	running := make(chan struct{})
+	lab.execute = func(ctx context.Context, _ string) error {
+		close(running)
+		<-ctx.Done()
+		return nil // the command was successful in the last moment
+	}
+	lab.expectNormalBuild("Gradle preparation scheduled ")
+	lab.PrepareNext()
+	<-running
+	lab.Close()
+	if !slices.Equal(lab.removed, []string{"1"}) || lab.archives() != 0 || len(lab.states) != 0 {
+		t.Fatalf("left something behind, removed %v", lab.removed)
+	}
+	lab.expectNormalBuild()
+	if lab.PrepareNext(); len(lab.containers) != 3 {
+		t.Fatal("started a preparation after the end")
+	}
+}
+
 // Docker can create a container although the agent has already lost its interest. The agent must still learn the ID.
 func TestInterruptWhileDockerCreatesAContainer(t *testing.T) {
 	t.Parallel()
@@ -355,6 +385,7 @@ func TestInterruptWhileDockerCreatesAContainer(t *testing.T) {
 	}
 }
 
+// Without an ID the agent removes the container by its unique name.
 func TestLostAnswerOfDocker(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -367,6 +398,7 @@ func TestLostAnswerOfDocker(t *testing.T) {
 	}
 }
 
+// The same job continues with a new normal container, and the damaged archive is gone.
 func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
 	t.Parallel()
 	for name, damage := range map[string]func(*lab, string) error{
@@ -394,6 +426,7 @@ func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
 	}
 }
 
+// A cancellation is not an error of the state.
 func TestCanceledJobDoesNotStartAgain(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -411,6 +444,7 @@ func TestCanceledJobDoesNotStartAgain(t *testing.T) {
 	}
 }
 
+// A state is valid for one hour, also if no further build of the exercise arrives.
 func TestStatesExpire(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -427,6 +461,7 @@ func TestStatesExpire(t *testing.T) {
 	lab.expectNormalBuild("Gradle preparation scheduled ")
 }
 
+// The disk space, the number of states and the number of waiting exercises have a limit.
 func TestLimitsOfTheCache(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()

@@ -2,6 +2,7 @@ package config
 
 import "testing"
 
+// The preparation is on unless the administrator turns it off.
 func TestGradleCacheSwitch(t *testing.T) {
 	const name = "ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED"
 	for value, want := range map[string]bool{"": true, "true": true, "false": false} {

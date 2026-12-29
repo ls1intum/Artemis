@@ -26,6 +26,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
+// templates are the Java templates of Artemis in the same repository.
 const templates = "../../../../main/resources/templates/java/"
 
 // agentLog keeps the log of the agent, because only there it says when a preparation is ready.
@@ -34,12 +35,14 @@ type agentLog struct {
 	content bytes.Buffer
 }
 
+// Write adds a line. Several exercises write at the same time.
 func (log *agentLog) Write(line []byte) (int, error) {
 	log.mutex.Lock()
 	defer log.mutex.Unlock()
 	return log.content.Write(line)
 }
 
+// contains searches the whole log.
 func (log *agentLog) contains(text string) bool {
 	log.mutex.Lock()
 	defer log.mutex.Unlock()

@@ -8,6 +8,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// Only the assignment and the tests at their default places can use a prepared state.
 func TestStandardLayoutForGradle(t *testing.T) {
 	origin, err := url.Parse("https://core")
 	if err != nil {
