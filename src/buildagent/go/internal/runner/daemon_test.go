@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +15,11 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/containerd/errdefs"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
@@ -181,5 +186,139 @@ func TestMessageAfterFailedCopy(t *testing.T) {
 	const message = "Build failed due to a temporary infrastructure issue while preparing the build environment. This is not caused by your code. Please try rerunning your build.\n"
 	if text := lines.String(); !strings.HasSuffix(text, message) || strings.Contains(text, "no space left") || strings.Contains(text, "Error while executing") {
 		t.Fatalf("wrong build log:\n%s", text)
+	}
+}
+
+// A download may take long as long as it moves on. It ends after some time without progress,
+// and in any case after the total time. The agent stops the clock of the build meanwhile,
+// which it knows from the progress of the build.
+func TestImagePullLimits(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		stall, total time.Duration
+		interval     time.Duration // between two messages of the daemon
+		want         string
+	}{
+		{"no progress", 200 * time.Millisecond, time.Minute, time.Hour, "Docker image pull stalled"},
+		{"steady progress", 500 * time.Millisecond, time.Second, 10 * time.Millisecond, "context deadline exceeded"},
+	} {
+		var progress Progress
+		var fetching atomic.Bool
+		daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+			"GET /images/example:1/json": reply(http.StatusNotFound, `{"message":"No such image"}`),
+			"POST /images/create": func(response http.ResponseWriter, request *http.Request) {
+				fetching.Store(progress.Fetching.Load())
+				for {
+					io.WriteString(response, `{"status":"Downloading"}`+"\n")
+					response.(http.Flusher).Flush()
+					select {
+					case <-request.Context().Done():
+						return
+					case <-time.After(test.interval):
+					}
+				}
+			},
+		})
+		runner.config.Docker.StallTimeout, runner.config.Docker.PullTimeout = test.stall, test.total
+		start := time.Now()
+		outcome := runner.Run(t.Context(), job, &progress)
+		if duration := time.Since(start); duration > 30*time.Second || !errors.Is(outcome.Err, ErrImage) || !strings.Contains(outcome.Err.Error(), test.want) || daemon.count(createRequest) != 0 {
+			t.Errorf("%s: ended after %s with %v", test.name, duration, outcome.Err)
+		}
+		if !fetching.Load() || progress.Fetching.Load() {
+			t.Errorf("%s: fetching was %v during the download and is %v after it", test.name, fetching.Load(), progress.Fetching.Load())
+		}
+	}
+}
+
+// An interrupted attempt can leave its container behind, and the retry needs the same name. A
+// container that does not belong to an earlier attempt must stay.
+func TestRetryReplacesContainerWithSameName(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		retries int
+		command string
+		removed int
+	}{
+		{"container of an earlier attempt", 1, waitScript, 1},
+		{"first attempt", 0, waitScript, 0},
+		{"container of another program", 1, "sleep 60", 0},
+	} {
+		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", test.command}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var removed atomic.Bool
+		daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+			createRequest: func(response http.ResponseWriter, request *http.Request) {
+				if removed.Load() {
+					reply(http.StatusCreated, `{"Id":"created"}`)(response, request)
+				} else {
+					reply(http.StatusConflict, `{"message":"name already in use"}`)(response, request)
+				}
+			},
+			"GET /containers/test-sample-42/json": reply(http.StatusOK, string(existing)),
+			"DELETE /containers/old": func(http.ResponseWriter, *http.Request) {
+				removed.Store(true)
+			},
+		})
+		job.RetryCount = test.retries
+		options, err := containerOptions(runner.config.Docker, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		created, err := runner.create(t.Context(), options, job)
+		if daemon.count("DELETE /containers/old") != test.removed {
+			t.Errorf("%s: unexpected requests: %v", test.name, daemon.requests)
+		}
+		if replaced := test.removed == 1; replaced && (err != nil || created.ID != "created") || !replaced && !errdefs.IsConflict(err) {
+			t.Errorf("%s: created %q, %v", test.name, created.ID, err)
+		}
+	}
+}
+
+// fakeUsage plays the core, which knows the jobs that still run.
+type fakeUsage map[string]model.Job
+
+// Processing returns the running jobs.
+func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error) { return usage, nil }
+
+// ImageUsage is not needed to clean up containers.
+func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
+
+// The agent may only remove its own containers, and only those whose job has ended. The fake
+// daemon ignores the filter of the request, so the agent has to check the label itself too.
+func TestContainerCleanup(t *testing.T) {
+	old, now := time.Now().Add(-time.Hour).Unix(), time.Now().Unix()
+	container := func(name string, created int64, labels map[string]string) map[string]any {
+		return map[string]any{"Id": name, "Names": []string{"/test-" + name}, "Created": created, "Labels": labels}
+	}
+	own := map[string]string{agentLabel: "agent"}
+	list, err := json.Marshal([]any{
+		container("finished", old, own), container("young", now, own), container("running", old, own),
+		container("foreign", old, map[string]string{agentLabel: "agent-2"}), container("unlabeled", old, nil),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon, runner, _ := startDaemon(t, map[string]http.HandlerFunc{
+		"GET /containers/json": func(response http.ResponseWriter, request *http.Request) {
+			if filters := request.FormValue("filters"); request.FormValue("all") != "1" || !strings.Contains(filters, `"`+agentLabel+`=agent"`) {
+				t.Errorf("asked for the wrong containers: %s", request.URL.RawQuery)
+			}
+			reply(http.StatusOK, string(list))(response, request)
+		},
+	})
+	runner.config.Docker.ContainerExpiry = 5 * time.Minute
+	runner.usage = fakeUsage{"running": {}}
+	for _, first := range []bool{false, true} {
+		if err := runner.cleanupContainers(t.Context(), first); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "foreign": false, "unlabeled": false} {
+			if removed := daemon.count("DELETE /containers/"+name) > 0; removed != want {
+				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
+			}
+		}
 	}
 }

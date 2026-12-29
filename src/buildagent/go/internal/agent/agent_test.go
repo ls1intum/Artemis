@@ -388,6 +388,39 @@ func TestTimeoutAndShutdown(t *testing.T) {
 	}
 }
 
+// pullingRunner has to download the image first, which takes two minutes.
+type pullingRunner struct{ *testLab }
+
+// Run plays the download before the build.
+func (pulling *pullingRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	progress.Fetching.Store(true)
+	time.Sleep(2 * time.Minute)
+	progress.Fetching.Store(false)
+	return pulling.testLab.Run(ctx, job, progress)
+}
+
+// The timeout is meant for the build script. The time of the download must not count, and all of
+// the time after it must.
+func TestTimeoutStartsAfterImagePull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: 30 * time.Second, FailureLimit: 2}, lab, &pullingRunner{lab})
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		start := time.Now()
+		lab.submit("job")
+		result := <-lab.completed
+		if duration := time.Since(start).Round(time.Second); duration != 150*time.Second || result.BuildJobQueueItem.Status != model.Timeout {
+			t.Errorf("the build ended after %s with status %s", duration, result.BuildJobQueueItem.Status)
+		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // lockedStore answers each call of Complete with the next of its responses and records the
 // results. With missing it behaves as if the jobs were no longer registered.
 type lockedStore struct {

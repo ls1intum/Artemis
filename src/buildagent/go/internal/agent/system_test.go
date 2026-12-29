@@ -14,6 +14,7 @@ import (
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
+	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
 // The file os-release allows the quotes and escapes of a shell.
@@ -105,6 +106,47 @@ func TestPublishedOperatingSystem(t *testing.T) {
 				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, agent.Ready(), step.want)
 			}
 		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// Without Docker every build would fail. The agent leaves the jobs in the queue until Docker is
+// back, and the health endpoint reports the outage.
+func TestDockerOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := &dockerHost{testLab: newLab()}
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, FailureLimit: 2}, host, host)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		host.Store(&answers{})
+		go func() { stopped <- agent.Run(ctx) }()
+		// check waits until the agent has asked Docker again.
+		check := func(ready bool, queued int) {
+			t.Helper()
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			for len(host.registrations) > 0 {
+				<-host.registrations
+			}
+			if agent.Ready() != ready || len(host.pending) != queued {
+				t.Fatalf("ready %v with %d queued jobs", agent.Ready(), len(host.pending))
+			}
+		}
+		check(true, 0)
+		host.Store(&answers{down: errors.New("Docker is unavailable")})
+		check(false, 0)
+		host.submit("job")
+		check(false, 1)
+		host.Store(&answers{})
+		check(true, 0)
+		if receive(t, host.started) != "job" {
+			t.Fatal("wrong job")
+		}
+		host.returns <- runner.Outcome{}
+		receive(t, host.completed)
 		cancel()
 		if err := receive(t, stopped); err != nil {
 			t.Fatal(err)
