@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
@@ -182,6 +183,16 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         ExerciseReviewThreadUpdateDTO websocketPayload = (ExerciseReviewThreadUpdateDTO) websocketPayloadCaptor.getValue();
         assertThat(websocketPayload.action()).isEqualTo(ReviewThreadSyncAction.COMMENT_UPDATED);
         assertThat(websocketPayload.comment().id()).isEqualTo(consistencyComment.id());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldMarkConsistencyInlineFixAsAppliedWithoutRequestBody() throws Exception {
+        TextExercise exercise = createExerciseWithVersion();
+        CommentDTO comment = createThreadWithConsistencyComment(exercise, "Consistency issue", false).comments().getFirst();
+
+        request.performMvcRequest(MockMvcRequestBuilders.put(new URI(reviewCommentInlineFixAppliedPath(exercise.getId(), comment.id())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.suggestedFix.applied").value(true));
     }
 
     @Test
