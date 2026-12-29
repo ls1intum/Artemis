@@ -92,7 +92,12 @@ class GenerationAttemptLoop {
     }
 
     record CandidateSnapshot(AgentLoopResult loopResult, VerificationResult verification, Map<RepositoryRole, Map<String, String>> producedFiles, String problemStatement,
-            SpecFidelityReport reviewReport, @Nullable String specDocument, @Nullable String testPlanJson) {
+            SpecFidelityReport reviewReport, @Nullable String specDocument, VerificationRequest request) {
+
+        @Nullable
+        String testPlanJson() {
+            return request.producedTestPlan();
+        }
     }
 
     record ExtractedCandidate(AgentLoopResult loopResult, Map<RepositoryRole, Map<String, String>> producedFiles, String problemStatement) {
@@ -372,10 +377,19 @@ class GenerationAttemptLoop {
                     continue;
                 }
             }
-            emitPhase(Phase.VERIFYING, "Building the solution and starter code against the generated tests");
-            var assessed = ownershipConflict.isPresent()
-                    ? new ExecutableEvidenceLedger.AssessmentVerdict(new VerificationResult(false, false, false, 0, List.of(ownershipConflict.get())), List.of())
-                    : verifyCandidate(artifacts, specDocumentSnapshot);
+            boolean unchangedRepair = ownershipConflict.isEmpty() && candidateBeforeCurrentRepair != null && artifacts.extractionFailed().isEmpty()
+                    && candidateBeforeCurrentRepair.request().equals(artifacts.verificationRequest())
+                    && Objects.equals(candidateBeforeCurrentRepair.specDocument(), specDocumentSnapshot);
+            ExecutableEvidenceLedger.AssessmentVerdict assessed;
+            if (unchangedRepair) {
+                assessed = new ExecutableEvidenceLedger.AssessmentVerdict(candidateBeforeCurrentRepair.verification(), List.of());
+            }
+            else {
+                emitPhase(Phase.VERIFYING, "Building the solution and starter code against the generated tests");
+                assessed = ownershipConflict.isPresent()
+                        ? new ExecutableEvidenceLedger.AssessmentVerdict(new VerificationResult(false, false, false, 0, List.of(ownershipConflict.get())), List.of())
+                        : verifyCandidate(artifacts, specDocumentSnapshot);
+            }
             verification = assessed.verification();
             emit(verification.report());
             if (!assessed.counterexamples().isEmpty()) {
@@ -415,8 +429,10 @@ class GenerationAttemptLoop {
 
             // Reviewing a candidate that cannot build or grade would spend provider quota on findings against artifacts the next attempt must replace anyway.
             if (verification.mechanicallyVerified()) {
-                emitPhase(Phase.REVIEWING, "Reviewing learning-goal coverage and testing deliberately broken solutions");
-                GenerationOutcome cancelledDuringReview = reviewCandidate(attempt, artifacts, specDocumentSnapshot);
+                if (candidateBeforeCurrentRepair != null && !unchangedRepair) {
+                    emitPhase(Phase.REVIEWING, "Reviewing learning-goal coverage and testing deliberately broken solutions");
+                }
+                GenerationOutcome cancelledDuringReview = reviewCandidate(attempt, artifacts, specDocumentSnapshot, unchangedRepair);
                 if (cancelledDuringReview != null) {
                     return cancelledDuringReview;
                 }
@@ -653,6 +669,7 @@ class GenerationAttemptLoop {
         VerificationResult result = verifyWithInfrastructureRetry(artifacts.verificationRequest(), restoreCandidate);
         if (result.mechanicallyVerified() && lastMechanicallyVerifiedCandidate == null) {
             checkpointMechanicallyVerifiedCandidate(artifacts, specDocumentSnapshot, result);
+            emitPhase(Phase.REVIEWING, "The draft passed the build checks. Reviewing learning-goal coverage and testing deliberately broken solutions");
         }
         if (result.mechanicallyVerified()) {
             result = executableEvidence.recheckAfterVerification(result, candidateFiles, testPlanSnapshot, candidateBeforeCurrentRepair != null, seededStructuralTests,
@@ -681,11 +698,14 @@ class GenerationAttemptLoop {
 
     /** Checkpoints the first verified candidate; a later semantic repair is promoted only once its review has run, see {@link #promoteReviewedCandidate}. */
     private void checkpointMechanicallyVerifiedCandidate(CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot, VerificationResult verified) {
-        CandidateSnapshot mechanicallyVerifiedCandidate = new CandidateSnapshot(loopResult, verified, copyProducedFiles(producedFilesByType), producedProblemStatement,
+        if (candidateBeforeCurrentRepair != null) {
+            return;
+        }
+        CandidateSnapshot mechanicallyVerifiedCandidate = new CandidateSnapshot(loopResult, verified, artifacts.candidateFiles(), producedProblemStatement,
                 executableEvidence.preserveExecutableEvidenceState(preserveDesignAuthorityState(
                         SpecFidelityReport.qualityReviewUnavailable("This mechanically verified draft still requires full quality review before study qualification."))),
-                specDocumentSnapshot, artifacts.testPlanJson());
-        if (candidateBeforeCurrentRepair == null) {
+                specDocumentSnapshot, artifacts.verificationRequest());
+        if (!mechanicallyVerifiedCandidate.equals(lastMechanicallyVerifiedCandidate)) {
             lastMechanicallyVerifiedCandidate = mechanicallyVerifiedCandidate;
             publishCheckpoint();
         }
@@ -693,11 +713,8 @@ class GenerationAttemptLoop {
 
     /** Returns an outcome only when a cancellation arrived during the review; {@code null} means the run continues. */
     @Nullable
-    private GenerationOutcome reviewCandidate(int attempt, CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot) {
-        if (candidateBeforeCurrentRepair != null && candidateBeforeCurrentRepair.producedFiles().equals(producedFilesByType)
-                && candidateBeforeCurrentRepair.problemStatement().equals(producedProblemStatement)
-                && Objects.equals(candidateBeforeCurrentRepair.specDocument(), specDocumentSnapshot)
-                && Objects.equals(candidateBeforeCurrentRepair.testPlanJson(), artifacts.testPlanJson())) {
+    private GenerationOutcome reviewCandidate(int attempt, CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot, boolean unchangedRepair) {
+        if (unchangedRepair) {
             specFidelityReport = candidateBeforeCurrentRepair.reviewReport();
             lastMechanicallyVerifiedCandidate = candidateBeforeCurrentRepair;
             candidateBeforeCurrentRepair = null;
@@ -787,8 +804,8 @@ class GenerationAttemptLoop {
                     + candidateBeforeCurrentRepair.verification().testCount() + " tests).");
             return;
         }
-        lastMechanicallyVerifiedCandidate = new CandidateSnapshot(loopResult, verification, copyProducedFiles(producedFilesByType), producedProblemStatement, specFidelityReport,
-                specDocumentSnapshot, artifacts.testPlanJson());
+        lastMechanicallyVerifiedCandidate = new CandidateSnapshot(loopResult, verification, artifacts.candidateFiles(), producedProblemStatement, specFidelityReport,
+                specDocumentSnapshot, artifacts.verificationRequest());
         candidateBeforeCurrentRepair = null;
         publishCheckpoint();
     }

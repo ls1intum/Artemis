@@ -246,6 +246,24 @@ public class SandboxBuildCommands {
                     rm -f "$TEST_DEST/test.json" 2>/dev/null || exit 74
                     cp -a "@@TRUSTED_STRUCTURAL_DIR@@/." "$TEST_DEST"/ || exit 74
                 fi
+                # Ares loads every registered class. Intersect the server-owned list with the sources left in this isolated build.
+                POLICY="$TEST_DEST/SecurityPolicy.yaml"
+                if [ -n "$LANE" ] && [ -f "$POLICY" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
+                    SOURCES="$BUILD_DIR/.hyperion-lane-sources"
+                    ( cd "$TEST_DEST" && find . -type f -name '*.java' -print ) > "$SOURCES" || exit 74
+                    awk '
+                        FILENAME == ARGV[1] {
+                            if (sub("^[.]/(structural/|behavior/)?test/", "")) {
+                                sub(/[.]java$/, "")
+                                gsub("/", ".")
+                                present["    - \\"" $0 "\\""] = 1
+                            }
+                            next
+                        }
+                        classes && /^    - "/ { if ($0 in present) print; next }
+                        { classes = ($0 == "  theFollowingClassesAreTestClasses:"); print }
+                    ' "$SOURCES" "$POLICY" > "$POLICY.hyp" && mv "$POLICY.hyp" "$POLICY" || exit 74
+                fi
                 @@READINESS_OVERLAY@@
                 @@SOLUTION_COPY@@
                 # Substitute the CI directory placeholders inside the COPIED harness with the exercise's real checkout layout, exactly as production exercise creation does, so a

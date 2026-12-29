@@ -111,8 +111,8 @@ public class AgentSystemPrompt {
     private static final String TEMPLATE_AS_TEACHING_SCAFFOLD = """
             TEMPLATE AS TEACHING SCAFFOLD
             The template is the student's guided starting point: work from it alone, using the statement only as reference. Every stubbed member carries complete Javadoc (or the
-            language's doc idiom) stating its contract — purpose, parameters, return, errors. Anchor each stubbed seam with an imperative TODO that mirrors its task wording:
-            `// TODO: <task wording>`
+            language's doc idiom) stating its contract — purpose, parameters, return, errors. Give each stubbed task a distinct, short imperative TODO.
+            Write `// TODO: <task wording>`. Keep test setups, hidden cases and grading instructions in the test plan.
             Never put the seam ID in the comment: students see the TODO, but the statement never defines seam IDs; the Testing Strategy already links each seam to its owner.
             Put it INSIDE the member at the assigned change; above its throw for a new unfinished body. If an absent type makes the seam undeclarable, keep an empty owner class with its own TODO. Do not restore the
             type, use `Object`, edit SPEC.md, or anchor its work elsewhere.
@@ -210,8 +210,10 @@ public class AgentSystemPrompt {
               imports included, ships unchanged in the starter and must compile while student-created types are absent. Plan supplied support independently of those
               absent types. Do not turn a supplied demonstration into an extra learner TODO merely to make the starter compile. Use `stubbed` only for work assigned to
               the learner by the coherent exercise contract; reconcile that ownership with every responsibility, example and grading seam.
-            - `## Public API`: one `### TypeName` subsection per type, each with a fenced `java` block containing the completed solution's type declaration and exact
+            - `## Public API`: one `### TypeName` subsection per top-level type, each with a fenced `java` block containing the completed solution's type declaration and exact
               contract-visible signatures, including all final enum constants. This is the final graded contract, not an intermediate starter or an earlier task's API.
+              Declare nested types inside the enclosing declaration in the same block. Give each its own bare-name Design row. Copy a given nested declaration
+              unchanged between solution and starter, including its documentation, while stubbing the enclosing type's assigned work.
               Use `{ ... }` for constructor bodies and semicolons for method signatures. List fields only when deliberately public and graded. Private state is not a reflective API.
               Write every annotation the code must carry into its declaration, such as `@Test` on each method of a test class students write; structural checks compare
               annotations exactly.
@@ -240,8 +242,8 @@ public class AgentSystemPrompt {
             EXECUTABLE BUILD
             Produce a coherent solution, student starter, tests, and `test-plan.json` against the frozen specification. Choose the working order that resolves the exercise's
             main uncertainty efficiently. The solution demonstrates the intended learning mechanism; the starter preserves given behavior and omits precisely the assigned work.
-            Put each seam TODO at its owner's change location. A new unfinished body may throw; a modification task retains its existing implementation. Shared public Javadoc
-            states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
+            Put each concise student TODO at its owner's change location. Keep grader instructions in the test plan. A new unfinished body may throw.
+            A modification task retains its existing implementation. Shared public Javadoc states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
 
             Assessment tests must distinguish plausible wrong implementations, not merely fail on unfinished code. Use the public API and reachable state; assertions must trace
             to the approved rules. Preserve given behavior with separate zero-credit checks. Keep unrelated seams independently diagnosable using supplied support or focused

@@ -900,8 +900,8 @@ public class GenerationJobService {
         private static final long serialVersionUID = 1L;
     }
 
-    /** A terminal run's unsaved candidate, bound to the owner who started it so only they can read it back. */
-    public record JobArtifacts(String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) implements Serializable {
+    /** An owner-only snapshot. An explicit checkpoint supersedes any live file updates until the next checkpoint or final result. */
+    public record JobArtifacts(String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts, boolean checkpoint) implements Serializable {
 
         @Serial
         private static final long serialVersionUID = 1L;

@@ -40,7 +40,7 @@ public final class ApprovedOwnershipGate {
     /** A to-do comment: a line comment, a block or doc comment opening, or a continuation line of one, whose text starts with the to-do marker. */
     private static final Pattern TODO_COMMENT = Pattern.compile("(?m)(?://|/\\*+|^\\s*\\*)\\s*TODO\\b");
 
-    /** A type declaration header on masked source; its body starts at the next opening brace. */
+    /** A type declaration header on masked source. */
     private static final Pattern TYPE_DECLARATION = Pattern.compile("(?<![\\w$])(?:class|interface|enum|record)\\s+([A-Za-z_$][\\w$]*)");
 
     /** A to-do marker labelled with an internal seam ID, such as the marker followed by {@code S1:} or {@code (S1)}. Possessive, so a long blank run cannot backtrack. */
@@ -146,10 +146,12 @@ public final class ApprovedOwnershipGate {
         List<StageChecks.DesignRow> designRows = StageChecks.designTableRows(approvedSpec);
         List<String> studentCreatedTypes = StageChecks.specStudentCreatedTypes(approvedSpec);
         List<String> reasons = new ArrayList<>();
+        Map<String, String> nestedTypes = new LinkedHashMap<>();
         if (approvedSpec.contains("## Public API")) {
             Set<String> designTypes = designRows.stream().map(StageChecks.DesignRow::type).collect(Collectors.toSet());
             ApprovedStructuralContract.ParseResult structuralContract = ApprovedStructuralContract.parse(approvedSpec, designTypes, Set.copyOf(studentCreatedTypes));
             if (structuralContract.valid()) {
+                nestedTypes.putAll(structuralContract.contract().nestedTypeFiles());
                 reasons.addAll(structuralContract.contract().solutionSurfaceReasons(producedSolutionFiles));
                 Set<String> templateTypes = designRows.stream().filter(row -> GIVEN.equals(row.status()) || STUBBED.equals(row.status())).map(StageChecks.DesignRow::type)
                         .collect(Collectors.toSet());
@@ -186,7 +188,18 @@ public final class ApprovedOwnershipGate {
                     + "job without a student-created type, the ownership is contradictory: that type must be 'stubbed' (its dependent bodies become TODOs) or "
                     + "'student-creates' in the specification.");
         }
-        List<String> divergentGivenTypes = designRows.stream().filter(row -> GIVEN.equals(row.status())).map(StageChecks.DesignRow::type)
+        List<String> givenTypes = designRows.stream().filter(row -> GIVEN.equals(row.status())).map(StageChecks.DesignRow::type).toList();
+        for (String type : givenTypes) {
+            String outer = nestedTypes.get(type);
+            if (outer != null) {
+                String supplied = nestedDeclaration(producedSolutionFiles, outer, type);
+                if (supplied == null || !supplied.equals(nestedDeclaration(producedTemplateFiles, outer, type))) {
+                    reasons.add("Copy the complete given declaration of " + type + " in " + outer + ".java byte-for-byte from solution to template, including its documentation. "
+                            + "Keep the surrounding student work unfinished.");
+                }
+            }
+        }
+        List<String> divergentGivenTypes = givenTypes.stream().filter(type -> !nestedTypes.containsKey(type))
                 .filter(type -> !canonicalGivenFileMatches(type, producedTemplateFiles, producedSolutionFiles)).toList();
         if (!divergentGivenTypes.isEmpty()) {
             List<String> firstDifferences = divergentGivenTypes.stream().map(type -> canonicalGivenFileDifference(type, producedTemplateFiles, producedSolutionFiles)).toList();
@@ -419,6 +432,49 @@ public final class ApprovedOwnershipGate {
         return false;
     }
 
+    /** The structural comparison checks the enclosing type. Compare only the supplied member, including its modifiers, documentation and private implementation. */
+    private static @Nullable String nestedDeclaration(Map<String, String> files, String outer, String type) {
+        var matches = canonicalJavaFiles(files, outer, "/" + outer + JAVA_SUFFIX);
+        if (matches.size() != 1) {
+            return null;
+        }
+        String source = matches.getFirst().getValue();
+        String masked = JavaSourceInspector.maskCommentsAndLiterals(source);
+        Matcher declaration = TYPE_DECLARATION.matcher(masked);
+        String result = null;
+        while (declaration.find()) {
+            if (!type.equals(declaration.group(1))) {
+                continue;
+            }
+            int open = memberBoundary(masked, declaration.end(), 1);
+            int close = open < 0 || masked.charAt(open) != '{' ? -1 : matchingBrace(masked, open);
+            if (result != null || close < 0) {
+                return null;
+            }
+            int start = memberBoundary(masked, declaration.start() - 1, -1) + 1;
+            result = source.substring(start, close + 1).stripLeading();
+        }
+        return result;
+    }
+
+    /** Find the previous member's end or the type body opening brace. Skip braces in annotation arguments, including on record components. */
+    private static int memberBoundary(String masked, int from, int step) {
+        int parentheses = 0;
+        for (int index = from; index >= 0 && index < masked.length(); index += step) {
+            char current = masked.charAt(index);
+            if (current == '(') {
+                parentheses += step;
+            }
+            else if (current == ')') {
+                parentheses -= step;
+            }
+            else if (parentheses == 0 && (current == ';' || current == '{' || current == '}')) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
     private static boolean canonicalGivenFileMatches(String type, Map<String, String> templateFiles, Map<String, String> solutionFiles) {
         if (!JAVA_IDENTIFIER.matcher(type).matches()) {
             return true;
@@ -496,27 +552,26 @@ public final class ApprovedOwnershipGate {
         Set<String> designTypes = new LinkedHashSet<>(stubbedTypes);
         designTypes.addAll(givenTypes);
         // Each to-do comment belongs to the innermost given or stubbed declaration around it; one outside every such declaration belongs to the whole file.
+        Map<String, Set<String>> tasksByOwner = new LinkedHashMap<>();
         Map<String, List<Set<String>>> todoOwnersByFile = new LinkedHashMap<>();
         javaFiles.forEach((path, source) -> {
             List<Set<String>> owners = todoOwners(source, designTypes);
             if (!owners.isEmpty()) {
                 todoOwnersByFile.put(path, owners);
+                collectTasks(source, owners, tasksByOwner);
             }
         });
-        for (StageChecks.TestingStrategyRow row : rows) {
-            if (!STUBBED.equals(statusByType.get(row.ownerType()))) {
-                continue; // a student-created owner is absent; a malformed owner/status is rejected by the specification gate
+        // A task can span multiple members. Check distinct instructions per owner without guessing which wording corresponds to which seam.
+        Map<String, List<StageChecks.TestingStrategyRow>> tasks = rows.stream().filter(row -> STUBBED.equals(statusByType.get(row.ownerType())))
+                .collect(Collectors.groupingBy(StageChecks.TestingStrategyRow::ownerType, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        tasks.forEach((owner, responsibilities) -> {
+            int present = tasksByOwner.getOrDefault(owner, Set.of()).size();
+            if (present < responsibilities.size()) {
+                String required = responsibilities.stream().map(row -> row.seamId() + " (" + row.observableResponsibility() + ")").collect(Collectors.joining(", "));
+                reasons.add("the stubbed owner " + owner + " has " + present + " distinct TODO instructions inside its declaration in the declaring source. Provide one "
+                        + "short '// TODO: ...' at the unfinished work for each task: " + required + ". Keep grading details out of the TODO.");
             }
-            // Only a to-do comment inside the owner's own body anchors it; one outside every declaration could stand for any type of the file.
-            boolean anchored = javaFiles.values().stream().anyMatch(source -> todoAnchors(source, designTypes, row.ownerType(), row.observableResponsibility()));
-            if (!anchored) {
-                reasons.add("the stubbed owner " + row.ownerType() + " of seam " + row.seamId() + " has no '// TODO: ...' inside its declaration in its declaring source. Put "
-                        + "the TODO at the unfinished student work inside the owner's body, using the exact Observable responsibility text: '" + row.observableResponsibility()
-                        + "'. If its student-owned members cannot be declared without an omitted student-created type, keep a "
-                        + "compile-safe empty owner class and put the TODO once in the class body where those members will be added; do not restore the absent type or change "
-                        + "SPEC.md.");
-            }
-        }
+        });
         List<String> givenFiles = todoOwnersByFile.entrySet().stream().filter(entry -> entry.getValue().stream().anyMatch(owners -> {
             Set<String> fileTypes = owners.isEmpty()
                     ? designTypes.stream().filter(type -> JavaSourceInspector.sourceDeclaresType(javaFiles.get(entry.getKey()), type)).collect(Collectors.toSet())
@@ -550,8 +605,8 @@ public final class ApprovedOwnershipGate {
         List<DeclarationBody> bodies = new ArrayList<>();
         Matcher declaration = TYPE_DECLARATION.matcher(masked);
         while (declaration.find()) {
-            int open = masked.indexOf('{', declaration.end());
-            if (designTypes.contains(declaration.group(1)) && open >= 0) {
+            int open = memberBoundary(masked, declaration.end(), 1);
+            if (designTypes.contains(declaration.group(1)) && open >= 0 && masked.charAt(open) == '{') {
                 int close = matchingBrace(masked, open);
                 bodies.add(new DeclarationBody(declaration.group(1), open, close < 0 ? masked.length() : close));
             }
@@ -560,8 +615,7 @@ public final class ApprovedOwnershipGate {
                 .max(java.util.Comparator.comparingInt(DeclarationBody::open)).map(body -> Set.of(body.type())).orElse(Set.of())).toList();
     }
 
-    private static boolean todoAnchors(String source, Set<String> designTypes, String owner, String responsibility) {
-        List<Set<String>> owners = todoOwners(source, designTypes);
+    private static void collectTasks(String source, List<Set<String>> owners, Map<String, Set<String>> tasksByOwner) {
         String comments = commentsOnly(source);
         Matcher markers = TODO_COMMENT.matcher(comments);
         int index = 0;
@@ -572,12 +626,12 @@ public final class ApprovedOwnershipGate {
             if (blockEnd >= 0) {
                 end = Math.min(end, blockEnd);
             }
-            String wording = comments.substring(markers.end(), end);
-            if (owners.get(index++).contains(owner) && normalizedTask(wording).contains(normalizedTask(responsibility))) {
-                return true;
+            String task = normalizedTask(comments.substring(markers.end(), end));
+            Set<String> owner = owners.get(index++);
+            if (!task.isBlank()) {
+                owner.forEach(type -> tasksByOwner.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(task));
             }
         }
-        return false;
     }
 
     private static final Pattern TASK_PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}]+");

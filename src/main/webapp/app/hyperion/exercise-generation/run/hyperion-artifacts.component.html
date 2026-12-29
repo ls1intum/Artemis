@@ -16,6 +16,11 @@
                     }
                 </span>
             </tumaet-ui-tab>
+            @if (showDraft()) {
+                <tumaet-ui-tab value="draft" data-testid="hyperion-artifacts-tab-draft">
+                    <span jhiTranslate="artemisApp.hyperion.generation.artifacts.draftTitle"></span>
+                </tumaet-ui-tab>
+            }
         </tumaet-ui-tab-list>
         <tumaet-ui-tab-panels class="p-0">
             @if (showDesign()) {
@@ -31,6 +36,30 @@
             <tumaet-ui-tab-panel value="files" class="block pt-4" preserveContent>
                 <jhi-hyperion-file-change-list [files]="artifacts()" [running]="running()" [emptyTitleKey]="filesEmptyTitleKey()" [emptyDescriptionKey]="filesEmptyHintKey()" />
             </tumaet-ui-tab-panel>
+            @if (showDraft()) {
+                <tumaet-ui-tab-panel value="draft" class="block pt-4">
+                    @if (loadingDraft()) {
+                        <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.loading"></p>
+                    } @else if (draft(); as snapshot) {
+                        <p class="mt-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.generation.artifacts.draftHint"></p>
+                        @if (snapshot.completeness === 'PARTIAL') {
+                            <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.draftPartial"></p>
+                        }
+                        @if (snapshot.problemStatement) {
+                            <h3 class="font-semibold" jhiTranslate="artemisApp.hyperion.generation.artifacts.statementTitle"></h3>
+                            <jhi-hyperion-markdown [markdown]="snapshot.problemStatement" />
+                        }
+                        @for (file of snapshot.files; track file.repo + '/' + file.path) {
+                            <details class="mt-3">
+                                <summary class="cursor-pointer font-mono text-sm break-all">{{ file.repo }}/{{ file.path }}</summary>
+                                <pre class="max-h-96 overflow-auto text-sm"><code>{{ file.content }}</code></pre>
+                            </details>
+                        }
+                    } @else {
+                        <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.loadFailed"></p>
+                    }
+                </tumaet-ui-tab-panel>
+            }
         </tumaet-ui-tab-panels>
     </tumaet-ui-tabs>
 </section>

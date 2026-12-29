@@ -207,8 +207,9 @@ hooks, inheritance, constructors and initializers make this simple probe inappli
 provably empty lifecycle hooks are preserved and do not disable it.
 Unsupported classes still need quality review. An inconclusive execution cannot authorize a
 contract change or establish that the assessment passed.
-A semantic repair that returns identical artifacts preserves the previous verified
-candidate and its findings. If a different scope still has blocking work and repair
+When a semantic repair returns the same files, statement, specification, test plan
+and seeded tests, Hyperion reuses the verified build and its findings within that run.
+A change to any of these inputs requires fresh verification. If a different scope still has blocking work and repair
 budget remains, that scope receives a repair attempt. The unchanged scope is not
 repeated against the same candidate; a later changed candidate can be reviewed again.
 With no other pending scope or no budget, repair stops. No grading rule is relaxed,

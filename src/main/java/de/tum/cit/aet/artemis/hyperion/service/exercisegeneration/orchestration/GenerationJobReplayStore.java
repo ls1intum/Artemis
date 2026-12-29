@@ -504,19 +504,23 @@ final class GenerationJobReplayStore {
                 }
             }
             fileChangeMap().put(key, new GenerationJobService.JobFileChangeIndex(index.jobId(), index.userLogin(), changes));
-            GenerationJobService.JobArtifacts existing = artifactMap().get(key);
-            ExerciseGenerationRetainedArtifactsDTO snapshot = RetainedArtifacts.withFileUpdate(jobId,
-                    existing != null && existing.jobId().equals(jobId) ? existing.artifacts() : null, fileChange, update.content());
-            if (!snapshot.isEmpty()) {
-                artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, index.userLogin(), snapshot), Duration.ofSeconds(terminalReplayTtlSeconds));
-            }
-            else if (existing != null && existing.jobId().equals(jobId)) {
-                artifactMap().remove(key);
-            }
             // The worker sends only the approved design with content. Publish it on the status transcript while the run is still active.
             if ("SPEC.md".equals(fileChange.path()) && !ExerciseGenerationFileChangeDTO.ACTION_DELETE.equals(fileChange.action()) && update.content() != null
                     && !update.content().isBlank()) {
                 recordSpecDocumentWhileLocked(key, jobId, update.content());
+            }
+            GenerationJobService.JobArtifacts existing = artifactMap().get(key);
+            // Continue to report live activity, but never mix the agent's in-progress repair with the last verified draft.
+            if (existing != null && existing.jobId().equals(jobId) && existing.checkpoint()) {
+                return true;
+            }
+            ExerciseGenerationRetainedArtifactsDTO snapshot = RetainedArtifacts.withFileUpdate(jobId,
+                    existing != null && existing.jobId().equals(jobId) ? existing.artifacts() : null, fileChange, update.content());
+            if (!snapshot.isEmpty()) {
+                artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, index.userLogin(), snapshot, false), Duration.ofSeconds(terminalReplayTtlSeconds));
+            }
+            else if (existing != null && existing.jobId().equals(jobId)) {
+                artifactMap().remove(key);
             }
             return true;
         }
@@ -682,7 +686,7 @@ final class GenerationJobReplayStore {
             if (!currentRun) {
                 return false;
             }
-            artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, userLogin, artifacts), Duration.ofSeconds(terminalReplayTtlSeconds));
+            artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, userLogin, artifacts, true), Duration.ofSeconds(terminalReplayTtlSeconds));
             return true;
         }
         finally {

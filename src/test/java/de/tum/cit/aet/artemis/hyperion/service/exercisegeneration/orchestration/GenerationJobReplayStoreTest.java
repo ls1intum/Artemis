@@ -134,7 +134,7 @@ class GenerationJobReplayStoreTest {
         fileChangeMap().put(key, newerIndex);
         GenerationJobReplayStore.StartedReplay failedReplay = new GenerationJobReplayStore.StartedReplay(failedTranscript, failedIndex, previousTranscript, previousIndex,
                 new GenerationJobService.JobArtifacts("previous", "owner",
-                        new ExerciseGenerationRetainedArtifactsDTO("previous", ExerciseGenerationArtifactCompleteness.COMPLETE, "Retained statement", null, List.of())));
+                        new ExerciseGenerationRetainedArtifactsDTO("previous", ExerciseGenerationArtifactCompleteness.COMPLETE, "Retained statement", null, List.of()), true));
 
         replayStore.restoreUnpublishedStart(exerciseId, failedReplay);
 
@@ -157,7 +157,7 @@ class GenerationJobReplayStoreTest {
         fileChangeMap().put(key, failedIndex);
         GenerationJobReplayStore.StartedReplay failedReplay = new GenerationJobReplayStore.StartedReplay(failedTranscript, failedIndex, previousTranscript, previousIndex,
                 new GenerationJobService.JobArtifacts("previous", "owner",
-                        new ExerciseGenerationRetainedArtifactsDTO("previous", ExerciseGenerationArtifactCompleteness.COMPLETE, "Retained statement", null, List.of())));
+                        new ExerciseGenerationRetainedArtifactsDTO("previous", ExerciseGenerationArtifactCompleteness.COMPLETE, "Retained statement", null, List.of()), true));
         DistributedMap<String, GenerationJobService.JobInfo> originalJobMap = jobMap();
         DistributedMap<String, GenerationJobService.JobInfo> observedJobMap = spy(originalJobMap);
         CountDownLatch lockAttempts = new CountDownLatch(2);

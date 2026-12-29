@@ -614,7 +614,7 @@ class GenerationAttemptLoopTest {
         assertThat(loop.run()).isSameAs(preserved);
         assertThat(loop.terminationReason()).isEqualTo(TerminationReason.REPAIR_DID_NOT_IMPROVE);
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> checkpoint = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(4)).preserveCandidate(checkpoint.capture(), any(), anyString(), any());
+        verify(service, times(3)).preserveCandidate(checkpoint.capture(), any(), anyString(), any());
         assertThat(checkpoint.getValue().problemStatement()).isEqualTo("PROBLEM STATEMENT 1");
         verify(agentLoopRunner, times(2)).runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any());
     }
@@ -1969,7 +1969,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(5)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(8);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ImprovedTest.java").doesNotContainKey("test/OriginalTest.java");
         assertThat(preserved.getValue().reviewReport().hasFindings()).isFalse();
@@ -1996,7 +1996,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(5)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(19);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ImprovedTest.java").doesNotContainKey("test/OriginalTest.java");
         assertThat(preserved.getValue().reviewReport().findings()).singleElement()
@@ -2025,7 +2025,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(3)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(7);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ReviewedTest.java").doesNotContainKey("test/UnreviewedRepairTest.java");
         assertThat(preserved.getValue().reviewReport().findings()).noneMatch(finding -> finding.kind() == SpecFidelityReport.Kind.QUALITY_REVIEW_UNAVAILABLE);
@@ -2197,6 +2197,20 @@ class GenerationAttemptLoopTest {
         }
 
         @Test
+        void changedStructuralTestsRequireFreshVerificationEvenWhenTheAgentChangedNothing() {
+            reviewAlwaysReturns(report(SpecFidelityReport.Kind.UNCOVERED_REQUIREMENT));
+            when(workspace.extractProblemStatement(any(), anyString())).thenReturn("UNCHANGED");
+            var revised = new SeededStructuralTests(Set.of("testMethods"), Map.of("test/MethodTest.java", "class MethodTest {}"));
+            when(structuralOracleSeeder.seedIfStructuralDiff(any(), anyString(), any())).thenReturn(SeededStructuralTests.EMPTY, revised);
+
+            newGenerateLoop(2, 1).run();
+
+            ArgumentCaptor<VerificationRequest> requests = ArgumentCaptor.forClass(VerificationRequest.class);
+            verify(verifier, times(2)).verify(any(), anyString(), any(), requests.capture(), any(Runnable.class));
+            assertThat(requests.getAllValues()).extracting(VerificationRequest::seededStructuralTests).containsExactly(SeededStructuralTests.EMPTY, revised);
+        }
+
+        @Test
         void anUnchangedSemanticRepairCannotRerollAwayThePreviousVerdict() {
             SpecFidelityReport blocker = report(SpecFidelityReport.Kind.UNCOVERED_REQUIREMENT);
             reviewAlwaysReturns(blocker);
@@ -2207,6 +2221,7 @@ class GenerationAttemptLoopTest {
 
             verify(specFidelityCritic, times(1)).critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
             verify(agentLoopRunner, times(2)).runSession(anyString(), isNull(), anyString(), any(), anyInt(), any(), any(), any());
+            verify(verifier, times(1)).verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class));
             assertThat(loop.lastMechanicallyVerifiedCandidate().reviewReport()).isEqualTo(blocker);
             assertThat(loop.specFidelityReport()).isEqualTo(blocker);
             assertThat(progressLines).anyMatch(line -> line.contains("made no artifact changes") && line.contains("retaining the previous environment evidence"));
