@@ -53,6 +53,8 @@ describe('getReadingPosition', () => {
     it('is at the start of a page that is too short to scroll or has no sections', () => {
         expect(getReadingPosition([0, 200], { clientHeight: 800, scrollHeight: 800, scrollTop: 0 })).toBe(0);
         expect(positionAt(100, [])).toBe(0);
+        // Here the tolerance of one pixel is as long as the whole way to scroll.
+        expect(getReadingPosition([0, 300], { clientHeight: 999, scrollHeight: 1000, scrollTop: 0 })).toBe(0);
     });
 });
 

@@ -112,7 +112,7 @@ export function getReadingPosition(
 ): number {
     const end = scrollHeight - clientHeight;
     // A page that is too short to scroll is at its start.
-    if (end < 1 || !sectionTops.length) {
+    if (end < 1 || scrollTop <= 0 || !sectionTops.length) {
         return 0;
     }
     const speed = Math.max(READING_SPEED_NEAR_END, scrollHeight / end);
