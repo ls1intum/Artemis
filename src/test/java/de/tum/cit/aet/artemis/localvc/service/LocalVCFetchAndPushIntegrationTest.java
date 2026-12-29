@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.localci.service.DockerClientTestService;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.OnlineIdeExperienceLevel;
@@ -115,9 +116,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         // Setup course without programming exercise (we'll create exercises via REST API)
         course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-
-        // Mock Docker image inspection
-        dockerClientTestService.mockInspectImage(dockerClient);
     }
 
     @AfterEach
@@ -304,34 +302,37 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
     /**
      * Mocks Docker client for exercise creation (template and solution builds).
      */
-    private void mockDockerClientForExerciseCreation() throws IOException {
+    private void mockDockerClientForExerciseCreation() throws IOException, InterruptedException {
+        var client = DockerClientTestService.mockDockerClient();
         // Mock the test results for template (all fail) and solution (all succeed) builds
         Map<String, String> templateBuildTestResults = dockerClientTestService.createMapFromTestResultsFolder(ALL_FAIL_TEST_RESULTS_PATH);
         Map<String, String> solutionBuildTestResults = dockerClientTestService.createMapFromTestResultsFolder(ALL_SUCCEED_TEST_RESULTS_PATH);
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY,
-                templateBuildTestResults, solutionBuildTestResults);
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY, templateBuildTestResults,
+                solutionBuildTestResults);
 
         // Mock commit hash retrieval for both template and solution builds
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/assignment/.git/refs/heads/[^/]+",
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/assignment/.git/refs/heads/[^/]+",
                 Map.of("assignmentCommitHash", DUMMY_COMMIT_HASH), Map.of("assignmentCommitHash", DUMMY_COMMIT_HASH));
 
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/.git/refs/heads/[^/]+",
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/.git/refs/heads/[^/]+",
                 Map.of("testsCommitHash", DUMMY_COMMIT_HASH), Map.of("testsCommitHash", DUMMY_COMMIT_HASH));
+        buildAgentConfigurationOverrides.useDockerClient(client);
     }
 
     /**
      * Mocks Docker client for student build execution.
      */
-    private void mockDockerClientForStudentBuild() throws IOException {
+    private void mockDockerClientForStudentBuild() throws IOException, InterruptedException {
+        var client = DockerClientTestService.mockDockerClient();
         Map<String, String> testResults = dockerClientTestService.createMapFromTestResultsFolder(ALL_SUCCEED_TEST_RESULTS_PATH);
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY, testResults,
-                testResults);
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY, testResults, testResults);
 
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/assignment/.git/refs/heads/[^/]+",
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/assignment/.git/refs/heads/[^/]+",
                 Map.of("commitHash", DUMMY_COMMIT_HASH), Map.of("commitHash", DUMMY_COMMIT_HASH));
 
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/.git/refs/heads/[^/]+",
+        dockerClientTestService.mockInputStreamReturnedFromContainer(client, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/testing-dir/.git/refs/heads/[^/]+",
                 Map.of("testsCommitHash", DUMMY_COMMIT_HASH), Map.of("testsCommitHash", DUMMY_COMMIT_HASH));
+        buildAgentConfigurationOverrides.useDockerClient(client);
     }
 
     @Nested

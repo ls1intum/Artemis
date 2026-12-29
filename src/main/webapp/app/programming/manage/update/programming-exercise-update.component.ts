@@ -14,6 +14,7 @@ import { Component, DestroyRef, OnDestroy, OnInit, afterRenderEffect, computed, 
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
 import { EMPTY, Observable, Subject, Subscription, defer, of, throwError } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
@@ -25,7 +26,6 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -121,9 +121,6 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
     templateUrl: './programming-exercise-update.component.html',
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
-    host: {
-        '(window:beforeunload)': 'unloadNotification($event)',
-    },
     imports: [
         CdkScrollable,
         TumAetUiButtonDirective,
@@ -151,7 +148,7 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         FormFooterComponent,
     ],
 })
-export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, ComponentCanDeactivate {
+export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
@@ -393,10 +390,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     readonly plagiarismEnabled = signal(false);
     readonly metisEnabled = signal(false);
     /**
-     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
-     * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
+     * Whether the advanced mode shows the state of the sandbox with a link to the security policies: only for an existing exercise. A new exercise starts with the
+     * setup of its template and an imported one keeps the setup of its source.
      */
-    readonly sandboxCardAvailable = signal(false);
+    readonly sandboxSummaryAvailable = signal(false);
 
     // Additional options for import
     // This is a wrapper to allow modifications from the other subcomponents
@@ -732,7 +729,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
             )
             .subscribe(() => {
                 this.setupMetadataSync();
-                this.updateSandboxCardAvailability();
+                this.updateSandboxSummaryAvailability();
                 this.exerciseState.set(this.programmingExercise);
             });
 
@@ -759,10 +756,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         this.exerciseEditorSyncService.disconnect();
     }
 
-    private updateSandboxCardAvailability(): void {
-        this.sandboxCardAvailable.set(
+    private updateSandboxSummaryAvailability(): void {
+        this.sandboxSummaryAvailable.set(
             this.isEdit &&
                 this.formType() === 'edit' &&
+                supportsSandbox(this.programmingExercise) &&
                 this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
                 this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
@@ -901,29 +899,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         this.programmingExercise.projectKey = undefined;
         if (this.programmingExercise.submissionPolicy) {
             this.programmingExercise.submissionPolicy.id = undefined;
-        }
-    }
-
-    /**
-     * The security policies are saved apart from the exercise, in their own editor on this page, so leaving the page, also after saving the exercise, would
-     * lose their unsaved changes without a word. The page asks first; see the route's pending changes guard.
-     */
-    canDeactivate(): boolean {
-        return !this.buildComponent()?.hasUnsavedPolicyChanges();
-    }
-
-    get canDeactivateWarning(): string {
-        return this.translateService.instant('artemisApp.sandbox.editor.leaveWarning');
-    }
-
-    /**
-     * Asks before the browser reloads or closes the page while the security policies have unsaved changes.
-     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
-     * @param event the beforeunload event
-     */
-    protected unloadNotification(event: BeforeUnloadEvent): void {
-        if (!this.canDeactivate()) {
-            event.preventDefault();
         }
     }
 
