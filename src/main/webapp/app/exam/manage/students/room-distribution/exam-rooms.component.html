@@ -11,12 +11,6 @@
         }
     </header>
 
-    @if (message(); as pageMessage) {
-        <tumaet-ui-message [severity]="pageMessage.severity" [dismissible]="true" (dismissed)="dismissMessage()" data-testid="exam-rooms-message">
-            <span [jhiTranslate]="pageMessage.key" [translateValues]="pageMessage.params"></span>
-        </tumaet-ui-message>
-    }
-
     @if (loadFailed()) {
         <tumaet-ui-message severity="error" data-testid="exam-rooms-load-error">
             <span [jhiTranslate]="t + '.loadError'"></span>

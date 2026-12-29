@@ -14,12 +14,13 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuSeparatorComponent, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
-import { TumAetUiMessageComponent, TumAetUiMessageSeverity } from '@tumaet/ui-angular/message';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { AccountService } from 'app/core/auth/account.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TranslateService } from '@ngx-translate/core';
@@ -49,12 +50,6 @@ interface ExamRoomTableRow {
 }
 
 type SortField = 'roomNumber' | 'name' | 'shortName' | 'building' | 'defaultCapacity' | 'maxCapacity';
-
-interface PageMessage {
-    severity: TumAetUiMessageSeverity;
-    key: string;
-    params?: Record<string, unknown>;
-}
 
 /**
  * Lists the exam rooms with their capacities and shows the seating plan of each room.
@@ -96,6 +91,7 @@ export class ExamRoomsComponent {
     private readonly translateService = inject(TranslateService);
     private readonly route = inject(ActivatedRoute);
     private readonly accountService = inject(AccountService);
+    private readonly alertService = inject(AlertService);
 
     protected readonly faDownload = faDownload;
     protected readonly faEllipsisVertical = faEllipsisVertical;
@@ -116,7 +112,6 @@ export class ExamRoomsComponent {
     readonly overview = signal<ExamRoomOverview | undefined>(undefined);
     readonly isLoading = signal(true);
     readonly loadFailed = signal(false);
-    readonly message = signal<PageMessage | undefined>(undefined);
     readonly isBusy = signal(false);
 
     readonly sortField = signal<SortField>('roomNumber');
@@ -212,10 +207,6 @@ export class ExamRoomsComponent {
         this.sortOrder.set(event.order);
     }
 
-    protected dismissMessage(): void {
-        this.message.set(undefined);
-    }
-
     /** Opens the seating plan of a room and loads its seats. */
     openRoom(row: ExamRoomTableRow): void {
         this.detailsSubscription?.unsubscribe();
@@ -295,10 +286,10 @@ export class ExamRoomsComponent {
                 this.isSaving.set(false);
                 this.importVisible.set(false);
                 this.resetImport();
-                this.message.set({
-                    severity: 'success',
-                    key: `${TRANSLATION_PREFIX}.importDialog.saved`,
-                    params: { files: information.uploadedFileName, rooms: information.numberOfUploadedRooms ?? 0, replaced: information.numberOfReplacedRooms ?? 0 },
+                this.alertService.success(`${TRANSLATION_PREFIX}.importDialog.saved`, {
+                    files: information.uploadedFileName,
+                    rooms: information.numberOfUploadedRooms ?? 0,
+                    replaced: information.numberOfReplacedRooms ?? 0,
                 });
                 this.loadOverview();
             },
@@ -329,12 +320,12 @@ export class ExamRoomsComponent {
             next: (response) => {
                 this.isBusy.set(false);
                 if (!response.body) {
-                    this.message.set({ severity: 'error', key: `${TRANSLATION_PREFIX}.exportError` });
+                    this.alertService.error(`${TRANSLATION_PREFIX}.exportError`);
                     return;
                 }
                 const fileName = response.headers.get('filename') ?? fallbackFileName;
                 downloadFile(response.body, fileName);
-                this.message.set({ severity: 'success', key: `${TRANSLATION_PREFIX}.exported`, params: { fileName } });
+                this.alertService.success(`${TRANSLATION_PREFIX}.exported`, { fileName });
             },
             error: () => this.isBusy.set(false),
         });
@@ -360,7 +351,7 @@ export class ExamRoomsComponent {
         this.adminExamRoomApi.deleteExamRoom(row.roomNumber).subscribe({
             next: () => {
                 this.isBusy.set(false);
-                this.message.set({ severity: 'success', key: `${TRANSLATION_PREFIX}.deleteRoom.deleted`, params: { name: row.name } });
+                this.alertService.success(`${TRANSLATION_PREFIX}.deleteRoom.deleted`, { name: row.name });
                 this.loadOverview();
             },
             error: () => this.isBusy.set(false),
@@ -388,7 +379,7 @@ export class ExamRoomsComponent {
         this.adminExamRoomApi.deleteAllOutdatedAndUnusedExamRooms().subscribe({
             next: (summary) => {
                 this.isBusy.set(false);
-                this.message.set({ severity: 'success', key: `${TRANSLATION_PREFIX}.deleteOldVersionsDialog.deleted`, params: { count: summary.numberOfDeletedExamRooms ?? 0 } });
+                this.alertService.success(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.deleted`, { count: summary.numberOfDeletedExamRooms ?? 0 });
                 this.loadOverview();
             },
             error: () => this.isBusy.set(false),

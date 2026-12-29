@@ -95,26 +95,22 @@
                     "replaces": "Ersetzt bestehenden",
                     "save": "Speichern",
                     "saving": "Wird gespeichert…",
-                    "saved": "{{ files }}: {{ rooms }} Prüfungsraum/-räume gespeichert, davon ersetzen {{ replaced }} einen bestehenden Raum.",
-                    "saveError": "Die Prüfungsräume konnten nicht gespeichert werden."
+                    "saved": "{{ files }}: {{ rooms }} Prüfungsraum/-räume gespeichert, davon ersetzen {{ replaced }} einen bestehenden Raum."
                 },
                 "exportError": "Die Prüfungsräume konnten nicht exportiert werden.",
                 "exported": "{{ fileName }} exportiert.",
                 "deleteRoom": {
                     "title": "Prüfungsraum löschen?",
                     "message": "\"{{ name }}\" ({{ roomNumber }}) wird mit allen Versionen und Layouts gelöscht. Dies kann nicht rückgängig gemacht werden.",
-                    "deleted": "Prüfungsraum \"{{ name }}\" gelöscht.",
-                    "error": "Der Prüfungsraum konnte nicht gelöscht werden."
+                    "deleted": "Prüfungsraum \"{{ name }}\" gelöscht."
                 },
                 "deleteOldVersionsDialog": {
                     "title": "Alte Versionen löschen?",
                     "message": "{{ count }} ältere Raumversion(en), die keine Prüfung verwendet, werden gelöscht. Die neueste Version jedes Raums bleibt erhalten. Dies kann nicht rückgängig gemacht werden.",
-                    "deleted": "{{ count }} alte Version(en) gelöscht.",
-                    "error": "Die alten Versionen konnten nicht gelöscht werden."
+                    "deleted": "{{ count }} alte Version(en) gelöscht."
                 },
                 "delete": "Löschen",
-                "cancel": "Abbrechen",
-                "dismiss": "Meldung schließen"
+                "cancel": "Abbrechen"
             }
         }
     }

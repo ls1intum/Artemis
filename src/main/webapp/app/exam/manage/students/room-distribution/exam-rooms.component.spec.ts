@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { AccountService } from 'app/core/auth/account.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { ExamRoomsComponent } from 'app/exam/manage/students/room-distribution/exam-rooms.component';
 import * as downloadUtil from 'app/foundation/util/download.util';
 import { AdminExamRoomManagementApi } from 'app/openapi/api/admin-exam-room-management-api';
@@ -15,6 +16,7 @@ import { ExamRoom } from 'app/openapi/model/exam-room';
 import { ExamRoomDetails } from 'app/openapi/model/exam-room-details';
 import { ExamRoomImportPreview } from 'app/openapi/model/exam-room-import-preview';
 import { ExamRoomOverview } from 'app/openapi/model/exam-room-overview';
+import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -82,6 +84,7 @@ describe('ExamRoomsComponent', () => {
     let fixture: ComponentFixture<ExamRoomsComponent>;
     let component: ExamRoomsComponent;
     let accountService: MockAccountService;
+    let alertService: AlertService;
     let confirmation: TumAetUiConfirmationRequest | undefined;
 
     const examRoomApi = {
@@ -104,6 +107,7 @@ describe('ExamRoomsComponent', () => {
             imports: [ExamRoomsComponent],
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
+                { provide: AlertService, useClass: MockAlertService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(options.queryParams ?? {}) } } },
                 { provide: ExamRoomManagementApi, useValue: examRoomApi },
@@ -112,6 +116,9 @@ describe('ExamRoomsComponent', () => {
         }).compileComponents();
         accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
         accountService.isAdmin.set(options.admin);
+        alertService = TestBed.inject(AlertService);
+        vi.spyOn(alertService, 'success');
+        vi.spyOn(alertService, 'error');
 
         fixture = TestBed.createComponent(ExamRoomsComponent);
         component = fixture.componentInstance;
@@ -222,11 +229,7 @@ describe('ExamRoomsComponent', () => {
 
             expect(adminExamRoomApi.uploadExamRooms).toHaveBeenCalledWith([file]);
             expect(component.importVisible()).toBe(false);
-            expect(component.message()).toEqual({
-                severity: 'success',
-                key: 'artemisApp.examRooms.management.importDialog.saved',
-                params: { files: file.name, rooms: 2, replaced: 1 },
-            });
+            expect(alertService.success).toHaveBeenCalledExactlyOnceWith('artemisApp.examRooms.management.importDialog.saved', { files: file.name, rooms: 2, replaced: 1 });
             expect(adminExamRoomApi.getAdminExamRoomOverview).toHaveBeenCalledTimes(2);
         });
 
@@ -371,7 +374,7 @@ describe('ExamRoomsComponent', () => {
 
             component.exportAllRooms();
             expect(download).toHaveBeenCalledWith(archive, 'exam-rooms.zip');
-            expect(component.message()?.params).toEqual({ fileName: 'exam-rooms.zip' });
+            expect(alertService.success).toHaveBeenLastCalledWith('artemisApp.examRooms.management.exported', { fileName: 'exam-rooms.zip' });
         });
 
         it('reports an export without content', () => {
@@ -381,7 +384,8 @@ describe('ExamRoomsComponent', () => {
             component.exportAllRooms();
 
             expect(download).not.toHaveBeenCalled();
-            expect(component.message()?.severity).toBe('error');
+            expect(alertService.error).toHaveBeenCalledExactlyOnceWith('artemisApp.examRooms.management.exportError');
+            expect(alertService.success).not.toHaveBeenCalled();
         });
 
         it('deletes a room after confirmation', () => {
@@ -393,7 +397,7 @@ describe('ExamRoomsComponent', () => {
             confirmation!.accept();
 
             expect(adminExamRoomApi.deleteExamRoom).toHaveBeenCalledWith(AUDIMAX.roomNumber);
-            expect(component.message()).toEqual({ severity: 'success', key: 'artemisApp.examRooms.management.deleteRoom.deleted', params: { name: 'Audimax' } });
+            expect(alertService.success).toHaveBeenCalledExactlyOnceWith('artemisApp.examRooms.management.deleteRoom.deleted', { name: 'Audimax' });
         });
 
         it('does not offer to delete a room that an exam uses', () => {
@@ -411,7 +415,7 @@ describe('ExamRoomsComponent', () => {
             confirmation!.accept();
 
             expect(adminExamRoomApi.deleteAllOutdatedAndUnusedExamRooms).toHaveBeenCalledOnce();
-            expect(component.message()?.params).toEqual({ count: 3 });
+            expect(alertService.success).toHaveBeenCalledExactlyOnceWith('artemisApp.examRooms.management.deleteOldVersionsDialog.deleted', { count: 3 });
         });
 
         it('shows the toolbar and the actions of each room', () => {

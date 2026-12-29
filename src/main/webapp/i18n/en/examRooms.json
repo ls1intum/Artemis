@@ -95,26 +95,22 @@
                     "replaces": "Replaces existing",
                     "save": "Save",
                     "saving": "Saving…",
-                    "saved": "{{ files }}: {{ rooms }} exam room(s) saved, {{ replaced }} of them replacing an existing room.",
-                    "saveError": "The exam rooms could not be saved."
+                    "saved": "{{ files }}: {{ rooms }} exam room(s) saved, {{ replaced }} of them replacing an existing room."
                 },
                 "exportError": "The exam rooms could not be exported.",
                 "exported": "Exported {{ fileName }}.",
                 "deleteRoom": {
                     "title": "Delete Exam Room?",
                     "message": "\"{{ name }}\" ({{ roomNumber }}) will be deleted with all its versions and layouts. This cannot be undone.",
-                    "deleted": "Deleted exam room \"{{ name }}\".",
-                    "error": "The exam room could not be deleted."
+                    "deleted": "Deleted exam room \"{{ name }}\"."
                 },
                 "deleteOldVersionsDialog": {
                     "title": "Delete Old Versions?",
                     "message": "{{ count }} older room version(s) that no exam uses will be deleted. The newest version of each room is kept. This cannot be undone.",
-                    "deleted": "Deleted {{ count }} old version(s).",
-                    "error": "The old versions could not be deleted."
+                    "deleted": "Deleted {{ count }} old version(s)."
                 },
                 "delete": "Delete",
-                "cancel": "Cancel",
-                "dismiss": "Dismiss message"
+                "cancel": "Cancel"
             }
         }
     }
