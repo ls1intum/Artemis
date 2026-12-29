@@ -12,7 +12,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 public final class AresAgentDetection {
 
     /** The Ares agent as a Gradle dependency, e.g. {@code "de.tum.cit.ase:ares:${aresVersion}:agent"}, or as the file the Maven templates copy it to. */
-    private static final Pattern ARES_AGENT = Pattern.compile("de\\.tum\\.cit\\.ase:ares:[^'\"\\s]++(?<=:agent)|ares-agent\\.jar");
+    private static final Pattern ARES_AGENT = Pattern.compile("de\\.tum\\.cit\\.ase:ares:[^:'\"\\s]++:agent|ares-agent\\.jar");
 
     private AresAgentDetection() {
         throw new UnsupportedOperationException("Utility class");

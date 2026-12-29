@@ -14,7 +14,8 @@ import { Component, DestroyRef, OnDestroy, OnInit, afterRenderEffect, computed, 
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
+import { EMPTY, Observable, Subject, Subscription, defer, of, throwError } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -25,7 +26,6 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -41,6 +41,7 @@ import {
     PACKAGE_NAME_PATTERN_FOR_GO,
     PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX,
     PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN,
+    PACKAGE_NAME_PATTERN_FOR_KOTLIN,
     PROGRAMMING_EXERCISE_NAME_MAX_LENGTH,
     PROGRAMMING_EXERCISE_SHORT_NAME_PATTERN,
 } from 'app/foundation/constants/input.constants';
@@ -71,7 +72,7 @@ import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/upda
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { exceedsScorePrecision } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
-import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField, deriveDefaultPackageName } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
@@ -120,9 +121,6 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
     templateUrl: './programming-exercise-update.component.html',
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
-    host: {
-        '(window:beforeunload)': 'unloadNotification($event)',
-    },
     imports: [
         CdkScrollable,
         TumAetUiButtonDirective,
@@ -150,7 +148,7 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         FormFooterComponent,
     ],
 })
-export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, ComponentCanDeactivate {
+export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
@@ -174,6 +172,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     private readonly destroyRef = inject(DestroyRef);
 
     private readonly packageNameRegexForJavaKotlin = RegExp(PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN);
+    private readonly packageNameRegexForKotlin = new RegExp(PACKAGE_NAME_PATTERN_FOR_KOTLIN);
     private readonly packageNameRegexForJavaBlackbox = RegExp(PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX);
     private readonly appNameRegexForSwift = RegExp(APP_NAME_PATTERN_FOR_SWIFT);
     private readonly packageNameRegexForGo = RegExp(PACKAGE_NAME_PATTERN_FOR_GO);
@@ -240,6 +239,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     repositoryNameUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateRepositoryName(editedAuxiliaryRepository);
     checkoutDirectoryUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateCheckoutDirectory(editedAuxiliaryRepository);
     auxiliaryRepositoryChecksRefresher = () => this.refreshAuxiliaryRepositoryChecks();
+    packageNameEdited = () => (this.packageNameEditedByUser = true);
+    /** Whether the instructor typed a package name, which then is no longer replaced with a generated one. */
+    private packageNameEditedByUser = false;
 
     auxiliaryRepositoryDuplicateNames = false;
     auxiliaryRepositoryDuplicateDirectories = false;
@@ -324,6 +326,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     readonly generationRefreshPending = signal(false);
     private readonly generationReloading = signal(false);
     private generationRefreshSequence = 0;
+    /** What the server stored although some results could not be re-evaluated. {@link backupExercise} stays as it was, so that the re-evaluation is offered again. */
+    private settingsOfIncompleteReEvaluation?: ProgrammingExercise;
     readonly generationEditingLocked = computed(
         () => this.generationExerciseId() !== undefined && (this.generationActivity.running() || this.generationActivity.statusLoading() || this.generationReloading()),
     );
@@ -386,10 +390,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     readonly plagiarismEnabled = signal(false);
     readonly metisEnabled = signal(false);
     /**
-     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
-     * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
+     * Whether the advanced mode shows the state of the sandbox with a link to the security policies: only for an existing exercise. A new exercise starts with the
+     * setup of its template and an imported one keeps the setup of its source.
      */
-    readonly sandboxCardAvailable = signal(false);
+    readonly sandboxSummaryAvailable = signal(false);
 
     // Additional options for import
     // This is a wrapper to allow modifications from the other subcomponents
@@ -690,6 +694,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                                 this.exerciseState.patch('exerciseGroup', exerciseGroup);
                                 this.selectDefaultLanguage(exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                                 this.showCourseInSections();
+                                // The generated package name contains the course short name, which is known only now
+                                this.updateDefaultPackageName();
                             });
                             // we need the course id  to make the request to the server if it's an import from file
                             if (this.isImportFromFile || this.isExternalImport) {
@@ -703,6 +709,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                                 this.exerciseState.patch('course', res.body!);
                                 this.selectDefaultLanguage(res.body!.defaultProgrammingLanguage);
                                 this.showCourseInSections();
+                                // The generated package name contains the course short name, which is known only now
+                                this.updateDefaultPackageName();
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
                                 this.loadCourseExerciseCategories(res.body!.id);
@@ -721,7 +729,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
             )
             .subscribe(() => {
                 this.setupMetadataSync();
-                this.updateSandboxCardAvailability();
+                this.updateSandboxSummaryAvailability();
                 this.exerciseState.set(this.programmingExercise);
             });
 
@@ -748,10 +756,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         this.exerciseEditorSyncService.disconnect();
     }
 
-    private updateSandboxCardAvailability(): void {
-        this.sandboxCardAvailable.set(
+    private updateSandboxSummaryAvailability(): void {
+        this.sandboxSummaryAvailable.set(
             this.isEdit &&
                 this.formType() === 'edit' &&
+                supportsSandbox(this.programmingExercise) &&
                 this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
                 this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
@@ -894,29 +903,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
     }
 
     /**
-     * The security policies are saved apart from the exercise, in their own editor on this page, so leaving the page, also after saving the exercise, would
-     * lose their unsaved changes without a word. The page asks first; see the route's pending changes guard.
-     */
-    canDeactivate(): boolean {
-        return !this.buildComponent()?.hasUnsavedPolicyChanges();
-    }
-
-    get canDeactivateWarning(): string {
-        return this.translateService.instant('artemisApp.sandbox.editor.leaveWarning');
-    }
-
-    /**
-     * Asks before the browser reloads or closes the page while the security policies have unsaved changes.
-     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
-     * @param event the beforeunload event
-     */
-    protected unloadNotification(event: BeforeUnloadEvent): void {
-        if (!this.canDeactivate()) {
-            event.preventDefault();
-        }
-    }
-
-    /**
      * Return to the exercise overview page
      */
     previousState() {
@@ -939,9 +925,22 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 const requestOptions = { deleteFeedback: reference.componentInstance.deleteFeedback() };
                 if (this.saveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
-                    if (valid && !this.saveBlocked()) this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                    if (!valid || this.saveBlocked()) return;
+                    const update = this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions);
+                    this.updateStoredExercise(update.pipe(catchError((error: HttpErrorResponse) => this.rememberSettingsOfIncompleteReEvaluation(error))));
                 });
             },
+        );
+    }
+
+    /** Without this, {@link revalidateGenerationContents} takes the settings of the incomplete save for a change of somebody else and blocks the next attempt. */
+    private rememberSettingsOfIncompleteReEvaluation(error: HttpErrorResponse): Observable<never> {
+        const exerciseId = this.generationExerciseId();
+        if (exerciseId === undefined || error.error?.errorKey !== 'reEvaluationIncomplete') return throwError(() => error);
+        return this.programmingExerciseService.find(exerciseId, true).pipe(
+            tap((response) => (this.settingsOfIncompleteReEvaluation = response.body ?? undefined)),
+            catchError(() => of(undefined)),
+            switchMap(() => throwError(() => error)),
         );
     }
 
@@ -1049,7 +1048,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                     if (sequence !== this.generationRefreshSequence || this.generationExerciseId() !== exerciseId) return false;
                     if (!response.body) throw new Error('The saved exercise could not be loaded');
                     this.generationRefreshPending.set(false);
-                    if (!this.editableSettingsDiffer(response.body, this.backupExercise)) {
+                    const ownIncompleteSave = this.settingsOfIncompleteReEvaluation?.id === exerciseId ? this.settingsOfIncompleteReEvaluation : undefined;
+                    if (!this.editableSettingsDiffer(response.body, ownIncompleteSave ?? this.backupExercise)) {
                         this.generationRefreshRequired.set(false);
                         return !this.generationSaveBlocked();
                     }
@@ -1225,7 +1225,22 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         // Select the correct pattern
         this.setPackageNamePattern(language);
         this.selectedProgrammingLanguage = language;
+        this.updateDefaultPackageName();
         return language;
+    }
+
+    /** A new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
+    private updateDefaultPackageName() {
+        if (this.isCreate && !this.packageNameEditedByUser) {
+            const packageName = deriveDefaultPackageName(this.programmingExercise, this.profileService.getProfileInfo().packageNamePrefix);
+            this.exerciseState.patch('packageName', packageName ?? this.programmingExercise.packageName);
+        }
+    }
+
+    /** The information section also reports a new short name here, which the generated package name follows. */
+    protected onInformationChange(exercise: ProgrammingExercise) {
+        this.programmingExercise = exercise;
+        this.updateDefaultPackageName();
     }
 
     /**
@@ -1282,8 +1297,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 this.packageNamePattern = APP_NAME_PATTERN_FOR_SWIFT;
                 break;
             case ProgrammingLanguage.JAVA:
-            case ProgrammingLanguage.KOTLIN:
                 this.packageNamePattern = useBlackboxPattern ? PACKAGE_NAME_PATTERN_FOR_JAVA_BLACKBOX : PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN;
+                break;
+            case ProgrammingLanguage.KOTLIN:
+                this.packageNamePattern = PACKAGE_NAME_PATTERN_FOR_KOTLIN;
                 break;
             case ProgrammingLanguage.GO:
                 this.packageNamePattern = PACKAGE_NAME_PATTERN_FOR_GO;
@@ -1309,6 +1326,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
         this.selectedProjectType = projectType;
         const useBlackboxPattern = projectType === ProjectType.MAVEN_BLACKBOX;
         this.setPackageNamePattern(this.programmingExercise.programmingLanguage!, useBlackboxPattern);
+        this.updateDefaultPackageName();
         return projectType;
     }
 
@@ -1665,7 +1683,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
                 regex = projectType === ProjectType.MAVEN_BLACKBOX ? this.packageNameRegexForJavaBlackbox : this.packageNameRegexForJavaKotlin;
                 break;
             case ProgrammingLanguage.KOTLIN:
-                regex = this.packageNameRegexForJavaKotlin;
+                regex = this.packageNameRegexForKotlin;
                 break;
             case ProgrammingLanguage.SWIFT:
                 regex = this.appNameRegexForSwift;
@@ -1818,6 +1836,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, Co
             onWithDependenciesChanged: this.withDependenciesChanged,
             packageNameRequired: this.packageNameRequired,
             packageNamePattern: this.packageNamePattern,
+            onPackageNameEdited: this.packageNameEdited,
             supportedLanguages: this.supportedLanguages,
             selectedProgrammingLanguage: this.selectedProgrammingLanguage,
             onProgrammingLanguageChange: this.programmingLanguageChanged,

@@ -24,7 +24,7 @@ describe('createExerciseUpdateRoute', () => {
     it('lets a context override the title and leaving guard without affecting other routes', () => {
         class UpdateComponent {}
         const updateRoute = createExerciseUpdateRoute({ loadComponent: async () => UpdateComponent, pageTitle: 'title' });
-        const course = updateRoute('import', 'importTitle', [PendingChangesGuard]);
+        const course = updateRoute('import', { pageTitle: 'importTitle', canDeactivate: [PendingChangesGuard] });
         const exam = updateRoute('exam/new');
         expect(course.data?.pageTitle).toBe('importTitle');
         expect(course.canDeactivate).toEqual([PendingChangesGuard]);

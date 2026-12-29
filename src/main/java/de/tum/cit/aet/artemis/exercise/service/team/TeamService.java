@@ -23,6 +23,8 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO.StudentIdentifierDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.exception.StudentsAppearMultipleTimesException;
@@ -90,27 +92,24 @@ public class TeamService {
     }
 
     /**
-     * Converts teams' students with only login or registration number to students on database
-     * This is used for replacing students that has incomplete information with their counterpart in the database using
-     * their login or registration number as identifier.
+     * Creates teams from an imported list and finds their students in the database.
      * Login is used as primary identifier and registration number is used as fallback
      *
      * @param course Course in which the users will be searched
-     * @param teams  Teams that students are described only by login or visible registration number
-     * @return list of all teams that now have registered users
+     * @param teams  imported teams whose students are described only by login or registration number
+     * @return list of all teams with the users found in the database
      * @throws BadRequestAlertException             if there is any student without login and registration number
      * @throws StudentsNotFoundException            if there is any student does not exist in course's students
      * @throws StudentsAppearMultipleTimesException if a student appears in multiple teams
      */
-    public List<Team> convertTeamsStudentsToUsersInDatabase(Course course, List<Team> teams) {
-        // Put all students from given team list into a list of users
-        List<User> students = teams.stream().flatMap(team -> team.getStudents().stream()).toList();
+    public List<Team> convertToTeamsWithUsersInDatabase(Course course, List<TeamImportDTO> teams) {
+        // Put the identifiers of all students from given team list into a list
+        List<StudentIdentifierDTO> students = teams.stream().flatMap(team -> team.studentsOrEmpty().stream()).toList();
         // Put logins of students which have login information into a list
-        List<String> logins = students.stream().map(User::getLogin).filter(Objects::nonNull).toList();
+        List<String> logins = students.stream().map(StudentIdentifierDTO::login).filter(Objects::nonNull).toList();
         // Put registration numbers of students which have no login information but have registration number into a list
-        // Visible registration number is used because that is what available for the consumers of the API
-        List<String> registrationNumbers = students.stream().filter(student -> student.getLogin() == null && student.getVisibleRegistrationNumber() != null)
-                .map(User::getVisibleRegistrationNumber).toList();
+        List<String> registrationNumbers = students.stream().filter(student -> student.login() == null && student.visibleRegistrationNumber() != null)
+                .map(StudentIdentifierDTO::visibleRegistrationNumber).toList();
         // If number of students is not same with number of logins and registration numbers combined throw BadRequestAlertException
         // In other words, if there is at least one student without any identifier throw an exception
         if (students.size() != logins.size() + registrationNumbers.size()) {
@@ -142,8 +141,8 @@ public class TeamService {
         Map<String, User> studentsWithRegistrationNumber = existingStudentsWithRegistrationNumber.stream()
                 .collect(Collectors.toMap(User::getRegistrationNumber, Function.identity()));
 
-        // Convert students in given team list with existing users in database that we have put in maps
-        return convertTeamsStudentsToUsersInMaps(teams, studentsWithLogin, studentsWithRegistrationNumber);
+        // Create the teams with existing users in database that we have put in maps
+        return convertToTeamsWithUsersInMaps(teams, studentsWithLogin, studentsWithRegistrationNumber);
     }
 
     /**
@@ -218,41 +217,21 @@ public class TeamService {
     }
 
     /**
-     * Converts teams' students with only login or registration number to students on given maps
+     * Creates teams whose students are taken from the given maps by login or registration number
      *
-     * @param teams                          Course in which the users will be searched
+     * @param teams                          imported teams whose students are described only by login or registration number
      * @param studentsWithLogin              A map that contains logins as keys and users as values
      * @param studentsWithRegistrationNumber A map that contains registration numbers as keys and users as values
-     * @return list of teams that now contains students in given maps
+     * @return list of teams with students in given maps
      */
-    private List<Team> convertTeamsStudentsToUsersInMaps(List<Team> teams, Map<String, User> studentsWithLogin, Map<String, User> studentsWithRegistrationNumber) {
-        List<Team> convertedTeams = new ArrayList<>();
-
-        // For every student in the given team get students list
-        // Replace each student with their counterparts in studentsWithLogin or studentsWithRegistrationNumber
-        teams.forEach(team -> {
-            Set<User> newStudents = new HashSet<>();
-            team.getStudents().forEach(student -> {
-                // If the student has login get the user from studentsWithLogin map
-                if (student.getLogin() != null) {
-                    User foundStudent = studentsWithLogin.get(student.getLogin());
-                    if (foundStudent != null) {
-                        newStudents.add(foundStudent);
-                    }
-                }
-                // If the student does not have login but has a registration number get the user from studentsWithRegistrationNumber
-                // Here visible registration number is used because that is what available for the consumers of the API
-                else if (student.getVisibleRegistrationNumber() != null) {
-                    User foundStudent = studentsWithRegistrationNumber.get(student.getVisibleRegistrationNumber());
-                    if (foundStudent != null) {
-                        newStudents.add(foundStudent);
-                    }
-                }
-            });
-            team.students(newStudents);
-            convertedTeams.add(team);
-        });
-        return convertedTeams;
+    private List<Team> convertToTeamsWithUsersInMaps(List<TeamImportDTO> teams, Map<String, User> studentsWithLogin, Map<String, User> studentsWithRegistrationNumber) {
+        return teams.stream().map(team -> {
+            // Login is used if the student has one, otherwise the registration number
+            Set<User> students = team.studentsOrEmpty().stream()
+                    .map(student -> student.login() != null ? studentsWithLogin.get(student.login()) : studentsWithRegistrationNumber.get(student.visibleRegistrationNumber()))
+                    .filter(Objects::nonNull).collect(Collectors.toCollection(HashSet::new));
+            return team.toTeam(students);
+        }).toList();
     }
 
     /**

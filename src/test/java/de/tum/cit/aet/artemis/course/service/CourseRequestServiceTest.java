@@ -24,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,10 +37,12 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseRequest;
 import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestCreateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseRepository.NewCourse;
 import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
@@ -81,6 +84,9 @@ class CourseRequestServiceTest {
     private ArgumentCaptor<Course> courseCaptor;
 
     @Captor
+    private ArgumentCaptor<CourseConfiguration> configurationCaptor;
+
+    @Captor
     private ArgumentCaptor<CourseRequest> courseRequestCaptor;
 
     @Captor
@@ -113,7 +119,7 @@ class CourseRequestServiceTest {
         when(courseRequestRepository.findOneWithEagerRelationshipsById(1L)).thenReturn(Optional.of(pendingRequest));
         when(courseRepository.existsByShortNameIgnoreCase("NEW123")).thenReturn(false);
         when(courseRequestRepository.findOneByShortNameIgnoreCase("NEW123")).thenReturn(Optional.empty());
-        when(courseRepository.saveWithDefaultConfigurations(any(Course.class))).thenAnswer(invocation -> {
+        when(courseRepository.createWithConfiguration(any(Course.class), any(CourseConfiguration.class))).thenAnswer(invocation -> {
             Course course = invocation.getArgument(0);
             course.setId(22L);
             return course;
@@ -124,6 +130,7 @@ class CourseRequestServiceTest {
 
         CourseRequestDTO result = courseRequestService.acceptRequest(1L);
 
+        verify(courseRepository).createWithConfiguration(any(Course.class), configurationCaptor.capture());
         verify(channelService).createDefaultChannels(courseCaptor.capture());
         verify(courseAccessService).addUserToCourse(eq(requester), eq(courseCaptor.getValue()), eq(CourseRole.INSTRUCTOR));
         verify(mailSendingService).buildAndSendAsync(eq(MailRecipientDTO.from(requester)), anyString(), eq("mail/courseRequestAcceptedEmail"), anyMap());
@@ -132,8 +139,7 @@ class CourseRequestServiceTest {
         assertThat(result.status()).isEqualTo(CourseRequestStatus.ACCEPTED);
         assertThat(result.createdCourseId()).isEqualTo(22L);
         assertThat(result.gradeRelevant()).isFalse();
-        assertThat(courseCaptor.getValue().getCourseConfiguration()).isNotNull();
-        assertThat(courseCaptor.getValue().isGradeRelevant()).isFalse();
+        assertThat(configurationCaptor.getValue().isGradeRelevant()).isFalse();
         assertThat(courseRequestCaptor.getValue().getProcessedDate()).isNotNull();
     }
 
@@ -151,7 +157,7 @@ class CourseRequestServiceTest {
         when(courseRequestRepository.findOneWithEagerRelationshipsById(1L)).thenReturn(Optional.of(pendingRequest));
         when(courseRepository.existsByShortNameIgnoreCase("NEW123")).thenReturn(false);
         when(courseRequestRepository.findOneByShortNameIgnoreCase("NEW123")).thenReturn(Optional.empty());
-        when(courseRepository.saveWithDefaultConfigurations(any(Course.class))).thenAnswer(invocation -> {
+        when(courseRepository.createWithConfiguration(any(Course.class), any(CourseConfiguration.class))).thenAnswer(invocation -> {
             Course course = invocation.getArgument(0);
             course.setId(22L);
             return course;
@@ -188,8 +194,8 @@ class CourseRequestServiceTest {
         pendingRequest.setAdditionalTestCourse(true);
         pendingRequest.setPreviousCourseId(8L);
         when(courseRequestRepository.findOneWithEagerRelationshipsById(1L)).thenReturn(Optional.of(pendingRequest));
-        when(courseRepository.saveAllWithDefaultConfigurations(anyList())).thenAnswer(invocation -> {
-            List<Course> courses = invocation.getArgument(0);
+        when(courseRepository.createAllWithConfigurations(anyList())).thenAnswer(invocation -> {
+            List<Course> courses = requestedCourses(invocation);
             courses.getFirst().setId(22L);
             courses.getLast().setId(23L);
             return courses;
@@ -217,8 +223,8 @@ class CourseRequestServiceTest {
         when(courseRepository.existsByShortNameIgnoreCase(anyString())).thenReturn(false);
         when(courseRequestRepository.findOneByShortNameIgnoreCase(anyString())).thenReturn(Optional.empty());
         AtomicLong nextCourseId = new AtomicLong(22L);
-        when(courseRepository.saveAllWithDefaultConfigurations(anyList())).thenAnswer(invocation -> {
-            List<Course> courses = invocation.getArgument(0);
+        when(courseRepository.createAllWithConfigurations(anyList())).thenAnswer(invocation -> {
+            List<Course> courses = requestedCourses(invocation);
             courses.forEach(course -> course.setId(nextCourseId.getAndIncrement()));
             return courses;
         });
@@ -236,6 +242,11 @@ class CourseRequestServiceTest {
         assertThat(testCourse.getShortName()).isEqualTo("testNEW123");
         // The test course points at the requested course
         verify(courseLinkService).setMainCourse(argThat(course -> course.getId() == 23L), argThat(course -> course.getId() == 22L));
+    }
+
+    private static List<Course> requestedCourses(InvocationOnMock invocation) {
+        List<NewCourse> newCourses = invocation.getArgument(0);
+        return newCourses.stream().map(NewCourse::course).toList();
     }
 
     /**

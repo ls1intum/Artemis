@@ -16,6 +16,7 @@ export interface ExamForOverview {
     startDate?: dayjs.Dayjs;
     endDate?: dayjs.Dayjs;
     workingTime?: number;
+    personalWorkingTime?: number;
     examMaxPoints?: number;
     examMode?: ExamMode;
 }

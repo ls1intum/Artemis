@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -69,18 +71,18 @@ class ProgrammingExerciseImportServiceTest {
 
     @Test
     void preparationCreatesOnlyMetadataAndChecksIdentityBeforeSaving() {
-        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull())).thenAnswer(invocation -> {
+        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull(), eq(ExerciseSettingsDTO.NONE))).thenAnswer(invocation -> {
             destination.setId(2L);
             return destination;
         });
 
-        ProgrammingExercise prepared = service.prepareImport(source, new ProgrammingExerciseBuildConfig(), destination, null);
+        ProgrammingExercise prepared = service.prepareImport(source, new ProgrammingExerciseBuildConfig(), destination, null, null, ExerciseSettingsDTO.NONE);
 
         assertThat(prepared).isSameAs(destination);
         assertThat(destination.getShortName()).isEqualTo("VariantOne");
         var order = inOrder(validation, basic);
         order.verify(validation).checkIfProjectExists(destination);
-        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull());
+        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull(), eq(ExerciseSettingsDTO.NONE));
         order.verifyNoMoreInteractions();
         verifyNoInteractions(plans, scheduling, tasks);
     }
@@ -107,27 +109,28 @@ class ProgrammingExerciseImportServiceTest {
         destination.setBonusPoints(0.5);
         when(buildConfigs.getProgrammingExerciseBuildConfigElseThrow(source.getId())).thenReturn(new ProgrammingExerciseBuildConfig());
 
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, null, ExerciseSettingsDTO.NONE, false, false)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("course score precision");
 
         destination.setMaxPoints(10.25);
         destination.setBonusPoints(0.125);
-        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, null, ExerciseSettingsDTO.NONE, false, false)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("course score precision");
         verifyNoInteractions(basic, plans, scheduling);
     }
 
     @Test
     void ordinaryImportStillRunsBothPhasesInOrder() {
-        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull())).thenAnswer(invocation -> {
+        when(basic.importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull(), eq(ExerciseSettingsDTO.NONE))).thenAnswer(invocation -> {
             destination.setId(2L);
             return destination;
         });
 
-        assertThat(service.importProgrammingExercise(source, new ProgrammingExerciseBuildConfig(), destination, null, true, false)).isSameAs(destination);
+        assertThat(service.importProgrammingExercise(source, new ProgrammingExerciseBuildConfig(), destination, null, null, ExerciseSettingsDTO.NONE, true, false))
+                .isSameAs(destination);
 
         var order = inOrder(basic, plans, scheduling, tasks);
-        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull());
+        order.verify(basic).importProgrammingExerciseBasis(any(), any(), any(), isNull(), isNull(), eq(ExerciseSettingsDTO.NONE));
         order.verify(basic).importRepositories(source, destination);
         order.verify(plans).setupBuildPlansForNewExercise(destination);
         order.verify(scheduling).scheduleOperations(2L);

@@ -14,10 +14,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
@@ -26,7 +22,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
  */
 @Entity
 @DiscriminatorValue(value = "T")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TextSubmission extends Submission {
 
     @Override
@@ -45,7 +40,6 @@ public class TextSubmission extends Submission {
     private Language language;
 
     @OneToMany(mappedBy = "submission", cascade = CascadeType.REMOVE)
-    @JsonIgnoreProperties("submission")
     private Set<TextBlock> blocks = new HashSet<>();
 
     public TextSubmission() {
@@ -72,7 +66,6 @@ public class TextSubmission extends Submission {
      *
      * @return excerpt of text, maximum String length of 104 characters
      */
-    @JsonIgnore()
     public String getExcerpt() {
         if (getText() == null) {
             return "";

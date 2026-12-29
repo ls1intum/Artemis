@@ -16,22 +16,14 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 
 /**
  * An IrisSession represents a list of messages of Artemis, a user, and an LLM.
@@ -42,14 +34,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = IrisChatSession.class, name = "chat"),
-    @JsonSubTypes.Type(value = IrisTutorSuggestionSession.class, name = "tutor_suggestion"),
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class IrisSession extends DomainObject {
 
     @Parent
@@ -71,13 +55,6 @@ public abstract class IrisSession extends DomainObject {
      */
     @Column(name = "latest_suggestions")
     private String latestSuggestions;
-
-    /**
-     * Citation metadata extracted from the session messages.
-     * This information is derived at runtime and not persisted.
-     */
-    @Transient
-    private List<IrisCitationMetaDTO> citationInfo;
 
     public IrisMessage newMessage() {
         var message = new IrisMessage();
@@ -106,8 +83,7 @@ public abstract class IrisSession extends DomainObject {
         return List.copyOf(messages);
     }
 
-    /** @return the messages for serialization, or null if the query omitted them */
-    @JsonGetter("messages")
+    /** @return the messages, or null if the query omitted them */
     public @Nullable List<IrisMessage> messagesIfLoaded() {
         return Hibernate.isInitialized(messages) ? getMessages() : null;
     }
@@ -131,15 +107,6 @@ public abstract class IrisSession extends DomainObject {
 
     public void setLatestSuggestions(String latestSuggestions) {
         this.latestSuggestions = latestSuggestions;
-    }
-
-    @JsonProperty("citationInfo")
-    public List<IrisCitationMetaDTO> getCitationInfo() {
-        return citationInfo;
-    }
-
-    public void setCitationInfo(List<IrisCitationMetaDTO> citationInfo) {
-        this.citationInfo = citationInfo;
     }
 
     public long getUserId() {

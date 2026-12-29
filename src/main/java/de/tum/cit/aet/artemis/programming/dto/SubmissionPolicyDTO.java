@@ -69,11 +69,9 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
     }
 
     /**
-     * Returns the same policy without the row id, for payloads that are written to a file and read back by another
-     * instance. {@link #toEntity()} carries the id through when a policy is updated, so an exported id would make the
-     * importing instance save onto the exported exercise's policy row.
+     * Copies the policy without its id, which belongs to the exported exercise.
      *
-     * @return a copy of this DTO with a {@code null} id
+     * @return the same policy with a {@code null} id
      */
     public SubmissionPolicyDTO withoutId() {
         return new SubmissionPolicyDTO(null, type, submissionLimit, exceedingPenalty, active);

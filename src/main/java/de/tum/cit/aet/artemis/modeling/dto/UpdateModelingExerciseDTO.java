@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.CompetencyLinksHolderDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseImportSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
@@ -42,6 +43,17 @@ public record UpdateModelingExerciseDTO(Long id, String title, String channelNam
      * @return a new UpdateModelingExerciseDTO with data from the entity
      */
     public static UpdateModelingExerciseDTO of(ModelingExercise exercise) {
+        return of(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates a DTO from a ModelingExercise entity and its settings.
+     *
+     * @param exercise the ModelingExercise entity to convert
+     * @param settings the settings that are stored outside the exercise
+     * @return a new UpdateModelingExerciseDTO with data from the entity and the settings
+     */
+    public static UpdateModelingExerciseDTO of(ModelingExercise exercise, ExerciseSettingsDTO settings) {
         if (exercise == null) {
             throw new BadRequestAlertException("No modeling exercise was provided.", "modelingExercise", "modelingExercise.isNull");
         }
@@ -56,19 +68,14 @@ public record UpdateModelingExerciseDTO(Long id, String title, String channelNam
                 : null;
 
         Set<CompetencyLinkDTO> competencyLinkDTOs = ModelingDtoCollections.setFromInitializedSet(exercise.getCompetencyLinks(), CompetencyLinkDTO::of);
-        TeamAssignmentConfigDTO teamAssignmentConfig = Hibernate.isInitialized(exercise.getTeamAssignmentConfig()) ? TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig())
-                : null;
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfig = Hibernate.isInitialized(exercise.getPlagiarismDetectionConfig())
-                ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
         // categories is a LAZY @ElementCollection; copy it (guarded) so the DTO never holds the live Hibernate persistent
         // set (a DTO toString via LoggingAspect would otherwise trigger a LazyInitializationException on Exercise.categories).
         Set<String> categories = ModelingDtoCollections.copyInitializedSet(exercise.getCategories());
-        return new UpdateModelingExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(), categories,
+        return new UpdateModelingExerciseDTO(exercise.getId(), exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(), categories,
                 exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                 exercise.getExampleSolutionPublicationDate(), exercise.getDiagramType(), exercise.getExampleSolutionModel(), exercise.getExampleSolutionExplanation(), courseId,
-                exerciseGroupId, exercise.getMode(), teamAssignmentConfig, plagiarismDetectionConfig, gradingCriterionDTOs, competencyLinkDTOs);
+                exerciseGroupId, exercise.getMode(), settings.teamAssignmentConfig(), settings.plagiarismDetectionConfig(), gradingCriterionDTOs, competencyLinkDTOs);
     }
 }

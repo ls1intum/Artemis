@@ -18,8 +18,19 @@ public final class ParticipationMapper {
     }
 
     public static ParticipationDTO of(Participation participation) {
+        return of(participation, null);
+    }
+
+    /**
+     * Maps a participation together with the number of its submissions.
+     *
+     * @param participation   the participation to convert (may be {@code null})
+     * @param submissionCount the number of submissions, or {@code null} if it is not known
+     * @return the corresponding DTO, or {@code null} if the participation was {@code null}
+     */
+    static ParticipationDTO of(Participation participation, @Nullable Integer submissionCount) {
         return Optional.ofNullable(participation)
-                .map(p -> new ParticipationDTO(p.getId(), p.isTestRun(), p.getType(), p.getInitializationState(), p.getSubmissionCount(), exercise(p.getExercise()))).orElse(null);
+                .map(p -> new ParticipationDTO(p.getId(), p.isTestRun(), p.getType(), p.getInitializationState(), submissionCount, exercise(p.getExercise()))).orElse(null);
     }
 
     /**

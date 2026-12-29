@@ -229,9 +229,10 @@ artemis:
             answer-grace-seconds: 15
             max-answer-characters: 5000
 
-    # The sandbox lets instructors switch the Ares security policy of a Java exercise on and off in the advanced mode of the exercise settings
+    # The sandbox module adds the page "Security Policies" to Java exercises, on which editors and instructors switch the Ares sandbox on or off and edit
+    # its security policies. Set enabled to true on every core node to use it. Without it, the policies in the tests repositories stay in effect.
     sandbox:
-        enabled: true
+        enabled: false
         # Ares versions instructors can pin, comma-separated, in addition to the version the Java templates use, which is always selectable.
         # Versions older than 2.2.1 are ignored, and the versions are shown newest first. Only list published versions, otherwise the builds fail.
         # supported-versions: 2.2.1
@@ -424,7 +425,7 @@ spring: #disabled by default, you must enable it
             max-file-size: 20MB # NOSONAR - this should match the value in /webapp/app/foundation/constants/input.constants.ts MAX_FILE_SIZE
             max-request-size: 20MB # NOSONAR
     lifecycle:
-        timeout-per-shutdown-phase: 10
+        timeout-per-shutdown-phase: 10s # the unit is required, a plain number means milliseconds
     websocket:
         broker:
             username: guest
@@ -477,6 +478,9 @@ info:
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
     # The host of Artemis itself is always allowed. Empty (the default) allows every host.
     allowedImageHosts: ''
+    # The beginning of the package name that the client proposes for new Java and Kotlin exercises, for example "edu.example" for "edu.example.<course>.<exercise>".
+    # Empty proposes names without a prefix. Instructors can change the proposed name.
+    packageNamePrefix: de.tum.cit.aet
     # Enables seasonal decorations in the client, for example the Christmas logo in the navbar from 24 to 26 December.
     seasonalFeaturesEnabled: false
 

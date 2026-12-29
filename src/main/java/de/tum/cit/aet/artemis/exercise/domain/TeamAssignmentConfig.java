@@ -10,9 +10,6 @@ import jakarta.validation.constraints.Min;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.web.TeamAssignmentConfigConstraints;
@@ -23,7 +20,6 @@ import de.tum.cit.aet.artemis.exercise.web.TeamAssignmentConfigConstraints;
 @Entity
 @Table(name = "team_assignment_config")
 @TeamAssignmentConfigConstraints
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TeamAssignmentConfig extends DomainObject {
 
     /**
@@ -33,7 +29,6 @@ public class TeamAssignmentConfig extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private Exercise exercise;
 
@@ -41,7 +36,6 @@ public class TeamAssignmentConfig extends DomainObject {
      * The key of {@link #exercise}, read without touching the lazy association, so that the configurations of many
      * exercises can be matched to their exercises after one query. Written through {@link #exercise} only.
      */
-    @JsonIgnore
     @Column(name = "exercise_id", insertable = false, updatable = false)
     private Long exerciseId;
 
@@ -77,17 +71,5 @@ public class TeamAssignmentConfig extends DomainObject {
     @Override
     public String toString() {
         return "TeamAssignmentConfig{" + "id=" + getId() + ", minTeamSize='" + getMinTeamSize() + "'" + ", maxTeamSize='" + getMaxTeamSize() + "'" + "}";
-    }
-
-    /**
-     * Helper method which does a hard copy of the Team Assignment Configurations.
-     *
-     * @return The cloned configuration
-     */
-    public TeamAssignmentConfig copyTeamAssignmentConfig() {
-        TeamAssignmentConfig newConfig = new TeamAssignmentConfig();
-        newConfig.setMinTeamSize(getMinTeamSize());
-        newConfig.setMaxTeamSize(getMaxTeamSize());
-        return newConfig;
     }
 }

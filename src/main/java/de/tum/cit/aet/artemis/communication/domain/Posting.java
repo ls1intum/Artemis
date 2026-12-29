@@ -7,16 +7,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
-import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
@@ -27,13 +21,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  * Base class for messages {@link Post} and answer messages {@link AnswerPost} in the communication system.
  */
 @MappedSuperclass
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-@JsonIgnoreProperties(value = { "author" }, allowGetters = true) // author field is not deserialized
 public abstract class Posting extends DomainObject {
 
     @ManyToOne
-    // Avoid to leak too much information, only the name + image (for display) and the id (for comparison) is needed)
-    @JsonIncludeProperties({ "id", "name", "imageUrl", "bot" })
     @JoinColumn(nullable = false)
     private User author;
 
@@ -52,10 +42,6 @@ public abstract class Posting extends DomainObject {
     @Column(name = "content", length = 5000)
     private String content;
 
-    @Transient
-    private UserRole authorRoleTransient;
-
-    @JsonProperty
     public User getAuthor() {
         return author;
     }
@@ -88,14 +74,6 @@ public abstract class Posting extends DomainObject {
         this.content = content;
     }
 
-    public UserRole getAuthorRole() {
-        return authorRoleTransient;
-    }
-
-    public void setAuthorRole(UserRole authorRole) {
-        this.authorRoleTransient = authorRole;
-    }
-
     public abstract Set<Reaction> getReactions();
 
     public abstract void setReactions(Set<Reaction> reactions);
@@ -108,7 +86,6 @@ public abstract class Posting extends DomainObject {
         getReactions().remove(reaction);
     }
 
-    @Transient
     @Nullable
     public abstract Course getCoursePostingBelongsTo();
 

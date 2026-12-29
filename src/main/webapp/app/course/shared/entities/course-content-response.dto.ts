@@ -139,8 +139,6 @@ interface QuizCourseManagementExerciseDTO extends CourseManagementExerciseCommon
     visibleToStudents?: boolean;
     duration?: number;
     randomizeQuestionOrder?: boolean;
-    allowedNumberOfAttempts?: number;
-    remainingNumberOfAttempts?: number;
 }
 
 /** The polymorphic exercise payload of the course-management content endpoints, discriminated by `type`. */
@@ -324,7 +322,6 @@ export interface CourseDashboardDTO {
     athenaGradingFeedbackEnabled: boolean;
     athenaFormativeFeedbackEnabled: boolean;
     learningPathsEnabled: boolean;
-    trainingEnabled: boolean;
     exercises?: CourseDashboardExerciseResponseDTO[];
     lectures?: LectureForCourseManagementDTO[];
     competencies?: CourseCompetencyDashboardDTO[];

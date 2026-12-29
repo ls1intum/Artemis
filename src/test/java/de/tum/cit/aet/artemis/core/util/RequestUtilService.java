@@ -48,9 +48,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 
-// NOTE: Do NOT add @Lazy to this class. The JsonMapper must be properly configured with Jackson modules
-// (HibernateModule, JavaTimeModule, etc.) before this service is used. With @Lazy, the JsonMapper might
-// not have all modules registered, causing "No _valueDeserializer assigned" errors when deserializing entities.
 @Service
 @Profile(SPRING_PROFILE_TEST)
 public class RequestUtilService {
@@ -74,14 +71,17 @@ public class RequestUtilService {
     }
 
     /**
-     * Executes a built MVC request on the {@link #mvc} instance. We don't allow direct access because we need to ensure that the post processor gets applied if needed. See
+     * Executes a built MVC request on the {@link #mvc} instance and compares a successful response with the OpenAPI specification. We don't allow direct access because we need to
+     * ensure that the post processor gets applied if needed. See
      * {@link FixMissingServletPathProcessor} for more information.
      *
      * @param requestBuilder the request to execute
      * @return the result actions
      */
     public ResultActions performMvcRequest(AbstractMockHttpServletRequestBuilder<?> requestBuilder) throws Exception {
-        return RepeatedQueryReport.RUN.track(() -> mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder)));
+        ResultActions actions = RepeatedQueryReport.RUN.track(() -> mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder)));
+        OpenApiSpecification.assertValidResponse(actions.andReturn());
+        return actions;
     }
 
     public JsonMapper getObjectMapper() {

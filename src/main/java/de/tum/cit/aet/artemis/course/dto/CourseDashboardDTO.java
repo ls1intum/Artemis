@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,14 +26,13 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
         @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration, @Nullable String courseInformationSharingMessagingCodeOfConduct,
         @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
         int maxComplaintResponseTextLimit, @Nullable Integer presentationScore, @Nullable Integer maxPoints, @Nullable Integer accuracyOfScores, boolean complaintsEnabled,
-        boolean requestMoreFeedbackEnabled, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled, boolean trainingEnabled,
-        Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures, Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies,
-        Set<CoursePrerequisiteDTO> prerequisites) {
+        boolean requestMoreFeedbackEnabled, boolean learningPathsEnabled, Set<CourseDashboardExerciseDTO> exercises, Set<LectureForCourseManagementDTO> lectures,
+        Set<ExamDTO> exams, Set<CourseCompetencyResponseDTO> competencies, Set<CoursePrerequisiteDTO> prerequisites) {
 
-    /** Maps the course only after the resource has applied all student visibility filters. */
-    public static CourseDashboardDTO of(Course course) {
+    /** Maps the course only after the resource has applied all student visibility filters, with the teams of the student by exercise. */
+    public static CourseDashboardDTO of(Course course, Map<Long, Long> assignedTeamIds) {
         Set<CourseDashboardExerciseDTO> exercises = initialized(course.getExercises())
-                ? course.getExercises().stream().map(CourseDashboardExerciseDTO::of).collect(Collectors.toSet())
+                ? course.getExercises().stream().map(exercise -> CourseDashboardExerciseDTO.of(exercise, assignedTeamIds.get(exercise.getId()))).collect(Collectors.toSet())
                 : Set.of();
         Set<LectureForCourseManagementDTO> lectures = initialized(course.getLectures())
                 ? course.getLectures().stream().map(LectureForCourseManagementDTO::of).collect(Collectors.toSet())
@@ -51,8 +51,8 @@ public record CourseDashboardDTO(long id, String title, String shortName, @Nulla
                 course.getUnenrollmentEndDate(), course.getEnrollmentConfirmationMessage(), course.isOnlineCourse(), course.getCourseInformationSharingConfiguration(),
                 course.getCourseInformationSharingMessagingCodeOfConduct(), course.getMaxComplaints(), course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(),
                 course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(), course.getMaxComplaintResponseTextLimit(), course.getPresentationScore(),
-                course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.isAthenaGradingFeedbackEnabled(),
-                course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(), course.isTrainingEnabled(), exercises, lectures, exams, competencies, prerequisites);
+                course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.getLearningPathsEnabled(),
+                exercises, lectures, exams, competencies, prerequisites);
     }
 
     private static boolean initialized(@Nullable Object association) {

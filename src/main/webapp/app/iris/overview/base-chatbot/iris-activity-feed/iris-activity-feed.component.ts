@@ -111,7 +111,7 @@ export class IrisActivityFeedComponent {
         return prettifyActivityName(name);
     }
 
-    private translateActivityState(state: IrisActivityState): string {
+    private translateActivityState(state: IrisActivityItem['state']): string {
         const key = `artemisApp.iris.activities.states.${state.toLowerCase()}`;
         const translated = this.translateService.instant(key);
         if (typeof translated === 'string' && translated !== key && !translated.startsWith('translation-not-found[')) {
@@ -131,7 +131,7 @@ export class IrisActivityFeedComponent {
         return `${(activity.durationMillis / 1000).toFixed(1)}s`;
     }
 
-    private iconFor(state: IrisActivityState): typeof faCircleNotch {
+    private iconFor(state: IrisActivityItem['state']): typeof faCircleNotch {
         if (state === IrisActivityState.FINISHED) {
             return faCheck;
         }

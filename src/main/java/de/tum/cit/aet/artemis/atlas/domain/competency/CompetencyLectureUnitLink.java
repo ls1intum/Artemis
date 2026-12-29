@@ -11,9 +11,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
@@ -22,10 +19,8 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 public class CompetencyLectureUnitLink extends CompetencyLearningObjectLink {
 
     @EmbeddedId
-    @JsonIgnore
     protected CompetencyLectureUnitId id = new CompetencyLectureUnitId();
 
-    @JsonIgnoreProperties("competencyLinks")
     @ManyToOne(optional = false)
     @MapsId("lectureUnitId")
     @Parent

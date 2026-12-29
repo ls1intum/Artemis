@@ -55,14 +55,15 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
     Integer getNumberOfTeamsForExercise(@Param("exerciseId") Long exerciseId);
 
     @Query("""
-            SELECT DISTINCT team
+            SELECT team.shortName
             FROM Team team
-                LEFT JOIN team.students student
+                JOIN team.students student
             WHERE team.exercise.course.id = :courseId
                 AND student.id = :userId
             ORDER BY team.id DESC
+            LIMIT 1
             """)
-    List<Team> findAllByCourseIdAndUserIdOrderByIdDesc(@Param("courseId") long courseId, @Param("userId") long userId);
+    Optional<String> findLatestTeamShortName(long courseId, long userId);
 
     boolean existsByExerciseCourseIdAndShortName(Long courseId, String shortName);
 

@@ -12,9 +12,6 @@ import jakarta.persistence.Table;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.core.util.RoundingUtil;
@@ -24,7 +21,6 @@ import de.tum.cit.aet.artemis.core.util.RoundingUtil;
  */
 @Entity
 @Table(name = "grade_step")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class GradeStep extends DomainObject {
 
     private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile("\\d*\\.?\\d+");
@@ -32,7 +28,6 @@ public class GradeStep extends DomainObject {
     private static final Logger log = LoggerFactory.getLogger(GradeStep.class);
 
     @ManyToOne
-    @JsonIgnoreProperties(value = "gradeSteps", allowSetters = true)
     @JoinColumn(nullable = false)
     @Parent
     private GradingScale gradingScale;

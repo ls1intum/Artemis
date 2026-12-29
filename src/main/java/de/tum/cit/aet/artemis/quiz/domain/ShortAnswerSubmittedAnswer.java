@@ -14,8 +14,6 @@ import jakarta.persistence.Entity;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
 
 /**
@@ -30,7 +28,6 @@ import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
  */
 @Entity
 @DiscriminatorValue(value = "SA")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
 
     private ShortAnswerSubmittedAnswerSelection saSelection() {

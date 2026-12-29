@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.lang.reflect.InvocationTargetException;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -232,8 +231,8 @@ public class CourseNotificationService {
      * Creates a course notification in the system and persists it to the database.
      *
      * <p>
-     * This method transforms a {@link CourseNotification} object into its entity representation,
-     * saves it to the repository, and then stores all associated notification parameters.
+     * This method transforms a {@link CourseNotification} object into its entity representation
+     * and saves it together with its parameters.
      * </p>
      *
      * @param courseNotification The {@link CourseNotification} object containing notification data
@@ -249,10 +248,7 @@ public class CourseNotificationService {
                 courseNotificationRegistryService.getNotificationIdentifier(courseNotification.getClass()), courseNotification.creationDate,
                 courseNotification.creationDate.plus(courseNotification.getCleanupDuration()));
 
-        courseNotificationEntity = courseNotificationRepository.save(courseNotificationEntity);
-
         var parameters = courseNotification.getParameters();
-        var parameterEntities = new ArrayList<CourseNotificationParameter>();
 
         for (var key : parameters.keySet()) {
             if (parameters.get(key) == null) {
@@ -264,13 +260,9 @@ public class CourseNotificationService {
                 paramValue = paramValue.substring(0, 499);
             }
 
-            parameterEntities.add(new CourseNotificationParameter(courseNotificationEntity, key, paramValue));
+            courseNotificationEntity.getParameters().add(new CourseNotificationParameter(courseNotificationEntity, key, paramValue));
         }
 
-        if (!parameterEntities.isEmpty()) {
-            courseNotificationParameterRepository.saveAll(parameterEntities);
-        }
-
-        return courseNotificationEntity.getId();
+        return courseNotificationRepository.save(courseNotificationEntity).getId();
     }
 }

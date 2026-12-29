@@ -29,12 +29,23 @@ public record QuizExerciseDetailsDTO(@JsonUnwrapped QuizExerciseWithoutQuestions
         Boolean canBeEvaluated, @Nullable ExerciseGroupWithIdAndExamDTO exerciseGroup) {
 
     /**
-     * Converts a quiz exercise entity to the instructor-facing details DTO.
+     * Converts a quiz exercise entity to the instructor-facing details DTO, without the name of its channel.
      *
      * @param quizExercise the quiz exercise entity
      * @return the corresponding quiz exercise details
      */
     public static QuizExerciseDetailsDTO of(QuizExercise quizExercise) {
+        return of(quizExercise, (String) null);
+    }
+
+    /**
+     * Converts a quiz exercise entity to the instructor-facing details DTO.
+     *
+     * @param quizExercise the quiz exercise entity
+     * @param channelName  the name of the channel of the quiz, which is stored with the channel, or null if it is not reported
+     * @return the corresponding quiz exercise details
+     */
+    public static QuizExerciseDetailsDTO of(QuizExercise quizExercise, @Nullable String channelName) {
         List<QuizQuestionWithSolutionDTO> questionDTOs = quizExercise.getQuizQuestions().stream().map(QuizQuestionWithSolutionDTO::of).toList();
         Set<String> categories = quizExercise.getCategories();
         Set<CompetencyExerciseLinkDTO> competencyExerciseLinkDTOs = null;
@@ -52,8 +63,8 @@ public record QuizExerciseDetailsDTO(@JsonUnwrapped QuizExerciseWithoutQuestions
             var exam = group.getExam();
             exerciseGroup = new ExerciseGroupWithIdAndExamDTO(group.getId(), new ExamWithIdAndCourseDTO(exam.getId(), new CourseWithIdDTO(exam.getCourse().getId())));
         }
-        return new QuizExerciseDetailsDTO(QuizExerciseWithoutQuestionsDTO.of(quizExercise), questionDTOs, categories, competencyExerciseLinkDTOs, gradingCriterionDTOs,
-                quizExercise.getChannelName(), quizExercise.getTestRunParticipationsExist(), null, null, exerciseGroup);
+        return new QuizExerciseDetailsDTO(QuizExerciseWithoutQuestionsDTO.of(quizExercise), questionDTOs, categories, competencyExerciseLinkDTOs, gradingCriterionDTOs, channelName,
+                null, null, null, exerciseGroup);
     }
 
     /**
@@ -81,15 +92,18 @@ public record QuizExerciseDetailsDTO(@JsonUnwrapped QuizExerciseWithoutQuestions
      * Converts a quiz exercise entity to the instructor-facing details DTO, including what the instructor may do with the quiz right now.
      *
      * @param quizExercise       the quiz exercise entity
+     * @param channelName        the name of the channel of the quiz, or null if it has none
      * @param isEditable         whether the quiz can still be edited
      * @param effectiveQuizEnded whether the quiz is over; for an exam quiz this is the end of the exam of all students rather than a due date
      * @param canBeEvaluated     whether the quiz can be evaluated now, so the client only offers the action when the server accepts it
+     * @param testRunsExist      whether instructors already took the quiz in a test run of the exam
      * @return the corresponding quiz exercise details
      */
-    public static QuizExerciseDetailsDTO of(QuizExercise quizExercise, Boolean isEditable, boolean effectiveQuizEnded, boolean canBeEvaluated) {
-        QuizExerciseDetailsDTO dto = of(quizExercise);
+    public static QuizExerciseDetailsDTO of(QuizExercise quizExercise, @Nullable String channelName, Boolean isEditable, boolean effectiveQuizEnded, boolean canBeEvaluated,
+            boolean testRunsExist) {
+        QuizExerciseDetailsDTO dto = of(quizExercise, channelName);
         return new QuizExerciseDetailsDTO(QuizExerciseWithoutQuestionsDTO.of(quizExercise, effectiveQuizEnded), dto.quizQuestions, dto.categories, dto.competencyLinks,
-                dto.gradingCriteria, dto.channelName, dto.testRunParticipationsExist, isEditable, canBeEvaluated, dto.exerciseGroup);
+                dto.gradingCriteria, dto.channelName, testRunsExist ? true : null, isEditable, canBeEvaluated, dto.exerciseGroup);
     }
 }
 

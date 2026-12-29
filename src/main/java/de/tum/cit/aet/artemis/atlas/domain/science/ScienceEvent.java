@@ -10,8 +10,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
@@ -23,7 +21,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  */
 @Entity
 @Table(name = "science_event")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Analytics event. `resource_id` is an untyped pointer with no foreign key, and `course_id` is optional because events recorded before course-level collection existed have no course to name, which is why the course cannot be its parent. Deleting the course does delete the events, including the consent markers: an event outliving its course would be unreachable from both the export and the per-course deletion. Account anonymization and deletion explicitly erase events keyed by the account login.")
 public class ScienceEvent extends DomainObject {
 

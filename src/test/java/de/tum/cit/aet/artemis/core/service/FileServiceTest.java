@@ -183,7 +183,7 @@ class FileServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     void testScheduleDeletion_shouldIgnoreNullPaths() {
-        var isolatedFileService = new FileService();
+        var isolatedFileService = new FileService(null, null);
         try {
             isolatedFileService.schedulePathForDeletion(null, 0);
             isolatedFileService.scheduleDirectoryPathForRecursiveDeletion(null, 0);

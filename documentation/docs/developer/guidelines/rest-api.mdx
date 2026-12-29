@@ -275,6 +275,11 @@ Use primitives, wrappers, strings, dates and times, enums, nested DTOs and typed
 A `List<Exercise>` still exposes entities. A `Class<?>` field exposes a Java class name.
 Use a [discriminator enum](#discriminator-enums-for-entity-type-fields) for the latter.
 
+The same applies to JSON outside of REST endpoints: websocket messages, JSON that `JsonMapper` writes to a file, a column or
+a prompt, JSON that is read back, and the bodies of requests to other services. `EntityJsonArchitectureTest` checks the type at
+each of these calls. If it cannot tell the type, for example because a method returns `Object`, assign the value to a
+variable that declares it.
+
 ### Why keep entities out of JSON? {/* #why-entities-must-not-be-used-in-json-serialization */}
 
 #### Limit what callers can change or see {/* #security-vulnerabilities */}
@@ -300,8 +305,9 @@ Accessing a lazy association after the session closes can throw `LazyInitializat
 #### Break cycles in the response {/* #circular-references-and-jsonignore-problems */}
 
 Represent a parent by its ID or a summary. For example, a lecture inside a course response must not include
-the course's lectures again. Keep `@JsonIgnoreProperties` safeguards on bidirectional entity relationships
-for internal uses. `@JsonIgnore` on an entity does not define the endpoint's contract.
+the course's lectures again. An entity never becomes JSON, so do not put Jackson annotations on it: they would have no
+effect. The same applies to every other class in a `domain` package, except for the content of a JSON column and the names
+of enum values. `DomainModelArchitectureTest` checks this.
 
 ### Share response fields with composition {/* #dto-composition */}
 

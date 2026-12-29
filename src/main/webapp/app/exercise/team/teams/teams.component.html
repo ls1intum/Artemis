@@ -10,7 +10,9 @@
             @if (exercise()?.isAtLeastEditor) {
                 <jhi-teams-import-button [exercise]="exercise()!" [teams]="teams()" (save)="onTeamsImport($event)" />
             }
-            <jhi-team-update-button [exercise]="exercise()!" (save)="onTeamUpdate($event)" />
+            @if (exercise(); as exercise) {
+                <jhi-team-update-button [exercise]="exercise" (save)="onTeamUpdate($event)" />
+            }
         </div>
     </div>
 

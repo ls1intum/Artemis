@@ -71,11 +71,16 @@ class ExerciseVersionSnapshotCompatibilityTest extends AbstractSpringIntegration
         ExerciseSnapshotDTO snapshot = request.get("/api/exercise/exercises/" + textExercise.getId() + "/versions/" + version.getId(), HttpStatus.OK, ExerciseSnapshotDTO.class);
 
         assertThat(snapshot.title()).isEqualTo("Legacy title");
+        assertThat(snapshot.competencyLinks()).singleElement().satisfies(link -> {
+            assertThat(link.competencyId().competencyId()).isNull();
+            assertThat(link.weight()).isEqualTo(0.5);
+        });
     }
 
     /**
      * Writes a snapshot of an older shape. It carries {@code allowFeedbackRequests}, which really did sit on the
-     * exercise until Athena's feedback configuration moved to the course, and an unknown key on a nested record, which
+     * exercise until Athena's feedback configuration moved to the course, a competency link without the id of the
+     * competency, as versions before 10.11 stored it, and an unknown key on a nested record, which
      * stands for the next such removal at depth. The record writes only what it declares today, so a snapshot of an
      * older shape can only be put into the column as raw json.
      *
@@ -87,6 +92,7 @@ class ExerciseVersionSnapshotCompatibilityTest extends AbstractSpringIntegration
                   "id": %d,
                   "title": "Legacy title",
                   "allowFeedbackRequests": true,
+                  "competencyLinks": [{"competencyId": {}, "weight": 0.5}],
                   "teamAssignmentConfig": {"id": 1, "minTeamSize": 2, "maxTeamSize": 3, "assignmentStrategy": "RANDOM"}
                 }
                 """.formatted(textExercise.getId()));

@@ -5,10 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -18,7 +14,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "bonus")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Bonus extends DomainObject {
 
     /**
@@ -33,15 +28,8 @@ public class Bonus extends DomainObject {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "bonus_to_grading_scale_id", referencedColumnName = "id")
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Parent
     private GradingScale bonusToGradingScale;
-
-    /**
-     * This field is persisted at {@see bonusToGradingScale}, it is defined here for transferring the value from client.
-     */
-    @Transient
-    private BonusStrategy bonusStrategyTransient;
 
     public GradingScale getSourceGradingScale() {
         return sourceGradingScale;
@@ -77,17 +65,8 @@ public class Bonus extends DomainObject {
         this.weight = Math.signum(weight);
     }
 
-    public BonusStrategy getBonusStrategy() {
-        return bonusStrategyTransient;
-    }
-
-    public void setBonusStrategy(BonusStrategy bonusStrategy) {
-        this.bonusStrategyTransient = bonusStrategy;
-    }
-
     @Override
     public String toString() {
-        return "Bonus{" + "weight=" + weight + ", sourceGradingScale=" + sourceGradingScale + ", bonusToGradingScale=" + bonusToGradingScale + ", bonusStrategy="
-                + bonusStrategyTransient + '}';
+        return "Bonus{" + "weight=" + weight + ", sourceGradingScale=" + sourceGradingScale + ", bonusToGradingScale=" + bonusToGradingScale + '}';
     }
 }

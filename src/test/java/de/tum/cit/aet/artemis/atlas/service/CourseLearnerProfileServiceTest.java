@@ -5,7 +5,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -82,17 +81,7 @@ class CourseLearnerProfileServiceTest {
         Set<User> users = new HashSet<>();
         users.add(user1);
         users.add(user2);
-        when(learnerProfileService.getOrCreateLearnerProfile(user1)).thenReturn(lp1);
-        when(learnerProfileService.getOrCreateLearnerProfile(user2)).thenReturn(lp2);
         when(learnerProfileRepository.findAllByUserIn(users)).thenReturn(Set.of(lp1, lp2));
-        when(courseLearnerProfileRepository.findByLoginAndCourse(user1.getLogin(), course)).thenReturn(Optional.empty());
-        when(courseLearnerProfileRepository.findByLoginAndCourse(user2.getLogin(), course)).thenReturn(Optional.empty());
-        when(courseLearnerProfileRepository.saveAll(any())).thenAnswer(invocation -> {
-            Iterable<CourseLearnerProfile> iterable = invocation.getArgument(0);
-            java.util.List<CourseLearnerProfile> list = new java.util.ArrayList<>();
-            iterable.forEach(list::add);
-            return list;
-        });
 
         courseLearnerProfileService.createCourseLearnerProfiles(course, users);
         verify(courseLearnerProfileRepository).saveAll(any());

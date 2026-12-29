@@ -101,6 +101,18 @@ A different offset can represent the same deadline.
 assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toInstant());
 ```
 
+### Read responses into DTOs {/* #read-responses-into-dtos */}
+
+Read a response into the DTO that the endpoint returns, and send the DTO that it accepts. The test then no longer compiles when the DTO changes.
+
+```java
+var exercise = request.get("/api/text/text-exercises/" + id, HttpStatus.OK, TextExerciseResponseDTO.class);
+assertThat(exercise.title()).isEqualTo("Essay");
+```
+
+An entity hides such changes: Jackson leaves a field empty when the response does not contain it, and ignores a field that the entity does not have. If the test needs the entity afterwards, load it from the repository.
+`EntityJsonArchitectureTest` fails for a test that reads or sends an entity. `RequestUtilService` also compares each response with the OpenAPI specification, see [Check of the Test Responses](/developer/openapi#check-of-the-test-responses).
+
 ## Disable a test only with a reason
 
 Fix a failing test or delete it if another test covers the same behavior.

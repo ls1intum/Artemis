@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.RateLimitConfig;
 import de.tum.cit.aet.artemis.core.config.RateLimitingProperties;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.UserDTO;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
 import de.tum.cit.aet.artemis.core.dto.vm.ManagedUserVM;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -430,7 +431,7 @@ class InternalAuthenticationIntegrationTest extends AbstractSpringIntegrationJen
         final var managedUserVM = new ManagedUserVM(student);
         managedUserVM.setPassword("12345678");
 
-        final var response = request.putWithResponseBody("/api/account/admin/users", managedUserVM, User.class, HttpStatus.OK);
+        final var response = request.putWithResponseBody("/api/account/admin/users", managedUserVM, UserDTO.class, HttpStatus.OK);
         final var updatedUserIndDB = userTestRepository.findOneWithAuthoritiesByLogin(student.getLogin()).orElseThrow();
 
         assertThat(passwordService.checkPasswordMatch(managedUserVM.getPassword(), updatedUserIndDB.getPassword())).isTrue();
@@ -439,8 +440,8 @@ class InternalAuthenticationIntegrationTest extends AbstractSpringIntegrationJen
         updatedUserIndDB.setPassword(null);
         student.setPassword(null);
 
-        assertThat(response).isNotNull();
-        assertThat(student).as("Returned user is equal to sent update").isEqualTo(response);
+        assertThat(response.getId()).as("Returned user is equal to sent update").isEqualTo(student.getId());
+        assertThat(response.getLogin()).as("Returned user is equal to sent update").isEqualTo(student.getLogin());
         assertThat(student).as("Updated user in DB is equal to sent update").isEqualTo(updatedUserIndDB);
     }
 

@@ -56,7 +56,8 @@ class IrisSessionActivationIntegrationTest extends AbstractIrisIntegrationTest {
                 userUtilService.getUserByLogin(TEST_PREFIX + "student3"));
         IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSession(irisSession);
         messageToSend.addContent(createMockContent());
-        request.postWithResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, IrisMessageResponseDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), IrisMessageResponseDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test

@@ -384,7 +384,7 @@ public class QuizDemoService {
         // The achievable points of a quiz are the sum of its question points, so they can only be set once all questions have been added.
         quizExercise.setMaxPoints(quizExercise.getOverallQuizPoints());
         try {
-            QuizExercise createdQuiz = quizExerciseService.createQuizExercise(quizExercise, files, quizExercise.isExamExercise(), null);
+            QuizExercise createdQuiz = quizExerciseService.createQuizExercise(quizExercise, null, files, quizExercise.isExamExercise(), null);
             exerciseVersionService.createExerciseVersion(createdQuiz);
             log.info("Created demo quiz exercise '{}' with id {}", createdQuiz.getTitle(), createdQuiz.getId());
             return createdQuiz;

@@ -50,8 +50,8 @@ class ModelingExerciseWithSubmissionsExportServiceTest extends AbstractSpringInt
         exercise = exerciseRepository.save(exercise);
         exerciseUtilService.savePlagiarismDetectionConfig(exercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(exercise, teamAssignmentConfig());
-        assertThat(exercise.getTeamAssignmentConfig().getId()).as("the fixture stores both configurations").isNotNull();
-        assertThat(exercise.getPlagiarismDetectionConfig().getId()).isNotNull();
+        assertThat(exerciseUtilService.teamAssignmentConfigOf(exercise.getId()).getId()).as("the fixture stores both configurations").isNotNull();
+        assertThat(exerciseUtilService.plagiarismDetectionConfigOf(exercise.getId()).getId()).isNotNull();
         List<String> exportErrors = new ArrayList<>();
 
         modelingExerciseWithSubmissionsExportService.exportModelingExerciseWithSubmissions(exercise, SubmissionExportOptionsDTO.exportAll(), exportDir, exportErrors,

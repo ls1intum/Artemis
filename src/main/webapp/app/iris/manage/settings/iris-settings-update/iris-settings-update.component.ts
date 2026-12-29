@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { faUser } from '@fortawesome/free-regular-svg-icons/faUser';
@@ -18,7 +17,6 @@ import {
     IRIS_PIPELINE_VARIANTS,
     IRIS_SUPPORT_LEVELS,
     IrisCourseSettingsDTO,
-    IrisCourseSettingsWithRateLimitDTO,
     IrisPipelineVariant,
     IrisRateLimitConfiguration,
     IrisSupportLevel,
@@ -374,23 +372,21 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             .updateCourseSettings(this.courseId, settingsToSave)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (response: HttpResponse<IrisCourseSettingsWithRateLimitDTO>) => {
+                next: (response) => {
                     this.isSaving.set(false);
-                    if (response.body) {
-                        const saved = response.body.settings;
-                        // What the user changed while the request was running stays in the form as an unsaved change
-                        if (this.settings() === currentSettings && this.rateLimitRequests() === sentRequests && this.rateLimitTimeframeHours() === sentTimeframe) {
-                            this.settings.set(saved);
-                            this.rateLimitRequests.set(saved?.rateLimit?.requests);
-                            this.rateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
-                        }
-                        // Reset original values for dirty checking
-                        this.originalRateLimitRequests.set(saved?.rateLimit?.requests);
-                        this.originalRateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
-                        this.effectiveRateLimit.set(response.body.effectiveRateLimit);
-                        this.applicationDefaults.set(response.body.applicationRateLimitDefaults);
-                        this.originalSettings.set(deepClone(saved));
+                    const saved = response.settings;
+                    // What the user changed while the request was running stays in the form as an unsaved change
+                    if (this.settings() === currentSettings && this.rateLimitRequests() === sentRequests && this.rateLimitTimeframeHours() === sentTimeframe) {
+                        this.settings.set(saved);
+                        this.rateLimitRequests.set(saved?.rateLimit?.requests);
+                        this.rateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
                     }
+                    // Reset original values for dirty checking
+                    this.originalRateLimitRequests.set(saved?.rateLimit?.requests);
+                    this.originalRateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
+                    this.effectiveRateLimit.set(response.effectiveRateLimit);
+                    this.applicationDefaults.set(response.applicationRateLimitDefaults);
+                    this.originalSettings.set(deepClone(saved));
                     this.alertService.success('artemisApp.iris.settings.success');
                 },
                 error: (error) => {

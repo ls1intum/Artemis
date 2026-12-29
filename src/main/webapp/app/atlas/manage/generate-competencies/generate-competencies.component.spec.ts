@@ -21,10 +21,11 @@ import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/d
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { CourseDescriptionFormComponent } from 'app/atlas/manage/generate-competencies/course-description-form.component';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
@@ -90,12 +91,7 @@ describe('GenerateCompetenciesComponent', () => {
     it('should add competency recommendations', () => {
         fixture.detectChanges();
         const courseDescription = 'Course Description';
-        const response = new HttpResponse({
-            body: null,
-            status: 200,
-        });
-        const courseCompetencyService = TestBed.inject(CourseCompetencyService);
-        const getSpy = vi.spyOn(courseCompetencyService, 'generateCompetenciesFromCourseDescription').mockReturnValue(of(response));
+        const getSpy = vi.spyOn(TestBed.inject(CourseCompetencyApi), 'generateCompetenciesFromCourseDescription').mockReturnValue(of(undefined));
 
         //expect no recommendations to exist at the start
         expect(fixture.debugElement.queryAll(By.directive(CompetencyRecommendationDetailComponent))).toHaveLength(0);
@@ -112,6 +108,32 @@ describe('GenerateCompetenciesComponent', () => {
         expect(fixture.debugElement.queryAll(By.directive(CompetencyRecommendationDetailComponent))).toHaveLength(1);
         expect(comp.competencies.value).toHaveLength(1);
         expect(getSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should send the course description with the suggestions in the form and the competencies of the course', () => {
+        const stored = new Competency();
+        stored.id = 7;
+        stored.title = 'Stored';
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([stored]));
+        fixture.detectChanges();
+        comp.competencies.push(createCompetencyFormGroup('Suggested', 'Description', CompetencyTaxonomy.ANALYZE, true));
+
+        comp.getCompetencyRecommendations('Course Description');
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/atlas/courses/1/course-competencies/generate-from-description' });
+        expect(request.request.body).toEqual({
+            courseDescription: 'Course Description',
+            currentCompetencies: [
+                { title: 'Suggested', description: 'Description', taxonomy: 'ANALYZE' },
+                { title: 'Stored', description: undefined, taxonomy: undefined },
+            ],
+        });
+
+        // The server answers without a body; the suggestions follow on the websocket.
+        const subscribeSpy = TestBed.inject(WebsocketService).subscribe;
+        expect(subscribeSpy).not.toHaveBeenCalled();
+        request.flush(null, { status: 202, statusText: 'Accepted' });
+        expect(subscribeSpy).toHaveBeenCalledExactlyOnceWith('/user/topic/iris/competencies/1');
     });
 
     it('should open modal to remove competency recommendations', () => {
@@ -179,11 +201,7 @@ describe('GenerateCompetenciesComponent', () => {
 
         const navigateSpy = vi.spyOn(router, 'navigate');
         const openSpy = vi.spyOn(confirmationService, 'confirm');
-        const response: HttpResponse<Competency[]> = new HttpResponse({
-            body: [],
-            status: 200,
-        });
-        const createBulkSpy = vi.spyOn(competencyService, 'createBulkFromCourseDescription').mockReturnValue(of(response));
+        const createBulkSpy = vi.spyOn(competencyService, 'createBulkFromCourseDescription').mockReturnValue(of([]));
 
         //create competency recomendations that are VIEWED
         comp.competencies.push(createCompetencyFormGroup('Title', 'Description', CompetencyTaxonomy.ANALYZE, true));
@@ -200,12 +218,7 @@ describe('GenerateCompetenciesComponent', () => {
 
     it('should display alerts after generating', () => {
         const alertService = TestBed.inject(AlertService);
-        const response = new HttpResponse({
-            body: null,
-            status: 200,
-        });
-        const courseCompetencyService = TestBed.inject(CourseCompetencyService);
-        const generateCompetenciesMock = vi.spyOn(courseCompetencyService, 'generateCompetenciesFromCourseDescription').mockReturnValue(of(response));
+        const generateCompetenciesMock = vi.spyOn(TestBed.inject(CourseCompetencyApi), 'generateCompetenciesFromCourseDescription').mockReturnValue(of(undefined));
 
         const successMock = vi.spyOn(alertService, 'success');
         comp.getCompetencyRecommendations('Cool course description');
@@ -245,29 +258,29 @@ describe('GenerateCompetenciesComponent', () => {
             const streams: Record<string, Subject<GenerationUpdate>> = { '/user/topic/iris/competencies/1': a, '/user/topic/iris/competencies/2': b };
             vi.spyOn(TestBed.inject(WebsocketService), 'subscribe').mockImplementation((destination) => streams[destination]);
             vi.spyOn(TestBed.inject(CourseManagementService), 'findForInstructor').mockImplementation((id) => of(new HttpResponse({ body: { id, description: `Course ${id}` } })));
-            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [] })));
-            vi.spyOn(TestBed.inject(CourseCompetencyService), 'generateCompetenciesFromCourseDescription').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([]));
+            vi.spyOn(TestBed.inject(CourseCompetencyApi), 'generateCompetenciesFromCourseDescription').mockReturnValue(of(undefined));
         });
 
         it('cancels the old competency fetch before another course can receive its description', () => {
-            const pending = new Subject<HttpResponse<Competency[]>>();
+            const pending = new Subject<Competency[]>();
             vi.mocked(TestBed.inject(CourseCompetencyService).getAllForCourse).mockReturnValue(pending);
             fixture.detectChanges();
             comp.getCompetencyRecommendations('Course A description');
             route.setParameters({ courseId: 2 });
-            pending.next(new HttpResponse({ body: [] }));
-            expect(TestBed.inject(CourseCompetencyService).generateCompetenciesFromCourseDescription).not.toHaveBeenCalled();
+            pending.next([]);
+            expect(TestBed.inject(CourseCompetencyApi).generateCompetenciesFromCourseDescription).not.toHaveBeenCalled();
             expect(comp.courseId).toBe(2);
             expect(comp.isLoading()).toBe(false);
         });
 
         it('cancels a pending generation response without creating a subscription for the new course', () => {
-            const pending = new Subject<HttpResponse<void>>();
-            vi.mocked(TestBed.inject(CourseCompetencyService).generateCompetenciesFromCourseDescription).mockReturnValue(pending);
+            const pending = new Subject<void>();
+            vi.mocked(TestBed.inject(CourseCompetencyApi).generateCompetenciesFromCourseDescription).mockReturnValue(pending);
             fixture.detectChanges();
             comp.getCompetencyRecommendations('Course A description');
             route.setParameters({ courseId: 2 });
-            pending.next(new HttpResponse<void>());
+            pending.next();
             expect(TestBed.inject(WebsocketService).subscribe).not.toHaveBeenCalled();
             expect(comp.competencies.length).toBe(0);
         });
@@ -351,18 +364,21 @@ describe('GenerateCompetenciesComponent', () => {
             comp.getCompetencyRecommendations('A');
             route.setParameters({ courseId: 1 });
             comp.getCompetencyRecommendations('Duplicate');
-            expect(TestBed.inject(CourseCompetencyService).generateCompetenciesFromCourseDescription).toHaveBeenCalledExactlyOnceWith(1, 'A', []);
+            expect(TestBed.inject(CourseCompetencyApi).generateCompetenciesFromCourseDescription).toHaveBeenCalledExactlyOnceWith(1, {
+                courseDescription: 'A',
+                currentCompetencies: [],
+            });
             a.next({ runState: IrisRunState.FINISHED, result: [{ title: 'A' }] });
             expect(comp.competencies.getRawValue().map((value) => value.competency.title)).toEqual(['A']);
         });
 
         it('silences pending generation and route callbacks on destruction', () => {
-            const pending = new Subject<HttpResponse<void>>();
-            vi.mocked(TestBed.inject(CourseCompetencyService).generateCompetenciesFromCourseDescription).mockReturnValue(pending);
+            const pending = new Subject<void>();
+            vi.mocked(TestBed.inject(CourseCompetencyApi).generateCompetenciesFromCourseDescription).mockReturnValue(pending);
             fixture.detectChanges();
             comp.getCompetencyRecommendations('A');
             fixture.destroy();
-            pending.next(new HttpResponse<void>());
+            pending.next();
             route.setParameters({ courseId: 2 });
             expect(TestBed.inject(WebsocketService).subscribe).not.toHaveBeenCalled();
             expect(comp.courseId).toBe(1);
@@ -381,8 +397,8 @@ describe('GenerateCompetenciesComponent', () => {
     }
     it('reports a current generation request failure and permits retry without stale recommendations', async () => {
         vi.spyOn(TestBed.inject(CourseManagementService), 'findForInstructor').mockReturnValue(of(new HttpResponse({ body: { description: 'Current course' } })));
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [] })));
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'generateCompetenciesFromCourseDescription').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([]));
+        vi.spyOn(TestBed.inject(CourseCompetencyApi), 'generateCompetenciesFromCourseDescription').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
         const error = vi.spyOn(TestBed.inject(AlertService), 'error');
         fixture.detectChanges();
         await fixture.whenStable();

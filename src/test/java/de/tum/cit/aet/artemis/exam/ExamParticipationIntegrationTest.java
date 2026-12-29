@@ -18,6 +18,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAssignmentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoreSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
@@ -975,6 +977,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         // The metadata for the grades must not load a separate user for each student.
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.matches(".* from jhi_user \\w+ where \\w+\\.id=\\?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from student_exam ") && sql.contains("exercise_order")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("problem_statement", "password"));
+        assertScoreAssignments(exam.getId());
         verifyExamScorePages("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores/page", examScores);
         // Compare generated results to data in ExamScoresDTO
         // Compare top-level DTO properties
@@ -1229,7 +1234,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         sourceGradingScale.setCourse(course);
         gradingScaleRepository.save(sourceGradingScale);
 
-        var bonus = BonusFactory.generateBonus(bonusStrategy, -1.0, sourceGradingScale.getId(), bonusToGradingScale.getId());
+        var bonus = BonusFactory.generateBonus(-1.0, sourceGradingScale.getId(), bonusToGradingScale.getId());
         bonusRepository.save(bonus);
 
         course.setMaxPoints(100);
@@ -1268,14 +1273,112 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var row = page.rows().getFirst();
         assertThat(scores.studentResults()).contains(row);
         String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
+        queryInterceptor.startQueryCount();
         var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
                 HttpStatus.OK, null);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains("user_course_role", "join exam").doesNotContain("password_hash"));
         assertThat(filtered.rows()).contains(row);
         assertThat(filtered.summary()).isNull();
         assertThat(filtered.snapshot()).isEqualTo(page.snapshot());
         var opposite = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
                 HttpStatus.OK, null);
         assertThat(opposite.rows()).isNullOrEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 500, 1000 })
+    @EnabledIfEnvironmentVariable(named = "ARTEMIS_RUN_READ_BENCHMARKS", matches = "true")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void benchmarkExamScores(int size) {
+        var students = userUtilService.addUsers(TEST_PREFIX + "bench", size, 0, 0, 0);
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(examUtilService.addExam(course1), false);
+        var exercises = exam.getExerciseGroups().stream().map(group -> group.getExercises().iterator().next()).toList();
+        var text = exercises.getFirst();
+        var attempts = new ArrayList<StudentExam>();
+        var participations = new ArrayList<StudentParticipation>();
+        for (var student : students) {
+            var attempt = ExamFactory.generateStudentExam(exam);
+            attempt.setUser(student);
+            attempt.setSubmitted(true);
+            attempt.setExercises(new ArrayList<>(exercises));
+            attempts.add(attempt);
+            var participation = new StudentParticipation();
+            participation.setExercise(text);
+            participation.setParticipant(student);
+            participations.add(participation);
+        }
+        studentExamRepository.saveAll(attempts);
+        var submissions = new ArrayList<TextSubmission>();
+        for (var participation : studentParticipationRepository.saveAll(participations)) {
+            var submission = new TextSubmission();
+            submission.setParticipation(participation);
+            submission.setSubmitted(true);
+            submission.setSubmissionDate(ZonedDateTime.now());
+            submission.setText("Answer");
+            submissions.add(submission);
+        }
+        var results = new ArrayList<Result>();
+        for (var submission : submissionRepository.saveAll(submissions)) {
+            var result = new Result();
+            result.setSubmission(submission);
+            result.setExerciseId(text.getId());
+            result.setScore(80.0);
+            result.setCompletionDate(ZonedDateTime.now());
+            result.setAssessmentType(AssessmentType.MANUAL);
+            result.setRated(true);
+            results.add(result);
+        }
+        resultRepository.saveAll(results);
+        assertScoreAssignments(exam.getId());
+        var reference = examService.calculateExamScores(exam.getId());
+        assertThat(reference.studentResults()).hasSize(size).allSatisfy(row -> assertThat(row.overallPointsAchieved()).isPositive());
+        for (int i = 0; i < 15; i++) {
+            queryInterceptor.startQueryCount();
+            long start = System.nanoTime();
+            var scores = examService.calculateExamScores(exam.getId());
+            long micros = (System.nanoTime() - start) / 1000;
+            assertThat(scores).isEqualTo(reference);
+            int statementCount = queryInterceptor.getStatements().size();
+            assertThat(statementCount).isLessThanOrEqualTo(9);
+            log.info("EXAM_READ students={} iteration={} micros={} statements={} points={}", size, i, micros, statementCount, scores.averagePointsAchieved());
+            // Interleave reads on the same fixtures so machine load affects both query shapes.
+            if (i % 2 == 0) {
+                benchmarkAssignments(exam.getId(), size, i, true);
+                benchmarkAssignments(exam.getId(), size, i, false);
+            }
+            else {
+                benchmarkAssignments(exam.getId(), size, i, false);
+                benchmarkAssignments(exam.getId(), size, i, true);
+            }
+        }
+    }
+
+    private void assertScoreAssignments(long examId) {
+        var expected = new ArrayList<ExamScoreAssignmentDTO>();
+        var attempts = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(examId);
+        for (var attempt : attempts.stream().sorted(java.util.Comparator.comparing(StudentExam::getId)).toList()) {
+            var student = attempt.getUser();
+            for (var exercise : attempt.getExercises()) {
+                expected.add(new ExamScoreAssignmentDTO(attempt.getId(), attempt.getExamMode(), attempt.isSubmitted(), student.getId(), student.getFirstName(),
+                        student.getLastName(), student.getLogin(), student.getEmail(), student.getRegistrationNumber(), exercise.getId()));
+            }
+        }
+        assertThat(studentExamRepository.findScoreAssignments(examId)).containsExactlyElementsOf(expected);
+    }
+
+    private void benchmarkAssignments(long examId, int size, int iteration, boolean projected) {
+        queryInterceptor.startQueryCount();
+        long start = System.nanoTime();
+        int assignments = projected ? studentExamRepository.findScoreAssignments(examId).size()
+                : studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(examId).stream().mapToInt(attempt -> attempt.getExercises().size()).sum();
+        long micros = (System.nanoTime() - start) / 1000;
+        assertThat(assignments).isEqualTo(size * 6);
+        int statements = queryInterceptor.getStatements().size();
+        if (projected) {
+            assertThat(statements).isOne();
+        }
+        log.info("EXAM_ASSIGNMENTS students={} iteration={} projected={} micros={} statements={}", size, iteration, projected, micros, statements);
     }
 
 }

@@ -10,12 +10,14 @@ import de.tum.cit.aet.artemis.course.dto.CourseRefDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 
 /**
  * The fields {@link CreateProgrammingExerciseDTO} and {@link ImportProgrammingExerciseRequestDTO} bind identically,
@@ -119,6 +121,41 @@ public interface ProgrammingExerciseRequestDTO {
     }
 
     /**
+     * Reads the build script out of a request body. Only an exercise that an old version exported carries one. It is not
+     * stored, but converted into build phases by the import from a file.
+     *
+     * @param request the parsed request body
+     * @return the build script the request carries, or {@code null} when it carries none
+     */
+    @Nullable
+    static String buildScriptOf(ProgrammingExerciseRequestDTO request) {
+        return request.buildConfig() == null ? null : request.buildConfig().buildScript();
+    }
+
+    /**
+     * Reads the submission policy out of a request body. Like the build configuration, it is a row of its own that names
+     * the exercise, so it is bound next to the exercise rather than onto it.
+     *
+     * @param request the parsed request body
+     * @return the submission policy the request carries, or {@code null} when it carries none
+     */
+    @Nullable
+    static SubmissionPolicy submissionPolicyOf(ProgrammingExerciseRequestDTO request) {
+        return request.submissionPolicy() == null ? null : request.submissionPolicy().toEntity();
+    }
+
+    /**
+     * Reads the settings out of a request body that are stored outside the exercise, so they are bound next to the
+     * exercise rather than onto it.
+     *
+     * @param request the parsed request body
+     * @return the requested settings
+     */
+    static ExerciseSettingsDTO settingsOf(ProgrammingExerciseRequestDTO request) {
+        return new ExerciseSettingsDTO(request.teamAssignmentConfig(), request.plagiarismDetectionConfig(), request.channelName());
+    }
+
+    /**
      * Copies every field both request bodies bind the same way onto the transient exercise, reproducing the binding
      * the entity request body produced before these DTOs existed.
      *
@@ -129,7 +166,6 @@ public interface ProgrammingExerciseRequestDTO {
         exercise.setId(request.id());
         exercise.setTitle(request.title());
         exercise.setShortName(request.shortName());
-        exercise.setChannelName(request.channelName());
         exercise.setPackageName(request.packageName());
         exercise.setProblemStatement(request.problemStatement());
         exercise.setGradingInstructions(request.gradingInstructions());
@@ -139,7 +175,6 @@ public interface ProgrammingExerciseRequestDTO {
         if (request.mode() != null) {
             exercise.setMode(request.mode());
         }
-        exercise.setTeamAssignmentConfig(request.teamAssignmentConfig() == null ? null : request.teamAssignmentConfig().toEntity());
         if (request.maxPoints() != null) {
             exercise.setMaxPoints(request.maxPoints());
         }
@@ -175,10 +210,6 @@ public interface ProgrammingExerciseRequestDTO {
         exercise.setReleaseTestsWithExampleSolution(Boolean.TRUE.equals(request.releaseTestsWithExampleSolution()));
         exercise.setProgrammingLanguage(request.programmingLanguage());
         exercise.setProjectType(request.projectType());
-        exercise.setSubmissionPolicy(request.submissionPolicy() == null ? null : request.submissionPolicy().toEntity());
-        // Both callers build a brand new exercise, so the config must never adopt the id the request carries: an
-        // exported archive carries the source exercise's config id, and persisting it would write onto that row.
-        exercise.setPlagiarismDetectionConfig(request.plagiarismDetectionConfig() == null ? null : request.plagiarismDetectionConfig().toEntity());
         if (request.course() != null) {
             Course courseEntity = new Course();
             courseEntity.setId(request.course().id());

@@ -110,6 +110,19 @@
                     >
                         <fa-icon [icon]="faFileSignature" /><span jhiTranslate="artemisApp.programmingExercise.configureGrading.shortTitle"></span>
                     </a>
+                    @if (hasSecurityPolicies()) {
+                        <a
+                            tumAetUiButton
+                            severity="warn"
+                            size="small"
+                            [routerLink]="[baseResource(), 'security-policies']"
+                            [attr.aria-label]="'artemisApp.sandbox.title' | artemisTranslate"
+                            [tumAetUiTooltip]="'artemisApp.sandbox.page.title' | artemisTranslate"
+                            data-testid="security-policies-action"
+                        >
+                            <fa-icon [icon]="faShieldHalved" /><span jhiTranslate="artemisApp.sandbox.title"></span>
+                        </a>
+                    }
                     <jhi-create-variant-with-ai-button [exercise]="exercise" styleClass="min-w-0 flex-1 [&>tumaet-ui-button]:w-full" />
                 }
             </ng-container>

@@ -6,18 +6,26 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PyrisLectureSearchResultDTO(CourseDTO course, LectureDTO lecture, LectureUnitDTO lectureUnit, String snippet) {
+public record PyrisLectureSearchResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) CourseDTO course,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LectureDTO lecture, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LectureUnitDTO lectureUnit, String snippet) {
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CourseDTO(long id, String name) {
+    @Schema(name = "LectureSearchCourseDTO")
+    public record CourseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record LectureDTO(long id, String name) {
+    @Schema(name = "LectureSearchLectureDTO")
+    public record LectureDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record LectureUnitDTO(long id, String name, String link, int pageNumber, String sourceType, Map<String, Object> queryParams, @Nullable String displayMeta) {
+    @Schema(name = "LectureSearchLectureUnitDTO")
+    public record LectureUnitDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String link, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int pageNumber,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String sourceType, Map<String, Object> queryParams, @Nullable String displayMeta) {
     }
 }

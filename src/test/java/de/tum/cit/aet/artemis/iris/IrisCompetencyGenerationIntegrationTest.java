@@ -7,6 +7,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,6 +86,32 @@ class IrisCompetencyGenerationIntegrationTest extends AbstractIrisIntegrationTes
         assertThat(allValues.get(1).runState()).isEqualTo(PyrisRunState.FINISHED);
         assertThat(allValues.get(1).result()).isEqualTo(recommendations);
         assertThat(JsonObjectMapper.get().writeValueAsString(allValues.get(1))).doesNotContain("tokens");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void generateCompetencies_withoutTaxonomyOrDescription_shouldSendBothToPyris() throws Exception {
+        AtomicReference<List<PyrisCompetencyRecommendationDTO>> sent = new AtomicReference<>();
+        irisRequestMockProvider.mockRunCompetencyExtractionResponseAnd(dto -> sent.set(dto.currentCompetencies()));
+
+        var requestBody = new CompetencyGenerationRequestDTO("Cool course description",
+                List.of(new CompetencyRecommendationDTO("Sorting", "Sort a list", null), new CompetencyRecommendationDTO("Searching", "", CompetencyTaxonomy.APPLY)));
+        request.postWithoutResponseBody("/api/atlas/courses/" + course.getId() + "/course-competencies/generate-from-description", requestBody, HttpStatus.ACCEPTED);
+
+        // Pyris rejects the whole request if one of the fields is missing
+        assertThat(sent.get()).containsExactly(new PyrisCompetencyRecommendationDTO("Sorting", "Sort a list", CompetencyTaxonomy.UNDERSTAND),
+                new PyrisCompetencyRecommendationDTO("Searching", "Searching", CompetencyTaxonomy.APPLY));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void generateCompetencies_refusedByPyris_shouldReturnError() throws Exception {
+        irisRequestMockProvider.mockRunCompetencyExtractionError(HttpStatus.UNPROCESSABLE_CONTENT);
+
+        var response = request.postWithoutResponseBody("/api/atlas/courses/" + course.getId() + "/course-competencies/generate-from-description",
+                new CompetencyGenerationRequestDTO("Cool course description", List.of()), HttpStatus.INTERNAL_SERVER_ERROR, null);
+
+        assertThat(response.getContentAsString()).contains("error.competencyGenerationFailed");
     }
 
     @Test

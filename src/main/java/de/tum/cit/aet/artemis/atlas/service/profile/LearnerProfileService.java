@@ -51,6 +51,11 @@ public class LearnerProfileService {
         if (existingProfile.isPresent()) {
             return existingProfile.get();
         }
+        return createMissingProfile(user);
+    }
+
+    /** The caller already checked profile existence, individually or for the whole roster. */
+    LearnerProfile createMissingProfile(User user) {
         try {
             return createProfile(user);
         }
