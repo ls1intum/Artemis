@@ -17,8 +17,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 
 /**
  * The warning about what a template or solution build downloaded is written with a query that only touches its own column, and it has to come back as the instructor's
@@ -56,8 +56,9 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
 
         var stored = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
         assertThat(stored.getBuildDownloads()).isEqualTo(WARNING);
-        assertThat(jsonMapper.writeValueAsString(TemplateSolutionParticipationDTO.ofTemplate(stored))).contains("\"buildDownloads\"").contains("\"dockerImage\":\"ls1tum/artemis-maven-template:java25-3\"")
-                .contains("\"megabytes\":178").contains("\"kinds\":[\"GRADLE_DISTRIBUTION\",\"GRADLE_DEPENDENCY\"]");
+        assertThat(jsonMapper.writeValueAsString(TemplateSolutionParticipationDTO.ofTemplate(stored))).contains("\"buildDownloads\"")
+                .contains("\"dockerImage\":\"ls1tum/artemis-maven-template:java25-3\"").contains("\"megabytes\":178")
+                .contains("\"kinds\":[\"GRADLE_DISTRIBUTION\",\"GRADLE_DEPENDENCY\"]");
 
         templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null, BUILT, false);
 
