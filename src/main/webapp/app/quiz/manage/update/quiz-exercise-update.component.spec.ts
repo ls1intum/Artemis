@@ -2555,11 +2555,10 @@ describe('QuizExerciseUpdateComponent', () => {
             comp.quizState.set(comp.quizExercise());
             expect(comp.quizIsValid()).toBe(true);
             expect(comp.invalidReasons()).toEqual([]);
-            expect(comp.hasWarnings()).toBe(false);
+            expect(comp.invalidWarnings()).toHaveLength(0);
 
             answerOption1.explanation = '';
             comp.quizState.set(comp.quizExercise());
-            expect(comp.hasWarnings()).toBe(true);
             expect(comp.invalidWarnings()).toHaveLength(1);
         });
 

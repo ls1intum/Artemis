@@ -179,4 +179,20 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
         assertThat(newVersion.getExerciseSnapshot().categories()).isEqualTo(categories);
     }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluationWithTitleAndCategories_createsExerciseVersion() throws Exception {
+        QuizExercise quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+        exerciseVersionService.createExerciseVersion(quiz);
+        quiz.setTitle("Updated title");
+        quiz.setCategories(Set.of("{\"category\":\"Week 2\",\"color\":\"#6ae8ac\"}"));
+
+        reevalQuizExerciseWithFiles(quiz, quiz.getId(), List.of(), OK);
+
+        var snapshot = exerciseVersionUtilService.verifyExerciseVersionCreated(quiz.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ).getExerciseSnapshot();
+        assertThat(snapshot.title()).isEqualTo(quiz.getTitle());
+        assertThat(snapshot.categories()).isEqualTo(quiz.getCategories());
+    }
 }

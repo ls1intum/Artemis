@@ -420,6 +420,7 @@ describe('QuizExercise Re-evaluate Component', () => {
 
             expect(comp.categoriesChanged()).toBe(false);
             expect(comp.onlyCategoriesChanged()).toBe(false);
+            expect(comp.pendingChanges()).toBe(false);
         });
 
         it('sends changed categories with a re-evaluation when other parts changed as well', async () => {

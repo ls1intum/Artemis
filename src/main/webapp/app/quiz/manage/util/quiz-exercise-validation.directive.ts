@@ -28,7 +28,6 @@ export abstract class QuizExerciseValidationDirective {
     readonly QuizMode = QuizMode;
     readonly ButtonType = ButtonType;
 
-    readonly hasWarnings = computed(() => this.invalidWarnings().length > 0);
     readonly quizIsValid = computed(() => this.isValidQuiz());
     readonly quizState = new ExerciseFormState<QuizExercise>();
     readonly quizExercise = this.quizState.exercise;

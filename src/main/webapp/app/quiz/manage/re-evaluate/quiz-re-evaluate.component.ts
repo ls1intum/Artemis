@@ -31,7 +31,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { ReEvaluateShortAnswerQuestionComponent } from './short-answer-question/re-evaluate-short-answer-question.component';
-import { JsonPipe } from '@angular/common';
+import { QuizSaveStatusComponent } from 'app/quiz/manage/util/quiz-save-status.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -65,7 +65,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
         IncludedInOverallScorePickerComponent,
         ReEvaluateDragAndDropQuestionComponent,
         ReEvaluateShortAnswerQuestionComponent,
-        JsonPipe,
+        QuizSaveStatusComponent,
         ArtemisTranslatePipe,
         ReEvaluateMultipleChoiceQuestionComponent,
         CategorySelectorComponent,
@@ -187,9 +187,9 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     /**
      * Whether the categories differ from the saved ones. The order does not matter.
      */
-    categoriesChanged(): boolean {
-        const sortedCategories = (quizExercise: QuizExercise) => (toCategoryStrings(quizExercise.categories) ?? []).sort();
-        return JSON.stringify(sortedCategories(this.quizExercise())) !== JSON.stringify(sortedCategories(this.savedEntity));
+    categoriesChanged(categories = this.quizExercise().categories): boolean {
+        const sortedCategories = (values: ExerciseCategory[] | undefined) => (toCategoryStrings(values) ?? []).sort();
+        return JSON.stringify(sortedCategories(categories)) !== JSON.stringify(sortedCategories(this.savedEntity.categories));
     }
 
     /**
@@ -275,7 +275,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      */
     updateCategories(categories: ExerciseCategory[]): void {
         this.exerciseCategories.set(categories);
-        this.quizState.patch('categories', categories);
+        this.quizState.patch('categories', this.categoriesChanged(categories) ? categories : this.savedEntity.categories);
     }
 
     /**

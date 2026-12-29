@@ -9,7 +9,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
-import { JsonPipe } from '@angular/common';
+import { QuizSaveStatusComponent } from 'app/quiz/manage/util/quiz-save-status.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, ViewEncapsulation, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
@@ -152,7 +152,7 @@ function getDateField(elementId: string): ValidationField {
         ExerciseGroupDateNoticeComponent,
         ExerciseGroupTimelineLockComponent,
         QuizAiGenerationModalComponent,
-        JsonPipe,
+        QuizSaveStatusComponent,
         TumAetUiSelectButtonComponent,
         DifficultyPickerComponent,
         IncludedInOverallScorePickerComponent,
