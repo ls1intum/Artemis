@@ -157,13 +157,16 @@ func repositories(origin *url.URL, job model.Job) ([]repository, error) {
 //
 // Use an explicit environment. In particular no server credentials, user
 // credential helpers, hooks, global includes or SSH agent reach the clone.
+// Git records an identity with every checkout. Without a given one it looks up
+// the host name, which can take seconds if DNS does not answer.
 func git(ctx context.Context, directory string, environment []string, messages *gitMessages, args ...string) (string, error) {
 	if messages == nil {
 		messages = &gitMessages{}
 	}
 	command := exec.CommandContext(ctx, "git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "http.followRedirects=false", "-c", "core.symlinks=false"}, args...)...)
 	command.Dir = directory
-	command.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=http:https:ssh"}, environment...)
+	command.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=http:https:ssh",
+		"GIT_COMMITTER_NAME=Artemis", "GIT_COMMITTER_EMAIL=artemis@localhost"}, environment...)
 	// A clone can leave a remote helper running after git itself is killed. So Git gets
 	// its own process group, and the negative ID below kills the whole group.
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

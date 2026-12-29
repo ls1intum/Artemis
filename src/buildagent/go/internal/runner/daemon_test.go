@@ -415,3 +415,21 @@ func TestHangingImageCleanupEnds(t *testing.T) {
 		})
 	}
 }
+
+// Git must not look for an identity on the machine of the agent. It writes the one it uses into
+// the log of the clone.
+func TestCheckoutUsesFixedIdentity(t *testing.T) {
+	_, runner, job := startDaemon(t, nil)
+	repos, err := repositories(runner.config.Git.URL, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if _, _, err = runner.checkout(t.Context(), root, job, repos, &buildLogs{limit: 10, width: 200}); err != nil {
+		t.Fatal(err)
+	}
+	history, err := os.ReadFile(filepath.Join(root, "repo-0", ".git", "logs", "HEAD"))
+	if err != nil || !strings.Contains(string(history), " Artemis <artemis@localhost> ") {
+		t.Fatalf("unexpected identity: %q, %v", history, err)
+	}
+}
