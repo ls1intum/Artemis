@@ -73,6 +73,7 @@ type Handlers = {
     switchScanning(): void;
     cancelScan(): void;
     retryLoad(): void;
+    resumeProcessing(): void;
     requestStructure(): void;
     dismissBanner(): void;
 };
@@ -1305,6 +1306,38 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxProcessingFailed', action: 'resume' });
             expect(comp.totalChanges()).toBe(2);
             expect(reloads).toBe(1);
+        });
+
+        it('rebases the unsaved changes onto the commit of a switch whose processing failed, so they can be saved after the builds started', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            const switched = 'd'.repeat(40);
+            api.getPolicies.mockReturnValue(of({ ...scanned(switched), scanAvailable: true }));
+
+            handlers.requestScan(true);
+            handlers.switchScanning();
+
+            // The committed policies of the switch are read, and the unsaved changes now start from them.
+            expect(comp.loaded()?.baseCommitHash).toBe(switched);
+            expect(comp.scanning()).toBe(true);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.policies()[0].base?.languageConfiguration).toBe(SCANNING);
+            expect(comp.policies()[0].working?.languageConfiguration).toBe(SCANNING);
+
+            sandboxApi.resumeProcessing.mockReturnValueOnce(of(configured()));
+            handlers.resumeProcessing();
+            expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.resumed' });
+
+            api.savePolicies.mockReturnValueOnce(of({ policies: scanned('a'.repeat(40)), configuration: configured() }));
+            save();
+
+            // The save is based on the commit of the switch and keeps scanning, so it is not refused as outdated.
+            const change = sent();
+            expect(change.baseCommitHash).toBe(switched);
+            expect(change.policies![0].document?.languageConfiguration).toBe(SCANNING);
+            expect(comp.banner()?.kind).toBe('saved');
         });
 
         it('counts every configuration that checks library calls as scanning, and stops a partial scan without the agent', () => {
