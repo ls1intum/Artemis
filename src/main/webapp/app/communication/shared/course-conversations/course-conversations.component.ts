@@ -457,7 +457,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
 
             // NOTE: queryParams.conversationId can either be a number or a string according to SavedPostStatus
             if (queryParams.conversationId) {
-                if (isNaN(Number(queryParams.conversationId)) && SavedPostStatusValues.map((status) => status.toLowerCase()).includes(queryParams.conversationId)) {
+                if (Number.isNaN(Number(queryParams.conversationId)) && SavedPostStatusValues.map((status) => status.toLowerCase()).includes(queryParams.conversationId)) {
                     this.selectedSavedPostStatus.set(toSavedPostStatus(queryParams.conversationId));
                 } else {
                     this.courseConversationsService.setActiveConversation(Number(queryParams.conversationId));
