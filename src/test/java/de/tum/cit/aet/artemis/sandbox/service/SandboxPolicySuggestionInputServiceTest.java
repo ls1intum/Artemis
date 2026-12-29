@@ -40,7 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -299,7 +299,7 @@ class SandboxPolicySuggestionInputServiceTest {
         theSolutionHasAFailedBuild();
         ProgrammingSubmission submission = programmingSubmissionRepository.findByResultId(RESULT_ID).orElseThrow();
         submission.setBuildFailed(false);
-        when(buildLogEntryService.getBuildLogs(submission, RESULT_ID)).thenReturn(List.of(new BuildLogEntry(ZonedDateTime.now(), "error: cannot find symbol")));
+        when(buildLogEntryService.getBuildLogs(submission, RESULT_ID)).thenReturn(List.of(new BuildLogLine(ZonedDateTime.now(), "error: cannot find symbol")));
 
         BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();
 
@@ -310,7 +310,7 @@ class SandboxPolicySuggestionInputServiceTest {
     @Test
     void aFailedBuildKeepsTheEndOfItsLog() {
         theSolutionHasAFailedBuild();
-        List<BuildLogEntry> log = IntStream.rangeClosed(1, 100).mapToObj(line -> new BuildLogEntry(ZonedDateTime.now(), "line " + line)).toList();
+        List<BuildLogLine> log = IntStream.rangeClosed(1, 100).mapToObj(line -> new BuildLogLine(ZonedDateTime.now(), "line " + line)).toList();
         when(buildLogEntryService.getBuildLogs(any(), eq(RESULT_ID))).thenReturn(log);
 
         BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();

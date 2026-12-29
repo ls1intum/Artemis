@@ -33,7 +33,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -292,11 +292,11 @@ public class SandboxPolicySuggestionInputService {
 
     private @Nullable String logTail(ProgrammingSubmission submission, long resultId) {
         try {
-            List<BuildLogEntry> entries = buildLogEntryService.getBuildLogs(submission, resultId);
+            List<BuildLogLine> entries = buildLogEntryService.getBuildLogs(submission, resultId);
             if (entries.isEmpty()) {
                 return null;
             }
-            return entries.subList(Math.max(0, entries.size() - MAX_LOG_LINES), entries.size()).stream().map(BuildLogEntry::getLog).collect(Collectors.joining("\n"));
+            return entries.subList(Math.max(0, entries.size() - MAX_LOG_LINES), entries.size()).stream().map(BuildLogLine::log).collect(Collectors.joining("\n"));
         }
         catch (RuntimeException e) {
             // A build log that is gone or cannot be read is no reason to give up: the test results say more about blocked accesses anyway.
