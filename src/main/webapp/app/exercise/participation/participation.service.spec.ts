@@ -46,7 +46,8 @@ describe('Participation Service', () => {
             id: 123,
             initializationDate: currentDate.toISOString(),
             testRun: false,
-            type: ParticipationType.STUDENT,
+            type: 'student',
+            team: { id: 6, name: 'Team Rocket', shortName: 'rocket' },
             submissions: [
                 {
                     id: 456,
@@ -61,6 +62,8 @@ describe('Participation Service', () => {
             .subscribe((resp) => {
                 expect(resp).toBeInstanceOf(StudentParticipation);
                 expect(dayjs.isDayjs(resp.initializationDate)).toBe(true);
+                // the submission list of a team participation shows the name of the team
+                expect(resp.team?.name).toBe('Team Rocket');
                 expect(resp.submissions?.[0].participation).toBe(resp);
                 expect(resp.submissions?.[0].results?.[0].submission).toBe(resp.submissions?.[0]);
             });

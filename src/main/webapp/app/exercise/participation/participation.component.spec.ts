@@ -26,7 +26,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -58,6 +58,7 @@ describe('ParticipationComponent', () => {
     let participationRetrievalApi: ParticipationRetrievalApi;
     let participationUpdateApi: ParticipationUpdateApi;
     let participationDeletionApi: ParticipationDeletionApi;
+    let httpMock: HttpTestingController;
     let exerciseService: ExerciseService;
     let alertService: AlertService;
     let resultService: ResultService;
@@ -84,7 +85,11 @@ describe('ParticipationComponent', () => {
         participantIdentifier: 'alice',
     };
 
-    const updatedParticipation: StudentParticipationResponse = { id: 3, testRun: false, type: ParticipationType.STUDENT };
+    const updatedParticipation: StudentParticipationResponse = { id: 3, testRun: false, type: 'student' };
+
+    // The exercise has the ID 1 and the participation the ID 3, so that swapped IDs show in the URL or in the body.
+    const dueDateRequest = { method: 'PUT', url: '/api/exercise/exercises/1/participations/update-individual-due-date' };
+    const presentationRequest = { method: 'PUT', url: '/api/exercise/exercises/1/participations' };
 
     const route = {
         params: of({ courseId: '10', exerciseId: '1' } as Params),
@@ -132,6 +137,7 @@ describe('ParticipationComponent', () => {
         participationRetrievalApi = TestBed.inject(ParticipationRetrievalApi);
         participationUpdateApi = TestBed.inject(ParticipationUpdateApi);
         participationDeletionApi = TestBed.inject(ParticipationDeletionApi);
+        httpMock = TestBed.inject(HttpTestingController);
         exerciseService = TestBed.inject(ExerciseService);
         alertService = TestBed.inject(AlertService);
         resultService = TestBed.inject(ResultService);
@@ -921,7 +927,6 @@ describe('ParticipationComponent', () => {
         });
 
         it('should save when invalid input is corrected', async () => {
-            const updateSpy = vi.spyOn(participationUpdateApi, 'updateParticipationDueDates').mockReturnValue(of([]));
             const successSpy = vi.spyOn(alertService, 'success');
             await type('invalid date');
             expect(saveButton.disabled).toBe(true);
@@ -931,12 +936,13 @@ describe('ParticipationComponent', () => {
             expect(saveButton.disabled).toBe(false);
             expect(component.getPendingDueDate(dto.participationId)).toEqual(individualDueDate);
             saveButton.click();
-            expect(updateSpy).toHaveBeenCalledExactlyOnceWith(exercise.id, [{ id: dto.participationId, exerciseId: exercise.id, individualDueDate: individualDueDate.toJSON() }]);
+            const request = httpMock.expectOne(dueDateRequest);
+            expect(request.request.body).toEqual([{ id: 3, exerciseId: 1, individualDueDate: individualDueDate.toJSON() }]);
+            request.flush([updatedParticipation]);
             expect(successSpy).toHaveBeenCalledOnce();
         });
 
         it('should allow clearing an existing individual due date after invalid input', async () => {
-            const updateSpy = vi.spyOn(participationUpdateApi, 'updateParticipationDueDates').mockReturnValue(of([]));
             await type('invalid date');
             expect(saveButton.disabled).toBe(true);
 
@@ -944,7 +950,10 @@ describe('ParticipationComponent', () => {
 
             expect(saveButton.disabled).toBe(false);
             saveButton.click();
-            expect(updateSpy).toHaveBeenCalledExactlyOnceWith(exercise.id, [{ id: dto.participationId, exerciseId: exercise.id, individualDueDate: undefined }]);
+            const request = httpMock.expectOne(dueDateRequest);
+            // the server removes the due date if the request contains none
+            expect(request.request.serializeBody()).toBe(JSON.stringify([{ id: 3, exerciseId: 1 }]));
+            request.flush([updatedParticipation]);
             expect(dto.individualDueDate).toBeUndefined();
         });
 
@@ -1010,12 +1019,13 @@ describe('ParticipationComponent', () => {
 
     describe('Delete participation', () => {
         it('should delete participation and reload', () => {
-            vi.spyOn(participationDeletionApi, 'deleteParticipation').mockReturnValue(of(undefined));
             const searchStub = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             component.onLazyLoad({ first: 0, rows: 50 });
             searchStub.mockClear();
 
             component.deleteParticipation(sampleDto.participationId);
+            expect(searchStub).not.toHaveBeenCalled();
+            httpMock.expectOne({ method: 'DELETE', url: '/api/exercise/participations/3' }).flush(null);
 
             expect(searchStub).toHaveBeenCalledOnce();
         });
@@ -1039,15 +1049,16 @@ describe('ParticipationComponent', () => {
     });
 
     describe('Cleanup programming participation', () => {
-        it('should call cleanupBuildPlan and reload on success', () => {
-            const cleanupStub = vi.spyOn(participationDeletionApi, 'cleanupBuildPlan').mockReturnValue(of(updatedParticipation));
+        it('should clean up the build plan and reload on success', () => {
             const searchStub = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             component.onLazyLoad({ first: 0, rows: 50 });
             searchStub.mockClear();
 
             component.cleanupProgrammingExerciseParticipation(sampleDto);
 
-            expect(cleanupStub).toHaveBeenCalledExactlyOnceWith(sampleDto.participationId);
+            const request = httpMock.expectOne({ method: 'PUT', url: '/api/exercise/participations/3/cleanup-build-plan' });
+            expect(request.request.body).toBeNull();
+            request.flush(updatedParticipation);
             expect(searchStub).toHaveBeenCalledOnce();
         });
     });
@@ -1072,14 +1083,15 @@ describe('ParticipationComponent', () => {
 
         it('should call update with presentationScore=1 and reload on success', () => {
             component.exercise.set(basicExercise);
-            const updateStub = vi.spyOn(participationUpdateApi, 'updateParticipation').mockReturnValue(of(updatedParticipation));
             const searchStub = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             component.onLazyLoad({ first: 0, rows: 50 });
             searchStub.mockClear();
 
             component.addBasicPresentation(sampleDto);
 
-            expect(updateStub).toHaveBeenCalledExactlyOnceWith(exercise.id, { id: sampleDto.participationId, exerciseId: exercise.id, presentationScore: 1 });
+            const request = httpMock.expectOne(presentationRequest);
+            expect(request.request.body).toEqual({ id: 3, exerciseId: 1, presentationScore: 1 });
+            request.flush(updatedParticipation);
             expect(searchStub).toHaveBeenCalledOnce();
         });
 
@@ -1118,7 +1130,6 @@ describe('ParticipationComponent', () => {
 
         it('should call update and reload on success', () => {
             const dto = { ...sampleDto, presentationScore: 75 };
-            const updateStub = vi.spyOn(participationUpdateApi, 'updateParticipation').mockReturnValue(of(updatedParticipation));
             const searchStub = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             component.onLazyLoad({ first: 0, rows: 50 });
             component.changeGradedPresentation(dto);
@@ -1126,7 +1137,9 @@ describe('ParticipationComponent', () => {
 
             component.addGradedPresentation(dto);
 
-            expect(updateStub).toHaveBeenCalledExactlyOnceWith(exercise.id, { id: dto.participationId, exerciseId: exercise.id, presentationScore: 75 });
+            const request = httpMock.expectOne(presentationRequest);
+            expect(request.request.body).toEqual({ id: 3, exerciseId: 1, presentationScore: 75 });
+            request.flush(updatedParticipation);
             expect(component.hasGradedPresentationChanged(dto)).toBe(false);
             expect(searchStub).toHaveBeenCalledOnce();
         });
@@ -1194,14 +1207,16 @@ describe('ParticipationComponent', () => {
                 presentationScoreEnabled: true,
                 course: { id: 10, presentationScore: 1 },
             });
-            const updateStub = vi.spyOn(participationUpdateApi, 'updateParticipation').mockReturnValue(of(updatedParticipation));
             const searchStub = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             component.onLazyLoad({ first: 0, rows: 50 });
             searchStub.mockClear();
 
             component.removePresentation(sampleDto);
 
-            expect(updateStub).toHaveBeenCalledExactlyOnceWith(exercise.id, { id: sampleDto.participationId, exerciseId: exercise.id, presentationScore: undefined });
+            const request = httpMock.expectOne(presentationRequest);
+            // the server removes the score if the request contains none
+            expect(request.request.serializeBody()).toBe(JSON.stringify({ id: 3, exerciseId: 1 }));
+            request.flush(updatedParticipation);
             expect(searchStub).toHaveBeenCalledOnce();
         });
 

@@ -177,7 +177,7 @@ describe('Course Management Service', () => {
         const participationDTO: StudentParticipationResponse = {
             id: 12345,
             testRun: false,
-            type: ParticipationType.STUDENT,
+            type: 'student',
             submissions: [
                 {
                     id: 23456,
@@ -205,7 +205,7 @@ describe('Course Management Service', () => {
         const participationDTO: StudentParticipationResponse = {
             id: 12345,
             testRun: false,
-            type: ParticipationType.STUDENT,
+            type: 'student',
             submissions: [
                 {
                     id: 23456,
@@ -313,7 +313,7 @@ describe('Course Management Service', () => {
     const createProgrammingParticipationDTO = (participationId: number, testRun: boolean): StudentParticipationResponse => ({
         id: participationId,
         testRun,
-        type: ParticipationType.PROGRAMMING,
+        type: 'programming',
         repositoryUri: 'repository-uri',
         buildPlanId: 'build-plan-id',
         branch: 'main',
