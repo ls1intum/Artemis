@@ -155,19 +155,24 @@ describe('GlobalSearchIrisAnswerComponent markdown sanitization', () => {
         fixture.detectChanges();
 
         expectUnsafeMarkupReachesDirective(directive);
+        const animatedTailStart = directive.jhiMarkdown()!.indexOf('<span class="iris-answer-tail">');
+        expect(animatedTailStart).toBeGreaterThan(-1);
+        expect(directive.jhiMarkdown()!.slice(animatedTailStart)).toContain('href="javascript:alert(1)"');
 
         await renderedStream;
         fixture.detectChanges();
         const streamedBody = answerBody();
+        expect(streamedBody.querySelector('.iris-answer-tail')).toBeTruthy();
         expect(streamedBody.textContent).toContain('Safe streamed words');
         expectUnsafeMarkupRemoved(streamedBody);
 
+        const renderedFinal = waitForMarkdownRender(directive);
         askSubject.next({ runId: 'run-1', isThinking: false, answer: 'Safe final answer [1].', sources: [SOURCE], citationSourceTypes: ['lecture'] });
         vi.runAllTimers();
         fixture.detectChanges();
-        await vi.waitFor(() => {
-            fixture.detectChanges();
-            expect(answerBody().textContent).toContain('Safe final answer');
-        }, 5000);
+        await renderedFinal;
+        fixture.detectChanges();
+
+        expect(answerBody().textContent).toContain('Safe final answer');
     });
 });

@@ -266,8 +266,9 @@ the text alternative, or give decorative or already described images `alt=""`.
 
 Interpolate plain text with `{{ text }}`, including plain text from a language model. For Markdown in a template,
 use `<div [jhiMarkdown]="text"></div>`. The server renders the text, and all texts of a page share one request.
-The browser renders it only if the server cannot. In code use `MarkdownRenderService`, not `htmlForMarkdown`, which is only the fallback;
-`localRules/no-browser-markdown-renderer` bans it elsewhere. Never pass raw user markup to a hand-built `[innerHTML]` binding.
+The browser renders it only if the server cannot, or with `[markdownInBrowser]="true"`, which Iris uses for texts that
+change several times per second. In code use `MarkdownRenderService`, not `htmlForMarkdown`;
+`localRules/no-browser-markdown-renderer` bans it outside the fallback and Iris. Never pass raw user markup to a hand-built `[innerHTML]` binding.
 
 `htmlForMarkdown` removes form controls, stylesheets and document-level elements. It strips inline styles
 outside formulas unless explicitly allowed through `allowedHtmlAttributes`. Remote images still load with

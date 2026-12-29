@@ -17,11 +17,6 @@ describe('server HTML', () => {
         expect(html).toContain('width:1.0em');
     });
 
-    it('should keep what makes the sources of an answer clickable', () => {
-        const source = '<sup class="iris-cite" data-n="2" role="link" tabindex="0">2</sup>';
-        expect(sanitizeServerHtml(source)).toBe(source);
-    });
-
     it('should keep a link to a section on the page', () => {
         expect(sanitizeServerHtml('<a href="#top">a</a>')).toContain(`href="${location.pathname}${location.search}#top"`);
     });

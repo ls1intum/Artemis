@@ -65,9 +65,7 @@ class MarkdownRenderingServiceTest {
     }
 
     @Test
-    void shouldKeepWhatMakesTheSourcesOfAnAnswerClickableAndTheClassesOfEveryElement() {
-        String source = "<sup class=\"iris-cite\" data-n=\"2\" role=\"link\" tabindex=\"0\">2</sup>";
-        assertThat(render("A sentence." + source).getFirst().html()).isEqualTo("<p>A sentence." + source + "</p>");
+    void shouldKeepTheClassesOfEveryElement() {
         assertThat(render("<ul class=\"a\"><li class=\"b\">c</li></ul>").getFirst().html()).contains("<ul class=\"a\">", "<li class=\"b\">");
     }
 

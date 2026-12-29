@@ -219,7 +219,7 @@
 }
 
 /* The words that arrived last, fading in where they land. No cursor: the text itself is the signal. */
-:host ::ng-deep .revealed-tail {
+:host ::ng-deep .iris-answer-tail {
     animation: iris-answer-tail-in 0.3s ease both;
 }
 
@@ -457,7 +457,7 @@
     }
 
     /* The text still arrives progressively, it just stops moving while it does. */
-    :host ::ng-deep .revealed-tail {
+    :host ::ng-deep .iris-answer-tail {
         animation: none;
     }
 

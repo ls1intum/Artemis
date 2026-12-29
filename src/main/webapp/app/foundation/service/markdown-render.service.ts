@@ -19,6 +19,8 @@ export type MarkdownFormat = 'STANDARD' | 'LINE_BREAKS' | 'NO_HTML' | 'CODE_ONLY
 
 export interface MarkdownOptions extends HtmlRestrictions {
     format?: MarkdownFormat;
+    /** Renders the text in the browser, also if the server renders Markdown. Iris uses it, because its answers change several times per second while they are written. */
+    inBrowser?: boolean;
 }
 
 interface RenderedMarkdown {
@@ -54,7 +56,7 @@ const MAX_CHARACTERS_PER_REQUEST = 500_000;
 
 /**
  * Renders Markdown on the server. All texts that a page shows at the same time travel in one request. The browser renders a text itself only if the server cannot, for example
- * without a connection or before the login.
+ * without a connection or before the login, and for {@link MarkdownOptions.inBrowser}.
  */
 @Service()
 export class MarkdownRenderService {
@@ -80,8 +82,8 @@ export class MarkdownRenderService {
         if (!markdown) {
             return '';
         }
-        const { allowedTags, allowedAttributes, format = 'STANDARD' } = options;
-        if (this.enabled() && markdown.length <= MAX_CHARACTERS_PER_TEXT) {
+        const { allowedTags, allowedAttributes, format = 'STANDARD', inBrowser = false } = options;
+        if (!inBrowser && this.enabled() && markdown.length <= MAX_CHARACTERS_PER_TEXT) {
             // Formulas are drawn for a theme, so an effect has to depend on it.
             this.injector.get(ThemeService).currentTheme();
             const rendered = await this.request(markdown, format);

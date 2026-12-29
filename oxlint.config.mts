@@ -274,7 +274,8 @@ export default defineConfig({
             ...productionTypeScript,
             rules: { 'localRules/no-component-ref-set-input': 'error' },
         },
-        // The server renders all Markdown. Only the files listed here may use the renderer of the browser, and only if the server cannot render a text.
+        // The server renders all Markdown except that of Iris. Only the files listed here may use the renderer of the browser. The files of Iris always use
+        // it, because an answer changes several times per second while it is written. The others use it only if the server cannot render a text.
         {
             files: ['src/main/webapp/app/**/*.ts'],
             excludeFiles: [
@@ -287,6 +288,8 @@ export default defineConfig({
                 'src/main/webapp/app/exam/overview/exercises/exam-problem-statement/exam-problem-statement.component.ts',
                 'src/main/webapp/app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component.ts',
                 'src/main/webapp/app/editor/markdown-editor/monaco/markdown-editor-monaco.component.ts',
+                'src/main/webapp/app/iris/overview/citation-text/iris-citation-text.component.ts',
+                'src/main/webapp/app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive.ts',
             ],
             rules: { 'localRules/no-browser-markdown-renderer': 'error' },
         },

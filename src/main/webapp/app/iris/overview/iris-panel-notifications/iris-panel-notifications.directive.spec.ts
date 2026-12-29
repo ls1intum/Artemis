@@ -78,7 +78,7 @@ describe('IrisPanelNotificationsDirective', () => {
         fixture.detectChanges();
     };
 
-    it('counts messages that arrive while the panel is hidden, but not the one replayed on subscribe, and previews the latest', async () => {
+    it('counts messages that arrive while the panel is hidden, but not the one replayed on subscribe, and previews the latest', () => {
         const notifications = fixture.componentInstance.notifications();
         expect(notifications.unreadCount()).toBe(0);
 
@@ -86,13 +86,12 @@ describe('IrisPanelNotificationsDirective', () => {
         newIrisMessage.next(assistantMessage('Second'));
 
         expect(notifications.unreadCount()).toBe(2);
-        await vi.waitFor(() => expect(previewText()).toBe('Second'), 5000);
+        expect(previewText()).toBe('Second');
     });
 
-    it('hides the preview after a few seconds or on dismiss but keeps the count', async () => {
+    it('hides the preview after a few seconds or on dismiss but keeps the count', () => {
         const notifications = fixture.componentInstance.notifications();
         newIrisMessage.next(assistantMessage('Hello'));
-        await vi.waitFor(() => expect(previewText()).toBe('Hello'), 5000);
         vi.advanceTimersByTime(7000);
         expect(notifications.preview()).toBeUndefined();
 
@@ -136,13 +135,13 @@ describe('IrisPanelNotificationsDirective', () => {
         ['inline code beside a code block in a list item', '- Call `f()`.\n  ```java\n  int x = 1;\n  ```', 'Call f(). **artemisApp.iris.notification.codeBlock**'],
         ['a long text', 'word '.repeat(100), `${'word '.repeat(40).trimEnd()}…`],
         ['nothing to preview', '', 'artemisApp.iris.notification.newMessage'],
-    ])('reduces %s to a short preview', async (_, text, expected) => {
+    ])('reduces %s to a short preview', (_, text, expected) => {
         newIrisMessage.next(assistantMessage(text));
 
-        await vi.waitFor(() => expect(previewText()).toBe(expected), 5000);
+        expect(previewText()).toBe(expected);
     });
 
-    it('puts a bold label where a quiz question stands between texts', async () => {
+    it('puts a bold label where a quiz question stands between texts', () => {
         const message = assistantMessage('Try this one:');
         message.content.push(
             new IrisJsonMessageContent({
@@ -159,6 +158,6 @@ describe('IrisPanelNotificationsDirective', () => {
 
         newIrisMessage.next(message);
 
-        await vi.waitFor(() => expect(previewText()).toBe('Try this one: **artemisApp.iris.notification.quizQuestion** Good luck.'), 5000);
+        expect(previewText()).toBe('Try this one: **artemisApp.iris.notification.quizQuestion** Good luck.');
     });
 });

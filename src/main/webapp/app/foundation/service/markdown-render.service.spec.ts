@@ -93,6 +93,10 @@ describe('MarkdownRenderService', () => {
         await expect(service.render('**a**')).resolves.toContain('<strong>a</strong>');
     });
 
+    it('should not ask the server for a text that the browser has to render', async () => {
+        await expect(service.render('**a** $x$', { inBrowser: true })).resolves.toContain('katex');
+    });
+
     it('should show only paragraphs and code of texts about code', async () => {
         features = [];
         await expect(service.render('n*n*2 `a*b*c`', { format: 'CODE_ONLY' })).resolves.toBe('<p>n*n*2 <code>a*b*c</code></p>');

@@ -58,33 +58,20 @@ describe('MarkdownDirective', () => {
         }, 5000);
     });
 
-    it('reveals a text that is still being written, renders each version once and never hides it in between', async () => {
-        const render = vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockResolvedValue('<p>one <b>two</b></p>');
-        const share = signal<number | undefined>(0);
-        fixture.destroy();
-        fixture = TestBed.createDirective(MarkdownDirective, { tagName: 'div', bindings: [inputBinding('jhiMarkdown', text), inputBinding('markdownRevealed', share)] });
-        text.set('one **two**');
-        fixture.detectChanges();
-        await fixture.whenStable();
-        for (const [revealed, visible] of [
-            [0.7, 'one t'],
-            [0.9, 'one tw'],
-            [1, 'one two'],
-        ] as const) {
-            share.set(revealed);
+    it('keeps the previous text while the browser renders a new one', async () => {
+        const render = vi.spyOn(TestBed.inject(MarkdownRenderService), 'render');
+        fixture = TestBed.createDirective(MarkdownDirective, { tagName: 'div', bindings: [inputBinding('jhiMarkdown', text), inputBinding('markdownInBrowser', () => true)] });
+        text.set('**First**');
+        await vi.waitFor(() => {
             fixture.detectChanges();
-            // The second detection writes the HTML that the effect of the first one has set.
-            fixture.detectChanges();
-            expect(element().textContent).toBe(visible);
-        }
-        expect(render).toHaveBeenCalledOnce();
+            expect(element().innerHTML).toContain('<strong>First</strong>');
+        }, 5000);
+        expect(render).toHaveBeenCalledWith('**First**', expect.objectContaining({ inBrowser: true }));
 
         render.mockImplementation(() => new Promise(() => undefined));
-        text.set('one **two** three');
-        share.set(0.7);
+        text.set('**First** and second');
         fixture.detectChanges();
-        fixture.detectChanges();
-        expect(element().textContent).toBe('one two');
+        expect(element().innerHTML).toContain('<strong>First</strong>');
     });
 
     it('does not keep the previous text while the server renders a new one, but keeps it for a new theme', async () => {

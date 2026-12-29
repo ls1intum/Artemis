@@ -10,10 +10,8 @@ import {
     ViewEncapsulation,
     afterRenderEffect,
     computed,
-    effect,
     inject,
     input,
-    signal,
     untracked,
     viewChild,
 } from '@angular/core';
@@ -22,10 +20,7 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
 import DOMPurify, { type Config } from 'dompurify';
-import { restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
-import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
-import { RevealedHtml } from 'app/foundation/util/revealed-html.util';
-import { isFormulaStyle } from 'app/foundation/util/server-html.util';
+import { htmlForMarkdown, restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { IrisCitationParsed, IrisCitationVersion } from './iris-citation-text.model';
@@ -49,7 +44,7 @@ const CITATION_MARKUP_PURIFY_CONFIG: Config = {
     FORBID_ATTR: ['form', 'formaction', 'action', 'formmethod', 'formtarget'],
 };
 
-const restrictFinishedMarkup = (node: Element) => restrictRenderedAttributes(node, isFormulaStyle(node));
+const restrictFinishedMarkup = (node: Element) => restrictRenderedAttributes(node);
 
 /**
  * Translation keys for the notices shown when the cited material is no longer the one the answer was written against.
@@ -82,7 +77,6 @@ export class IrisCitationTextComponent {
     private readonly alertService = inject(AlertService);
     private readonly materialVersionService = inject(IrisMaterialVersionService);
     private readonly destroyRef = inject(DestroyRef);
-    private readonly markdownRenderer = inject(MarkdownRenderService);
     private readonly viewContainerRef = inject(ViewContainerRef);
     private readonly citationContent = viewChild.required<ElementRef<HTMLElement>>('citationContent');
 
@@ -101,43 +95,14 @@ export class IrisCitationTextComponent {
 
     readonly text = input.required<string>();
     readonly citationInfo = input<IrisCitationMetaDTO[]>([]);
-    /** For a text that is still being written: how many of its characters the reader may see. */
-    readonly shownLength = input<number>();
-    /** The HTML to show until the text is rendered, for example the last version of an answer that is now complete. */
-    readonly initialHtml = input<string>();
-
-    /** The rendered text without citations, undefined until it is available. */
-    readonly markdownHtml = signal<string | undefined>(undefined);
-    private readonly visibleHtml = signal<string | undefined>(undefined);
 
     readonly renderedContent = computed<SafeHtml>(() => {
-        const processed = this.insertCitations(this.visibleHtml() ?? this.initialHtml() ?? '', this.citationInfo());
-        // Reviewed false positive (Sonar S6268): insertCitations sanitizes the finished markup with DOMPurify after the citations are inserted.
+        const processed = this.processText(this.text(), this.citationInfo());
+        // Reviewed false positive (Sonar S6268): processText sanitizes the finished markup with DOMPurify after the citations are inserted.
         return this.domSanitizer.bypassSecurityTrustHtml(processed); // NOSONAR // nosemgrep
     });
 
     constructor() {
-        const revealed = new RevealedHtml();
-        let requested = 0;
-        let rendered = 0;
-        effect(() => {
-            const text = this.text();
-            const generation = ++requested;
-            const show = (html: string) => {
-                // While a text is being written, an older version is better than none, because the next version may already be waiting.
-                if (generation === requested || (this.shownLength() !== undefined && generation > rendered)) {
-                    rendered = generation;
-                    revealed.update(html, text.length);
-                    this.markdownHtml.set(html);
-                }
-            };
-            void this.markdownRenderer.render(text, { format: 'LINE_BREAKS' }).then(show, () => show(''));
-        });
-        effect(() => {
-            const html = this.markdownHtml();
-            const shownLength = this.shownLength();
-            this.visibleHtml.set(shownLength === undefined ? html : revealed.upTo(shownLength));
-        });
         // Markdown is generated HTML, so Angular cannot compile controls inside it. Mount a small Angular view only
         // where the renderer left a navigation slot, keeping the kit's native controls, tooltips and focus behavior.
         afterRenderEffect((onCleanup) => {
@@ -164,8 +129,13 @@ export class IrisCitationTextComponent {
         });
     }
 
-    /** Replaces the citation markers in the rendered text with citation bubbles. */
-    private insertCitations(markdownHtml: string, citationInfo: IrisCitationMetaDTO[]): string {
+    /**
+     * Processes text by applying markdown rendering first, then replacing citation markers with HTML.
+     */
+    private processText(text: string, citationInfo: IrisCitationMetaDTO[]): string {
+        // Apply markdown rendering (this converts markdown syntax to HTML)
+        const markdownHtml = htmlForMarkdown(text, [], undefined, undefined, true);
+
         // Replace [cite:...] blocks in the HTML with citation bubbles
         const withCitations = replaceCitationBlocks(markdownHtml, citationInfo, {
             renderSingle: (parsed, meta) => this.renderCitationHtml(parsed, meta),
@@ -174,7 +144,7 @@ export class IrisCitationTextComponent {
 
         // The citation markup is inserted into the HTML string, so a marker inside an attribute value (for example the alt text of an image) would end that attribute
         // early. Sanitizing the finished markup keeps whatever that exposes from reaching the DOM.
-        // Formulas keep the validated styles that place them in the text; every other inline style is removed.
+        // Formulas keep the validated styles KaTeX positions its glyphs with; every other inline style is removed.
         DOMPurify.addHook('afterSanitizeAttributes', restrictFinishedMarkup);
         try {
             return DOMPurify.sanitize(withCitations, CITATION_MARKUP_PURIFY_CONFIG);
