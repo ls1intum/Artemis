@@ -143,11 +143,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs and the
-     * conversations. The messages, answers and reactions stay on the handwritten client.
+     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs, the
+     * conversations, the messages, the answers and the reactions. Saved posts, forwarded messages and link previews stay on the handwritten client.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheOperationsOfFaqsAndConversations() {
+    void applicationSpecificationExposesExactlyTheOperationsOfFaqsConversationsAndMessages() {
         assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
                 "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
                 "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
@@ -176,7 +176,14 @@ class OpenApiSpecificationTest {
                 "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/search",
                 "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/mentions", "get /api/communication/courses/{courseId}/unread-messages",
                 "get /api/communication/courses/{courseId}/code-of-conduct/agreement", "patch /api/communication/courses/{courseId}/code-of-conduct/agreement",
-                "get /api/communication/courses/{courseId}/code-of-conduct/responsible-users", "put /api/communication/courses/{courseId}/enable");
+                "get /api/communication/courses/{courseId}/code-of-conduct/responsible-users", "put /api/communication/courses/{courseId}/enable",
+                "get /api/communication/courses/{courseId}/messages", "post /api/communication/courses/{courseId}/messages",
+                "put /api/communication/courses/{courseId}/messages/{messageId}", "delete /api/communication/courses/{courseId}/messages/{messageId}",
+                "put /api/communication/courses/{courseId}/messages/{messageId}/display-priority", "get /api/communication/courses/{courseId}/messages-source-posts",
+                "post /api/communication/courses/{courseId}/announcements", "post /api/communication/courses/{courseId}/answer-messages",
+                "put /api/communication/courses/{courseId}/answer-messages/{answerMessageId}", "delete /api/communication/courses/{courseId}/answer-messages/{answerMessageId}",
+                "patch /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify", "get /api/communication/courses/{courseId}/answer-messages-source-posts",
+                "post /api/communication/courses/{courseId}/postings/reactions", "delete /api/communication/courses/{courseId}/postings/reactions/{reactionId}");
     }
 
     /**
