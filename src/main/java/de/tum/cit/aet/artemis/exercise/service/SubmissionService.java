@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.LockedAlertException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -235,17 +236,18 @@ public class SubmissionService {
      *
      * @param <S>                 the submission type
      * @param exercise            the exercise for which we want to retrieve a submission without manual result
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param skipAssessmentQueue skip the Athena assessment queue and return a random submission
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
      * @param correctionRound     the correction round we want our submission to have results for
      * @param findSubmissionById  method to find a submission by id
      * @return a submission without any manual result or an empty Optional if no submission without manual result could be found
      */
-    public <S extends Submission> Optional<S> getAthenaSubmissionToAssess(Exercise exercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound,
-            Function<Long, Optional<S>> findSubmissionById) {
-        if (exercise.areFeedbackSuggestionsEnabled() && athenaApi.isPresent() && !skipAssessmentQueue && correctionRound == 0) {
+    public <S extends Submission> Optional<S> getAthenaSubmissionToAssess(Exercise exercise, CourseAthenaConfigDTO athenaConfig, boolean skipAssessmentQueue, boolean examMode,
+            int correctionRound, Function<Long, Optional<S>> findSubmissionById) {
+        if (exercise.areFeedbackSuggestionsEnabled(athenaConfig) && athenaApi.isPresent() && !skipAssessmentQueue && correctionRound == 0) {
             var assessableSubmissions = assessableSubmissionIds(exercise, examMode, correctionRound);
-            var athenaSubmissionId = athenaApi.get().getProposedSubmissionId(exercise, assessableSubmissions);
+            var athenaSubmissionId = athenaApi.get().getProposedSubmissionId(exercise, athenaConfig, assessableSubmissions);
             if (athenaSubmissionId.isPresent()) {
                 var submission = findSubmissionById.apply(athenaSubmissionId.get());
                 // Test again if it is still assessable (Athena might have taken some time to respond and another assessment might have started in the meantime):
@@ -265,15 +267,16 @@ public class SubmissionService {
      *
      * @param <S>                 the submission type
      * @param exercise            the exercise for which we want to retrieve a submission without manual result
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param skipAssessmentQueue skip the Athena assessment queue and return a random submission
      * @param correctionRound     the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
      * @param findSubmissionById  method to find a submission by id
      * @return a submission without any manual result or an empty Optional if no submission without manual result could be found
      */
-    public <S extends Submission> Optional<S> getRandomAssessableSubmission(Exercise exercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound,
-            Function<Long, Optional<S>> findSubmissionById) {
-        var submissionProposedByAthena = getAthenaSubmissionToAssess(exercise, skipAssessmentQueue, examMode, correctionRound, findSubmissionById);
+    public <S extends Submission> Optional<S> getRandomAssessableSubmission(Exercise exercise, CourseAthenaConfigDTO athenaConfig, boolean skipAssessmentQueue, boolean examMode,
+            int correctionRound, Function<Long, Optional<S>> findSubmissionById) {
+        var submissionProposedByAthena = getAthenaSubmissionToAssess(exercise, athenaConfig, skipAssessmentQueue, examMode, correctionRound, findSubmissionById);
         if (submissionProposedByAthena.isPresent()) {
             return submissionProposedByAthena;
         }
@@ -475,13 +478,8 @@ public class SubmissionService {
         setExerciseIdFromSubmission(submission, newResult);
         newResult.setSubmission(submission);
         updateAssessmentNoteAfterComplaintResponse(newResult, assessmentNoteText, submission.getLatestResult().getAssessor());
-        List<Feedback> feedbackToCopy = new ArrayList<>(feedbacks);
-        if (submission.getParticipation().getExercise() instanceof ProgrammingExercise) {
-            // The client echoes the automatic test-case and SCA feedback items it received (synthesized
-            // from the typed collections, hence without ids) - they are copied as typed rows below instead.
-            feedbackToCopy.removeIf(feedback -> (feedback.getId() == null || feedback.getId() < 0) && (feedback.getTestCase() != null || feedback.isStaticCodeAnalysisFeedback()));
-        }
-        copyFeedbackToResult(newResult, feedbackToCopy);
+        copyFeedbackToResult(newResult, feedbacks);
+        // the automatic feedback of a programming result is not part of the request
         feedbackService.copyTypedFeedbackToResult(newResult, oldResult);
         newResult.setScore(oldResult.getScore());
         newResult.setRated(oldResult.isRated());
@@ -584,7 +582,7 @@ public class SubmissionService {
             // save again so the typed rows are persisted with the draft. Deliberately keep (and return) the
             // original object instead of the merge result: the merge replaces the eagerly fetched test-case
             // and message associations of the copies with uninitialized proxies, which would break the
-            // synthesized serialization of the draft.
+            // response with the feedback of the draft.
             resultRepository.saveAssessmentWithFeedback(draftAssessment);
         }
 

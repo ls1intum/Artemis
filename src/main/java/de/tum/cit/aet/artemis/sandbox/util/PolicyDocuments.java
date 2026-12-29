@@ -7,9 +7,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,7 +34,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermiss
  * <p>
  * The editor rewrites the whole file, so a file is only offered for editing if nothing but its formatting and its comments would get lost: it is read like
  * Ares reads it ({@link SecurityPolicySchema#readTree(String)}), converted into a document, rendered again, and the rendered file must read back as the
- * same tree. Otherwise it is shown read-only with the reason. The comments at the top of a file are kept when it is rendered.
+ * same tree. Otherwise it is shown read-only with the reason. Rendering keeps the comments of the file as far as it still contains what they describe, see
+ * {@link PolicyFileComments}.
  * <p>
  * Rendering is deterministic: the keys follow the order of the Ares documentation, strings are double-quoted and escaped, and empty lists are written as
  * {@code [ ]} like in the templates. Whether a pinned Ares version accepts the rendered file is decided by
@@ -122,6 +125,8 @@ public final class PolicyDocuments {
 
     private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
 
+    private static final Pattern POSITIVE_DECIMAL = Pattern.compile("[1-9]\\d*");
+
     private static final String INDENT = "  ";
 
     private PolicyDocuments() {
@@ -152,8 +157,9 @@ public final class PolicyDocuments {
         if (document.isEmpty()) {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
-        // Rewriting must keep everything Ares reads; only formatting and comments may differ.
-        Optional<Object> rendered = SecurityPolicySchema.readTree(render(document.get(), content));
+        // Rewriting must keep everything Ares reads; only formatting and comments may differ. The comments do not change what Ares reads, so the rendering without
+        // them is compared: with them, a policy close to the size limit could seem unreadable although an edit that keeps its size can still be saved.
+        Optional<Object> rendered = SecurityPolicySchema.readTree(renderWithoutComments(document.get()));
         if (rendered.isEmpty() || !normalized(rendered.get()).equals(normalized(tree.get()))) {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
@@ -327,6 +333,13 @@ public final class PolicyDocuments {
         return integer;
     }
 
+    /**
+     * Whether a timeout is a positive long in plain decimal digits, which the policy file takes as it is.
+     */
+    private static boolean isTimeout(@Nullable String timeout) {
+        return timeout != null && POSITIVE_DECIMAL.matcher(timeout).matches() && new BigInteger(timeout).compareTo(MAX_LONG) <= 0;
+    }
+
     private static <T> List<T> entries(@Nullable Object value, Function<Object, T> converter) {
         if (!(value instanceof List<?> list)) {
             throw new UnsupportedContentException();
@@ -342,11 +355,23 @@ public final class PolicyDocuments {
      * Renders a document into a policy file.
      *
      * @param document        the document
-     * @param previousContent the current content of the file, whose leading comments are kept; null for a new file
-     * @return the content of the policy file
+     * @param previousContent the current content of the file, whose comments are kept as described in {@link PolicyFileComments}; null for a new file
+     * @return the content of the policy file; the current content as it is if the document holds the same values, e.g. when only the assignments of its tests
+     *         change, so that nothing of the file is lost, such as a comment behind a value
      */
     public static String render(SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
-        StringBuilder yaml = new StringBuilder(leadingComments(previousContent));
+        String written = renderWithoutComments(document);
+        if (previousContent != null) {
+            Optional<SandboxPolicyDocumentDTO> previous = Optional.ofNullable(parse(document.policyPath(), previousContent, null).document());
+            if (previous.map(PolicyDocuments::renderWithoutComments).filter(written::equals).isPresent()) {
+                return previousContent;
+            }
+        }
+        return PolicyFileComments.keep(previousContent, written);
+    }
+
+    private static String renderWithoutComments(SandboxPolicyDocumentDTO document) {
+        StringBuilder yaml = new StringBuilder();
         yaml.append(VERSION_KEY).append(": 1\n");
         yaml.append(SUPERVISED_CODE_KEY).append(":\n");
         String code = INDENT;
@@ -402,24 +427,6 @@ public final class PolicyDocuments {
     }
 
     /**
-     * @return the comment and blank lines at the top of the content, each ending with a line break; empty for null
-     */
-    private static String leadingComments(@Nullable String content) {
-        if (content == null) {
-            return "";
-        }
-        StringBuilder comments = new StringBuilder();
-        for (String line : content.lines().toList()) {
-            String trimmed = line.strip();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                break;
-            }
-            comments.append(line.stripTrailing()).append('\n');
-        }
-        return comments.toString();
-    }
-
-    /**
      * Quotes a string for YAML: double quotes, with backslashes, quotes and control characters escaped, so every value reads back exactly.
      */
     static String quote(String value) {
@@ -444,4 +451,159 @@ public final class PolicyDocuments {
         return quoted.append('"').toString();
     }
 
+    /**
+     * Names the value Ares most likely rejects in a policy that the rules of {@link SecurityPolicySchema} refuse. The rules only tell whether a policy is
+     * valid, so the common cases are named and the rest is described in general.
+     *
+     * @param content the content of the policy file
+     * @return the description of the values
+     */
+    public static String describeInvalidValues(String content) {
+        Optional<SandboxPolicyDocumentDTO> document = Optional.ofNullable(parse("", content, null).document());
+        List<String> testCases = document.map(SandboxPolicyDocumentDTO::testClasses).orElse(List.of()).stream().filter(entry -> entry.contains("#")).toList();
+        if (!testCases.isEmpty()) {
+            return "single test cases (" + String.join(", ", testCases) + ") in theFollowingClassesAreTestClasses";
+        }
+        return "a value that the rules of Ares " + SecurityPolicySchema.VERIFIED_ARES_VERSION + " do not accept";
+    }
+
+    /**
+     * The entries of the file system and network permissions that grant nothing and that the previous version of the policy does not have: the editor does
+     * not add such an entry, but keeps one that the policy has, which Ares accepts, so that an edit of something else does not fail on it.
+     *
+     * @param previous the policy before the change; null for a new one
+     * @return a problem for each such entry
+     */
+    static List<String> newEntriesWithoutPermission(SandboxPolicyDocumentDTO document, @Nullable SandboxPolicyDocumentDTO previous) {
+        List<String> problems = new ArrayList<>();
+        for (FilePermissionDTO file : document.files()) {
+            if (file != null && !(file.read() || file.overwrite() || file.create() || file.execute() || file.delete()) && (previous == null || !previous.files().contains(file))) {
+                problems.add("The path " + file.path() + " grants no permission.");
+            }
+        }
+        for (NetworkPermissionDTO endpoint : document.network()) {
+            if (endpoint != null && !(endpoint.open() || endpoint.send() || endpoint.receive()) && (previous == null || !previous.network().contains(endpoint))) {
+                problems.add("The endpoint " + endpoint.host() + ":" + endpoint.port() + " grants no permission.");
+            }
+        }
+        return problems;
+    }
+
+    /**
+     * Checks the values of a document that no Ares version accepts, independently of the pinned version.
+     *
+     * @param document the document
+     * @return one message per problem; empty if there is none
+     */
+    static List<String> validate(SandboxPolicyDocumentDTO document) {
+        List<String> problems = new ArrayList<>();
+        if (isBlank(document.languageConfiguration()) || !isPlainToken(document.languageConfiguration())) {
+            problems.add("The programming language configuration is missing.");
+        }
+        else if (!readsAsText(document.languageConfiguration())) {
+            // The value is written without quotes, so YAML would read e.g. true as a boolean or 123 as a number, and the saved policy would be read-only.
+            problems.add("The programming language configuration " + document.languageConfiguration() + " is not a name, e.g. a boolean or a number in YAML.");
+        }
+        validateTestClasses(document.testClasses(), problems);
+        // An omitted list is empty, but a list may still contain an empty entry, e.g. files: [null], which has no fields to check.
+        if (Stream.of(document.files(), document.network(), document.commands(), document.threads(), document.packages())
+                .anyMatch(entries -> entries.stream().anyMatch(Objects::isNull))) {
+            problems.add("A permission entry is empty.");
+            return problems;
+        }
+        validateFiles(document.files(), problems);
+        validateNetwork(document.network(), problems);
+        validateCommands(document.commands(), problems);
+        validateThreads(document.threads(), problems);
+        for (PackagePermissionDTO permission : document.packages()) {
+            if (isBlank(permission.packageName()) || containsWhitespace(permission.packageName())) {
+                problems.add("A package of the package imports is not valid.");
+            }
+        }
+        if (!document.timeouts().stream().allMatch(PolicyDocuments::isTimeout)) {
+            problems.add("A timeout must be a positive whole number of at most " + Long.MAX_VALUE + ".");
+        }
+        if (listsAResourceTwice(document)) {
+            problems.add("A resource is listed more than once; the editor could not tell the entries apart afterwards.");
+        }
+        return problems;
+    }
+
+    private static void validateTestClasses(List<String> testClasses, List<String> problems) {
+        Set<String> seenTestClasses = new HashSet<>();
+        for (String testClass : testClasses) {
+            if (isBlank(testClass) || containsWhitespace(testClass)) {
+                problems.add("The test class entry \"" + testClass + "\" is not a valid name.");
+            }
+            else if (!seenTestClasses.add(testClass)) {
+                problems.add("The test class " + testClass + " is listed twice.");
+            }
+        }
+    }
+
+    private static void validateFiles(List<FilePermissionDTO> files, List<String> problems) {
+        for (FilePermissionDTO file : files) {
+            if (isBlank(file.path()) || containsLineBreak(file.path())) {
+                problems.add("A path of the file system permissions is empty.");
+            }
+        }
+    }
+
+    private static void validateNetwork(List<NetworkPermissionDTO> network, List<String> problems) {
+        for (NetworkPermissionDTO endpoint : network) {
+            if (isBlank(endpoint.host()) || containsWhitespace(endpoint.host())) {
+                problems.add("A host of the network permissions is not valid.");
+            }
+            if (endpoint.port() < 0 || endpoint.port() > MAX_PORT.intValue()) {
+                problems.add("The port " + endpoint.port() + " is not between 0 and 65535.");
+            }
+        }
+    }
+
+    private static void validateCommands(List<CommandPermissionDTO> commands, List<String> problems) {
+        for (CommandPermissionDTO command : commands) {
+            if (isBlank(command.command()) || containsLineBreak(command.command())
+                    || command.arguments().stream().anyMatch(argument -> argument == null || containsLineBreak(argument))) {
+                problems.add("A command of the command permissions is not valid.");
+            }
+        }
+    }
+
+    private static void validateThreads(List<ThreadPermissionDTO> threads, List<String> problems) {
+        for (ThreadPermissionDTO thread : threads) {
+            if (isBlank(thread.threadClass()) || containsWhitespace(thread.threadClass())) {
+                problems.add("A class of the thread permissions is not valid.");
+            }
+            // Like the schema of Ares, which accepts 0, e.g. for a class whose threads the policy names without allowing any.
+            if (thread.maxThreads() < 0) {
+                problems.add("The number of threads of the class " + thread.threadClass() + " must not be negative.");
+            }
+        }
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.isBlank();
+    }
+
+    /** @return whether YAML reads the value, written without quotes, back as the same text */
+    private static boolean readsAsText(String value) {
+        try {
+            return value.equals(SecurityPolicyYaml.newYaml().load(value));
+        }
+        catch (YAMLException _) {
+            return false;
+        }
+    }
+
+    private static boolean isPlainToken(String value) {
+        return value.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '_');
+    }
+
+    private static boolean containsWhitespace(String value) {
+        return value.chars().anyMatch(Character::isWhitespace);
+    }
+
+    private static boolean containsLineBreak(String value) {
+        return value.chars().anyMatch(character -> character == '\n' || character == '\r' || character == 0);
+    }
 }

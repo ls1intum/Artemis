@@ -119,8 +119,8 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
         this.isLoading.set(true);
 
         this.courseCompetencyService.findById(this.competencyId!, this.courseId()!).subscribe({
-            next: (competencyResp) => {
-                this.competency.set(competencyResp.body!);
+            next: (competency) => {
+                this.competency.set(competency);
                 this.competencyProgress.set(this.getUserProgress());
 
                 this.handleExerciseLinks();

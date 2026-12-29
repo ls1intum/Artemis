@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.course.dto;
 
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -15,16 +17,27 @@ public record CourseForQuizExerciseDTO(Long id, String title, String description
         ZonedDateTime enrollmentStartDate, ZonedDateTime enrollmentEndDate, ZonedDateTime unenrollmentEndDate, String semester, boolean testCourse, Language language,
         ProgrammingLanguage defaultProgrammingLanguage, Boolean onlineCourse, CourseInformationSharingConfiguration courseInformationSharingConfiguration, Integer maxComplaints,
         Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit, int maxComplaintResponseTextLimit,
-        boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, Integer accuracyOfScores, Integer presentationScore, boolean athenaGradingFeedbackEnabled,
-        boolean athenaFormativeFeedbackEnabled) {
+        boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, Integer accuracyOfScores, Integer presentationScore, @Nullable Boolean athenaGradingFeedbackEnabled,
+        @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
     /**
-     * Create a CourseForQuizExerciseDTO from a Course
+     * Create a CourseForQuizExerciseDTO from a Course, for a response that does not report the Athena settings
      *
      * @param course the course to convert
      * @return the converted CourseForQuizExerciseDTO
      */
     public static CourseForQuizExerciseDTO of(final Course course) {
+        return of(course, null);
+    }
+
+    /**
+     * Create a CourseForQuizExerciseDTO from a Course
+     *
+     * @param course       the course to convert
+     * @param athenaConfig the Athena settings of the course, or null if the response does not report them
+     * @return the converted CourseForQuizExerciseDTO
+     */
+    public static CourseForQuizExerciseDTO of(final Course course, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (course == null) {
             return null;
         }
@@ -33,7 +46,8 @@ public record CourseForQuizExerciseDTO(Long id, String title, String description
                 course.getDefaultProgrammingLanguage(), course.isOnlineCourse(), course.getCourseInformationSharingConfiguration(), course.getMaxComplaints(),
                 course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(),
                 course.getMaxComplaintResponseTextLimit(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled(), course.getAccuracyOfScores(),
-                course.getPresentationScore(), course.isAthenaGradingFeedbackEnabled(), course.isAthenaFormativeFeedbackEnabled());
+                course.getPresentationScore(), athenaConfig == null ? null : athenaConfig.gradingFeedbackEnabled(),
+                athenaConfig == null ? null : athenaConfig.formativeFeedbackEnabled());
     }
 
 }

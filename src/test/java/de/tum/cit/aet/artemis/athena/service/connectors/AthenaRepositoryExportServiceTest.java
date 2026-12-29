@@ -74,8 +74,7 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         var programmingExercise = programmingExerciseRepository.findAllByCourseId(course.getId()).getFirst();
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.
@@ -107,8 +106,7 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         var programmingExercise = programmingExerciseRepository.findAllByCourseId(course.getId()).getFirst();
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.

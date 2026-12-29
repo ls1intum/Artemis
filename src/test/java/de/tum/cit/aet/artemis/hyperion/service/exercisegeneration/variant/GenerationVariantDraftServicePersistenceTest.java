@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationAdmittedEvent;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
@@ -56,6 +57,9 @@ class GenerationVariantDraftServicePersistenceTest extends AbstractSpringIntegra
 
     @Autowired
     private PlagiarismDetectionConfigRepository plagiarismConfigurations;
+
+    @Autowired
+    private ExerciseConfigurationService exerciseConfigurations;
 
     @Autowired
     private de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportService imports;
@@ -97,16 +101,16 @@ class GenerationVariantDraftServicePersistenceTest extends AbstractSpringIntegra
                 .thenReturn(Map.of("build.gradle", "testImplementation 'de.tum.cit.ase:ares:2.2.1'\napply from: 'gradle/AresReservedPackages.gradle'",
                         "gradle/AresReservedPackages.gradle", "de/tum/cit/ase/ares/** org/junit/**", "SecurityPolicy.yaml", "trustedPackages: []"));
         capabilities = new GenerationCapabilityService(generationRequests, auxiliaries, generationJobs, workerRegistry, seeds);
-        drafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, teamConfigurations, plagiarismConfigurations,
-                gitServiceSpy, mapper, defaultBranch);
+        drafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, exerciseConfigurations, gitServiceSpy, mapper,
+                defaultBranch);
     }
 
     @Test
     void sourceBaselineSurvivesRealDraftImportAndRejectsLaterMetadataChanges() {
         var git = org.mockito.Mockito.mock(de.tum.cit.aet.artemis.localvc.service.GitService.class);
         org.mockito.Mockito.when(git.getLastCommitHash(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString())).thenReturn("source-head");
-        var optimisticDrafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, teamConfigurations, plagiarismConfigurations,
-                git, mapper, defaultBranch);
+        var optimisticDrafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, exerciseConfigurations, git, mapper,
+                defaultBranch);
         var baseline = optimisticDrafts.captureSource(source.getId());
 
         var destinationId = optimisticDrafts.prepare(source.getId(), request, ProgrammingExercise::getId);
@@ -123,8 +127,8 @@ class GenerationVariantDraftServicePersistenceTest extends AbstractSpringIntegra
     void changedSourceAtReservationRollsBackTheImportedDraft() {
         var git = org.mockito.Mockito.mock(de.tum.cit.aet.artemis.localvc.service.GitService.class);
         org.mockito.Mockito.when(git.getLastCommitHash(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString())).thenReturn("source-head");
-        var optimisticDrafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, teamConfigurations, plagiarismConfigurations,
-                git, mapper, defaultBranch);
+        var optimisticDrafts = new GenerationVariantDraftService(programmingExerciseRepository, configurations, imports, capabilities, exerciseConfigurations, git, mapper,
+                defaultBranch);
         var baseline = optimisticDrafts.captureSource(source.getId());
         var destinationId = new AtomicLong();
         org.mockito.Mockito.when(git.getLastCommitHash(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString())).thenReturn("changed-head");

@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -99,9 +98,9 @@ public class PlagiarismPostResource {
     public ResponseEntity<PostResponseDTO> updatePost(@PathVariable Long courseId, @PathVariable Long postId, @RequestBody PlagiarismPostUpdateRequestDTO request) {
         log.debug("PUT updatePost invoked for course {} with content length {}", courseId, request.content() == null ? 0 : request.content().length());
         long start = System.nanoTime();
-        Post updatedPost = plagiarismPostService.updatePost(courseId, postId, request);
+        PostResponseDTO updatedPost = plagiarismPostService.updatePost(courseId, postId, request);
         log.info("updatePost took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(PostResponseDTO.from(updatedPost));
+        return ResponseEntity.ok(updatedPost);
     }
 
     /**
@@ -114,7 +113,7 @@ public class PlagiarismPostResource {
     @GetMapping("courses/{courseId}/posts")
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getPostsInCourse(PostContextFilterDTO postContextFilter) {
-        Page<Post> coursePosts;
+        Page<PostResponseDTO> coursePosts;
         if (postContextFilter.plagiarismCaseId() != null) {
             coursePosts = new PageImpl<>(plagiarismPostService.getAllPlagiarismCasePosts(postContextFilter));
         }
@@ -124,8 +123,7 @@ public class PlagiarismPostResource {
         }
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), coursePosts);
 
-        List<PostResponseDTO> body = coursePosts.getContent().stream().map(PostResponseDTO::from).toList();
-        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+        return new ResponseEntity<>(coursePosts.getContent(), headers, HttpStatus.OK);
     }
 
     /**

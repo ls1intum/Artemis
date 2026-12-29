@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -27,7 +28,7 @@ import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingServ
 /**
  * Drives the two-phase, data-privacy (GDPR) retention workflow for old courses:
  * <ol>
- * <li><b>Warn:</b> once a course's retention period has elapsed (see {@link #retentionYears(Course)}), archive it (so
+ * <li><b>Warn:</b> once a course's retention period has elapsed (see {@link #retentionYears(RetentionCandidate)}), archive it (so
  * instructors keep a downloadable backup) and email the instructors that the student data will be deleted after a grace
  * period.</li>
  * <li><b>Reset:</b> once the grace period after the retention deadline has also elapsed, delete all student data via
@@ -84,6 +85,10 @@ public class CourseDataRetentionService {
      * @return the courses whose retention period has elapsed and that have not yet been warned or reset
      */
     public List<Course> findCoursesDueForWarning() {
+        return findCandidatesDueForWarning().stream().map(RetentionCandidate::course).toList();
+    }
+
+    private List<RetentionCandidate> findCandidatesDueForWarning() {
         ZonedDateTime now = ZonedDateTime.now();
         // Broadest candidate cutoff: a course can be due at the earliest after the shorter of the two retention periods.
         // Using the minimum (rather than assuming non-grade-relevant is shorter) stays correct even if the config is inverted.
@@ -91,9 +96,7 @@ public class CourseDataRetentionService {
         ZonedDateTime candidateCutoff = now.minusYears(shortestRetentionYears);
         // A title is required to build the warning email; skip the (anomalous) title-less course rather than fail it forever.
         List<Course> endedCourses = courseRepository.findAllByEndDateBefore(candidateCutoff).stream().filter(course -> course.getTitle() != null).toList();
-        // The course carries no mapped association to its configuration, so it is read for all candidates in one go.
-        courseConfigurationRepository.attachTo(endedCourses);
-        return endedCourses.stream().filter(this::notYetWarnedOrReset).filter(course -> isEligibleForReset(course, now)).toList();
+        return withConfigurations(endedCourses).filter(RetentionCandidate::notYetWarnedOrReset).filter(candidate -> isEligibleForReset(candidate, now)).toList();
     }
 
     /**
@@ -107,8 +110,8 @@ public class CourseDataRetentionService {
     public List<Course> findCoursesDueForReset() {
         ZonedDateTime now = ZonedDateTime.now();
         long graceDays = dataCleanupProperties.resetWarningGracePeriodDays();
-        return warnedCoursesAwaitingReset().filter(course -> isEligibleForReset(course, now))
-                .filter(course -> course.getCourseConfiguration().getResetWarningSentDate().plusDays(graceDays).isBefore(now)).toList();
+        return warnedCoursesAwaitingReset().filter(candidate -> isEligibleForReset(candidate, now))
+                .filter(candidate -> candidate.configuration().getResetWarningSentDate().plusDays(graceDays).isBefore(now)).map(RetentionCandidate::course).toList();
     }
 
     /**
@@ -121,15 +124,15 @@ public class CourseDataRetentionService {
      */
     public int warnAndArchiveDueCourses() {
         withdrawStaleResetWarnings();
-        List<Course> dueCourses = findCoursesDueForWarning();
-        log.info("Found {} old course(s) due for a student-data reset warning", dueCourses.size());
+        List<RetentionCandidate> dueCandidates = findCandidatesDueForWarning();
+        log.info("Found {} old course(s) due for a student-data reset warning", dueCandidates.size());
         int warned = 0;
-        for (Course dueCourse : dueCourses) {
+        for (RetentionCandidate dueCandidate : dueCandidates) {
+            Course dueCourse = dueCandidate.course();
             try {
                 // Checked first: failing here, after the archive was written and the instructors were warned, would repeat both on every run.
-                CourseConfiguration configuration = dueCourse.getCourseConfiguration();
-                if (configuration == null) {
-                    log.error("Course {} has no loaded course configuration; skipping its data-privacy warning", dueCourse.getId());
+                if (dueCandidate.configuration() == null) {
+                    log.error("Course {} has no course configuration; skipping its data-privacy warning", dueCourse.getId());
                     continue;
                 }
                 // Archive on a course loaded with exercises/lectures (required by the export); the archive path is stored
@@ -204,7 +207,7 @@ public class CourseDataRetentionService {
      */
     private int withdrawStaleResetWarnings() {
         ZonedDateTime now = ZonedDateTime.now();
-        List<Course> staleCourses = warnedCoursesAwaitingReset().filter(course -> !isEligibleForReset(course, now)).toList();
+        List<Course> staleCourses = warnedCoursesAwaitingReset().filter(candidate -> !isEligibleForReset(candidate, now)).map(RetentionCandidate::course).toList();
         for (Course staleCourse : staleCourses) {
             log.info("Withdrawing the student-data reset warning of course {}: it is no longer due for a reset", staleCourse.getId());
             courseConfigurationRepository.clearResetWarning(staleCourse.getId());
@@ -215,38 +218,60 @@ public class CourseDataRetentionService {
     /**
      * @return the warned courses that have not been reset yet, with their configuration guaranteed to be present
      */
-    private Stream<Course> warnedCoursesAwaitingReset() {
-        List<Course> warnedCourses = courseRepository.findAllWithResetWarningSent();
-        courseConfigurationRepository.attachTo(warnedCourses);
-        return warnedCourses.stream().filter(course -> {
-            CourseConfiguration configuration = course.getCourseConfiguration();
-            return configuration != null && configuration.getResetWarningSentDate() != null && configuration.getStudentDataResetDate() == null;
-        });
+    private Stream<RetentionCandidate> warnedCoursesAwaitingReset() {
+        return withConfigurations(courseRepository.findAllWithResetWarningSent()).filter(RetentionCandidate::warnedButNotReset);
     }
 
-    private boolean notYetWarnedOrReset(Course course) {
-        CourseConfiguration configuration = course.getCourseConfiguration();
-        return configuration == null || (configuration.getResetWarningSentDate() == null && configuration.getStudentDataResetDate() == null);
+    /** Reads the configurations of all given courses in one go. */
+    private Stream<RetentionCandidate> withConfigurations(List<Course> courses) {
+        Map<Long, CourseConfiguration> configurations = courseConfigurationRepository.findConfigurationsByCourseIds(courses.stream().map(Course::getId).toList());
+        return courses.stream().map(course -> new RetentionCandidate(course, configurations.get(course.getId())));
+    }
+
+    /**
+     * A course the cleanup looks at together with its configuration. A course without a configuration counts as
+     * grade-relevant and not held, which are the defaults.
+     *
+     * @param course        the course
+     * @param configuration its configuration, or null if the course has none
+     */
+    private record RetentionCandidate(Course course, @Nullable CourseConfiguration configuration) {
+
+        private boolean notYetWarnedOrReset() {
+            return configuration == null || (configuration.getResetWarningSentDate() == null && configuration.getStudentDataResetDate() == null);
+        }
+
+        private boolean warnedButNotReset() {
+            return configuration != null && configuration.getResetWarningSentDate() != null && configuration.getStudentDataResetDate() == null;
+        }
+
+        private boolean isDataRetentionHold() {
+            return configuration != null && configuration.isDataRetentionHold();
+        }
+
+        private boolean isGradeRelevant() {
+            return configuration == null || configuration.isGradeRelevant();
+        }
     }
 
     /**
      * Whether the course is currently in scope for the data-privacy reset. Evaluated from the course's present state, so
      * it is equally valid before the warning and at reset time.
      *
-     * @param course the course to check
-     * @param now    the point in time to evaluate the retention deadline against
+     * @param candidate the course to check, with its configuration
+     * @param now       the point in time to evaluate the retention deadline against
      * @return {@code true} if the course may be warned and, after the grace period, reset
      */
-    private boolean isEligibleForReset(Course course, ZonedDateTime now) {
-        return !course.isTestCourse() && !course.isDataRetentionHold() && isPastRetentionDeadline(course, now);
+    private boolean isEligibleForReset(RetentionCandidate candidate, ZonedDateTime now) {
+        return !candidate.course().isTestCourse() && !candidate.isDataRetentionHold() && isPastRetentionDeadline(candidate, now);
     }
 
-    private boolean isPastRetentionDeadline(Course course, ZonedDateTime now) {
-        return course.getEndDate().isBefore(now.minusYears(retentionYears(course)));
+    private boolean isPastRetentionDeadline(RetentionCandidate candidate, ZonedDateTime now) {
+        return candidate.course().getEndDate().isBefore(now.minusYears(retentionYears(candidate)));
     }
 
-    private int retentionYears(Course course) {
-        return course.isGradeRelevant() ? dataCleanupProperties.gradeRelevantRetentionYears() : dataCleanupProperties.nonGradeRelevantRetentionYears();
+    private int retentionYears(RetentionCandidate candidate) {
+        return candidate.isGradeRelevant() ? dataCleanupProperties.gradeRelevantRetentionYears() : dataCleanupProperties.nonGradeRelevantRetentionYears();
     }
 
     /**

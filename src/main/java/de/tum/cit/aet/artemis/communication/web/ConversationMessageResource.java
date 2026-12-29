@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
@@ -116,7 +118,9 @@ public class ConversationMessageResource {
         // client is allowed to see (ConversationRefDTO drops conversationParticipants by construction).
 
         log.debug("createMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId())).body(PostResponseDTO.from(sendToUserPost));
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(sendToUserPost.getAuthor().getId(), createdMessageData.authorRole()));
+        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId()))
+                .body(PostResponseDTO.from(sendToUserPost, details));
     }
 
     /**
@@ -200,9 +204,9 @@ public class ConversationMessageResource {
         log.debug("PUT updateMessage invoked for course {} with post {}", courseId, updatedPost.content());
         long start = System.nanoTime();
         // Note: authorization is checked in the service method
-        Post updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
+        PostResponseDTO updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
         log.debug("updateMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(PostResponseDTO.from(updatedMessagePost));
+        return ResponseEntity.ok(updatedMessagePost);
     }
 
     /**
@@ -239,8 +243,7 @@ public class ConversationMessageResource {
     public ResponseEntity<PostResponseDTO> updateDisplayPriority(@PathVariable Long courseId, @PathVariable("messageId") Long postId,
             @RequestParam DisplayPriority displayPriority) {
         // Note: authorization is checked in the service method
-        Post postWithUpdatedDisplayPriority = conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority);
-        return ResponseEntity.ok().body(PostResponseDTO.from(postWithUpdatedDisplayPriority));
+        return ResponseEntity.ok(conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority));
     }
 
     /**
@@ -290,8 +293,10 @@ public class ConversationMessageResource {
         PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
 
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
+        // source posts are shown without the role of the author and without bookmarks
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
         List<PostResponseDTO> body = posts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source) : PostResponseDTO.fromForwardedSource(source)).toList();
+                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source, details) : PostResponseDTO.fromForwardedSource(source)).toList();
         return ResponseEntity.ok().body(body);
     }
 }

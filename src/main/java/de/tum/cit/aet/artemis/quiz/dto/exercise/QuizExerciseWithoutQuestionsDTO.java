@@ -22,9 +22,8 @@ import de.tum.cit.aet.artemis.quiz.dto.QuizBatchDTO;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record QuizExerciseWithoutQuestionsDTO(Long id, String title, String shortName, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
         ZonedDateTime assessmentDueDate, DifficultyLevel difficulty, boolean visibleToStudents, CourseForQuizExerciseDTO course, String type, Boolean randomizeQuestionOrder,
-        Integer allowedNumberOfAttempts, Integer remainingNumberOfAttempts, QuizMode quizMode, Integer duration, Set<QuizBatchDTO> quizBatches, boolean quizStarted,
-        boolean quizEnded, IncludedInOverallScore includedInOverallScore, ExerciseMode mode, Double maxPoints, Double bonusPoints,
-        @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup) {
+        QuizMode quizMode, Integer duration, Set<QuizBatchDTO> quizBatches, boolean quizStarted, boolean quizEnded, IncludedInOverallScore includedInOverallScore,
+        ExerciseMode mode, Double maxPoints, Double bonusPoints, @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup) {
 
     /**
      * Creates a QuizExerciseWithoutQuestionsDTO object from a QuizExercise object.
@@ -54,9 +53,8 @@ public record QuizExerciseWithoutQuestionsDTO(Long id, String title, String shor
         return new QuizExerciseWithoutQuestionsDTO(quizExercise.getId(), quizExercise.getTitle(), quizExercise.getShortName(), quizExercise.getReleaseDate(),
                 quizExercise.getStartDate(), quizExercise.getDueDate(), quizExercise.getAssessmentDueDate(), quizExercise.getDifficulty(), quizExercise.isVisibleToStudents(),
                 CourseForQuizExerciseDTO.of(quizExercise.getCourseViaExerciseGroupOrCourseMember()), quizExercise.getType(), quizExercise.isRandomizeQuestionOrder(),
-                quizExercise.getAllowedNumberOfAttempts(), quizExercise.getRemainingNumberOfAttempts(), quizExercise.getQuizMode(), quizExercise.getDuration(), quizBatchesDTOs,
-                quizExercise.isQuizStarted(), effectiveQuizEnded, quizExercise.getIncludedInOverallScore(), quizExercise.getMode(), quizExercise.getMaxPoints(),
-                quizExercise.getBonusPoints(), variantGroupRef);
+                quizExercise.getQuizMode(), quizExercise.getDuration(), quizBatchesDTOs, quizExercise.isQuizStarted(), effectiveQuizEnded, quizExercise.getIncludedInOverallScore(),
+                quizExercise.getMode(), quizExercise.getMaxPoints(), quizExercise.getBonusPoints(), variantGroupRef);
     }
 
     /**
@@ -68,7 +66,6 @@ public record QuizExerciseWithoutQuestionsDTO(Long id, String title, String shor
      */
     public QuizExerciseWithoutQuestionsDTO withoutCourse() {
         return new QuizExerciseWithoutQuestionsDTO(id, title, shortName, releaseDate, startDate, dueDate, assessmentDueDate, difficulty, visibleToStudents, null, type,
-                randomizeQuestionOrder, allowedNumberOfAttempts, remainingNumberOfAttempts, quizMode, duration, quizBatches, quizStarted, quizEnded, includedInOverallScore, mode,
-                maxPoints, bonusPoints, exerciseVariantGroup);
+                randomizeQuestionOrder, quizMode, duration, quizBatches, quizStarted, quizEnded, includedInOverallScore, mode, maxPoints, bonusPoints, exerciseVariantGroup);
     }
 }

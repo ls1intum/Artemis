@@ -41,7 +41,9 @@
                 "question": "Frage",
                 "answer": "Antwort",
                 "questionRequired": "Gib eine Frage ein.",
-                "answerRequired": "Gib eine Antwort ein."
+                "answerRequired": "Gib eine Antwort ein.",
+                "questionTooLong": "Die Frage darf höchstens {{ max }} Zeichen lang sein.",
+                "answerTooLong": "Die Antwort darf höchstens {{ max }} Zeichen lang sein."
             },
             "noExisting": "Momentan existiert für diesen Kurs noch kein FAQ.",
             "noMatching": "Es gibt kein FAQ, das die Kombination aus Filter- und Suchkriterien erfüllt.",
@@ -67,6 +69,14 @@
                     "semester": "Semester"
                 }
             }
+        },
+        "createFaq": {
+            "questionTitle": "Frage",
+            "questionAnswer": "Antwort"
+        },
+        "updateFaq": {
+            "questionTitle": "Frage",
+            "questionAnswer": "Antwort"
         }
     }
 }

@@ -89,7 +89,8 @@ public record CourseUpdateDTO(
      * Applies the DTO values to an existing Course entity.
      * <p>
      * This method updates only the fields that are part of the DTO, leaving
-     * other entity state (like tutorial groups, exercises, etc.) untouched.
+     * other entity state (like tutorial groups, exercises, etc.) untouched. The settings of the course configuration are
+     * applied by {@link #applyConfigurationTo(CourseConfiguration)}.
      *
      * @param course the existing course entity to update
      * @return the updated course entity
@@ -103,6 +104,20 @@ public record CourseUpdateDTO(
         // Course features
         applyFeatureSettingsTo(course);
 
+        // Only allow transitioning from false to true (one-way)
+        if (onboardingDone) {
+            course.setOnboardingDone(true);
+        }
+
+        return course;
+    }
+
+    /**
+     * Applies the DTO values to the existing configuration of the course. Settings the request leaves out keep their value.
+     *
+     * @param configuration the configuration of the course to update
+     */
+    public void applyConfigurationTo(CourseConfiguration configuration) {
         // Enforce the auto-orchestration override bounds again here: the @Min(1) bean-validation annotations on this DTO
         // already reject a non-positive override via the validated update endpoint (@Valid on CourseUpdateResource#updateCourse).
         // This check is defense-in-depth against any caller that builds and applies this DTO directly, bypassing bean validation.
@@ -110,13 +125,6 @@ public record CourseUpdateDTO(
             throw new BadRequestAlertException("Auto-orchestration overrides must be positive", Course.ENTITY_NAME, "invalidAutoOrchestrationOverride", true);
         }
 
-        // Only allow transitioning from false to true (one-way)
-        if (onboardingDone) {
-            course.setOnboardingDone(true);
-        }
-
-        // Update the permanent settings row loaded through its own repository by the caller.
-        CourseConfiguration configuration = course.getCourseConfiguration();
         // Fail safe to grade-relevant (longer retention) when the client omits the flag.
         configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
         // Fail safe to keeping an existing hold: an omitted flag must never lift a legal hold and expose the course to
@@ -137,8 +145,6 @@ public record CourseUpdateDTO(
             InitialCommitAuthorDTO strippedAuthor = initialCommitAuthor.stripped();
             configuration.setInitialCommitAuthor(strippedAuthor.mode(), strippedAuthor.name(), strippedAuthor.email());
         }
-
-        return course;
     }
 
 }

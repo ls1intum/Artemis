@@ -128,9 +128,9 @@ public class QuizExerciseCreationUpdateResource {
         Course course = courseService.retrieveCourseOverExerciseGroupOrCourseId(quizExercise);
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, null);
 
-        QuizExercise result = quizExerciseService.createQuizExercise(quizExercise, files, true, quizExerciseDTO.competencyLinks());
+        QuizExercise result = quizExerciseService.createQuizExercise(quizExercise, quizExerciseDTO.channelName(), files, true, quizExerciseDTO.competencyLinks());
         exerciseVersionService.createExerciseVersion(result);
-        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result);
+        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result, quizExerciseDTO.channelName());
         return ResponseEntity.created(new URI("/api/quiz/quiz-exercises/" + result.getId()))
                 .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, result.getId().toString())).body(resultDTO);
     }
@@ -162,11 +162,11 @@ public class QuizExerciseCreationUpdateResource {
         // clear them from the exercise to prevent cascading detached entity references during the first save
         quizExercise.setCompetencyLinks(new HashSet<>());
 
-        QuizExercise result = quizExerciseService.createQuizExercise(quizExercise, files, false, quizExerciseDTO.competencyLinks());
+        QuizExercise result = quizExerciseService.createQuizExercise(quizExercise, quizExerciseDTO.channelName(), files, false, quizExerciseDTO.competencyLinks());
 
         exerciseVersionService.createExerciseVersion(result);
 
-        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result);
+        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result, quizExerciseDTO.channelName());
         return ResponseEntity.created(new URI("/api/quiz/quiz-exercises/" + result.getId()))
                 .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, result.getId().toString())).body(resultDTO);
     }
@@ -208,11 +208,12 @@ public class QuizExerciseCreationUpdateResource {
         // cycle (examService -> exerciseDeletionService -> quizExerciseService -> ... -> examService).
         exerciseVariantGroupService.applyOwningGroupTimeline(quizBase);
 
-        QuizExercise result = quizExerciseService.performUpdate(originalQuiz, quizBase, files != null ? files : List.of(), notificationText, originalProgress);
+        var result = quizExerciseService.performUpdate(originalQuiz, quizBase, updateQuizExerciseDTO.channelName(), files != null ? files : List.of(), notificationText,
+                originalProgress);
 
-        exerciseVersionService.createExerciseVersion(result);
+        exerciseVersionService.createExerciseVersion(result.quizExercise());
 
-        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result);
+        QuizExerciseDetailsDTO resultDTO = QuizExerciseDetailsDTO.of(result.quizExercise(), result.channelName());
 
         return ResponseEntity.ok(resultDTO);
     }

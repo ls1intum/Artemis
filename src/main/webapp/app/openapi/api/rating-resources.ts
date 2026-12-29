@@ -59,8 +59,8 @@ export function getRatingForInstructorDashboardResource(courseId: Signal<number 
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param resultId
  */
-export function getRatingForResultResource(resultId: Signal<number | undefined> | number): HttpResourceRef<number | undefined> {
-    return httpResource<number>(() => {
+export function getRatingForResultResource(resultId: Signal<number | undefined> | number): HttpResourceRef<(number) | null | undefined> {
+    return httpResource<(number) | null>(() => {
         const resultIdValue = typeof resultId === 'function' ? resultId() : resultId;
         if (resultIdValue === undefined) {
             return undefined;

@@ -899,28 +899,32 @@ public class CourseUtilService {
     }
 
     /**
-     * Saves a course together with the Athena configuration and the course configuration it holds in its slots. Every course
-     * owns permanent rows for both, created together with it, so a new course gets them from
-     * {@code CourseRepository.saveWithDefaultConfigurations} and the configurations in the slots are applied to those rows in
-     * place. The returned course carries them again, as the one a test builds its exercises from needs.
+     * Saves a course and gives it the Athena configuration. A course owns one permanent row for it, which is changed in place.
      *
-     * @param course the course, with its configurations set on it
-     * @return the saved course, carrying the saved configurations
+     * @param course       the course
+     * @param athenaConfig the settings of the course
+     * @return the saved course
      */
-    public Course saveWithConfigurations(Course course) {
-        CourseAthenaConfig athenaConfig = course.getAthenaConfig();
-        CourseConfiguration courseConfiguration = course.getCourseConfiguration();
+    public Course saveWithAthenaConfig(Course course, CourseAthenaConfig athenaConfig) {
         Course saved = course.getId() == null ? testEntityStore.store(course) : courseRepo.save(course);
-        if (athenaConfig != null) {
-            athenaConfig.setCourse(saved);
-            courseAthenaConfigRepository.findByCourseId(saved.getId()).ifPresent(stored -> athenaConfig.setId(stored.getId()));
-            saved.setAthenaConfig(courseAthenaConfigRepository.save(athenaConfig));
-        }
-        if (courseConfiguration != null) {
-            courseConfiguration.setCourse(saved);
-            courseConfigurationRepository.findByCourseId(saved.getId()).ifPresent(stored -> courseConfiguration.setId(stored.getId()));
-            saved.setCourseConfiguration(courseConfigurationRepository.save(courseConfiguration));
-        }
+        athenaConfig.setCourse(saved);
+        courseAthenaConfigRepository.findAthenaConfigIdByCourseId(saved.getId()).ifPresent(athenaConfig::setId);
+        courseAthenaConfigRepository.save(athenaConfig);
+        return saved;
+    }
+
+    /**
+     * Saves a course and gives it the general settings. A course owns one permanent row for them, which is changed in place.
+     *
+     * @param course              the course
+     * @param courseConfiguration the settings of the course
+     * @return the saved course
+     */
+    public Course saveWithConfiguration(Course course, CourseConfiguration courseConfiguration) {
+        Course saved = course.getId() == null ? testEntityStore.store(course) : courseRepo.save(course);
+        courseConfiguration.setCourse(saved);
+        courseConfigurationRepository.findByCourseId(saved.getId()).ifPresent(stored -> courseConfiguration.setId(stored.getId()));
+        courseConfigurationRepository.save(courseConfiguration);
         return saved;
     }
 
@@ -1359,7 +1363,7 @@ public class CourseUtilService {
     public void setPresentationAssessmentsEnabled(Course course, boolean enabled) {
         CourseConfiguration courseConfiguration = courseConfigurationRepository.findByCourseId(course.getId()).orElseThrow();
         courseConfiguration.setPresentationAssessmentsEnabled(enabled);
-        course.setCourseConfiguration(courseConfigurationRepository.save(courseConfiguration));
+        courseConfigurationRepository.save(courseConfiguration);
     }
 
     /**

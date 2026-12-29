@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,10 +34,10 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
@@ -215,12 +214,10 @@ public class CourseStudentDataExportService {
                 return Optional.empty();
             }
 
-            // the automatic test-case and SCA feedback of programming results lives in JSON-ignored typed
-            // tables - attach the synthesized legacy views (two grouped queries for all results) so the
-            // exported CSV keeps containing the automatic feedback
+            // loaded for all results at once, because the automatic feedback of programming results needs further queries
             List<Result> latestResults = participations.stream().map(this::getLatestSubmission).filter(Objects::nonNull).map(this::getLatestResult).filter(Objects::nonNull)
                     .toList();
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(latestResults);
+            Map<Long, List<FeedbackItemDTO>> feedbackByResultId = programmingFeedbackSynthesizerService.loadFeedbackItems(latestResults);
 
             List<String> lines = new ArrayList<>();
             lines.add("ExerciseId,ExerciseTitle,ParticipantLogin,ParticipantName,ParticipationType,SubmissionDate,Score,Rated,Successful,FeedbackCount,FeedbackDetails");
@@ -247,9 +244,10 @@ public class CourseStudentDataExportService {
                     rated = String.valueOf(latestResult.isRated());
                     successful = latestResult.isSuccessful() != null ? String.valueOf(latestResult.isSuccessful()) : "";
 
-                    if (latestResult.getFeedbacks() != null && !latestResult.getFeedbacks().isEmpty()) {
-                        feedbackCount = String.valueOf(latestResult.getFeedbacks().size());
-                        feedbackDetails = escapeCSV(formatFeedbacks(latestResult.getFeedbacks()));
+                    List<FeedbackItemDTO> feedback = feedbackByResultId.getOrDefault(latestResult.getId(), List.of());
+                    if (!feedback.isEmpty()) {
+                        feedbackCount = String.valueOf(feedback.size());
+                        feedbackDetails = escapeCSV(formatFeedbacks(feedback));
                     }
                 }
 
@@ -1110,12 +1108,11 @@ public class CourseStudentDataExportService {
                 .orElse(null);
     }
 
-    private String formatFeedbacks(Collection<Feedback> feedbacks) {
-        // Sort by id (insertion order under IDENTITY) so the exported CSV is deterministic regardless of
-        // the underlying Set iteration order.
-        return feedbacks.stream().sorted(Comparator.comparing(Feedback::getId, Comparator.nullsLast(Comparator.naturalOrder()))).map(f -> {
-            String text = f.getDetailText() != null ? f.getDetailText() : (f.getText() != null ? f.getText() : "");
-            String credits = f.getCredits() != null ? " (" + f.getCredits() + " pts)" : "";
+    private String formatFeedbacks(List<FeedbackItemDTO> feedback) {
+        // Sort by id (insertion order under IDENTITY) so the exported CSV is deterministic
+        return feedback.stream().sorted(Comparator.comparing(FeedbackItemDTO::id, Comparator.nullsLast(Comparator.naturalOrder()))).map(item -> {
+            String text = item.detailText() != null ? item.detailText() : (item.text() != null ? item.text() : "");
+            String credits = item.credits() != null ? " (" + item.credits() + " pts)" : "";
             return text + credits;
         }).collect(Collectors.joining(" | "));
     }

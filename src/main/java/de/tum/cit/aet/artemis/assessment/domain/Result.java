@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -41,13 +40,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 
@@ -98,10 +95,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     // avoids the @OrderColumn null-index race (Hibernate "Illegal null value for list index" under
     // concurrent multi-node assessment writes) and avoids the MultipleBagFetchException that an unordered
     // List would trigger together with the assessmentNote bag.
-    // HashSet is intentional — Hibernate7Module's REPLACE_PERSISTENT_COLLECTIONS only swaps the standard
-    // PersistentSet (HashSet-backed) for uninitialized collections; using LinkedHashSet would keep the
-    // persistent wrapper around and fail with LazyInitializationException once the Hibernate session
-    // closes (open-in-view is disabled). Insertion order is not meaningful here anyway.
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Feedback> feedbacks = new HashSet<>();
 
@@ -714,7 +707,7 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     /**
      * Removes the assessor, internal assessment note and private grading instructions from a result.
-     * Feedback visibility is handled separately by {@link #filterSensitiveFeedbacks(boolean)}.
+     * This does not decide which feedback somebody may see, see {@code FeedbackItemDTO#filterForStudents}.
      */
     public void filterSensitiveInformation() {
         setAssessor(null);
@@ -724,98 +717,6 @@ public class Result extends DomainObject implements Comparable<Result> {
         if (Hibernate.isInitialized(feedbacks)) {
             feedbacks.stream().filter(Objects::nonNull).forEach(Feedback::hideGradingInstructionDetails);
         }
-    }
-
-    /**
-     * Removes all feedback details that should not be passed to the student.
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     */
-    public void filterSensitiveFeedbacks(boolean removeHiddenFeedback) {
-        filterSensitiveFeedbacks(removeHiddenFeedback, submission.getParticipation().getExercise());
-    }
-
-    /**
-     * Removes all feedback details that should not be passed to the student.
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     * @param exercise             the exercise related to this result. Used to determine if test case names should be removed.
-     */
-    public void filterSensitiveFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        var filteredFeedback = createFilteredFeedbacks(removeHiddenFeedback, exercise);
-        setFeedbacks(filteredFeedback);
-        filterSensitiveTypedFeedbacks(removeHiddenFeedback, exercise);
-
-        if (exercise instanceof ProgrammingExercise) {
-            updateTestCaseCount();
-        }
-    }
-
-    /**
-     * Removes test-case feedback that should not be passed to the student from the (initialized) typed
-     * collections: visibility is derived from the test case. Also strips test names when the exercise
-     * hides them. Like {@link #filterSensitiveFeedbacks(boolean, Exercise)}, this must only be called on
-     * detached entities right before a response is built from them — on an attached entity {@code orphanRemoval} would
-     * delete the filtered rows.
-     *
-     * @param removeHiddenFeedback true if feedback with visibility 'after due date' should also be removed
-     * @param exercise             used to check if students can see the test case names
-     */
-    private void filterSensitiveTypedFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        if (Hibernate.isInitialized(testCaseFeedbacks)) {
-            var filtered = testCaseFeedbacks.stream().filter(feedback -> !feedback.isInvisible()).filter(feedback -> !removeHiddenFeedback || !feedback.isAfterDueDate())
-                    .collect(Collectors.toCollection(HashSet::new));
-            this.testCaseFeedbacks = filtered;
-
-            if (exercise instanceof ProgrammingExercise programmingExercise && !Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents())) {
-                filtered.stream().filter(feedback -> feedback.getTestCase() != null).forEach(feedback -> feedback.getTestCase().setTestName(null));
-            }
-        }
-        // SCA feedback has no visibility concept (it is always visible together with the result)
-    }
-
-    /**
-     * Updates the testCaseCount and passedTestCaseCount attributes after filtering the feedback.
-     * Test-case feedback lives in {@link #testCaseFeedbacks}; the legacy branch over {@link #feedbacks}
-     * only matters for unsaved results whose typed collections were not populated (e.g. in tests).
-     */
-    private void updateTestCaseCount() {
-        if (Hibernate.isInitialized(testCaseFeedbacks) && !testCaseFeedbacks.isEmpty()) {
-            setTestCaseCount(testCaseFeedbacks.size());
-            setPassedTestCaseCount((int) testCaseFeedbacks.stream().filter(feedback -> Boolean.TRUE.equals(feedback.isPositive())).count());
-            return;
-        }
-        var testCaseFeedback = feedbacks.stream().filter(Objects::nonNull).filter(Feedback::isTestFeedback).toList();
-
-        // TODO: this is not good code!
-        setTestCaseCount(testCaseFeedback.size());
-        setPassedTestCaseCount((int) testCaseFeedback.stream().filter(feedback -> Boolean.TRUE.equals(feedback.isPositive())).count());
-    }
-
-    /**
-     * Returns a new list that only contains feedback that should be passed to the student.
-     * Does not change the feedbacks attribute of this entity.
-     * Also removes the test names from all feedback if it should not be shown to the student.
-     *
-     * @see ResultDTO
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     * @param exercise             used to check if students can see the test case names
-     * @return the new filtered list
-     */
-    public List<Feedback> createFilteredFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        var filteredFeedback = feedbacks.stream().filter(Objects::nonNull).filter(feedback -> !feedback.isInvisible())
-                .filter(feedback -> !removeHiddenFeedback || !feedback.isAfterDueDate()).collect(Collectors.toCollection(ArrayList::new));
-
-        if (exercise instanceof ProgrammingExercise programmingExercise && !Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents())) {
-            filteredFeedback.stream().filter(Feedback::isTestFeedback).forEach(feedback -> {
-                if (feedback.getTestCase() != null) {
-                    feedback.getTestCase().setTestName(null);
-                }
-            });
-
-        }
-        return filteredFeedback;
     }
 
     /**
@@ -887,11 +788,6 @@ public class Result extends DomainObject implements Comparable<Result> {
         var gradingInstructions = new HashMap<Long, Integer>(); // { instructionId: noOfEncounters }
 
         for (Feedback feedback : feedbacks) {
-            if (feedback.isSynthesizedView()) {
-                // A view of one of the typed rows summed below. Counting it here as well would award the automatic
-                // points twice for every result that was passed through the synthesizer before being scored.
-                continue;
-            }
             if (feedback.getGradingInstruction() != null) {
                 totalPoints = feedback.computeTotalScore(totalPoints, gradingInstructions);
             }

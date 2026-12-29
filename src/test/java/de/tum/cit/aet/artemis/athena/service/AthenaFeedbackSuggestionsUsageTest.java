@@ -35,8 +35,7 @@ import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
-import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -77,18 +76,11 @@ class AthenaFeedbackSuggestionsUsageTest {
         when(athenaModuleService.getAthenaModuleUrl(any())).thenReturn("http://athena.example.com/modules/text");
 
         service = new AthenaFeedbackSuggestionsService(restClientBuilder.build(), athenaModuleService, dtoConverterService, mock(LLMTokenUsageService.class), resultRepository,
-                Optional.<LearnerProfileApi>empty(), Optional.<CourseCompetencyApi>empty(), mock(UserAiPreferenceService.class), mock(CourseAthenaConfigRepository.class),
-                Optional.of(featureUsageCollector));
-
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setGradingFeedbackEnabled(true);
-        athenaConfig.setFormativeFeedbackEnabled(true);
-        var course = new Course();
-        course.setAthenaConfig(athenaConfig);
+                Optional.<LearnerProfileApi>empty(), Optional.<CourseCompetencyApi>empty(), mock(UserAiPreferenceService.class), Optional.of(featureUsageCollector));
 
         exercise = new TextExercise();
         exercise.setId(EXERCISE_ID);
-        exercise.setCourse(course);
+        exercise.setCourse(new Course());
 
         var participation = new StudentParticipation();
         participation.setId(5L);
@@ -107,7 +99,8 @@ class AthenaFeedbackSuggestionsUsageTest {
     void shouldRecordAFailedAthenaRequestAsAFailure() {
         athenaServer.expect(requestTo(startsWith("http://athena.example.com/modules/text"))).andRespond(withException(new IOException("Athena is unreachable")));
 
-        assertThatExceptionOfType(NetworkingException.class).isThrownBy(() -> service.getTextFeedbackSuggestions(exercise, submission, true, null));
+        assertThatExceptionOfType(NetworkingException.class)
+                .isThrownBy(() -> service.getTextFeedbackSuggestions(exercise, new CourseAthenaConfigDTO(true, true, 0, 0), submission, true, null));
 
         athenaServer.verify();
         verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("athena"), eq("feedback-suggestions/text/graded"), eq(UserFeature.ATHENA_FEEDBACK_SUGGESTIONS),
@@ -120,9 +113,9 @@ class AthenaFeedbackSuggestionsUsageTest {
      */
     @Test
     void shouldRecordNoUsageWhenGradingFeedbackIsNotEnabledForTheCourse() throws NetworkingException {
-        exercise.getCourseViaExerciseGroupOrCourseMember().getAthenaConfig().setGradingFeedbackEnabled(false);
+        var athenaConfig = new CourseAthenaConfigDTO(false, true, 0, 0);
 
-        assertThat(service.getTextFeedbackSuggestions(exercise, submission, true, null)).isEmpty();
+        assertThat(service.getTextFeedbackSuggestions(exercise, athenaConfig, submission, true, null)).isEmpty();
 
         verify(featureUsageCollector, never()).recordUsage(any(FeatureKind.class), anyString(), anyString(), any(UserFeature.class), any(FeatureInteraction.class), any(Role.class),
                 anyBoolean(), anyLong());

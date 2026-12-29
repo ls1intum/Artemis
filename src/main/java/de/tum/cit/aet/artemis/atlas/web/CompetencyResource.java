@@ -137,9 +137,9 @@ public class CompetencyResource {
         var competency = competencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
         checkCourseForCompetency(courseId, competency);
 
-        courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
+        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
 
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(competency));
+        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(competency, learningObjectStates));
     }
 
     /**

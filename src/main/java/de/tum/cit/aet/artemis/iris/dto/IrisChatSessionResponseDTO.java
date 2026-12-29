@@ -45,19 +45,20 @@ public record IrisChatSessionResponseDTO(@Schema(requiredMode = Schema.RequiredM
      */
     public static IrisChatSessionResponseDTO of(IrisSession session) {
         return new IrisChatSessionResponseDTO(session.getId(), modeOf(session), session.getEntityId(), session.getUserId(), session.getTitle(), session.getCreationDate(), null,
-                session.getLatestSuggestions(), session.getCitationInfo());
+                session.getLatestSuggestions(), null);
     }
 
     /**
      * Creates a DTO with messages (for current-session/detail endpoints).
      *
-     * @param session the session entity to convert
+     * @param session      the session entity to convert
+     * @param citationInfo the metadata of the lecture units that the messages cite
      * @return the corresponding response DTO with messages
      */
-    public static IrisChatSessionResponseDTO ofWithMessages(IrisSession session) {
+    public static IrisChatSessionResponseDTO ofWithMessages(IrisSession session, List<IrisCitationMetaDTO> citationInfo) {
         List<IrisMessageResponseDTO> messageDTOs = IrisMessageResponseDTO.ofDisplayed(session.getMessages());
         return new IrisChatSessionResponseDTO(session.getId(), modeOf(session), session.getEntityId(), session.getUserId(), session.getTitle(), session.getCreationDate(),
-                messageDTOs.isEmpty() ? null : messageDTOs, session.getLatestSuggestions(), session.getCitationInfo());
+                messageDTOs.isEmpty() ? null : messageDTOs, session.getLatestSuggestions(), citationInfo);
     }
 
     private static @Nullable IrisChatMode modeOf(IrisSession session) {

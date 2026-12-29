@@ -3,11 +3,19 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService.ENTITY_NAME;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.lib.Constants;
@@ -23,6 +31,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
@@ -33,13 +42,25 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
+import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyAssignments;
+import de.tum.cit.aet.artemis.sandbox.util.PolicyChangeRules;
+import de.tum.cit.aet.artemis.sandbox.util.PolicyChanges;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyDocuments;
+import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicySchema;
+import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCheckout;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
 
@@ -57,12 +78,26 @@ public class SandboxPolicyService {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxPolicyService.class);
 
+    /** The action recorded in the commits of the editor, see {@link SandboxTestRepositoryService#ACTION_TRAILER_KEY}. */
+    private static final String POLICY_ACTION = "policy";
+
+    /** The refusals of rewriting a test class that depend on its source, which the editor cannot resolve by assigning the tests otherwise. */
+    private static final Set<String> REFUSALS_OF_THE_REWRITE = Set.of("sandboxPolicyWithinPathNotLiteral", "sandboxSourceTooLarge");
+
+    private static final String DEFAULT_COMMIT_MESSAGE = "Update the Ares security policy";
+
+    private static final int MAX_COMMIT_MESSAGE_LENGTH = 1000;
+
     private final SandboxConfigurationService configurationService;
+
+    private final SandboxTestRepositoryService testRepositoryService;
 
     private final BareGitRepositoryService bareGitRepositoryService;
 
-    public SandboxPolicyService(SandboxConfigurationService configurationService, BareGitRepositoryService bareGitRepositoryService) {
+    public SandboxPolicyService(SandboxConfigurationService configurationService, SandboxTestRepositoryService testRepositoryService,
+            BareGitRepositoryService bareGitRepositoryService) {
         this.configurationService = configurationService;
+        this.testRepositoryService = testRepositoryService;
         this.bareGitRepositoryService = bareGitRepositoryService;
     }
 
@@ -92,6 +127,276 @@ public class SandboxPolicyService {
             RevCommit commit = commitHash == null || commitHash.equals(head.name()) ? head : requireCommit(repository, commitHash);
             return PolicyAssignments.testStructure(TestRepositoryCommitFiles.javaSources(repository, commit.getTree()));
         });
+    }
+
+    /**
+     * Renders the changed files without committing them, and checks the policies against the Ares version the tests repository pins.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes
+     * @return the files before and after the change, including the test classes whose annotations it rewrites, and whether the pinned version accepts the policies
+     */
+    public SandboxPolicyPreviewDTO preview(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        return readTestRepository(exercise, (repository, commit) -> {
+            // Like the save, so the review never shows a change that the save refuses.
+            if (change.baseCommitHash() != null) {
+                requireUnchangedSince(change.baseCommitHash(), commit);
+            }
+            return previewAt(repository, commit, change);
+        });
+    }
+
+    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
+        RevTree tree = commit.getTree();
+        @Nullable
+        String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
+        SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
+        Map<String, PolicyFile> existing = state.policyFiles().stream().collect(Collectors.toMap(PolicyFile::policyPath, Function.identity()));
+        Set<String> existingPaths = new TreeSet<>(existing.keySet());
+        List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
+        // While the sandbox is configured, the same checks of the paths as the commit, so the review never shows a change that the commit refuses, e.g. a
+        // removal of a policy no test uses. In any other state, the commit refuses the change for the state, and the preview still shows the policies.
+        boolean configured = state.status() == SandboxStatus.CONFIGURED;
+        Set<String> deleted = configured ? PolicyChanges.changedPaths(path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path), change, existing).deleted()
+                : deletedPolicyFiles(repository, tree, change);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCommitFiles.detectBuildTool(repository, tree).orElse(null);
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, buildTool));
+        }
+        for (String removedPath : change.removedPolicyPaths()) {
+            previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
+        }
+        List<VersionCheck> checks = files.stream().filter(file -> file.after() != null).map(file -> checkAgainstVersion(file.path(), file.after(), frameworkVersion)).toList();
+        RewrittenTestClasses rewritten = rewrittenTestClasses(repository, commit, change, configured, existingPaths);
+        files.addAll(rewritten.files());
+        VersionCheck combined = combined(checks);
+        return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems(), rewritten.problem());
+    }
+
+    /**
+     * The policy files the change deletes, which make room for the policies it writes, like {@link PolicyChanges#changedPaths} of a commit: the removed ones and
+     * those it renames, if they hold a policy.
+     */
+    private static Set<String> deletedPolicyFiles(Repository repository, RevTree tree, SandboxPolicyChangeDTO change) {
+        Set<String> vacated = new HashSet<>();
+        change.removedPolicyPaths().forEach(removedPath -> vacated.add(PolicyChangeRules.requireValidPolicyPath(removedPath)));
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            if (policy.previousPolicyPath() != null && !policy.previousPolicyPath().equals(policy.document().policyPath())) {
+                vacated.add(PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath()));
+            }
+        }
+        return vacated.stream().filter(path -> PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))).collect(Collectors.toSet());
+    }
+
+    /**
+     * Like a commit, the preview refuses a policy at a path that another file already takes, unless the change deletes that file, so the review never shows a
+     * file that the commit would refuse to write.
+     */
+    private static SandboxPolicyPreviewDTO.FileDTO previewOfChangedPolicy(Repository repository, RevTree tree, SandboxPolicyChangeDTO.PolicyChangeDTO policy,
+            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, @Nullable BuildTool buildTool) throws IOException {
+        String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
+        @Nullable
+        String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
+        @Nullable
+        String before = previousPath != null && existing.containsKey(previousPath) ? TestRepositoryCommitFiles.readPolicyFile(repository, tree, previousPath).content() : null;
+        @Nullable
+        String previousLanguageConfiguration = null;
+        if (configured && previousPath != null) {
+            // Like the commit, the preview refuses to rewrite a policy the editor shows read-only, instead of showing a rewrite that drops part of it.
+            previousLanguageConfiguration = PolicyChanges.requireEditable(previousPath, before, existing).languageConfiguration();
+        }
+        PolicyChanges.requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
+        if (!path.equals(previousPath) && !deleted.contains(path) && TestRepositoryCommitFiles.exists(repository, tree, path)) {
+            throw PolicyChangeRules.fileExists(path);
+        }
+        if (TestRepositoryCommitFiles.liesBelowAFile(repository, tree, path, deleted)) {
+            throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
+        }
+        PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), before);
+        return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), before)));
+    }
+
+    /**
+     * Only a policy file is deleted; for another path, e.g. a directory or an unrelated YAML file, the change removes the reference only.
+     */
+    private static Optional<SandboxPolicyPreviewDTO.FileDTO> previewOfRemovedPolicy(Repository repository, RevTree tree, String path, Set<String> existingPaths) {
+        @Nullable
+        String before = existingPaths.contains(path) ? TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content() : null;
+        return before != null && PolicyChangeRules.holdsPolicy(PolicyFileContent.of(before)) ? Optional.of(new SandboxPolicyPreviewDTO.FileDTO(path, path, before, null))
+                : Optional.empty();
+    }
+
+    /**
+     * The test classes a change rewrites, see {@link #rewrittenTestClasses}.
+     *
+     * @param files   the test classes before and after
+     * @param problem why the commit would refuse to rewrite them; null if it would not
+     */
+    private record RewrittenTestClasses(List<SandboxPolicyPreviewDTO.FileDTO> files, @Nullable String problem) {
+    }
+
+    /**
+     * The test classes whose {@code @Policy} annotations a commit of the change rewrites, before and after, computed like the commit does, so the review shows
+     * them. While the sandbox is configured, the preview refuses a rewrite the commit refuses for the source itself, see {@link #REFUSALS_OF_THE_REWRITE}, and
+     * a policy no test would use; for any other invalid assignment, the commit reports why, so the preview shows no rewritten classes and names the problem,
+     * which the review shows instead of saving the change.
+     */
+    private static RewrittenTestClasses rewrittenTestClasses(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, boolean configured, Set<String> existingPaths)
+            throws IOException {
+        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, commit.getTree());
+        List<SandboxPolicyPreviewDTO.FileDTO> rewritten;
+        try {
+            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
+        }
+        catch (BadRequestAlertException e) {
+            // A refusal that no other edit in the editor resolves, e.g. a withinPath a method annotation cannot copy, is the answer while the sandbox is
+            // configured; an assignment that the editor is still completing, e.g. while it previews a single policy, shows the policy without the classes.
+            if (configured && REFUSALS_OF_THE_REWRITE.contains(e.getErrorKey())) {
+                throw e;
+            }
+            return new RewrittenTestClasses(List.of(), e.getMessage());
+        }
+        if (configured) {
+            PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
+        }
+        return new RewrittenTestClasses(rewritten, null);
+    }
+
+    /**
+     * Applies the changes to the tests repository in one commit and pushes it: writes, renames and deletes policy files and rewrites the {@code @Policy}
+     * annotations so the assigned tests use their policy.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit the editor loaded the policies from
+     * @param user     the acting user, who authors the commit
+     * @return the policies and the sandbox configuration after the commit
+     */
+    public SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
+            throw new BadRequestAlertException("The change contains nothing to save.", ENTITY_NAME, "sandboxPolicyNoChange");
+        }
+        if (change.baseCommitHash() == null) {
+            throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
+        }
+        SandboxConfigurationDTO configuration = testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
+                repository -> applyChange(repository, change));
+        log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
+                change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
+        return new SandboxPolicySaveResultDTO(getPolicies(exercise), configuration);
+    }
+
+    /**
+     * Refuses a change if the tests repository changed since the editor loaded the policies, because the change rewrites the policy files and the annotations
+     * from the state it was loaded with.
+     */
+    private static void requireUnchangedSince(String baseCommitHash, @Nullable ObjectId head) {
+        if (head == null || !head.name().equals(baseCommitHash)) {
+            throw new ConflictException("The tests repository changed after the editor loaded the security policies. Reload them and try again.", ENTITY_NAME,
+                    "sandboxPolicyChanged");
+        }
+    }
+
+    /**
+     * Applies a change to the checkout: checks that the tests repository did not change since the editor loaded them, writes, renames and deletes the policy files and
+     * rewrites the {@code @Policy} annotations of the test classes whose assignment changes.
+     */
+    private void applyChange(Repository repository, SandboxPolicyChangeDTO change) {
+        Path root = repository.getLocalPath();
+        try {
+            requireUnchangedSince(change.baseCommitHash(), repository.resolve(Constants.HEAD));
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        SandboxState state = SandboxActivationService.requireSupported(TestRepositoryCheckout.evaluate(root));
+        if (state.status() != SandboxStatus.CONFIGURED) {
+            throw new BadRequestAlertException("The security policies can only be edited while the sandbox is active and configured.", ENTITY_NAME, "sandboxPolicyNotConfigured");
+        }
+        Map<String, PolicyFile> existing = state.policyFiles().stream().collect(Collectors.toMap(PolicyFile::policyPath, Function.identity()));
+        @Nullable
+        String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
+        PolicyChanges.ChangedPaths changedPaths = PolicyChanges.changedPaths(root, change, existing);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElse(null);
+        Map<String, String> rendered = new LinkedHashMap<>();
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
+            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), buildTool);
+            requireAccepted(path, content, frameworkVersion);
+            rendered.put(path, content);
+        }
+        PolicyChanges.apply(root, change, changedPaths, rendered, existing.keySet());
+    }
+
+    private void requireAccepted(String path, String content, @Nullable String frameworkVersion) {
+        VersionCheck check = checkAgainstVersion(path, content, frameworkVersion);
+        if (check.verdict() == CompatibilityVerdict.INCOMPATIBLE) {
+            throw PolicyChangeRules.versionIncompatible(frameworkVersion, check.problems());
+        }
+    }
+
+    /**
+     * Whether a pinned Ares version accepts a rendered policy.
+     *
+     * @param verdict  the verdict
+     * @param problems why the version does not accept it; empty unless {@code INCOMPATIBLE}
+     */
+    private record VersionCheck(CompatibilityVerdict verdict, List<String> problems) {
+    }
+
+    /**
+     * Checks a rendered policy against the compatibility manifest of the pinned version and, for the version the rules of {@link SecurityPolicySchema} were
+     * copied from, against those rules as well, which also check the values.
+     */
+    private VersionCheck checkAgainstVersion(String policyPath, String content, @Nullable String frameworkVersion) {
+        if (frameworkVersion == null) {
+            return new VersionCheck(CompatibilityVerdict.UNVERIFIED, List.of());
+        }
+        SandboxConfigurationDTO.SandboxVersionCompatibilityDTO compatibility = configurationService.checkCompatibility(frameworkVersion, Map.of(policyPath, content), false);
+        List<String> problems = new ArrayList<>(compatibility.incompatibilities());
+        if (problems.isEmpty() && SecurityPolicySchema.VERIFIED_ARES_VERSION.equals(frameworkVersion) && !SecurityPolicySchema.isValid(content)) {
+            problems.add(policyPath + ": " + PolicyDocuments.describeInvalidValues(content));
+        }
+        if (!problems.isEmpty()) {
+            return new VersionCheck(CompatibilityVerdict.INCOMPATIBLE, problems);
+        }
+        return new VersionCheck(compatibility.verdict(), List.of());
+    }
+
+    /**
+     * @return the worst verdict and all problems of the checks; compatible if there are none
+     */
+    private static VersionCheck combined(List<VersionCheck> checks) {
+        CompatibilityVerdict verdict = checks.stream().map(VersionCheck::verdict).reduce(CompatibilityVerdict.COMPATIBLE, SandboxPolicyService::worse);
+        return new VersionCheck(verdict, checks.stream().flatMap(check -> check.problems().stream()).toList());
+    }
+
+    /**
+     * @return the verdict that restricts more: incompatible over not verified over compatible
+     */
+    private static CompatibilityVerdict worse(CompatibilityVerdict first, CompatibilityVerdict second) {
+        return severity(first) >= severity(second) ? first : second;
+    }
+
+    private static int severity(CompatibilityVerdict verdict) {
+        return switch (verdict) {
+            case COMPATIBLE -> 0;
+            case UNVERIFIED -> 1;
+            case INCOMPATIBLE -> 2;
+        };
+    }
+
+    private static String commitMessage(@Nullable String commitMessage) {
+        if (commitMessage == null || commitMessage.isBlank()) {
+            return DEFAULT_COMMIT_MESSAGE;
+        }
+        String message = commitMessage.strip();
+        return message.length() > MAX_COMMIT_MESSAGE_LENGTH ? message.substring(0, MAX_COMMIT_MESSAGE_LENGTH) : message;
     }
 
     private static RevCommit requireCommit(Repository repository, String commitHash) throws IOException {

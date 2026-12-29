@@ -14,7 +14,8 @@ import { Component, DestroyRef, OnDestroy, OnInit, afterRenderEffect, computed, 
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
+import { EMPTY, Observable, Subject, Subscription, defer, of, throwError } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -325,6 +326,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly generationRefreshPending = signal(false);
     private readonly generationReloading = signal(false);
     private generationRefreshSequence = 0;
+    /** What the server stored although some results could not be re-evaluated. {@link backupExercise} stays as it was, so that the re-evaluation is offered again. */
+    private settingsOfIncompleteReEvaluation?: ProgrammingExercise;
     readonly generationEditingLocked = computed(
         () => this.generationExerciseId() !== undefined && (this.generationActivity.running() || this.generationActivity.statusLoading() || this.generationReloading()),
     );
@@ -387,10 +390,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly plagiarismEnabled = signal(false);
     readonly metisEnabled = signal(false);
     /**
-     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
-     * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
+     * Whether the advanced mode shows the state of the sandbox with a link to the security policies: only for an existing exercise. A new exercise starts with the
+     * setup of its template and an imported one keeps the setup of its source.
      */
-    readonly sandboxCardAvailable = signal(false);
+    readonly sandboxSummaryAvailable = signal(false);
 
     // Additional options for import
     // This is a wrapper to allow modifications from the other subcomponents
@@ -726,7 +729,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             )
             .subscribe(() => {
                 this.setupMetadataSync();
-                this.updateSandboxCardAvailability();
+                this.updateSandboxSummaryAvailability();
                 this.exerciseState.set(this.programmingExercise);
             });
 
@@ -753,10 +756,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.exerciseEditorSyncService.disconnect();
     }
 
-    private updateSandboxCardAvailability(): void {
-        this.sandboxCardAvailable.set(
+    private updateSandboxSummaryAvailability(): void {
+        this.sandboxSummaryAvailable.set(
             this.isEdit &&
                 this.formType() === 'edit' &&
+                supportsSandbox(this.programmingExercise) &&
                 this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
                 this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
@@ -921,9 +925,22 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 const requestOptions = { deleteFeedback: reference.componentInstance.deleteFeedback() };
                 if (this.saveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
-                    if (valid && !this.saveBlocked()) this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                    if (!valid || this.saveBlocked()) return;
+                    const update = this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions);
+                    this.updateStoredExercise(update.pipe(catchError((error: HttpErrorResponse) => this.rememberSettingsOfIncompleteReEvaluation(error))));
                 });
             },
+        );
+    }
+
+    /** Without this, {@link revalidateGenerationContents} takes the settings of the incomplete save for a change of somebody else and blocks the next attempt. */
+    private rememberSettingsOfIncompleteReEvaluation(error: HttpErrorResponse): Observable<never> {
+        const exerciseId = this.generationExerciseId();
+        if (exerciseId === undefined || error.error?.errorKey !== 'reEvaluationIncomplete') return throwError(() => error);
+        return this.programmingExerciseService.find(exerciseId, true).pipe(
+            tap((response) => (this.settingsOfIncompleteReEvaluation = response.body ?? undefined)),
+            catchError(() => of(undefined)),
+            switchMap(() => throwError(() => error)),
         );
     }
 
@@ -1031,7 +1048,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                     if (sequence !== this.generationRefreshSequence || this.generationExerciseId() !== exerciseId) return false;
                     if (!response.body) throw new Error('The saved exercise could not be loaded');
                     this.generationRefreshPending.set(false);
-                    if (!this.editableSettingsDiffer(response.body, this.backupExercise)) {
+                    const ownIncompleteSave = this.settingsOfIncompleteReEvaluation?.id === exerciseId ? this.settingsOfIncompleteReEvaluation : undefined;
+                    if (!this.editableSettingsDiffer(response.body, ownIncompleteSave ?? this.backupExercise)) {
                         this.generationRefreshRequired.set(false);
                         return !this.generationSaveBlocked();
                     }

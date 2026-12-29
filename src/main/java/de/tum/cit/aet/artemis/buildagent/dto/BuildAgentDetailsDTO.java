@@ -25,13 +25,14 @@ import org.jspecify.annotations.Nullable;
  * @param dockerVersion            the version of Docker running on this build agent, or null if unavailable
  * @param buildRunner              the configured build runner display name
  * @param buildRunnerVersion       the version reported by the configured build runner
+ * @param operatingSystem          the operating system and kernel this build agent runs on, or null if the entry was written by a node that did not report it yet
  */
 public record BuildAgentDetailsDTO(long averageBuildDuration, long successfulBuilds, long failedBuilds, long cancelledBuilds, long timedOutBuild, long totalBuilds,
         @Nullable ZonedDateTime lastBuildDate, @NotNull ZonedDateTime startDate, @Nullable String gitRevision, int consecutiveBuildFailures, @Nullable String dockerVersion,
-        @NotNull String buildRunner, @Nullable String buildRunnerVersion) implements Serializable {
+        @NotNull String buildRunner, @Nullable String buildRunnerVersion, @Nullable String operatingSystem) implements Serializable {
 
     /**
-     * Deliberately kept at 2 even though runner metadata was added.
+     * Deliberately kept at 2 even though runner metadata and the operating system were added.
      * <p>
      * The Redis map codec must be able to read entries written by earlier versions. Record
      * deserialization tolerates the added components on its own: a stream written by an older node simply leaves them at their default value, which {@link #readResolve()}
@@ -46,7 +47,7 @@ public record BuildAgentDetailsDTO(long averageBuildDuration, long successfulBui
     public BuildAgentDetailsDTO(long averageBuildDuration, long successfulBuilds, long failedBuilds, long cancelledBuilds, long timedOutBuild, long totalBuilds,
             @Nullable ZonedDateTime lastBuildDate, @NotNull ZonedDateTime startDate, @Nullable String gitRevision, int consecutiveBuildFailures, @Nullable String dockerVersion) {
         this(averageBuildDuration, successfulBuilds, failedBuilds, cancelledBuilds, timedOutBuild, totalBuilds, lastBuildDate, startDate, gitRevision, consecutiveBuildFailures,
-                dockerVersion, dockerVersion != null ? "Docker" : "Unknown", dockerVersion);
+                dockerVersion, dockerVersion != null ? "Docker" : "Unknown", dockerVersion, null);
     }
 
     /**

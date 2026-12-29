@@ -17,7 +17,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -40,13 +39,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
 
     @Column(name = "randomize_question_order")
     private Boolean randomizeQuestionOrder;
-
-    // not used at the moment
-    @Column(name = "allowed_number_of_attempts")
-    private Integer allowedNumberOfAttempts;
-
-    @Transient
-    private transient Integer remainingNumberOfAttempts;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "quiz_mode", columnDefinition = "varchar(63) default 'SYNCHRONIZED'", nullable = false)
@@ -77,22 +69,6 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
 
     public void setRandomizeQuestionOrder(Boolean randomizeQuestionOrder) {
         this.randomizeQuestionOrder = randomizeQuestionOrder;
-    }
-
-    public Integer getAllowedNumberOfAttempts() {
-        return allowedNumberOfAttempts;
-    }
-
-    public void setAllowedNumberOfAttempts(Integer allowedNumberOfAttempts) {
-        this.allowedNumberOfAttempts = allowedNumberOfAttempts;
-    }
-
-    public Integer getRemainingNumberOfAttempts() {
-        return remainingNumberOfAttempts;
-    }
-
-    public void setRemainingNumberOfAttempts(Integer remainingNumberOfAttempts) {
-        this.remainingNumberOfAttempts = remainingNumberOfAttempts;
     }
 
     public Integer getDuration() {
@@ -383,7 +359,7 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
 
     @Override
     public String toString() {
-        return "QuizExercise{" + "id=" + getId() + ", title='" + getTitle() + "'" + ", randomizeQuestionOrder='" + isRandomizeQuestionOrder() + "'" + ", allowedNumberOfAttempts='"
-                + getAllowedNumberOfAttempts() + "'" + ", releaseDate='" + getReleaseDate() + "'" + ", duration='" + getDuration() + "'" + ", dueDate='" + getDueDate() + "'" + "}";
+        return "QuizExercise{" + "id=" + getId() + ", title='" + getTitle() + "'" + ", randomizeQuestionOrder='" + isRandomizeQuestionOrder() + "'" + ", releaseDate='"
+                + getReleaseDate() + "'" + ", duration='" + getDuration() + "'" + ", dueDate='" + getDueDate() + "'" + "}";
     }
 }

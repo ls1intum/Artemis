@@ -36,23 +36,10 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 public interface CourseAthenaConfigRepository extends ArtemisJpaRepository<CourseAthenaConfig, Long> {
 
     /**
-     * Finds the Athena configuration of the given course, if one exists.
+     * The Athena settings of a course, read as values rather than as the entity.
      *
      * @param courseId the id of the course
-     * @return the configuration, or empty when there is no such course
-     */
-    @Query("""
-            SELECT athenaConfig
-            FROM CourseAthenaConfig athenaConfig
-            WHERE athenaConfig.course.id = :courseId
-            """)
-    Optional<CourseAthenaConfig> findByCourseId(@Param("courseId") long courseId);
-
-    /**
-     * The two feedback switches of a course, read as flags rather than as the entity.
-     *
-     * @param courseId the id of the course
-     * @return the switches, which read as switched off for a course whose settings row is missing, or empty if there is no such course
+     * @return the settings, which read as switched off for a course whose settings row is missing, or empty if there is no such course
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO(
@@ -65,26 +52,25 @@ public interface CourseAthenaConfigRepository extends ArtemisJpaRepository<Cours
     Optional<CourseAthenaConfigDTO> findConfigByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Puts the configuration onto the course of the given exercise, so the code below an entry point can keep asking
-     * {@code Exercise#areFeedbackSuggestionsEnabled()}. Call it where an Athena flow starts. A course without a
-     * configuration stays null, which reads as switched off.
+     * The Athena settings of a course that is known to exist, for a response that reports the two switches.
      *
-     * @param exercise the exercise whose course should carry its Athena configuration
+     * @param courseId the id of the course
+     * @return the settings, switched off if there are none
      */
-    default void attachToCourseOf(@NonNull Exercise exercise) {
-        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        if (course != null) {
-            attachTo(course);
-        }
+    default CourseAthenaConfigDTO findConfigOrDisabled(long courseId) {
+        return findConfigByCourseId(courseId).orElse(CourseAthenaConfigDTO.DISABLED);
     }
 
     /**
-     * Puts a course's Athena configuration onto it, for a response that reports the two switches.
+     * The Athena settings of the course an exercise belongs to, directly or through its exam. Read them once where an
+     * Athena flow starts and hand them on to the code below.
      *
-     * @param course the course
+     * @param exercise the exercise
+     * @return the settings, switched off if the exercise has no course
      */
-    default void attachTo(@NonNull Course course) {
-        course.setAthenaConfig(findByCourseId(course.getId()).orElse(null));
+    default CourseAthenaConfigDTO findConfigForExercise(@NonNull Exercise exercise) {
+        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        return course == null ? CourseAthenaConfigDTO.DISABLED : findConfigOrDisabled(course.getId());
     }
 
     /**

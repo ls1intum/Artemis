@@ -39,7 +39,7 @@ Replace it with the test that covers the change, such as `AsyncMailArchitectureT
 | A method that sends mail               | [Mail executor](../../documentation/docs/developer/guidelines/server-development.mdx#sending-emails) |
 | A DTO record                           | DTO conventions                                     |
 | Anything holding state across requests | Caching, distributed data                           |
-| An entity or an association            | Caching, entity conventions, column mapping         |
+| An entity or an association            | Caching, transient fields, entity conventions, column mapping |
 | Anything at all in a large file        | Counted gates                                       |
 | Anything that lowercases or uppercases | Case conversion                                     |
 | Anything that serializes JSON          | Jackson version, no entity in JSON                  |
@@ -162,9 +162,17 @@ exceptions. Enforced by `JacksonTreeModelArchitectureTest` in
 **No entity in a websocket message or in JSON.** Send, write and read a DTO, also inside collections and other records. The
 rule looks at the type of the value at each call of `WebsocketMessagingService`, of Jackson's `writeValue…`, `readValue` and
 `convertValue`, and of `RestClient`'s `body`. "Passes a value of an unknown type" means that the code does not name the type:
-assign the value to a variable that declares it. For the same reason, an entity has no Jackson annotations.
+assign the value to a variable that declares it.
 Enforced by `EntityJsonArchitectureTest` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
+
+**No transient field and no JSON annotation in the domain model.** The rule covers entities and all other classes in a `domain`
+package, without exceptions for single classes. An entity has only the fields that are stored. A service returns a value that it
+calculates or loads in a record, or in a map by id for a list, and the DTO factory takes it as an argument. Insert
+new rows with an assigned id through their new parent or with an `INSERT INTO` query instead of keeping a flag in the entity.
+Jackson annotations belong on DTOs, and a class that is only sent or received belongs in a `dto` package. Only the content of a
+JSON column may have them, and an enum may name its values with `@JsonProperty`, `@JsonValue` or `@JsonCreator`. Enforced by
+`DomainModelArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, over production classes only.
 
 **Endpoints opted in to access tokens.** Opting an endpoint in with `@AllowedScopes` makes it reachable by a coding agent that
 holds a personal access token, so it needs an `@EnforceAtLeast...` annotation, DTOs only in its request body and response, an

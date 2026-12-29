@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -58,35 +59,38 @@ public record ProgrammingSubmissionForAssessmentDTO(Long id, String submissionEx
      * Converts a submission together with every result that is already loaded on it. Used where the endpoint does not
      * pick a specific correction round.
      *
-     * @param submission the submission to convert (may be {@code null})
+     * @param submission      the submission to convert (may be {@code null})
+     * @param submissionCount the number of submissions of the participation, or {@code null} if it is not known
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
-    public static ProgrammingSubmissionForAssessmentDTO ofWithLoadedResults(ProgrammingSubmission submission) {
+    public static ProgrammingSubmissionForAssessmentDTO ofWithLoadedResults(ProgrammingSubmission submission, @Nullable Integer submissionCount) {
         if (submission == null) {
             return null;
         }
         // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
         Collection<Result> results = submission.getResults() != null && Hibernate.isInitialized(submission.getResults()) ? submission.getResults() : null;
-        return of(submission, results);
+        return of(submission, submissionCount, results);
     }
 
     /**
      * Converts a submission together with the results that should be shown.
      * <p>
-     * The submission list of the nested participation is left {@code null} on purpose: the submission is the root of
-     * the response, so re-emitting it there would only repeat the payload.
+     * The nested participation reports only the number of its submissions: the submission is the root of the response,
+     * so re-emitting it there would only repeat the payload. Its exercise is left out too, because the dashboard already
+     * holds the exercise.
      *
-     * @param submission the submission to convert (may be {@code null})
-     * @param results    the results to nest under the submission; null elements are skipped
+     * @param submission      the submission to convert (may be {@code null})
+     * @param submissionCount the number of submissions of the participation, or {@code null} if it is not known
+     * @param results         the results to nest under the submission; null elements are skipped
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
-    private static ProgrammingSubmissionForAssessmentDTO of(ProgrammingSubmission submission, Collection<Result> results) {
+    private static ProgrammingSubmissionForAssessmentDTO of(ProgrammingSubmission submission, @Nullable Integer submissionCount, Collection<Result> results) {
         if (submission == null) {
             return null;
         }
         ProgrammingExerciseStudentParticipationDTO participation = null;
         if (submission.getParticipation() instanceof ProgrammingExerciseStudentParticipation studentParticipation) {
-            participation = ProgrammingExerciseStudentParticipationDTO.of(studentParticipation, null, null);
+            participation = ProgrammingExerciseStudentParticipationDTO.ofWithSubmissionCount(studentParticipation, submissionCount);
         }
         List<ProgrammingAssessmentResultDTO> resultDTOs = results == null ? null : results.stream().filter(Objects::nonNull).map(ProgrammingAssessmentResultDTO::of).toList();
         return new ProgrammingSubmissionForAssessmentDTO(submission.getId(), SUBMISSION_EXERCISE_TYPE, submission.getType(), submission.isSubmitted(),

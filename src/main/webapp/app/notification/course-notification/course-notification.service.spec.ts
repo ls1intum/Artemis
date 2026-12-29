@@ -160,18 +160,53 @@ describe('CourseNotificationService', () => {
             expect(service['courseNotificationPageMap'][123]).toBe(true);
         });
 
-        it('reports a page with a null item as an unhandled error and stores or emits none of its notifications', () => {
-            service.updateNotificationCountMap(123, 3);
+        it('shows the other notifications of a page with an unreadable entry and continues with the next page', () => {
+            const emitted: number[][] = [];
+            service.getNotificationsForCourse$(123).subscribe((notifications) => emitted.push(notifications.map((notification) => notification.notificationId!)));
+
+            service.getNextNotificationPage(123);
+            const firstPage = [null, ...Array.from({ length: 9 }, (_, index) => wireNotification(index + 1))];
+            httpMock.expectOne('/api/notification/courses/123?page=0&size=10').flush(wirePage(firstPage, 2));
+            expect(emitted.at(-1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
             expect(service.getNextNotificationPage(123)).toBe(true);
-            const emitted: CourseNotification[][] = [];
-            service.getNotificationsForCourse$(123).subscribe((notifications) => emitted.push([...notifications]));
-            httpMock.expectOne('/api/notification/courses/123?page=0&size=10').flush(wirePage([wireNotification(1), null, wireNotification(2)]));
-            // RxJS reports an error thrown in a subscriber on a timer.
-            expect(() => vi.advanceTimersByTime(0)).toThrow('null entry');
-            expect(service['courseNotificationMap'][123]).toEqual([]);
-            expect(service['courseNotificationPageMap'][123]).toBeUndefined();
-            expect(service['courseNotificationCountMap'][123]).toBe(3);
-            expect(emitted).toHaveLength(1);
+            httpMock.expectOne('/api/notification/courses/123?page=1&size=10').flush(wirePage([wireNotification(10)], 2));
+            expect(emitted.at(-1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            expect(service.getNextNotificationPage(123)).toBe(false);
+        });
+
+        it.each([
+            ['stay on their page', [15, 25]],
+            ['move to the previous page', [21]],
+        ])('loads every notification when some are dismissed while scrolling and unreadable entries %s', (_, unreadablePositions) => {
+            const serverRows = Array.from({ length: 65 }, (_row, index) => (unreadablePositions.includes(index + 1) ? null : wireNotification(index + 1)));
+            const readableIds = serverRows.filter((row) => row !== null).map((row) => row.notificationId);
+            let shown: CourseNotification[] = [];
+            service.getNotificationsForCourse$(123).subscribe((notifications) => (shown = notifications));
+            const loadNextPage = () => {
+                const hasNext = service.getNextNotificationPage(123);
+                for (const request of httpMock.match((candidate) => candidate.urlWithParams.startsWith('/api/notification/courses/123?'))) {
+                    const start = Number(new URL(request.request.urlWithParams, 'http://localhost').searchParams.get('page')) * 10;
+                    request.flush(wirePage(serverRows.slice(start, start + 10), Math.ceil(serverRows.length / 10)));
+                }
+                return hasNext;
+            };
+            for (let page = 0; page < 3; page++) loadNextPage();
+
+            for (const dismissedId of [5, 6]) {
+                service.removeNotificationFromMap(
+                    123,
+                    shown.find((notification) => notification.notificationId === dismissedId)!,
+                );
+                serverRows.splice(
+                    serverRows.findIndex((row) => row?.notificationId === dismissedId),
+                    1,
+                );
+                loadNextPage();
+            }
+            for (let attempt = 0; attempt < 10 && loadNextPage(); attempt++);
+
+            expect(shown.map((notification) => notification.notificationId)).toEqual(readableIds.filter((id) => id !== 5 && id !== 6));
         });
     });
 

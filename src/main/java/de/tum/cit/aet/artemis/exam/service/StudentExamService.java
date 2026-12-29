@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
+import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -426,10 +427,8 @@ public class StudentExamService {
             }
         }
 
-        studentExam.getUser().setVisibleRegistrationNumber();
-        // This response feeds the exam result summary, which offers the AI feedback request on a test run. The course's Athena
-        // configuration is lazy, so without reading it here the DTO reports the formative switch as off and the button stays hidden.
-        courseAthenaConfigRepository.attachTo(studentExam.getExam().getCourse());
+        // This response feeds the exam result summary, which offers the AI feedback request on a test run.
+        boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId()).formativeFeedbackEnabled();
         Set<ExamGradeScoreDTO> examGrades;
         if (studentExam.isTestRun()) {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(examId, studentExam.getUser().getId());
@@ -437,7 +436,8 @@ public class StudentExamService {
         else {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
         }
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, true, submissions, submissionPolicies);
+        var studentExamDetails = StudentExamForDetailDTO.ofForInstructor(studentExam, submissionPolicies, athenaFormativeFeedbackEnabled);
+        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, submissions, studentExamDetails);
     }
 
     /**

@@ -5,11 +5,13 @@ import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
+import { CourseCompetencyProgress } from 'app/openapi/model/course-competency-progress';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
-import { CompetencyLectureUnitLink, CourseCompetencyProgress } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
@@ -23,25 +25,28 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('EditPrerequisiteComponent', () => {
     let editPrerequisiteComponentFixture: ComponentFixture<EditPrerequisiteComponent>;
     let editPrerequisiteComponent: EditPrerequisiteComponent;
+    const courseProgress: CourseCompetencyProgress = { competencyId: 7, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 };
+
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [EditPrerequisiteComponent, MockComponent(PrerequisiteFormComponent), MockDirective(TranslateDirective)],
             providers: [
                 MockProvider(LectureService),
                 MockProvider(PrerequisiteService),
-                MockProvider(CourseCompetencyService),
+                provideHttpClient(),
+                provideHttpClientTesting(),
                 MockProvider(AlertService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useClass: MockRouter },
                 {
                     provide: ActivatedRoute,
                     useValue: {
-                        paramMap: of(convertToParamMap({ prerequisiteId: 1 })),
-                        snapshot: { paramMap: convertToParamMap({ prerequisiteId: 1 }) },
+                        paramMap: of(convertToParamMap({ prerequisiteId: 7 })),
+                        snapshot: { paramMap: convertToParamMap({ prerequisiteId: 7 }) },
                         parent: {
                             parent: {
-                                paramMap: of(convertToParamMap({ courseId: 1 })),
-                                snapshot: { paramMap: convertToParamMap({ courseId: 1 }) },
+                                paramMap: of(convertToParamMap({ courseId: 42 })),
+                                snapshot: { paramMap: convertToParamMap({ courseId: 42 }) },
                             },
                         },
                     },
@@ -76,26 +81,21 @@ describe('EditPrerequisiteComponent', () => {
         lectureUnit.id = 1;
 
         const competencyOfResponse = new Prerequisite();
-        competencyOfResponse.id = 1;
+        competencyOfResponse.id = 7;
         competencyOfResponse.title = 'test';
         competencyOfResponse.description = 'lorem ipsum';
         competencyOfResponse.optional = true;
         competencyOfResponse.lectureUnitLinks = [new CompetencyLectureUnitLink(competencyOfResponse, lectureUnit, 1)];
 
-        const competencyCourseProgressResponse: HttpResponse<CourseCompetencyProgress> = new HttpResponse({
-            body: { competencyId: 1, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 } as CourseCompetencyProgress,
-            status: 200,
-        });
-
         const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(competencyOfResponse));
-        const getCourseProgressSpy = vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(competencyCourseProgressResponse));
 
         editPrerequisiteComponentFixture.detectChanges();
+        TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/courses/42/course-competencies/7/course-progress' }).flush(courseProgress);
+        editPrerequisiteComponentFixture.detectChanges();
         const competencyFormComponent = editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent)).componentInstance;
-        expect(findByIdSpy).toHaveBeenCalledWith(1, 1);
-        expect(getCourseProgressSpy).toHaveBeenCalledWith(1, 1);
+        expect(findByIdSpy).toHaveBeenCalledWith(7, 42);
 
-        expect(editPrerequisiteComponent.prerequisite().courseProgress).toEqual(competencyCourseProgressResponse.body);
+        expect(editPrerequisiteComponent.prerequisite().courseProgress).toEqual(courseProgress);
         expect(editPrerequisiteComponent.formData()).toMatchObject({
             id: competencyOfResponse.id,
             title: competencyOfResponse.title,
@@ -113,21 +113,14 @@ describe('EditPrerequisiteComponent', () => {
         textUnit.id = 1;
 
         const competencyDatabase = new Prerequisite();
-        competencyDatabase.id = 1;
+        competencyDatabase.id = 7;
         competencyDatabase.title = 'test';
         competencyDatabase.description = 'lorem ipsum';
         competencyDatabase.optional = true;
         competencyDatabase.lectureUnitLinks = [new CompetencyLectureUnitLink(competencyDatabase, textUnit, 1)];
 
         const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(competencyDatabase));
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {},
-                    status: 200,
-                }),
-            ),
-        );
+        vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCompetencyCourseProgress').mockReturnValue(of(courseProgress));
         editPrerequisiteComponentFixture.detectChanges();
         expect(findByIdSpy).toHaveBeenCalledOnce();
         expect(editPrerequisiteComponent.prerequisite()).toEqual(competencyDatabase);
@@ -150,18 +143,18 @@ describe('EditPrerequisiteComponent', () => {
             lectureUnitLinks: changedUnit.lectureUnitLinks,
         });
 
-        expect(updatedSpy).toHaveBeenCalledWith(expect.objectContaining(changedUnit), 1);
+        expect(updatedSpy).toHaveBeenCalledWith(expect.objectContaining(changedUnit), 42);
         expect(navigateSpy).toHaveBeenCalledOnce();
     });
 
     it('should keep the stored mastery threshold when only the title changes', () => {
         const prerequisiteService = TestBed.inject(PrerequisiteService);
         const stored = new Prerequisite();
-        stored.id = 1;
+        stored.id = 7;
         stored.title = 'Stored title';
         stored.masteryThreshold = 75;
         vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(stored));
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCompetencyCourseProgress').mockReturnValue(of(courseProgress));
         const updateSpy = vi.spyOn(prerequisiteService, 'update').mockReturnValue(of(stored));
         editPrerequisiteComponentFixture.detectChanges();
         const form = editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent)).componentInstance;
@@ -170,17 +163,17 @@ describe('EditPrerequisiteComponent', () => {
 
         form.formSubmitted.emit({ ...loaded, title: 'New title' });
 
-        expect(updateSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'New title', masteryThreshold: 75 }), 1);
+        expect(updateSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'New title', masteryThreshold: 75 }), 42);
     });
 
     it('should stay on the page and keep the input after a failed update', () => {
         const router = TestBed.inject(Router);
         const prerequisiteService = TestBed.inject(PrerequisiteService);
         const stored = new Prerequisite();
-        stored.id = 1;
+        stored.id = 7;
         stored.title = 'Stored title';
         vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(stored));
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCompetencyCourseProgress').mockReturnValue(of(courseProgress));
         vi.spyOn(prerequisiteService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         const navigateSpy = vi.spyOn(router, 'navigate');
         editPrerequisiteComponentFixture.detectChanges();

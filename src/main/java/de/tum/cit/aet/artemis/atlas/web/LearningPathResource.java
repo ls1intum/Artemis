@@ -314,7 +314,7 @@ public class LearningPathResource {
         log.debug("REST request to get navigation for learning path with id: {} relative to learning object with id: {} and type: {} in competency with id: {}", learningPathId,
                 learningObjectId, learningObjectType, competencyId);
         var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        checkLearningPathOwnerElseThrow(learningPath);
+        checkLearningPathOwnerElseThrow(learningPath.learningPath());
 
         return ResponseEntity
                 .ok(learningPathNavigationService.getNavigationRelativeToLearningObject(learningPath, learningObjectId, learningObjectType, competencyId, repeatedTest));
@@ -336,7 +336,7 @@ public class LearningPathResource {
     public ResponseEntity<LearningPathNavigationDTO> getLearningPathNavigation(@PathVariable long learningPathId) {
         log.debug("REST request to get navigation for learning path with id: {}", learningPathId);
         var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        checkLearningPathOwnerElseThrow(learningPath);
+        checkLearningPathOwnerElseThrow(learningPath.learningPath());
         return ResponseEntity.ok(learningPathNavigationService.getNavigation(learningPath));
     }
 
@@ -451,9 +451,9 @@ public class LearningPathResource {
         log.debug("REST request to get competency order for learning path: {}", learningPathId);
         final var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
 
-        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.empty());
+        checkLearningPathAccessElseThrow(learningPath.learningPath().getCourse(), learningPath.learningPath(), Optional.empty());
 
-        var recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath);
+        var recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath.competencies());
         List<CompetencyNameDTO> competencyNames = recommendationState.recommendedOrderOfCompetencies().stream()
                 .map(competencyId -> recommendationState.competencyIdMap().get(competencyId)).map(CompetencyNameDTO::of).toList();
         return ResponseEntity.ok(competencyNames);
@@ -479,8 +479,8 @@ public class LearningPathResource {
         final var learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
         final var user = userRepository.getUserWithAuthorities();
 
-        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.of(user));
-        if (learningPath.getCompetencies().stream().noneMatch(competency -> competency.getId() == competencyId)) {
+        checkLearningPathAccessElseThrow(learningPath.learningPath().getCourse(), learningPath.learningPath(), Optional.of(user));
+        if (learningPath.competencies().stream().noneMatch(competency -> competency.getId() == competencyId)) {
             throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
         }
 

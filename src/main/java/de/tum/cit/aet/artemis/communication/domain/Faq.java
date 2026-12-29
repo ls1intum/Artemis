@@ -31,6 +31,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @Table(name = "faq")
 public class Faq extends AbstractAuditingEntity {
 
+    /** The length of the columns question_title and question_answer. Keep in sync with FAQ_TEXT_MAX_LENGTH in input.constants.ts. */
+    public static final int MAX_TEXT_LENGTH = 2000;
+
     @Column(name = "question_title")
     private String questionTitle;
 

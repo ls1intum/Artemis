@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -35,9 +34,6 @@ public class ExamSession extends AbstractAuditingEntity {
 
     @Column(name = "ip_address")
     private String ipAddress;
-
-    @Transient
-    private boolean isInitialSessionTransient;
 
     public StudentExam getStudentExam() {
         return studentExam;
@@ -94,20 +90,5 @@ public class ExamSession extends AbstractAuditingEntity {
     public void setIpAddressFromIpAddress(IPAddress ipAddress) {
         this.ipAddress = ipAddress != null ? ipAddress.toCanonicalString() : null;
 
-    }
-
-    public boolean isInitialSession() {
-        return isInitialSessionTransient;
-    }
-
-    public void setInitialSession(boolean isInitialSessionTransient) {
-        this.isInitialSessionTransient = isInitialSessionTransient;
-    }
-
-    public void hideDetails() {
-        setUserAgent(null);
-        setBrowserFingerprintHash(null);
-        setInstanceId(null);
-        setIpAddress(null);
     }
 }
