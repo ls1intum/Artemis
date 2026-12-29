@@ -3,6 +3,7 @@ package gradle
 import (
 	"cmp"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -75,45 +76,26 @@ var (
 	distribution = regexp.MustCompile(`(?m)^distributionUrl=https\\?://services\.gradle\.org/` +
 		`distributions/gradle-(9\.[89]\.[0-9]+)-bin\.zip\r?$`)
 
-	// customLogic finds build files that can depend on more than the files in the key, for
-	// example on the environment, on other projects or on a version that can change. An
-	// object of any class can hold such a value too.
-	//
-	// Gradle notices most build files that look at other files, for example with
-	// file(...).exists() or fileTree(...).files, and then reads them again. It does not
-	// notice the calls below. The preparation sees only its sample class, so a decision
-	// about the submission would be wrong.
-	customLogic = regexp.MustCompile(`\b(?:new|include|includeBuild|buildSrc|sourceControl|` +
-		`dependencyResolutionManagement|startParameter|credentials|` +
-		`commandLine|System|Runtime|ProcessBuilder|environmentVariable|gradleProperty|` +
-		`systemProperty|afterEvaluate|beforeEvaluate|doFirst|doLast|Exec|JavaExec|` +
-		`forkOptions|annotationProcessor|` +
-		`isChanging|changing|SNAPSHOT|latest|apply|` +
-		// other files
-		`isEmpty|empty|visit|contains|(?:getA|a)sFileTree|canRead|canWrite|canExecute|` +
-		`eachFileRecurse|eachDirRecurse|traverse|directorySize|toPath|fromFile|toURI)\b|` +
-		// the short forms of isFile() and isDirectory(), and the package java.nio.file
-		`\.(?:file|directory)\b\s*(?:[^\s(]|$)|[.:]\+['"]|:[\[(][0-9,]`)
-	// changingValue finds build files that can decide something else without a changed
-	// file. Gradle keeps such a decision in the configuration cache. A deadline in a build
-	// file would then stay open or closed for as long as the prepared state is valid. The
-	// names of packages do not count, because the template opens them for Ares. Some
-	// classes offer the same under a longer name, such as GregorianCalendar.
-	changingValue = regexp.MustCompile(`\b(?:` +
-		// time
-		`now|Date|\w*[cC]alendar|Clock|InstantSource|TimeCategory|Timestamp|` +
-		`currentTimeMillis|currentTimeSeconds|nanoTime|` +
-		`ManagementFactory|ProcessHandle|\w*[lL]astModified\w*|` +
-		// random values
-		`random|\w*Random\w*|UUID|shuffled?|` +
-		// network
-		`URL|toURL|openStream|openConnection|HttpClient|\w*Socket\w*|Inet\w*Address|` +
-		`NetworkInterface|from(?:Insecure)?Uri|ant|getAnt|createAntBuilder|` +
-		// other programs and scripts
-		`exec|execute|javaexec|evaluate)\b`)
-	// standardApply is the only file that a build file may apply. Its content is part of
-	// the key.
-	standardApply = regexp.MustCompile(`\bapply from: '` + regexp.QuoteMeta(reservedPackages) + `'\s*$`)
+	// plainText and dependency are the only lines that may differ from the known ones. The
+	// text has no $, so it is constant. The left side is a name of the build file or a
+	// property. Other calls are not possible, because evaluate 'file' would run a script.
+	plainText = regexp.MustCompile(`^(?:(?:name|url) |(?:def |rootProject\.)?\w+ = )` +
+		`(?:'[\w .:/-]*'|"[\w .:/-]*")$`)
+	dependency = regexp.MustCompile(`^(?:implementation|compileOnly|runtimeOnly|testImplementation|` +
+		`testCompileOnly|testRuntimeOnly|mockitoAgent) (?:'[\w.-]+:[\w.-]+:[0-9][\w.-]*'|` +
+		`"[\w.-]+:[\w.-]+:(?:[0-9][\w.-]*|\$\{\w+Version\})")$`)
+	// changingVersion finds versions that can mean another file tomorrow. The ones with a
+	// plus or a range do not match the patterns above.
+	changingVersion = regexp.MustCompile(`SNAPSHOT|latest\.`)
+
+	// reservedPackageChecks holds the known versions of reservedPackages by the SHA-256 of
+	// their statements. This file has real code, so the order of its lines matters.
+	reservedPackageChecks = []string{
+		"384244ffbdf550224c4d3303a02589b185171103b4a8ab6c735192aff49a39c7", // the template
+		// from existing exercises, see testdata
+		"9d0801424ac4c2c33ad8f6347fbcc8ca7f8d4de23342fdc5bfb92307f2ce9d5c",
+		"beaf8ff3b965e4d062e7848315af5612c1a22874e25e5e8afc7c138078a26312",
+	}
 
 	// buildFiles are the files of the test repository that Gradle reads before it runs a
 	// task.
@@ -217,18 +199,14 @@ func takeSnapshot(
 			return nil, fmt.Errorf("build.gradle does not contain %s", required)
 		}
 	}
-	check := contents[reservedPackages]
-	if !strings.Contains(check, "tasks.register('verifyAresReservedPackagesV2')") {
+	for _, name := range []string{"build.gradle", "settings.gradle"} {
+		if line := findUnknownLine(contents[name]); line != "" {
+			return nil, fmt.Errorf("unknown line in %s: %.100s", name, line)
+		}
+	}
+	check := sha256.Sum256([]byte(strings.Join(statements(contents[reservedPackages]), "\n")))
+	if !slices.Contains(reservedPackageChecks, hex.EncodeToString(check[:])) {
 		return nil, errors.New("unknown version of the reserved package check")
-	}
-	if containsAny(build, customLogic, changingValue) ||
-		containsAny(contents["settings.gradle"], customLogic, changingValue) {
-		return nil, errors.New("custom logic in a build file")
-	}
-	// The check itself needs an exception and an action of a task, which count as custom
-	// logic in the other files.
-	if containsAny(check, changingValue) {
-		return nil, errors.New("changing value in the reserved package check")
 	}
 	match := distribution.FindStringSubmatch(contents[wrapperProperties])
 	if match == nil || strings.Count(contents[wrapperProperties], "distributionUrl") != 1 {
@@ -242,22 +220,48 @@ func takeSnapshot(
 	return snapshot, nil
 }
 
-// containsAny searches a build file line by line. Lines that are only a comment do not
-// count.
-func containsAny(script string, patterns ...*regexp.Regexp) bool {
-	isLineBreak := func(char rune) bool { return char == '\n' || char == '\r' }
-	for _, line := range strings.FieldsFunc(script, isLineBreak) {
-		if strings.HasPrefix(strings.TrimSpace(line), "//") {
-			continue
-		}
-		line = standardApply.ReplaceAllString(line, "")
-		for _, pattern := range patterns {
-			if pattern.MatchString(line) {
-				return true
-			}
+// knownLinesFile lists the lines that a build file may contain besides the two patterns.
+//
+// Gradle keeps every decision of a build file in the prepared state, and it skips
+// everything else that the file did, such as copying a file. So a line may only declare
+// something. No line in the list reads the time, the environment, the network or a file
+// while Gradle configures the project, so no combination can decide anything by them. The
+// only condition compares the name of a dependency. No line opens a comment or a text that
+// the next line continues.
+//
+// A test fails when the template has a new line. Check this line for the rules above and
+// add it. Keep the old lines for the exercises that have them.
+//
+//go:embed known-lines.txt
+var knownLinesFile string
+
+var knownLines = statements(knownLinesFile)
+
+// statements returns the lines of a build file without comments, empty lines and
+// additional spaces. For Gradle a carriage return ends a comment too.
+func statements(script string) []string {
+	var lines []string
+	for _, line := range strings.FieldsFunc(script, func(char rune) bool { return char == '\n' || char == '\r' }) {
+		line = strings.Join(strings.Fields(line), " ")
+		if line != "" && !strings.HasPrefix(line, "//") {
+			lines = append(lines, line)
 		}
 	}
-	return false
+	return lines
+}
+
+// findUnknownLine returns the first line that the agent cannot judge, or an empty text.
+func findUnknownLine(script string) string {
+	for _, line := range statements(script) {
+		harmless := (plainText.MatchString(line) || dependency.MatchString(line)) && !changingVersion.MatchString(line)
+		if strings.HasPrefix(line, "url ") && !strings.Contains(line, "https://") {
+			harmless = false // a directory, maybe one of the submission
+		}
+		if !harmless && !slices.Contains(knownLines, line) {
+			return line
+		}
+	}
+	return ""
 }
 
 // checkLayout refuses a test repository with links or with files that can change the

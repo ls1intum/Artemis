@@ -164,148 +164,92 @@ func TestScriptsMatchCurrentTemplates(t *testing.T) {
 	}
 }
 
-// The build files with all optional sections at once stand for every variant of the
-// template, because the search looks at single lines.
-func TestCurrentBuildFilesAreAccepted(t *testing.T) {
+// If this test fails, the template has a new line, and the agent does not prepare new
+// exercises any more. See knownLinesFile for how to add it. All optional sections count,
+// except the one for sequential test runs, which the agent does not prepare.
+func TestLinesOfCurrentTemplateAreKnown(t *testing.T) {
 	t.Parallel()
-	template := resources + "java/test/gradle/projectTemplate"
+	sequential := regexp.MustCompile(`(?s)%sequential-start%.*?%sequential-stop%`)
 	for _, name := range []string{"build.gradle", "settings.gradle"} {
-		if containsAny(readFile(t, template, name), customLogic, changingValue) {
-			t.Errorf("the current %s of the template is refused", name)
+		content := sequential.ReplaceAllString(readFile(t, resources+"java/test/gradle/projectTemplate", name), "")
+		content = strings.NewReplacer("${studentWorkingDirectoryNoSlash}", "assignment/src",
+			"${mavenCentralMirrorUrl}", "https://example.org/maven").Replace(content)
+		if line := findUnknownLine(content); line != "" {
+			t.Errorf("unknown line in the current %s: %s", name, line)
 		}
 	}
+}
+
+// A line that opens a comment or a text over several lines would hide the next ones.
+func TestKnownLinesAreComplete(t *testing.T) {
+	t.Parallel()
+	for _, line := range knownLines {
+		if strings.Count(line, "'")%2 != 0 || strings.Count(line, `"`)%2 != 0 ||
+			regexp.MustCompile(`/\*|'''|"""|\$/|\\|//`).MatchString(line) {
+			t.Errorf("incomplete line %s", line)
+		}
+	}
+}
+
+// Instructors change dependencies, versions and names. Everything else that the agent does
+// not know leads to a normal build.
+func TestUnknownLines(t *testing.T) {
+	t.Parallel()
 	for _, line := range []string{
-		"implementation 'org.json:json:20260814'",
-		"testImplementation 'org.mockito:mockito-core:5.24.0'",
-		"    timestampedReports = false",
-		"'--add-opens', 'java.base/java.util=ALL-UNNAMED', 'java.base/java.net=ALL-UNNAMED',",
-		"        url = uri('https://example.org/releases')",
+		"", "   // new Date()", "plugins   {", "version = '2.0'", "def folder = \"assignment/src\"",
+		"rootProject.name = 'W01E01---Sorting-Tests'", "url = 'https://example.org/releases'", "name \"releases\"",
+		"implementation 'org.json:json:20260814'", "testImplementation \"org.easymock:easymock:5.7.0\"",
+		"testImplementation \"net.sourceforge.pmd:pmd-java:${pmdVersion}\"",
 	} {
-		if containsAny(line, customLogic, changingValue) {
+		if findUnknownLine(line) != "" {
 			t.Errorf("refused %q", line)
 		}
 	}
-}
-
-// Existing exercises have other copies of the reserved package check than the template. The
-// two in testdata come from real exercises, some of them without the final line break.
-func TestCopiesOfReservedPackageCheckAreAccepted(t *testing.T) {
-	t.Parallel()
-	contents := map[string]string{
-		"template": readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages)}
-	for _, name := range []string{"long", "short"} {
-		content := readFile(t, "testdata", "reserved-packages-"+name+".gradle")
-		contents[name] = content
-		contents[name+" without line break"] = strings.TrimSuffix(content, "\n")
-	}
-	keys := map[string]bool{}
-	for name, content := range contents {
-		if !strings.Contains(content, "new GradleException") {
-			t.Errorf("%s: the sample does not throw an exception", name)
-		}
-		tests := t.TempDir()
-		CopyTestTemplate(t, tests, false)
-		writeFile(t, tests, reservedPackages, content)
-		job, options := exampleJob(t, "standard")
-		plan, err := takeSnapshot(job, options, "image", tests)
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		keys[plan.key] = true
-	}
-	if len(keys) != len(contents) {
-		t.Errorf("%d contents have %d keys", len(contents), len(keys))
-	}
-}
-
-// A decision that depends on the time, on chance or on the network must never come from
-// the configuration cache.
-func TestChangingValuesAreRefused(t *testing.T) {
-	t.Parallel()
 	for kind, lines := range map[string][]string{
-		"time": {
-			"if (Date.parse('yyyy-MM-dd', '2026-12-31').before(today)) { exclude '**/Hidden*' }",
-			"def open = java.time.Instant.now().isBefore(deadline)",
-			"import static java.time.LocalDate.now as today",
-			"def hour = Calendar.instance.get(Calendar.HOUR)",
-			"def start = Clock.systemUTC().millis()",
-			"def changed = file('build.gradle').lastModified()",
-			"def changed = Files.getLastModifiedTime(path)",
-			"def start = ManagementFactory.runtimeMXBean.startTime",
-			"def start = ProcessHandle.current().info()",
-			`def deadline = java.time.Instant.parse("2030-01-01T00:00:00Z")
-test {
-    if (GregorianCalendar.getInstance().toInstant().isBefore(deadline)) {
-        exclude "**/Hidden*"
-    }
-}`,
-			"def start = java.text.DateFormat.getInstance().calendar.time",
-			"def today = use(groovy.time.TimeCategory) { 0.days.ago }",
-			"def today = java.time.InstantSource.system().instant()",
-		},
-		"random value": {
-			"def seed = Math.random()", "def seed = ThreadLocalRandom.current().nextInt()",
-			"def id = UUID.randomUUID()", "Collections.shuffle(tests)", "tests.shuffled().first()",
-		},
-		"new object": {"if (new Date() > deadline) { exclude '**/Hidden*' }", "def seed = new Foo()"},
-		"network": {"def text = 'https://example.org'.toURL().text",
-			"URL address = ['https://example.org']",
-			"InetAddress.localHost", "HttpClient.newHttpClient()",
-			"resources.text.fromUri('https://example.org')",
-			"ant.get(src: 'https://example.org')", "Socket socket = ['host', 80]",
-			"NetworkInterface.networkInterfaces", "Inet4Address.localHost",
-			"java.nio.channels.SocketChannel.open(address)",
-			"javax.net.SocketFactory.default.createSocket('host', 80)",
-			"project.getAnt().get(src: 'https://example.org')",
-			"createAntBuilder().get(src: 'https://example.org')",
-		},
-		"own program": {"'date'.execute().text", "providers.exec { args 'date' }", "evaluate(file('other.txt'))"},
+		"time":          {"if (new Date() > deadline) {", "def today = java.time.LocalDate.now()", "version = \"${System.nanoTime()}\""},
+		"random value":  {"def seed = Math.random()"},
+		"environment":   {"def home = providers.environmentVariable('HOME').get()", "def home = \"$home\""},
+		"file":          {"def found = fileTree('assignment/src').isEmpty()", "url = 'assignment/libs'"},
+		"effect":        {"copy { from 'a'; into 'b' }", "delete 'test/Hidden.java'", "delete 'a:b:1.0'", "mkdir 'build'", "file('a').text = 'b'"},
+		"other program": {"'date'.execute()", "evaluate 'other.txt'", "apply from: 'other.gradle'", "commandLine 'date'"},
+		"changing version": {"implementation 'a:b:1.+'", "implementation 'a:b:latest.release'", "implementation 'a:b:1-SNAPSHOT'",
+			"implementation 'a:b:[1.0,2.0)'", "implementation \"a:b:${version}\"", "pmdVersion = 'latest.release'", "pmdVersion = '7.+'"},
+		"plugin":        {"id 'example' version '1.0'"},
+		"hidden line":   {"/*", "def text = '''", "version = '1'; delete 'a'", "version = '1' // comment", "// comment\rdelete 'a'", "version = \\"},
+		"end of a text": {"version = 'a' + b + 'c'", "version = 'a\\'"},
 	} {
 		for _, line := range lines {
-			if !containsAny("plugins { id 'java' }\n"+line+"\n", customLogic, changingValue) {
-				t.Errorf("accepted %s: %s", kind, line)
+			if findUnknownLine("plugins {\n"+line+"\n}\n") == "" {
+				t.Errorf("accepted %s: %q", kind, line)
 			}
 		}
 	}
 }
 
-// Gradle 9.8 and 9.9 keep a decision that uses one of these calls, even if the submission
-// has other files than the preparation.
-func TestUnnoticedLooksAtFilesAreRefused(t *testing.T) {
+// Existing exercises have other copies of the reserved package check than the template. The
+// two in testdata come from real exercises. Comments and spaces do not matter, but the
+// order and every other character do.
+func TestReservedPackageCheck(t *testing.T) {
 	t.Parallel()
-	for _, look := range []string{
-		"sourceSets.main.java.isEmpty()",
-		"sourceSets.main.java.empty",
-		"sourceSets.main.java.visit { number++ }",
-		"sourceSets.main.java.contains(sort)",
-		"layout.projectDirectory.dir('assignment/src').asFileTree.files.size()",
-		"files('assignment/src').getAsFileTree().files.size()",
-		"file('assignment/src/Sort.java').canRead()",
-		"file('assignment/src/Sort.java').canWrite()",
-		"file('assignment/src').canExecute()",
-		"file('assignment/src/Sort.java').file",
-		"file('assignment/src/sort').directory ? 1 : 2",
-		"file('assignment/src').eachFileRecurse { number++ }",
-		"file('assignment/src').eachDirRecurse { number++ }",
-		"file('assignment/src').traverse { number++ }",
-		"file('assignment/src').directorySize()",
-		"java.nio.file.Files.walk(directory).count()",
-		"file('assignment/src').toPath().toRealPath()",
-		"resources.text.fromFile('assignment/src/Sort.java').asString()",
-		"file('assignment/src/sort').toURI()",
+	for name, content := range map[string]string{
+		"template": readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages),
+		"long":     readFile(t, "testdata", "reserved-packages-long.gradle"),
+		"short":    readFile(t, "testdata", "reserved-packages-short.gradle"),
 	} {
-		if !containsAny("plugins { id 'java' }\ndef found = "+look+"\n", customLogic) {
-			t.Errorf("accepted %s", look)
-		}
-	}
-	for _, noticed := range []string{
-		"file('assignment/src/Sort.java').exists()", "file('assignment/src/Sort.java').isFile()",
-		"fileTree('assignment/src').files.size()", "sourceSets.main.java.files.size()",
-		"layout.projectDirectory.file('assignment/src/Sort.java')",
-	} {
-		if containsAny("def found = "+noticed+"\n", customLogic, changingValue) {
-			t.Errorf("refused %s", noticed)
+		lines := strings.SplitAfter(content, "\n")
+		slices.Reverse(lines)
+		for changed, want := range map[string]bool{
+			content: true, strings.TrimSuffix(content, "\n"): true, "// comment\n" + content + "\n\n": true,
+			strings.Join(lines, ""): false, content + "\ndelete 'test'\n": false,
+			strings.Replace(content, "java/**", "java2/**", 1): false,
+		} {
+			tests := t.TempDir()
+			CopyTestTemplate(t, tests, false)
+			writeFile(t, tests, reservedPackages, changed)
+			job, options := exampleJob(t, "standard")
+			if _, err := takeSnapshot(job, options, "image", tests); (err == nil) != want {
+				t.Errorf("%s: %v for\n%s", name, err, changed)
+			}
 		}
 	}
 }
@@ -461,23 +405,11 @@ func TestUnsupportedTestRepositories(t *testing.T) {
 		"gradle/libs.versions.toml", "gradle/init.gradle", "gradle/wrapper/custom", "assignment"} {
 		add(name, "")
 	}
-	for _, line := range []string{"includeBuild('extra')", "apply from: 'config.gradle'",
-		"apply from: 'gradle/AresReservedPackages.gradle'; apply plugin: 'x'", "implementation 'a:b:1.+'",
-		"implementation 'a:b:1-SNAPSHOT'", "def opt = System.getenv('OPTION')",
-		"def home = providers.environmentVariable('HOME')", "test.doFirst { println 1 }",
-		"implementation 'a:b:[1.0,2.0)'", "// comment\rincludeBuild('extra')"} {
-		add("settings.gradle", line)
-	}
-	add("build.gradle", "plugins { id 'java' }")
-	add("settings.gradle", "if (new Date() > deadline) { include 'x' }")
+	add("settings.gradle", "includeBuild('extra')")
+	add("build.gradle", "plugins {\n}")
+	build := readFile(t, resources+"java/test/gradle/projectTemplate", "build.gradle")
+	add("build.gradle", build+"\ndelete 'test'\n")
 	add("settings.gradle", strings.Repeat("\n", maxInputBytes+1))
-	check := readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages)
-	add(reservedPackages, "// verifyAresReservedPackagesV2")
-	for _, line := range []string{"if (Date.parse('yyyy', '2027').time > 0) { }",
-		"def start = System.currentTimeMillis()", "def start = System.nanoTime()", "def seed = Math.random()",
-		"def text = 'https://example.org'.toURL().text"} {
-		add(reservedPackages, check+line+"\n")
-	}
 	properties := readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties)
 	add(wrapperProperties, strings.Replace(properties, "gradle-9.", "gradle-8.", 1))
 	add(wrapperProperties, properties+"\ndistributionUrl=https\\://example.org/gradle-9.9.4-bin.zip\n")
