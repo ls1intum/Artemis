@@ -21,7 +21,6 @@ const BASE: PolicyDocument = {
 };
 
 type Handlers = {
-    onTabChange(value: string): void;
     openAdd(): void;
     openEdit(row: SourcedRow): void;
     openDelete(row: SourcedRow): void;
@@ -70,7 +69,7 @@ describe('SandboxResourceAccessComponent', () => {
             ['c.txt', RowSource.COMMITTED],
             ['b.txt', RowSource.REMOVED],
         ]);
-        expect(comp.tabCounts().files).toEqual({ rows: 2, changed: true });
+        expect(comp.kindCounts().files).toEqual({ rows: 2, changed: true });
         expect(rows()).toHaveLength(3);
         expect(fixture.nativeElement.querySelector('[data-testid="sandbox-resource-undo"]')).not.toBeNull();
     });
@@ -111,11 +110,13 @@ describe('SandboxResourceAccessComponent', () => {
     });
 
     it('switches categories and shows the empty state of a category without rows', () => {
-        handlers.onTabChange('packages');
-        handlers.onTabChange('unknown');
+        const button = fixture.nativeElement.querySelector('[data-testid="sandbox-resource-kind-packages"]') as HTMLButtonElement;
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        button.click();
         fixture.detectChanges();
 
-        expect(comp.activeTab()).toBe('packages');
+        expect(comp.activeKind()).toBe('packages');
+        expect(button.getAttribute('aria-pressed')).toBe('true');
         expect(rows()).toHaveLength(0);
         expect(fixture.nativeElement.querySelector('[data-testid="sandbox-resource-empty"]')).not.toBeNull();
     });
@@ -128,8 +129,8 @@ describe('SandboxResourceAccessComponent', () => {
         fixture.componentRef.setInput('document', document);
         const details: Record<string, string[]> = {};
 
-        for (const kind of ['network', 'commands', 'threads', 'packages']) {
-            handlers.onTabChange(kind);
+        for (const kind of ['network', 'commands', 'threads', 'packages'] as const) {
+            comp.activeKind.set(kind);
             fixture.detectChanges();
             expect(rows()).toHaveLength(1);
             handlers.openDelete(comp.activeRows()[0]);
@@ -148,7 +149,7 @@ describe('SandboxResourceAccessComponent', () => {
         const row = 'artemisApp.sandbox.editor.row.files';
 
         expect(comp.deleteHeader().params).toEqual({ noun: `${row}.noun` });
-        expect(comp.deleteQuestion().params).toEqual({ noun: `${row}.nounInSentence`, tab: 'artemisApp.sandbox.editor.resources.tab.files' });
+        expect(comp.deleteQuestion().params).toEqual({ noun: `${row}.nounInSentence` });
     });
 
     it('shows the columns and the granted actions of each row and knows which rows exist', () => {
@@ -164,11 +165,11 @@ describe('SandboxResourceAccessComponent', () => {
         // A deleted row can be added again, so it is no existing row.
         expect([...comp.existingKeys()]).toEqual(['a.txt']);
 
-        handlers.onTabChange('commands');
+        comp.activeKind.set('commands');
         expect(comp.activeRowViews()[0].cells).toEqual(['bash', 'run.sh "two words"']);
         expect([...comp.existingKeys()]).toEqual(['bash run.sh "two words"']);
 
-        handlers.onTabChange('threads');
+        comp.activeKind.set('threads');
         expect(comp.activeRowViews()[0].tags).toEqual([
             { labelKey: 'artemisApp.sandbox.editor.resources.granted.create', tooltipKey: 'artemisApp.sandbox.editor.resources.grantedHelp.threads.one', params: { count: 1 } },
         ]);
