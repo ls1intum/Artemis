@@ -95,8 +95,8 @@ function focusInTheMiddle(field: HTMLElement, focus: (field: HTMLElement) => voi
     scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: getScrollBehavior() });
 }
 
-/** Near the end of the page a section is read up to this many times faster than it scrolls, see {@link getReadingPosition}. */
-const MAX_READING_SPEED = 3;
+/** How many times faster than the page scrolls it is read near its end, see {@link getReadingPosition}. A page that scrolls only a little needs more. */
+const READING_SPEED_NEAR_END = 3;
 
 /**
  * Finds out how far a form is read: a section starts when it reaches the top of the scroll area and is read when the next one gets there.
@@ -115,7 +115,7 @@ export function getReadingPosition(
     if (end < 1 || !sectionTops.length) {
         return 0;
     }
-    const speed = Math.max(MAX_READING_SPEED, scrollHeight / end);
+    const speed = Math.max(READING_SPEED_NEAR_END, scrollHeight / end);
     // What is above the first section belongs to it.
     const stops = [0, ...sectionTops.slice(1), scrollHeight].map((top) => Math.min(top, end - (scrollHeight - top) / speed));
     // The browser can stop a fraction of a pixel short of the start of a section.

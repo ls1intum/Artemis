@@ -171,7 +171,7 @@ describe('FormSectionNavigationComponent', () => {
         scrollContentToEnd(); // dispatches "scroll" with atEnd geometry
         expect(queryAll('form-section-link')[2].getAttribute('aria-current')).toBe('true');
         content.dispatchEvent(new Event('scrollend'));
-        content.dispatchEvent(new Event('wheel'));
+        content.dispatchEvent(new Event('wheel', { bubbles: true }));
         scrollContentToEnd();
         expect(queryAll('form-section-link')[3].getAttribute('aria-current')).toBe('true');
     });
@@ -179,7 +179,7 @@ describe('FormSectionNavigationComponent', () => {
     it('ignores input until the page has finished scrolling to the clicked section', () => {
         queryAll('form-section-link')[2].click();
         scrollContentTo(100);
-        content.dispatchEvent(new Event('wheel'));
+        content.dispatchEvent(new Event('wheel', { bubbles: true }));
         scrollContentToEnd();
         expect(current()).toEqual([2]);
     });
@@ -190,7 +190,7 @@ describe('FormSectionNavigationComponent', () => {
         queryAll('form-section-link')[2].click();
         expect(current()).toEqual([2]);
         // No "scroll" and no "scrollend", because the page cannot scroll further.
-        content.dispatchEvent(new Event('wheel'));
+        content.dispatchEvent(new Event('wheel', { bubbles: true }));
         scrollContentTo(0);
         expect(current()).toEqual([0]);
     });
@@ -199,10 +199,17 @@ describe('FormSectionNavigationComponent', () => {
         queryAll('form-section-link')[2].click();
         scrollContentToEnd();
         content.dispatchEvent(new Event('scrollend'));
-        content.dispatchEvent(new Event(input));
+        content.dispatchEvent(new Event(input, { bubbles: true }));
         fixture.componentInstance.sections.update((sections) => sections.map(({ title, valid }) => ({ title, valid: title === 'c' ? !valid : valid })));
         expect(current()).toEqual([2]);
         expect(queryAll('form-section-link')[2].textContent).toContain('artemisApp.exercise.form.navigation.needsAttention');
+        scrollContentToEnd();
+        expect(current()).toEqual([3]);
+    });
+
+    it('leaves the clicked section when something outside of the form scrolls the page, such as the footer', () => {
+        queryAll('form-section-link')[0].click();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
         scrollContentToEnd();
         expect(current()).toEqual([3]);
     });
@@ -223,11 +230,11 @@ describe('FormSectionNavigationComponent', () => {
     });
 
     it('stops listening when it is destroyed', () => {
-        const added = vi.spyOn(content, 'addEventListener');
-        const removed = vi.spyOn(content, 'removeEventListener');
+        const removed = [content, document].map((target) => vi.spyOn(target, 'removeEventListener'));
         fixture.destroy();
+        const types = removed.map((spy) => spy.mock.calls.map(([type]) => type as string));
+        expect(types[0].sort()).toEqual(['scroll', 'scrollend']);
+        expect(types[1]).toEqual(expect.arrayContaining(['keydown', 'pointerdown', 'touchmove', 'wheel']));
         expect(observed).toEqual([]);
-        expect(added).not.toHaveBeenCalled();
-        expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(['keydown', 'pointerdown', 'scroll', 'scrollend', 'touchmove', 'wheel']);
     });
 });

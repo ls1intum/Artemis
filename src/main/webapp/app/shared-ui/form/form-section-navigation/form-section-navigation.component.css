@@ -92,9 +92,10 @@
     min-width: 0;
 }
 
+/* The icon is a little left of the middle, so that the sign at its corner has room in the narrowest bar as well. */
 .icons-only .form-section-link {
     justify-content: center;
-    padding-inline: 0;
+    padding-inline: 0 8px;
 }
 
 .icons-only .form-section-link-progress {
@@ -111,7 +112,7 @@
 .icons-only .form-section-link-status {
     position: absolute;
     top: 4px;
-    left: calc(50% + 8px);
+    left: calc(50% + 4px);
 }
 
 .icons-only .form-section-link-status .form-section-link-invalid {

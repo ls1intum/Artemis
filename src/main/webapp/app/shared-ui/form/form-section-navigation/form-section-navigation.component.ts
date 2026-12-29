@@ -91,8 +91,8 @@ export class FormSectionNavigationComponent {
         fromEvent(content, 'scrollend', passive)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => (this.scrolling = false));
-        // A pointer can drag the scrollbar, which causes no other input event.
-        merge(...['wheel', 'touchmove', 'keydown', 'pointerdown'].map((type) => fromEvent(content, type, passive)))
+        // A pointer can drag the scrollbar, which causes no other input event. The footer, which is not part of the content, scrolls to a field.
+        merge(...['wheel', 'touchmove', 'keydown', 'pointerdown'].map((type) => fromEvent(document, type, passive)))
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => this.release());
     }
