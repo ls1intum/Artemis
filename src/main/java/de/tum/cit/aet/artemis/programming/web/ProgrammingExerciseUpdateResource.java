@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
@@ -104,13 +105,17 @@ public class ProgrammingExerciseUpdateResource {
 
     private final SubmissionPolicyRepository submissionPolicyRepository;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public ProgrammingExerciseUpdateResource(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             CourseService courseService, ExerciseService exerciseService, ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService,
             ProgrammingExerciseRepositoryService programmingExerciseRepositoryService, AuxiliaryRepositoryService auxiliaryRepositoryService, Optional<SlideApi> slideApi,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, ExerciseVersionService exerciseVersionService, ParticipationRepository participationRepository,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard, ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard,
-            ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository) {
+            ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository,
+            ExerciseConfigurationService exerciseConfigurationService) {
+        this.exerciseConfigurationService = exerciseConfigurationService;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseUpdateMappingService = programmingExerciseUpdateMappingService;
         this.programmingExerciseDraftGuard = programmingExerciseDraftGuard;
@@ -239,8 +244,8 @@ public class ProgrammingExerciseUpdateResource {
 
             // Only save after checking for errors
             ProgrammingExercise savedProgrammingExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(updatedProgrammingExercise, buildConfig,
-                    notificationText, originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset,
-                    originalProblemStatement);
+                    updateDTO.settings(), notificationText, originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate,
+                    originalBuildAndTestOffset, originalProblemStatement);
 
             exerciseService.logUpdate(updatedProgrammingExercise, updatedProgrammingExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
@@ -252,10 +257,10 @@ public class ProgrammingExerciseUpdateResource {
             else {
                 exerciseVersionService.createExerciseVersion(savedProgrammingExercise, user);
             }
-            // An exercise does not carry its policy by itself, so the response would show none. It is not part of this update, which leaves it as it is,
-            // and the response carries the stored one.
-            savedProgrammingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId()));
-            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig));
+            // The submission policy is not part of this update, which leaves it as it is, and the response carries the stored one, like the stored settings.
+            var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId());
+            return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig, submissionPolicy,
+                    exerciseConfigurationService.loadConfigurations(savedProgrammingExercise)));
         }
     }
 

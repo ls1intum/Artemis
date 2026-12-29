@@ -32,8 +32,8 @@ import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.exception.LlmResponseException;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
@@ -619,7 +619,7 @@ public abstract class HyperionCodeGenerationService {
                 log.warn("Skipping token usage persistence for Hyperion code generation due to missing courseId (exerciseId={}, prompt={})", exerciseId, prompt);
                 return;
             }
-            LLMRequest llmRequest = llmTokenUsageService.buildLLMRequest(chatResponse, buildPipelineId(prompt));
+            LLMRequestDTO llmRequest = llmTokenUsageService.buildLLMRequest(chatResponse, buildPipelineId(prompt));
             if (llmRequest == null || llmRequest.numInputTokens() < 0 || llmRequest.numOutputTokens() < 0) {
                 return;
             }

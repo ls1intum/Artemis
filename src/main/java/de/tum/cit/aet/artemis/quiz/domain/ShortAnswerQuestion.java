@@ -10,8 +10,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategyShortAnswerAllOrNothing;
@@ -28,7 +26,6 @@ import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategyShortAnswerProp
  */
 @Entity
 @DiscriminatorValue(value = "SA")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ShortAnswerQuestion extends QuizQuestion {
 
     @Column(name = "similarity_value")
@@ -269,7 +266,6 @@ public class ShortAnswerQuestion extends QuizQuestion {
         this.similarityValue = similarityValue;
     }
 
-    @JsonInclude
     public Boolean getMatchLetterCase() {
         return this.matchLetterCase;
     }

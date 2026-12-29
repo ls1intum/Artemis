@@ -16,7 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
@@ -45,7 +45,7 @@ class QuizExerciseImportServiceDragAndDropFilesTest {
         FilePathConverter.setFileUploadPath(uploadRoot);
         Files.createDirectories(FilePathConverter.getDragAndDropBackgroundFilePath());
         Files.createDirectories(FilePathConverter.getDragItemFilePath());
-        importService = new QuizExerciseImportService(mock(QuizExerciseService.class), mock(ExampleSubmissionRepository.class), mock(SubmissionRepository.class),
+        importService = new QuizExerciseImportService(mock(QuizExerciseService.class), mock(ExampleParticipationRepository.class), mock(SubmissionRepository.class),
                 mock(ResultRepository.class), mock(ChannelService.class), mock(FeedbackService.class), Optional.empty(), mock(ExerciseConfigurationService.class));
     }
 

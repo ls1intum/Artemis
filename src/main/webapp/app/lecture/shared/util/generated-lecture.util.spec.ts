@@ -117,7 +117,9 @@ describe('generated lecture conversion', () => {
     });
 
     it('rejects a unit type the client does not know', () => {
-        expect(() => toLectureUnit({ type: 'video', id: 99 } as GeneratedTextUnit)).toThrow("Unknown lecture unit type 'video'");
+        const unknownUnit: unknown = { type: 'video', id: 99 };
+
+        expect(() => toLectureUnit(unknownUnit as GeneratedTextUnit)).toThrow("Unknown lecture unit type 'video'");
     });
 
     it('sends a lecture with ISO dates and the course as its id', () => {

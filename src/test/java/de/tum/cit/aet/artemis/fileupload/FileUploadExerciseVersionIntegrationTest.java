@@ -18,6 +18,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -64,10 +65,10 @@ class FileUploadExerciseVersionIntegrationTest extends AbstractFileUploadIntegra
         FileUploadExercise newExercise = FileUploadExerciseFactory.generateFileUploadExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7),
                 ZonedDateTime.now().plusDays(14), filePattern, course);
         newExercise.setTitle("New FileUpload Exercise");
-        newExercise.setChannelName("exercise-" + UUID.randomUUID().toString().substring(0, 8));
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("exercise-" + UUID.randomUUID().toString().substring(0, 8));
 
         // Act: Create the exercise
-        FileUploadExerciseDTO createdExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(newExercise), FileUploadExerciseDTO.class,
+        FileUploadExerciseDTO createdExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(newExercise, settings), FileUploadExerciseDTO.class,
                 HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
@@ -126,11 +127,11 @@ class FileUploadExerciseVersionIntegrationTest extends AbstractFileUploadIntegra
         FileUploadExercise exerciseToImport = FileUploadExerciseFactory.generateFileUploadExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7),
                 ZonedDateTime.now().plusDays(14), filePattern, targetCourse);
         exerciseToImport.setTitle("Imported FileUpload Exercise");
-        exerciseToImport.setChannelName("imported-" + UUID.randomUUID().toString().substring(0, 8));
+        var settings = ExerciseSettingsDTO.NONE.withChannelName("imported-" + UUID.randomUUID().toString().substring(0, 8));
 
         // Act: Import the exercise
         FileUploadExerciseDTO importedExercise = request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId(),
-                inputDTO(exerciseToImport), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+                inputDTO(exerciseToImport, settings), FileUploadExerciseDTO.class, HttpStatus.CREATED);
 
         // Assert: Verify operation succeeded
         assertThat(importedExercise).isNotNull();

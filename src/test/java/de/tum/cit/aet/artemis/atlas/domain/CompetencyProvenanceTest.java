@@ -9,7 +9,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
-import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 class CompetencyProvenanceTest {
 
@@ -31,16 +30,5 @@ class CompetencyProvenanceTest {
         assertThat(new Competency(competencyWithProvenance(false)).isGeneratedByAi()).isFalse();
         assertThat(new Prerequisite(competencyWithProvenance(true)).isGeneratedByAi()).isTrue();
         assertThat(new Prerequisite(competencyWithProvenance(false)).isGeneratedByAi()).isFalse();
-    }
-
-    @Test
-    void entityPayloadsCannotSpoofProvenance() throws Exception {
-        var objectMapper = JsonObjectMapper.get();
-
-        Competency competency = objectMapper.readValue("{\"type\":\"competency\",\"generatedByAi\":true}", Competency.class);
-        CompetencyExerciseLink link = objectMapper.readValue("{\"generatedByAi\":true}", CompetencyExerciseLink.class);
-
-        assertThat(competency.isGeneratedByAi()).isFalse();
-        assertThat(link.isGeneratedByAi()).isFalse();
     }
 }

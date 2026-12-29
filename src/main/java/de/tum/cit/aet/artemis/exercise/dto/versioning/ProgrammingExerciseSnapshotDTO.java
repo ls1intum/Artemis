@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -54,18 +56,21 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
     /**
      * Creates a snapshot of the given programming exercise.
      *
-     * @param exercise     {@link ProgrammingExercise}
-     * @param commitHashes the pre-resolved git commit hashes of the exercise's repositories
+     * @param exercise         {@link ProgrammingExercise}
+     * @param buildConfig      the build configuration of the exercise
+     * @param submissionPolicy the submission policy of the exercise, or {@code null} if it has none
+     * @param commitHashes     the pre-resolved git commit hashes of the exercise's repositories
      * @return {@link ProgrammingExerciseSnapshotDTO}
      */
-    public static ProgrammingExerciseSnapshotDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, CommitHashesDTO commitHashes) {
-        var templateParticipation = exercise.getTemplateParticipation() != null
-                ? new ParticipationSnapshotDTO(exercise.getTemplateParticipation().getId(), exercise.getTemplateRepositoryUri(), exercise.getTemplateBuildPlanId(),
-                        commitHashes.templateCommitHash())
+    public static ProgrammingExerciseSnapshotDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy,
+            CommitHashesDTO commitHashes) {
+        var template = exercise.getTemplateParticipation();
+        var templateParticipation = template != null
+                ? new ParticipationSnapshotDTO(template.getId(), exercise.getTemplateRepositoryUri(), exercise.getTemplateBuildPlanId(), commitHashes.templateCommitHash())
                 : null;
-        var solutionParticipation = exercise.getSolutionParticipation() != null
-                ? new ParticipationSnapshotDTO(exercise.getSolutionParticipation().getId(), exercise.getSolutionRepositoryUri(), exercise.getSolutionBuildPlanId(),
-                        commitHashes.solutionCommitHash())
+        var solution = exercise.getSolutionParticipation();
+        var solutionParticipation = solution != null
+                ? new ParticipationSnapshotDTO(solution.getId(), exercise.getSolutionRepositoryUri(), exercise.getSolutionBuildPlanId(), commitHashes.solutionCommitHash())
                 : null;
         var testCommitHash = commitHashes.testsCommitHash();
 
@@ -89,8 +94,8 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
         return new ProgrammingExerciseSnapshotDTO(exercise.getTestRepositoryUri(), auxiliaryRepositoriesDTO, exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
                 exercise.isAllowOnlineIde(), exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getProgrammingLanguage(),
                 exercise.getPackageName(), exercise.getShowTestNamesToStudents(), toUtc(exercise.getBuildAndTestStudentSubmissionsAfterDueDate()), exercise.getProjectKey(),
-                templateParticipation, solutionParticipation, testCases, tasks, analysisCategories, SubmissionPolicySnapshotDTO.of(exercise.getSubmissionPolicy()),
-                exercise.getProjectType(), exercise.isReleaseTestsWithExampleSolution(), ProgrammingExerciseBuildConfigSnapshotDTO.of(buildConfig), testCommitHash);
+                templateParticipation, solutionParticipation, testCases, tasks, analysisCategories, SubmissionPolicySnapshotDTO.of(submissionPolicy), exercise.getProjectType(),
+                exercise.isReleaseTestsWithExampleSolution(), ProgrammingExerciseBuildConfigSnapshotDTO.of(buildConfig), testCommitHash);
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -138,6 +143,10 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
         }
     }
 
+    /**
+     * The build configuration. Only versions that were stored by an old version still contain a {@code buildScript}; it was replaced by the build phases of the build plan
+     * configuration.
+     */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProgrammingExerciseBuildConfigSnapshotDTO(Boolean sequentialTestRuns, String branch, String buildPlanConfiguration, String buildScript,
@@ -150,7 +159,7 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
                 return null;
             }
             return new ProgrammingExerciseBuildConfigSnapshotDTO(buildConfig.hasSequentialTestRuns() ? buildConfig.hasSequentialTestRuns() : null, buildConfig.getBranch(),
-                    buildConfig.getBuildPlanConfiguration(), buildConfig.getBuildScript(), buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
+                    buildConfig.getBuildPlanConfiguration(), null, buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
                     buildConfig.getAssignmentCheckoutPath(), buildConfig.getSolutionCheckoutPath(), buildConfig.getTimeoutSeconds(), buildConfig.getDockerFlags(),
                     buildConfig.getTheiaImage(), buildConfig.getOnlineIdeExperienceLevel(), buildConfig.isAllowBranching(), buildConfig.getBranchRegex(),
                     BuildConfigAdvancedSettingsDTO.of(buildConfig.getBuildTimeWindow()));

@@ -274,7 +274,7 @@ public class ModelingDemoService {
         ModelingExercise createdExercise = modelingExerciseRepository.save(modelingExercise);
         // The configurations hold the key to their exercise, so their permanent rows are created right after it is stored, like the production creation path does. Without
         // requested settings they get the defaults, which are also the ones the exercise editor of the client sends.
-        exerciseConfigurationService.initialize(createdExercise, modelingExercise.getTeamAssignmentConfig(), modelingExercise.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initialize(createdExercise);
         channelService.createExerciseChannel(createdExercise, Optional.empty());
         // Sends the release notification right away for a released exercise, and schedules the one about assessed submissions.
         groupNotificationScheduleService.checkNotificationsForNewExerciseAsync(createdExercise);

@@ -150,10 +150,10 @@ export class TextAssessmentService {
      * @param submissionId id of the submission for which the example result should be retrieved of type {number}
      * @returns the result, or undefined while the example has no assessment: the server then answers with an empty body
      */
-    public getExampleResult(exerciseId: number, submissionId: number, purpose: 'training' | 'instructor' = 'training'): Observable<Result | undefined> {
+    public getExampleResult(exerciseId: number, submissionId: number, purpose: 'training' | 'editor' = 'training'): Observable<Result | undefined> {
         const request =
-            purpose === 'instructor'
-                ? this.textAssessmentApi.getExampleResultForInstructor(exerciseId, submissionId)
+            purpose === 'editor'
+                ? this.textAssessmentApi.getExampleResultForEditor(exerciseId, submissionId)
                 : this.textAssessmentApi.getExampleResultForTutor(exerciseId, submissionId);
         return request.pipe(map((response?: TextExampleResult | null) => (response ? toResult(response) : undefined)));
     }

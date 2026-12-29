@@ -21,6 +21,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -30,22 +31,11 @@ import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
  * A Submission.
@@ -56,18 +46,6 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "S")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "submissionExerciseType", visible = true)
-// Annotation necessary to distinguish between concrete implementations of Submission when deserializing from JSON
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = ProgrammingSubmission.class, name = "programming"),
-    @JsonSubTypes.Type(value = ModelingSubmission.class, name = "modeling"),
-    @JsonSubTypes.Type(value = QuizSubmission.class, name = "quiz"),
-    @JsonSubTypes.Type(value = TextSubmission.class, name = "text"),
-    @JsonSubTypes.Type(value = FileUploadSubmission.class, name = "file-upload")
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class Submission extends DomainObject implements Comparable<Submission> {
 
     @Column(name = "submitted")
@@ -81,10 +59,10 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     private Boolean exampleSubmission;
 
     @ManyToOne
+    @JoinColumn(nullable = false)
     @Parent
     private Participation participation;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "submission", cascade = CascadeType.REMOVE)
     private Set<SubmissionVersion> versions = new HashSet<>();
 
@@ -101,12 +79,11 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * write in this area had to load and re-save the whole submission so that Hibernate could renumber the order
      * column. The correction round now lives on {@link Result#getCorrectionRound()}, so nothing needs the position.
      * <p>
-     * Ordered by id all the same. Nothing on the server depends on it, but the collection is serialized to the client,
+     * Ordered by id all the same. Nothing on the server depends on it, but the client receives the results,
      * and a hash set would hand it the results in an order that can change between two requests for the same data.
      */
     @OneToMany(mappedBy = "submission", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
-    @JsonIgnoreProperties({ "submission", "participation" })
     private Set<Result> results = new LinkedHashSet<>();
 
     @Column(name = "submission_date")
@@ -117,11 +94,10 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Calculates the duration of a submission in minutes and adds it into the json response
+     * Calculates the duration of a submission in minutes.
      *
      * @return duration in minutes or null if it can not be determined
      */
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public Long getDurationInMinutes() {
         if (this.participation == null || this.participation.getInitializationDate() == null || this.submissionDate == null) {
             return null;
@@ -139,7 +115,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return a {@link Result} or null
      */
     @Nullable
-    @JsonIgnore
     public Result getLatestResult() {
         Result latestResult = results.stream().filter(Objects::nonNull).max(BY_ID).orElse(null);
 
@@ -157,7 +132,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return the latest result of a finished build or assessment, or {@code null} if none exists
      */
     @Nullable
-    @JsonIgnore
     public Result getLatestFinishedResult() {
         Result latestResult = results.stream().filter(Objects::nonNull).filter(result -> !result.isBuildInProgress()).max(BY_ID).orElse(null);
         if (latestResult != null) {
@@ -175,7 +149,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return the latest grade-relevant result, or {@code null} if none exists
      */
     @Nullable
-    @JsonIgnore
     public Result getLatestGradingResult() {
         Result latestResult = results.stream().filter(Objects::nonNull).filter(this::isGradeRelevantResult).max(BY_ID).orElse(null);
         if (latestResult != null) {
@@ -193,7 +166,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return the latest completed {@link Result} or {@code null} if none exists
      */
     @Nullable
-    @JsonIgnore
     public Result getLatestCompletedResult() {
         Result latestResult = results.stream().filter(result -> result != null && result.getCompletionDate() != null).filter(this::isGradeRelevantResult)
                 .max(Comparator.comparing(Result::getCompletionDate).thenComparing(BY_ID)).orElse(null);
@@ -220,7 +192,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return the result based on the given correction round
      */
     @Nullable
-    @JsonIgnore
     public Result getResultForCorrectionRound(int correctionRound) {
         if (correctionRound < 0) {
             return null;
@@ -238,7 +209,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @param correctionRound for which it is checked if the tutor has a result
      * @return true if the tutor has a result in the correctionRound, false otherwise
      */
-    @JsonIgnore
     public boolean hasResultForCorrectionRound(int correctionRound) {
         return getResultForCorrectionRound(correctionRound) != null;
     }
@@ -247,39 +217,20 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * removes all automatic results from a submissions result list
      * (do not save it like this in the database, as it could remove the automatic results!)
      */
-    @JsonIgnore
     public void removeAutomaticResults() {
         this.results = this.results.stream().filter(result -> result == null || !(result.isAutomatic() || result.isAthenaBased()))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /**
-     * removes all elements from the results list, which are null.
-     * <p>
-     * This can be used to prepare a submission before sending it to the client. In some cases the submission is loaded from the database
-     * with a results list which contains undesired null values. To get rid of them this function can be used.
-     * <p>
-     * When a submission with results is fetched for a specific assessor, hibernate wants to keep the order of the results list,
-     * as it is in the ordered column in the database.
-     * To maintain the index of the result with the assessor within the results list, null elements are used as padding.
-     */
-    @JsonIgnore
-    public void removeNullResults() {
-        this.results = this.results.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    @JsonProperty(value = "results", access = JsonProperty.Access.READ_ONLY)
     @NonNull
     public Set<Result> getResults() {
         return results;
     }
 
-    @JsonIgnore
     public Set<Result> getAutomaticResults() {
         return results.stream().filter(result -> result != null && (result.isAutomatic() || result.isAthenaBased())).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    @JsonIgnore
     public Set<Result> getManualResults() {
         return results.stream().filter(result -> result != null && !result.isAutomatic() && !result.isAthenaBased()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
@@ -289,7 +240,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      *
      * @return non athena automatic results excluding null results
      */
-    @JsonIgnore
     public Set<Result> getNonAthenaResults() {
         return results.stream().filter(result -> result != null && !result.isAthenaBased()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
@@ -301,7 +251,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return a {@link Result} or null
      */
     @Nullable
-    @JsonIgnore
     public Result getManualResultsById(long resultId) {
         return getManualResults().stream().filter(result1 -> result1.getId().equals(resultId)).findFirst().orElse(null);
     }
@@ -312,7 +261,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return a {@link Result} or null if no result is present
      */
     @Nullable
-    @JsonIgnore
     public Result getFirstResult() {
         if (results.isEmpty()) {
             return null;
@@ -326,7 +274,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return a {@link Result} or null if no result is present
      */
     @Nullable
-    @JsonIgnore
     public Result getFirstManualResult() {
         // The earliest manual result, which is the one of the first correction round. Guard on the manual results, not
         // on all results: a submission can carry only automatic or Athena results and then there is none.
@@ -343,7 +290,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return a {@link Result} or null if the submission has no manual result
      */
     @Nullable
-    @JsonIgnore
     public Result getLatestManualResult() {
         // The most recent manual result, which is the one of the highest correction round.
         return getManualResults().stream().max(BY_ID).orElse(null);
@@ -397,7 +343,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      *
      * @param results The list of {@link Result} which should replace the existing results of the submission
      */
-    @JsonProperty(value = "results", access = JsonProperty.Access.WRITE_ONLY)
     public void setResults(Set<Result> results) {
         this.results = results != null ? results : new LinkedHashSet<>();
     }
@@ -491,7 +436,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return the result which has a complaint or null if there is no result which has a complaint
      */
     @Nullable
-    @JsonIgnore
     public Result getResultWithComplaint() {
         return results.stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElse(null);
     }

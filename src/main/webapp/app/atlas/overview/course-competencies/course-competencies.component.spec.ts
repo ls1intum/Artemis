@@ -8,7 +8,7 @@ import { Competency, CompetencyLectureUnitLink, CompetencyProgress, CourseCompet
 import { ActivatedRoute } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseCompetenciesComponent } from 'app/atlas/overview/course-competencies/course-competencies.component';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
@@ -103,20 +103,15 @@ describe('CourseCompetencies', () => {
         competency.lectureUnitLinks = [new CompetencyLectureUnitLink(competency, textUnit, 1)];
         competency.userProgress = [{ progress: 70, confidence: 45 } as CompetencyProgress];
 
-        const getAllCourseCompetenciesForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: [competency, { type: CourseCompetencyType.COMPETENCY }, { type: CourseCompetencyType.PREREQUISITE } as Prerequisite],
-                    status: 200,
-                }),
-            ),
-        );
+        const getAllCourseCompetenciesForCourseSpy = vi
+            .spyOn(courseCompetencyService, 'getAllForCourse')
+            .mockReturnValue(of([competency, { type: CourseCompetencyType.COMPETENCY }, { type: CourseCompetencyType.PREREQUISITE } as Prerequisite]));
         vi.spyOn(mockCourseStorageService, 'getCourse').mockReturnValue({} as any);
 
         courseCompetenciesComponent.isCollapsed = false;
         courseCompetenciesComponentFixture.detectChanges();
 
-        expect(getAllCourseCompetenciesForCourseSpy).toHaveBeenCalledOnce();
+        expect(getAllCourseCompetenciesForCourseSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(courseCompetenciesComponent.competencies()).toHaveLength(2);
     });
 });

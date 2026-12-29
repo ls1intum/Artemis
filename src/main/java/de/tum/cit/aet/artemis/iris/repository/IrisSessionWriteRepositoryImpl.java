@@ -9,7 +9,6 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.iris.dao.IrisSessionContextDAO;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisContextSwitchMarker;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisContextSwitchMarkerDTO;
 
 /**
  * Insert messages through the owning side. Merging a stale session could orphan messages added by another writer.
@@ -82,7 +82,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             throw new ConflictException("The chat context changed concurrently", "Iris", "irisContextChanged");
         }
 
-        var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
+        var marker = IrisContextSwitchMarkerDTO.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();
         markerMessage.addContent(IrisJsonMessageContent.of(marker));
         return insertMessage(sessionId, markerMessage, IrisMessageSender.CTXSWAP);

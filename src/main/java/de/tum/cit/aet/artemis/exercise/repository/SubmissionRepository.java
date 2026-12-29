@@ -18,7 +18,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseSubmissionCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
@@ -76,6 +77,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT COUNT(s)
             FROM Submission s
             WHERE s.participation.exercise.id IN :exerciseIds
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
@@ -89,6 +91,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT COUNT(s)
             FROM Submission s
             WHERE s.participation.exercise.id = :exerciseId
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countByExerciseId(@Param("exerciseId") long exerciseId);
 
@@ -169,6 +172,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.course.id = :courseId
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
@@ -187,6 +191,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.id IN :exerciseIds
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByUserIdAndExerciseIds(@Param("userId") Long userId, @Param("exerciseIds") Collection<Long> exerciseIds);
 
@@ -224,6 +229,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id IS NOT NULL
                 AND r.completionDate IS NULL
                 AND s.participation.exercise.id = :exerciseId
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     long countLockedSubmissionsByExerciseId(@Param("exerciseId") Long exerciseId);
 
@@ -242,6 +248,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
                 AND submission.participation.exercise.course.id = :courseId
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
             """)
     List<Submission> getLockedSubmissionsAndResultsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
@@ -276,26 +283,20 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      */
     boolean existsByParticipationId(long participationId);
 
-    /**
-     * Count number of in-time submissions for course. Only submissions for Text, Modeling and File Upload exercises are included.
-     *
-     * @param exerciseIds the exercise ids of the course we are interested in
-     * @return the number of submissions belonging to the exercise ids, which have the submitted flag set to true and the submission date before the exercise due date, or no
-     *         exercise
-     *         due date at all
-     */
+    // Each submission has exactly one participation and exercise. Count the two disjoint buckets in one pass.
     @Query("""
-            SELECT COUNT(DISTINCT s)
+            SELECT COUNT(s.id) FILTER (WHERE s.submissionDate <= e.dueDate OR e.dueDate IS NULL),
+                   COUNT(s.id) FILTER (WHERE e.dueDate IS NOT NULL AND s.submissionDate > e.dueDate)
             FROM Submission s
                 JOIN s.participation p
                 JOIN p.exercise e
             WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
                 AND e.id IN :exerciseIds
+                AND TYPE(p) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND s.submitted = TRUE
                 AND p.testRun = FALSE
-                AND (s.submissionDate <= e.dueDate OR e.dueDate IS NULL)
             """)
-    long countAllByExerciseIdsSubmittedBeforeDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
+    DueDateStat countCourseSubmissions(Set<Long> exerciseIds);
 
     /**
      * Count the number of in-time submissions for an exam. Only submissions for Text, Modeling and File Upload exercises are included.
@@ -309,30 +310,11 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             FROM Submission submission
             WHERE TYPE(submission) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
                 AND submission.participation.exercise.id IN :exerciseIds
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND submission.submitted = TRUE
                 AND submission.participation.testRun = FALSE
             """)
     long countByExerciseIdsSubmittedSubmissionsIgnoreTestRuns(@Param("exerciseIds") Collection<Long> exerciseIds);
-
-    /**
-     * Count number of late submissions for course. Only submissions for Text, Modeling and File Upload exercises are included.
-     *
-     * @param exerciseIds the ids of the exercises belonging to the course we are interested in
-     * @return the number of submissions belonging to the course, which have the submitted flag set to true and the submission date after the exercise due date
-     */
-    @Query("""
-            SELECT COUNT(DISTINCT s)
-            FROM Submission s
-                JOIN s.participation p
-                JOIN p.exercise e
-            WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
-                AND e.id IN :exerciseIds
-                AND s.submitted = TRUE
-                AND p.testRun = FALSE
-                AND e.dueDate IS NOT NULL
-                AND s.submissionDate > e.dueDate
-            """)
-    long countAllByExerciseIdsSubmittedAfterDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * @param exerciseId the exercise id we are interested in
@@ -386,48 +368,21 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     long countSubmittedForManualAssessment(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Should be used for exam dashboard to ignore test run submissions
+     * A participation can count once on time and once late, regardless of how many attempts it contains.
      *
-     * @param exerciseIds the exercise id we are interested in
-     * @return a DTO with the number of submissions belonging to the exercise id, which have the submitted flag set to true and the submission date before the exercise due date, or
-     *         no
-     *         exercise due date at all
+     * @param exerciseIds non-programming exercises in the dashboard
+     * @return distinct participation counts per exercise with submitted attempts
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                p.exercise.id,
-                COUNT(DISTINCT p)
-            )
+            SELECT e.id, COUNT(DISTINCT p.id) FILTER (WHERE e.dueDate IS NULL OR s.submissionDate <= e.dueDate),
+                   COUNT(DISTINCT p.id) FILTER (WHERE s.submissionDate > e.dueDate)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN p.exercise e
-            WHERE e.id IN :exerciseIds
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
-            GROUP BY p.exercise.id
-            """)
-    List<ExerciseMapEntryDTO> countByExerciseIdsSubmittedBeforeDueDateIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
-     * @param exerciseIds the exercise ids we are interested in
-     * @return the numbers of submissions belonging to each exercise id, which have the submitted flag set to true and the submission date after the exercise due date
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                e.id,
-                COUNT(DISTINCT p)
-            )
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN p.exercise e
-            WHERE e.id IN :exerciseIds
-                AND s.submitted = TRUE
-                AND p.testRun = FALSE
-                AND s.submissionDate > e.dueDate
+            WHERE e.id IN :exerciseIds AND p.testRun = FALSE AND s.submitted = TRUE
             GROUP BY e.id
             """)
-    List<ExerciseMapEntryDTO> countByExerciseIdsSubmittedAfterDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<ExerciseSubmissionCountsDTO> countSubmittedParticipationsByExercise(Set<Long> exerciseIds);
 
     /**
      * Returns submissions for an exercise. Returns only a submission that has a result with a matching assessor. Since the results list may also contain
@@ -445,6 +400,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 LEFT JOIN FETCH submission.results r
                 LEFT JOIN FETCH r.assessor a
             WHERE submission.participation.exercise.id = :exerciseId
+                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND :assessor = a
                 AND submission.participation.testRun = FALSE
             """)
@@ -557,6 +513,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT s
             FROM Submission s
             WHERE s.participation.exercise.id = :exerciseId
+                AND TYPE(s.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
                 AND s.submitted = TRUE
                 AND s.submissionDate = (
                     SELECT MAX(s2.submissionDate)
@@ -631,4 +588,17 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE s.participation.id = :participationId
             """)
     Optional<Long> findLatestSubmissionIdByParticipationId(long participationId);
+
+    @Query("""
+            SELECT p.id, p.exercise.id, TYPE(s) = ProgrammingSubmission, EXISTS (SELECT r.id FROM Result r WHERE r.submission.id = s.id),
+                   COALESCE(TREAT(p AS StudentParticipation).testRun, FALSE)
+            FROM Submission s
+                LEFT JOIN s.participation p
+            WHERE s.id = :submissionId
+            """)
+    Optional<SubmissionAssessmentContextDTO> findAssessmentContext(long submissionId);
+
+    @EntityGraph(attributePaths = { "results" })
+    List<Submission> findExamSubmissionsByIdIn(Set<Long> ids);
+
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -21,10 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.core.security.Role;
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisCommandDTO;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -36,7 +32,6 @@ import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.create.MultipleChoiceQuestionCreateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.create.QuizQuestionCreateDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
  * Pins the JSON the application puts on the wire.
@@ -98,6 +93,18 @@ class JacksonSerializationContractTest extends AbstractSpringIntegrationIndepend
         }
     }
 
+    /** {@code SORT_PROPERTIES_ALPHABETICALLY}: declares its properties in the opposite order. */
+    static class UnsortedClassFixture {
+
+        public String getSecond() {
+            return "second";
+        }
+
+        public String getFirst() {
+            return "first";
+        }
+    }
+
     private static Stream<Arguments> serializationFixtures() {
         return Stream.of(Arguments.of("enums overriding toString", new EnumFixture(RepositoryType.SOLUTION, Role.ADMIN), """
                 {"repositoryType":"SOLUTION","role":"ADMIN"}"""), Arguments.of("durations", new DurationFixture(Duration.ofMinutes(90).plusSeconds(30)), """
@@ -156,30 +163,6 @@ class JacksonSerializationContractTest extends AbstractSpringIntegrationIndepend
     }
 
     @Test
-    void shouldWriteExactlyOneDiscriminatorForAPolymorphicEntity() {
-        // The entity hierarchies declare @JsonTypeInfo on a property the subclasses also expose as a real getter
-        // (TextExercise.getType() returns "text", which is also its @JsonSubTypes name). Jackson 2 tolerated writing
-        // the type id next to the identically named bean property; Jackson 3 rejects the definition outright unless
-        // the mapping says As.EXISTING_PROPERTY. Getting that wrong takes down every endpoint that touches an
-        // exercise, submission, participation, lecture unit or competency, so it is worth a fixture.
-        TextExercise exercise = new TextExercise();
-        exercise.setTitle("Title");
-
-        JsonNode json = jsonMapper.readTree(jsonMapper.writerFor(Exercise.class).writeValueAsString(exercise));
-
-        assertThat(json.get("type").asString()).isEqualTo("text");
-        assertThat(jsonMapper.writerFor(Exercise.class).writeValueAsString(exercise).split("\"type\"", -1)).hasSize(2);
-    }
-
-    @Test
-    void shouldReadAnAuthorityFromItsNameAlone() {
-        // A UserDTO carries authorities as plain strings. Jackson 2 treated Authority's lone String constructor as a
-        // delegating creator; Jackson 3 reads the parameter name and would bind the string to a "name" property
-        // instead, which broke every endpoint that accepts a User.
-        assertThat(jsonMapper.readValue("\"ROLE_USER\"", Authority.class)).isEqualTo(new Authority("ROLE_USER"));
-    }
-
-    @Test
     void shouldFlattenAPolymorphicQuizQuestionOntoOneObject() {
         // The exam quiz DTOs are sealed hierarchies whose discriminator is the "type" the base projection already
         // writes (As.EXISTING_PROPERTY). Before the Jackson 3 migration the same payload came from a single record
@@ -220,18 +203,7 @@ class JacksonSerializationContractTest extends AbstractSpringIntegrationIndepend
     }
 
     @Test
-    void shouldSerializeAnEntityGraphWithUninitializedCollections() {
-        Course created = courseUtilService.createCourse();
-        // read the course back outside any transaction, so its collections are uninitialized Hibernate proxies and
-        // serialization has to go through the Hibernate7Module registered on the mapper
-        Course course = courseRepository.findById(created.getId()).orElseThrow();
-
-        assertThatCode(() -> jsonMapper.writeValueAsString(course)).doesNotThrowAnyException();
-        assertThat(jsonMapper.readTree(jsonMapper.writeValueAsString(course)).propertyNames()).contains("id", "title", "shortName").doesNotContain("exercises", "lectures");
-    }
-
-    @Test
-    void shouldKeepRecordPropertiesInDeclarationOrderButSortEntityProperties() {
+    void shouldKeepRecordPropertiesInDeclarationOrderButSortClassProperties() {
         // Jackson 3 enables SORT_PROPERTIES_ALPHABETICALLY, which Artemis accepts: it makes responses and exported
         // course archives byte-deterministic. Records are unaffected because every component is a creator property
         // and SORT_CREATOR_PROPERTIES_FIRST keeps those in declaration order. This test records that split so the
@@ -239,10 +211,7 @@ class JacksonSerializationContractTest extends AbstractSpringIntegrationIndepend
         String recordJson = jsonMapper.writeValueAsString(new QuizBatchDTO(7L, null, true, false));
         assertThat(recordJson.indexOf("\"id\"")).isLessThan(recordJson.indexOf("\"started\""));
 
-        Course course = new Course();
-        course.setTitle("Title");
-        course.setShortName("short");
-        String entityJson = jsonMapper.writeValueAsString(course);
-        assertThat(entityJson.indexOf("\"shortName\"")).isLessThan(entityJson.indexOf("\"title\""));
+        String classJson = jsonMapper.writeValueAsString(new UnsortedClassFixture());
+        assertThat(classJson.indexOf("\"first\"")).isLessThan(classJson.indexOf("\"second\""));
     }
 }

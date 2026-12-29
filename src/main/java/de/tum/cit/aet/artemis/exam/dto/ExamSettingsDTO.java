@@ -86,6 +86,5 @@ public interface ExamSettingsDTO {
         exam.setCourseName(courseName());
         exam.setExampleSolutionPublicationDate(exampleSolutionPublicationDate());
         exam.setExamSummaryPublicationDate(examSummaryPublicationDate());
-        exam.setChannelName(channelName());
     }
 }

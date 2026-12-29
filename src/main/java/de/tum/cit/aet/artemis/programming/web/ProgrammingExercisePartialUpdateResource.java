@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVariantGroupService;
@@ -159,10 +160,10 @@ public class ProgrammingExercisePartialUpdateResource {
             else {
                 exerciseVersionService.createExerciseVersion(updatedProgrammingExercise, user);
             }
-            teamAssignmentConfigRepository.attachTo(updatedProgrammingExercise);
+            var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(updatedProgrammingExercise), null, null);
             return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, updatedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(updatedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId()), null, settings));
         }
     }
 
@@ -204,11 +205,11 @@ public class ProgrammingExercisePartialUpdateResource {
             }
             // we saved a problem statement with test ids instead of test names. For easier editing we send a problem statement with test names to the client:
             programmingExerciseTaskService.replaceTestIdsWithNames(updatedProgrammingExercise);
-            teamAssignmentConfigRepository.attachTo(updatedProgrammingExercise);
-            submissionPolicyRepository.attachTo(updatedProgrammingExercise);
+            var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(updatedProgrammingExercise), null, null);
             return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, updatedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(updatedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(updatedProgrammingExercise.getId()),
+                            submissionPolicyRepository.findByProgrammingExerciseId(updatedProgrammingExercise.getId()), settings));
         }
     }
 

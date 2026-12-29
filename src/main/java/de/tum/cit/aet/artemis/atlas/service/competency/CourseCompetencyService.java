@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningObjectStatesDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
@@ -189,11 +190,13 @@ public class CourseCompetencyService {
      *
      * @param competency  The competency to filter the learning objects for
      * @param currentUser The user for whom to filter the learning objects
+     * @return what the user has already done with the remaining learning objects
      */
-    public void filterOutLearningObjectsThatUserShouldNotSee(CourseCompetency competency, User currentUser) {
+    public LearningObjectStatesDTO filterOutLearningObjectsThatUserShouldNotSee(CourseCompetency competency, User currentUser) {
         competency.setLectureUnitLinks(competency.getLectureUnitLinks().stream()
-                .filter(lectureUnitLink -> authCheckService.isAllowedToSeeLectureUnit(lectureUnitLink.getLectureUnit(), currentUser))
-                .peek(lectureUnitLink -> lectureUnitLink.getLectureUnit().setCompleted(lectureUnitLink.getLectureUnit().isCompletedFor(currentUser))).collect(Collectors.toSet()));
+                .filter(lectureUnitLink -> authCheckService.isAllowedToSeeLectureUnit(lectureUnitLink.getLectureUnit(), currentUser)).collect(Collectors.toSet()));
+        Set<Long> completedLectureUnitIds = competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)
+                .filter(lectureUnit -> lectureUnit.isCompletedFor(currentUser)).map(LectureUnit::getId).collect(Collectors.toSet());
 
         Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
         Set<Long> exerciseIdsUserIsAllowedToSee = exerciseService.filterOutExercisesThatUserShouldNotSee(exercises, currentUser).stream().map(Exercise::getId)
@@ -203,6 +206,7 @@ public class CourseCompetencyService {
         var visibleLinks = competency.getExerciseLinks().stream().filter(link -> exerciseIdsUserIsAllowedToSee.contains(link.getExercise().getId())).collect(Collectors.toSet());
         visibleLinks.forEach(link -> link.setExercise(details.getOrDefault(link.getExercise().getId(), link.getExercise())));
         competency.setExerciseLinks(visibleLinks);
+        return new LearningObjectStatesDTO(completedLectureUnitIds, exerciseService.findAssignedTeamIds(details.values(), currentUser.getId()));
     }
 
     /**
@@ -474,21 +478,21 @@ public class CourseCompetencyService {
      * Get the competency contributions for a user in an exercise.
      *
      * @param exerciseId The id of the exercise
-     * @param userId     The id of the user
+     * @param login      The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, String login) {
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, login);
     }
 
     /**
      * Get the competency contributions for a user in a lecture unit.
      *
      * @param lectureUnitId The id of the lecture unit
-     * @param userId        The id of the user
+     * @param login         The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, String login) {
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, login);
     }
 }

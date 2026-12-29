@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
@@ -116,7 +118,9 @@ public class ConversationMessageResource {
         // client is allowed to see (ConversationRefDTO drops conversationParticipants by construction).
 
         log.debug("createMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId())).body(PostResponseDTO.from(sendToUserPost));
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(sendToUserPost.getAuthor().getId(), createdMessageData.authorRole()));
+        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId()))
+                .body(PostResponseDTO.from(sendToUserPost, details));
     }
 
     /**
@@ -155,7 +159,7 @@ public class ConversationMessageResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getMessages(Pageable pageable, PostContextFilterDTO postContextFilter, Principal principal) {
         long timeNanoStart = System.nanoTime();
-        Page<Post> posts;
+        Page<PostResponseDTO> posts;
 
         long courseId = postContextFilter.courseId();
         if (!courseRepository.existsById(courseId)) {
@@ -170,18 +174,16 @@ public class ConversationMessageResource {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        conversationMessagingService.setSavedFlags(posts.getContent(), viewer.userId());
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
-        List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();
-        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+        return new ResponseEntity<>(posts.getContent(), headers, HttpStatus.OK);
     }
 
-    private void logDuration(List<Post> posts, Principal principal, long timeNanoStart) {
+    private void logDuration(List<PostResponseDTO> posts, Principal principal, long timeNanoStart) {
         if (log.isDebugEnabled()) {
-            long answerPosts = posts.stream().mapToLong(post -> post.getAnswers().size()).sum();
-            long reactions = posts.stream().mapToLong(post -> post.getReactions().size()).sum();
-            long answerReactions = posts.stream().flatMap(post -> post.getAnswers().stream()).mapToLong(answerPost -> answerPost.getReactions().size()).sum();
+            long answerPosts = posts.stream().mapToLong(post -> post.answers().size()).sum();
+            long reactions = posts.stream().mapToLong(post -> post.reactions().size()).sum();
+            long answerReactions = posts.stream().flatMap(post -> post.answers().stream()).mapToLong(answerPost -> answerPost.reactions().size()).sum();
             log.debug("/courses/{courseId}/messages finished in {} for {} posts with {} answer posts, {} reactions, and {} answer post reactions for user {}",
                     TimeLogUtil.formatDurationFrom(timeNanoStart), posts.size(), answerPosts, reactions, answerReactions, principal.getName());
         }
@@ -202,9 +204,9 @@ public class ConversationMessageResource {
         log.debug("PUT updateMessage invoked for course {} with post {}", courseId, updatedPost.content());
         long start = System.nanoTime();
         // Note: authorization is checked in the service method
-        Post updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
+        PostResponseDTO updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
         log.debug("updateMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(PostResponseDTO.from(updatedMessagePost));
+        return ResponseEntity.ok(updatedMessagePost);
     }
 
     /**
@@ -241,8 +243,7 @@ public class ConversationMessageResource {
     public ResponseEntity<PostResponseDTO> updateDisplayPriority(@PathVariable Long courseId, @PathVariable("messageId") Long postId,
             @RequestParam DisplayPriority displayPriority) {
         // Note: authorization is checked in the service method
-        Post postWithUpdatedDisplayPriority = conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority);
-        return ResponseEntity.ok().body(PostResponseDTO.from(postWithUpdatedDisplayPriority));
+        return ResponseEntity.ok(conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority));
     }
 
     /**
@@ -292,8 +293,10 @@ public class ConversationMessageResource {
         PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
 
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
+        // source posts are shown without the role of the author and without bookmarks
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
         List<PostResponseDTO> body = posts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source) : PostResponseDTO.fromForwardedSource(source)).toList();
+                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source, details) : PostResponseDTO.fromForwardedSource(source)).toList();
         return ResponseEntity.ok().body(body);
     }
 }

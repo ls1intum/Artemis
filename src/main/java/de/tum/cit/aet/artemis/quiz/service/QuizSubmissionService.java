@@ -288,7 +288,7 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         }
         else {
             // in the other modes the resubmission checks are done at join time and the student-batch association is removed when processing a submission
-            var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, userLogin);
+            var batch = quizBatchService.getQuizBatchTimingForStudent(quizExercise, userLogin);
 
             // there is no way of distinguishing these two error cases without an extra db query
             if (batch.isEmpty()) {
@@ -390,7 +390,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         if (quizQuestion instanceof ShortAnswerQuestion shortAnswerQuestion) {
             ShortAnswerSubmittedAnswer shortAnswerSubmittedAnswer = new ShortAnswerSubmittedAnswer();
             shortAnswerSubmittedAnswer.setQuizQuestion(shortAnswerQuestion);
-            Set<ShortAnswerSubmittedText> submittedTexts = new HashSet<>();
+            // Keeps the order in which the client sent the texts: another order would count as a changed answer.
+            Set<ShortAnswerSubmittedText> submittedTexts = new LinkedHashSet<>();
             Map<Long, ShortAnswerSpot> spotMap = shortAnswerQuestion.getSpots().stream().collect(Collectors.toMap(ShortAnswerSpot::getId, Function.identity()));
             for (ShortAnswerSubmittedTextFromStudentDTO submittedText : submittedAnswer.submittedTexts()) {
                 ShortAnswerSpot spot = spotMap.get(submittedText.spotId());

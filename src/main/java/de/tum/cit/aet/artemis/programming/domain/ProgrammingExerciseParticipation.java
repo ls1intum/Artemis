@@ -8,9 +8,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -45,7 +42,6 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
      * @return the programming exercise
      * @throws IllegalStateException if the participation has no programming exercise
      */
-    @JsonIgnore
     default ProgrammingExercise getProgrammingExerciseElseThrow() {
         ProgrammingExercise exercise = getProgrammingExercise();
         if (exercise == null) {
@@ -57,12 +53,9 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
     void setProgrammingExercise(ProgrammingExercise programmingExercise);
 
     /**
-     * This method is used to automatically create a user independent URL when serializing subclasses into json
-     *
      * @return a user independent url without the username
      */
     @Nullable
-    @JsonInclude
     default String getUserIndependentRepositoryUri() {
         if (getRepositoryUri() == null) {
             return null;
@@ -82,7 +75,6 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
      * @return the repository uri of the programming exercise participation wrapped in an object
      */
     @Nullable
-    @JsonIgnore
     default LocalVCRepositoryUri getVcsRepositoryUri() {
         var repoUri = getRepositoryUri();
         if (repoUri == null) {

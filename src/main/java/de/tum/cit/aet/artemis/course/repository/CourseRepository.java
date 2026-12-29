@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.core.domain.DomainObject_.ID;
 import static de.tum.cit.aet.artemis.core.domain.UserCourseAssociation_.USER;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -32,13 +34,13 @@ import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
@@ -52,6 +54,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseQuizRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -65,6 +68,17 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
+
+    @Query("""
+            SELECT u.id, u.login, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            FROM Course c
+                JOIN User u ON u.login = :login
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course = c
+            WHERE c.id = :courseId
+            GROUP BY u.id, u.login, c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            """)
+    Optional<ExerciseOverviewContextDTO> findExerciseOverviewContext(long courseId, String login, Collection<CourseRole> staffRoles);
 
     /**
      * Records a completed archive without merging the course snapshot loaded before the export.
@@ -97,28 +111,47 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return the stored course
      */
     default Course saveWithDefaultConfigurations(Course course) {
-        boolean newCourse = course.getId() == null;
         Course saved = save(course);
         ensureDefaultConfigurations(saved.getId());
-        if (newCourse) {
-            applyRequestedConfigurations(course, saved.getId());
-        }
         return saved;
     }
 
     /**
+     * Stores a new course like {@link #saveWithDefaultConfigurations(Course)} and then writes the requested settings into its
+     * new configuration row. Every other configuration starts with its defaults, for example with Athena switched off.
+     *
+     * @param course                 the new course to store
+     * @param requestedConfiguration the requested settings; only its values are read
+     * @return the stored course
+     */
+    default Course createWithConfiguration(Course course, CourseConfiguration requestedConfiguration) {
+        Course saved = saveWithDefaultConfigurations(course);
+        applyRequestedConfiguration(saved.getId(), requestedConfiguration);
+        return saved;
+    }
+
+    /**
+     * A course to create together with the settings that are stored in its configuration row.
+     *
+     * @param course                 the course, not stored yet
+     * @param requestedConfiguration the requested settings; only its values are read
+     */
+    record NewCourse(Course course, CourseConfiguration requestedConfiguration) {
+    }
+
+    /**
      * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
-     * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
+     * exception to the rule of {@link #createWithConfiguration(Course, CourseConfiguration)} that each statement commits on its own: when the
      * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
      * not stay behind, as the next attempt would then be refused because of their short names. The transaction covers only the
      * storing of the courses; what the caller does afterwards, such as creating the default channels, is not part of it.
      *
-     * @param courses the new courses to store, each with its configurations
+     * @param newCourses the new courses to store, each with its requested settings
      * @return the stored courses in the order of the given courses
      */
     @Transactional // ok because the courses must be stored together
-    default List<Course> saveAllWithDefaultConfigurations(List<Course> courses) {
-        return courses.stream().map(this::saveWithDefaultConfigurations).toList();
+    default List<Course> createAllWithConfigurations(List<NewCourse> newCourses) {
+        return newCourses.stream().map(newCourse -> createWithConfiguration(newCourse.course(), newCourse.requestedConfiguration())).toList();
     }
 
     /**
@@ -196,10 +229,21 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
 
+    /** The team limit can be missing in the database. */
+    record ComplaintLimits(long userId, boolean enabled, int individualLimit, @Nullable Integer teamLimit) {
+    }
+
+    @Query("""
+            SELECT u.id, c.maxComplaintTimeDays > 0, c.maxComplaints, c.maxTeamComplaints
+            FROM Course c, User u
+            WHERE c.id = :courseId AND u.login = :login
+            """)
+    Optional<ComplaintLimits> findComplaintLimits(long courseId, String login);
+
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
      * old courses are due for a student-data reset. The course configuration is not part of the result: the cleanup
-     * attaches it with {@code CourseConfigurationRepository.attachTo}, in one query for all of them.
+     * reads it with {@code CourseConfigurationRepository.findConfigurationsByCourseIds}, in one query for all of them.
      *
      * @param endDateBefore only courses whose end date is non-null and strictly before this are returned
      * @return the matching courses
@@ -216,7 +260,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * Finds all courses whose data-privacy reset warning has already been sent (i.e. their configuration has a non-null
      * reset warning date) and that have not been reset yet. Used by the retention cleanup to determine which warned
      * courses are past the grace period and due for a student-data reset. The configuration is not part of the result:
-     * the cleanup attaches it with {@code CourseConfigurationRepository.attachTo}.
+     * the cleanup reads it with {@code CourseConfigurationRepository.findConfigurationsByCourseIds}.
      *
      * @return the matching courses
      */
@@ -490,34 +534,26 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Set<CourseMemberDTO> findMembersByCourseIdAndRole(@Param("courseId") long courseId, @Param("role") CourseRole role);
 
-    /**
-     * Get active students in the timeframe from startDate to endDate for the exerciseIds
-     * <p>
-     * Keyed on the participating student's id rather than their login: the consumer only needs a stable key to count
-     * each student once per week, and the login would require joining {@code jhi_user} for every submission in the
-     * window, which measurably costs more than counting on the id alone.
-     * That join was also what excluded team participations, which have no student, so they are excluded explicitly
-     * now.
-     *
-     * @param exerciseIds exerciseIds from all exercises to get the statistics for
-     * @param startDate   the starting date of the query
-     * @param endDate     the end date for the query
-     * @return one entry per day and active student, holding the day and the student's id as the deduplication key
-     */
+    interface WeeklyActivity {
+
+        int getWeekIndex();
+
+        long getStudents();
+    }
+
+    // Only the first bucket can start on the preceding UTC Sunday. Clamp before counting distinct
+    // students so a student active on both sides of that boundary is still counted just once.
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.admin.dto.StatisticsEntry(
-                SUBSTRING(CAST(s.submissionDate AS string), 1, 10),
-                CAST(p.student.id AS string)
-            )
+            SELECT GREATEST(0, CAST(FLOOR(TIMESTAMPDIFF(DAY, :firstMonday, CAST(s.submissionDate AS LocalDate)) / 7.0) AS Integer)) AS weekIndex,
+                   COUNT(DISTINCT p.student.id) AS students
             FROM StudentParticipation p
                 JOIN p.submissions s
             WHERE p.exercise.id IN :exerciseIds
-                AND s.submissionDate >= :startDate
-                AND s.submissionDate <= :endDate
+                AND s.submissionDate BETWEEN :startDate AND :endDate
                 AND p.student.id IS NOT NULL
-            GROUP BY SUBSTRING(CAST(s.submissionDate AS string), 1, 10), p.student.id
+            GROUP BY weekIndex
             """)
-    List<StatisticsEntry> getActiveStudents(@Param("exerciseIds") Set<Long> exerciseIds, @Param("startDate") ZonedDateTime startDate, @Param("endDate") ZonedDateTime endDate);
+    List<WeeklyActivity> getActiveStudents(Set<Long> exerciseIds, ZonedDateTime startDate, ZonedDateTime endDate, LocalDate firstMonday);
 
     /**
      * Get all courses that are not ended yet.

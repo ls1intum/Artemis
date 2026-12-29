@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -13,8 +13,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -110,19 +112,18 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
         /**
          * Every lazy slot is guarded, so a relation that is not loaded is left out instead of being fetched.
          *
-         * @param exercise the exercise to convert
+         * @param exercise     the exercise to convert
+         * @param athenaConfig the Athena settings of the course the exercise belongs to
          * @return the exercise as the page reads it
          */
-        static ExerciseDTO of(ProgrammingExercise exercise) {
+        static ExerciseDTO of(ProgrammingExercise exercise, CourseAthenaConfigDTO athenaConfig) {
             List<GradingCriterionDTO> gradingCriteria = null;
             var criteria = exercise.getGradingCriteria();
             if (criteria != null && Hibernate.isInitialized(criteria)) {
                 gradingCriteria = GradingCriterionDTO.ofAll(criteria);
             }
-            var solution = exercise.getSolutionParticipation();
-            var solutionParticipation = solution != null && Hibernate.isInitialized(solution)
-                    ? new SolutionParticipationDTO(TemplateSolutionParticipationDTO.TYPE_SOLUTION, solution.getRepositoryUri())
-                    : null;
+            var solution = exercise.getLoadedSolutionParticipation();
+            var solutionParticipation = solution != null ? new SolutionParticipationDTO(TemplateSolutionParticipationDTO.TYPE_SOLUTION, solution.getRepositoryUri()) : null;
 
             CourseDTO course = null;
             ExerciseGroupDTO exerciseGroup = null;
@@ -132,12 +133,13 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
                 Exam exam = group != null && Hibernate.isInitialized(group) ? group.getExam() : null;
                 if (exam != null && Hibernate.isInitialized(exam)) {
                     var examCourse = exam.getCourse();
-                    exerciseGroup = new ExerciseGroupDTO(new ExamDTO(exam.getId(), examCourse != null && Hibernate.isInitialized(examCourse) ? CourseDTO.of(examCourse) : null));
+                    exerciseGroup = new ExerciseGroupDTO(
+                            new ExamDTO(exam.getId(), examCourse != null && Hibernate.isInitialized(examCourse) ? CourseDTO.of(examCourse, athenaConfig) : null));
                 }
             }
             else {
                 var courseEntity = exercise.getCourseViaExerciseGroupOrCourseMember();
-                course = courseEntity != null && Hibernate.isInitialized(courseEntity) ? CourseDTO.of(courseEntity) : null;
+                course = courseEntity != null && Hibernate.isInitialized(courseEntity) ? CourseDTO.of(courseEntity, athenaConfig) : null;
             }
 
             return new ExerciseDTO(exercise.getId(), ProgrammingExerciseResponseDTO.TYPE, exercise.getTitle(), exercise.getProblemStatement(), exercise.getGradingInstructions(),
@@ -168,8 +170,8 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record CourseDTO(Long id, Integer accuracyOfScores, boolean athenaGradingFeedbackEnabled, int maxComplaintResponseTextLimit) implements Serializable {
 
-        static CourseDTO of(Course course) {
-            return new CourseDTO(course.getId(), course.getAccuracyOfScores(), course.isAthenaGradingFeedbackEnabled(), course.getMaxComplaintResponseTextLimit());
+        static CourseDTO of(Course course, CourseAthenaConfigDTO athenaConfig) {
+            return new CourseDTO(course.getId(), course.getAccuracyOfScores(), athenaConfig.gradingFeedbackEnabled(), course.getMaxComplaintResponseTextLimit());
         }
     }
 
@@ -191,12 +193,15 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
     /**
      * Converts a submission together with the exercise it belongs to and the results that should be shown.
      *
-     * @param submission the submission to convert
-     * @param exercise   the exercise of the submission
-     * @param results    the results to nest under the submission; null elements are skipped
+     * @param submission         the submission to convert
+     * @param exercise           the exercise of the submission
+     * @param results            the results to nest under the submission
+     * @param feedbackByResultId the feedback items of the results, including the automatic feedback, by result id
+     * @param athenaConfig       the Athena settings of the course the exercise belongs to
      * @return the converted DTO, or {@code null} if the submission was {@code null}
      */
-    public static ProgrammingSubmissionForTutorAssessmentDTO of(@Nullable ProgrammingSubmission submission, ProgrammingExercise exercise, Collection<Result> results) {
+    public static ProgrammingSubmissionForTutorAssessmentDTO of(@Nullable ProgrammingSubmission submission, ProgrammingExercise exercise, Collection<Result> results,
+            Map<Long, List<FeedbackItemDTO>> feedbackByResultId, CourseAthenaConfigDTO athenaConfig) {
         if (submission == null) {
             return null;
         }
@@ -204,9 +209,9 @@ public record ProgrammingSubmissionForTutorAssessmentDTO(Long id, String submiss
         if (submission.getParticipation() instanceof ProgrammingExerciseStudentParticipation studentParticipation) {
             var team = studentParticipation.getTeam().filter(Hibernate::isInitialized).map(candidate -> new TeamReferenceDTO(candidate.getId())).orElse(null);
             participation = new ParticipationDTO(studentParticipation.getId(), ProgrammingExerciseStudentParticipationDTO.TYPE, studentParticipation.isTestRun(), team,
-                    ExerciseDTO.of(exercise));
+                    ExerciseDTO.of(exercise, athenaConfig));
         }
-        var resultDTOs = results == null ? null : results.stream().filter(Objects::nonNull).map(ProgrammingAssessmentResultDTO::of).toList();
+        var resultDTOs = results.stream().map(result -> ProgrammingAssessmentResultDTO.of(result, feedbackByResultId.get(result.getId()))).toList();
         return new ProgrammingSubmissionForTutorAssessmentDTO(submission.getId(), ProgrammingSubmissionForAssessmentDTO.SUBMISSION_EXERCISE_TYPE, submission.getSubmissionDate(),
                 submission.getCommitHash(), submission.isBuildFailed(), participation, resultDTOs);
     }

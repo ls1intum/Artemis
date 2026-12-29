@@ -12,6 +12,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 
 /**
  * DTO for updating ProgrammingExerciseBuildConfig.
+ * <p>
+ * The {@code buildScript} is only part of a request: an exercise that was exported by an old version still carries it, and importing the file converts it into build phases.
+ * It is not stored, so no response contains it.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -32,7 +35,7 @@ public record UpdateProgrammingExerciseBuildConfigDTO(Long id, Boolean sequentia
             return null;
         }
         return new UpdateProgrammingExerciseBuildConfigDTO(buildConfig.getId(), buildConfig.hasSequentialTestRuns(), buildConfig.getBranch(),
-                buildConfig.getBuildPlanConfiguration(), buildConfig.getBuildScript(), buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
+                buildConfig.getBuildPlanConfiguration(), null, buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
                 buildConfig.getAssignmentCheckoutPath(), buildConfig.getSolutionCheckoutPath(), buildConfig.getTimeoutSeconds(), buildConfig.getDockerFlags(),
                 buildConfig.getTheiaImage(), buildConfig.getOnlineIdeExperienceLevel(), buildConfig.isAllowBranching(), buildConfig.getBranchRegex(),
                 BuildConfigAdvancedSettingsDTO.of(buildConfig.getBuildTimeWindow()));
@@ -78,7 +81,6 @@ public record UpdateProgrammingExerciseBuildConfigDTO(Long id, Boolean sequentia
         buildConfig.setSequentialTestRuns(sequentialTestRuns);
         buildConfig.setBranch(branch);
         buildConfig.setBuildPlanConfiguration(buildPlanConfiguration);
-        buildConfig.setBuildScript(buildScript);
         buildConfig.setCheckoutSolutionRepository(checkoutSolutionRepository);
         buildConfig.setTestCheckoutPath(testCheckoutPath);
         buildConfig.setAssignmentCheckoutPath(assignmentCheckoutPath);

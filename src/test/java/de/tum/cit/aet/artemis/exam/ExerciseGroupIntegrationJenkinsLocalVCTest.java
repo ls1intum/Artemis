@@ -144,8 +144,7 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         int groupsBefore = examRepository.findWithExerciseGroupsById(exam2.getId()).orElseThrow().getExerciseGroups().size();
 
         // A body carrying an id is rejected, preserving the previous endpoint behavior (400 idExists).
-        ExerciseGroup withId = ExamFactory.generateExerciseGroup(true, exam1);
-        withId.setId(55L);
+        Map<String, Object> withId = Map.of("id", 55, "title", "Group", "exam", Map.of("id", exam1.getId()));
         request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exercise-groups", withId, HttpStatus.BAD_REQUEST);
 
         // A body without an exam reference is rejected (409 missingExam).
@@ -178,16 +177,14 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void testCreateExerciseGroup_acceptsEntityShapedBody_asEditor() throws Exception {
-        // The Angular client posts a full entity-shaped body (no id, but a fully nested exam and possibly exercises).
-        // The create DTO uses @JsonIgnoreProperties(ignoreUnknown = true), so all properties beyond the declared ones
-        // must be silently ignored and the group created (201), proving zero-client-change compatibility.
-        ExerciseGroup entityShaped = ExamFactory.generateExerciseGroup(true, exam2);
-        entityShaped.setTitle("Entity Shaped Group");
+    void testCreateExerciseGroup_ignoresOtherProperties_asEditor() throws Exception {
+        // The Angular client sends its whole exam and possibly exercises. The server ignores what the DTO does not declare.
+        Map<String, Object> exam = Map.of("id", exam2.getId(), "title", "Exam", "course", Map.of("id", course1.getId()));
+        Map<String, Object> body = Map.of("title", "Group With Other Properties", "isMandatory", true, "exam", exam, "exercises", List.of());
 
-        URI uri = request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/exercise-groups", entityShaped, HttpStatus.CREATED);
+        URI uri = request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/exercise-groups", body, HttpStatus.CREATED);
         ExerciseGroupDTO created = request.get(String.valueOf(uri), HttpStatus.OK, ExerciseGroupDTO.class);
-        assertThat(created.title()).isEqualTo("Entity Shaped Group");
+        assertThat(created.title()).isEqualTo("Group With Other Properties");
         assertThat(created.id()).isNotNull();
     }
 
@@ -244,6 +241,7 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         assertThat(result.exam().examMode()).isEqualTo(exam1.getExamMode());
         assertThat(result.exam().course()).isNotNull();
         assertThat(result.exam().course().id()).isEqualTo(course1.getId());
+        assertThat(result.exam().course().shortName()).isEqualTo(course1.getShortName());
         assertThat(result.exam().course().accuracyOfScores()).isEqualTo(5);
         // The list-only exercises component is intentionally not populated on the single-group response.
         assertThat(result.exercises()).isNull();

@@ -26,7 +26,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -84,7 +84,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     private TextSubmissionTestRepository testSubmissionTestRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private SubmissionVersionRepository submissionVersionRepository;
@@ -1016,7 +1016,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void submitExercise_submissionIsAlreadyCreated_badRequest() throws Exception {
-        textSubmission = testSubmissionTestRepository.save(textSubmission);
+        textSubmission = textExerciseUtilService.saveTextSubmission(releasedTextExercise, textSubmission, TEST_PREFIX + "student1");
         request.post("/api/text/exercises/" + releasedTextExercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.BAD_REQUEST);
     }
 
@@ -1143,18 +1143,17 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void staffReadRejectsExerciseLinkedTextExampleWithoutParticipation() throws Exception {
+    void readingTextSubmissionOfExample_rejected() throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", finishedTextExercise, true));
         var submissionId = example.getSubmission().getId();
-        assertThat(example.getSubmission().getParticipation()).isNull();
         request.get("/api/text/text-submissions/" + submissionId, HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
         request.get("/api/text/text-submissions/" + submissionId + "/for-staff", HttpStatus.NOT_FOUND, TextSubmissionResponseDTO.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(finishedTextExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         var storedSubmission = testSubmissionTestRepository.findWithEagerResultsAssessorByIdElseThrow(submissionId);
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation().getId()).isEqualTo(example.getId());
         assertThat(storedSubmission.getResults()).isEmpty();
         assertThat(storedSubmission.getText()).isEqualTo("Example text");
     }

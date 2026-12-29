@@ -14,9 +14,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.validation.Valid;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
@@ -25,7 +22,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
  */
 @Entity
 @DiscriminatorValue(value = "Q")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class QuizSubmission extends Submission {
 
     @Column(name = "score_in_points")
@@ -219,7 +215,6 @@ public class QuizSubmission extends Submission {
     }
 
     @Override
-    @JsonIgnore
     public boolean isEmpty() {
         return submittedAnswers == null || submittedAnswers.isEmpty();
     }

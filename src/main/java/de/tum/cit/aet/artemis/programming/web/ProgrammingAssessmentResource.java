@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.web.AssessmentResource;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentUpdateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingAssessmentService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 
 /**
  * REST controller for managing ProgrammingAssessment.
@@ -71,15 +72,19 @@ public class ProgrammingAssessmentResource extends AssessmentResource {
 
     private final SubmissionService submissionService;
 
+    private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
+
     public ProgrammingAssessmentResource(AuthorizationCheckService authCheckService, UserRepository userRepository, ProgrammingAssessmentService programmingAssessmentService,
             ProgrammingSubmissionRepository programmingSubmissionRepository, ExerciseRepository exerciseRepository, ResultRepository resultRepository,
-            StudentParticipationRepository studentParticipationRepository, ExampleSubmissionRepository exampleSubmissionRepository, SubmissionRepository submissionRepository,
-            SubmissionService submissionService) {
-        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, programmingAssessmentService, resultRepository, exampleSubmissionRepository, submissionRepository);
+            StudentParticipationRepository studentParticipationRepository, ExampleParticipationRepository exampleParticipationRepository, SubmissionRepository submissionRepository,
+            SubmissionService submissionService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, programmingAssessmentService, resultRepository, exampleParticipationRepository,
+                submissionRepository);
         this.programmingAssessmentService = programmingAssessmentService;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.studentParticipationRepository = studentParticipationRepository;
         this.submissionService = submissionService;
+        this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
     }
 
     /**
@@ -113,7 +118,7 @@ public class ProgrammingAssessmentResource extends AssessmentResource {
                 .orElseThrow(() -> new BadRequestAlertException("The complaint response does not belong to this submission", "complaintResponse", "complaintResultMismatch"));
         complainedResult.setSubmission(programmingSubmission);
         Result result = programmingAssessmentService.updateAssessmentAfterComplaint(complainedResult, programmingExercise, assessmentUpdate.toAssessmentUpdate());
-        return ResponseEntity.ok(ProgrammingAssessmentResultDTO.of(result));
+        return ResponseEntity.ok(toResponse(result, programmingExercise));
     }
 
     /**
@@ -220,7 +225,15 @@ public class ProgrammingAssessmentResource extends AssessmentResource {
         newManualResult = programmingAssessmentService.saveAndSubmitManualAssessment(participation, newManualResult, existingManualResult, user, submit);
         // The response carries the assessment only: neither the submission nor the participation is part of it, so
         // there is nothing left to strip for double-blind assessment and no managed entity is mutated to shape JSON.
-        return ResponseEntity.ok(ProgrammingAssessmentResultDTO.of(newManualResult));
+        return ResponseEntity.ok(toResponse(newManualResult, programmingExercise));
+    }
+
+    /**
+     * The saved assessment with all its feedback. The editor replaces the assessment it holds with this response, so it also contains the automatic feedback, which is not
+     * edited there. Manual assessments always concern a student participation, never the solution participation.
+     */
+    private ProgrammingAssessmentResultDTO toResponse(Result result, ProgrammingExercise exercise) {
+        return ProgrammingAssessmentResultDTO.of(result, programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false));
     }
 
     /**

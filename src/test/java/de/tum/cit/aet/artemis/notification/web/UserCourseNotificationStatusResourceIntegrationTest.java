@@ -256,8 +256,8 @@ class UserCourseNotificationStatusResourceIntegrationTest extends AbstractSpring
     }
 
     private UserCourseNotificationStatusType readStatus(UserCourseNotificationStatus stored) {
-        return userCourseNotificationStatusRepository.findAllByCourseNotificationId(stored.getCourseNotification().getId()).stream()
-                .filter(row -> row.getId().equals(stored.getId())).findFirst().orElseThrow().getStatus();
+        return userCourseNotificationStatusRepository.findAllByCourseNotificationId(stored.getCourseNotification().getId()).stream().filter(stored::equals).findFirst()
+                .orElseThrow().getStatus();
     }
 
 }

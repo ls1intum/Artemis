@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.plagiarism.api;
 
-import java.util.Set;
+import java.util.Map;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -8,9 +8,7 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
-import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismAnswerPostService;
@@ -38,16 +36,12 @@ public class PlagiarismPostApi extends AbstractPlagiarismApi {
         return plagiarismPostService.findPostOrMessagePostById(postOrMessageId);
     }
 
-    public void preparePostForBroadcast(Post post) {
-        plagiarismAnswerPostService.preparePostForBroadcast(post);
+    public void preparePostAndBroadcast(AnswerPost updatedAnswerPost, long courseId, long userId) {
+        plagiarismAnswerPostService.preparePostAndBroadcast(updatedAnswerPost, courseId, userId, Map.of());
     }
 
-    public void preparePostAndBroadcast(AnswerPost updatedAnswerPost, Course course) {
-        plagiarismAnswerPostService.preparePostAndBroadcast(updatedAnswerPost, course);
-    }
-
-    public void broadcastForPost(Post post, CommunicationCrudAction action, Long courseId, Set<ConversationNotificationRecipientSummary> recipients) {
-        plagiarismPostService.broadcastForPost(post, action, courseId, recipients);
+    public void broadcastPostUpdate(Post post, long courseId, long userId) {
+        plagiarismPostService.broadcastPostUpdate(post, courseId, userId);
     }
 
     public void preCheckUserAndCourseForCommunicationOrMessaging(User user, Course course) {

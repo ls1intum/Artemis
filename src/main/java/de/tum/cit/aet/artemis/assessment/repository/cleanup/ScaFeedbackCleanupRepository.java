@@ -16,7 +16,7 @@ import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
- * Spring Data JPA repository for cleaning up old and orphaned static-code-analysis feedback entries.
+ * Spring Data JPA repository for cleaning up old static-code-analysis feedback entries.
  * Mirrors {@link FeedbackCleanupRepository} for the typed automatic feedback of programming exercises.
  * THE FOLLOWING METHODS ARE USED FOR CLEANUP PURPOSES AND SHOULD NOT BE USED IN OTHER CASES
  */
@@ -24,42 +24,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface ScaFeedbackCleanupRepository extends ArtemisJpaRepository<ScaFeedback, Long> {
-
-    /**
-     * Deletes {@link ScaFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of deleted entities
-     */
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM ScaFeedback f
-            WHERE f.result IN (
-                SELECT r
-                FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
-                WHERE s IS NULL
-                   OR p IS NULL
-            )
-            """)
-    int deleteScaFeedbackForOrphanResults();
-
-    /**
-     * Counts {@link ScaFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of entities that would be deleted
-     */
-    @Query("""
-            SELECT COUNT(f)
-            FROM ScaFeedback f
-                LEFT JOIN f.result r
-                LEFT JOIN r.submission s
-                LEFT JOIN s.participation p
-            WHERE s IS NULL
-                OR p IS NULL
-            """)
-    int countScaFeedbackForOrphanResults();
 
     /**
      * Deletes {@link ScaFeedback} entries of rated results that are not the latest rated result of their

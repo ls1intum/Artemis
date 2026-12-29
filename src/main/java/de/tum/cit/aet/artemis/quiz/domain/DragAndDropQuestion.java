@@ -9,20 +9,11 @@ import java.util.Set;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
-import jakarta.persistence.PostRemove;
-import jakarta.persistence.Transient;
 
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
@@ -42,13 +33,7 @@ import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategyDragAndDropProp
  */
 @Entity
 @DiscriminatorValue(value = "DD")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class DragAndDropQuestion extends QuizQuestion {
-
-    private static final Logger log = LoggerFactory.getLogger(DragAndDropQuestion.class);
-
-    @Transient
-    private final transient FileService fileService = new FileService();
 
     @Column(name = "background_file_path")
     private String backgroundFilePath;
@@ -88,7 +73,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @return the stored filename of the background image
      */
-    @JsonIgnore
     public @Nullable String getBackgroundFilePath() {
         return backgroundFilePath;
     }
@@ -101,7 +85,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @return the served path of the background image
      */
-    @JsonProperty("backgroundFilePath")
     public String servedBackgroundFilePath() {
         return ServedFileUrl.dragAndDropBackground(getId(), backgroundFilePath);
     }
@@ -111,7 +94,6 @@ public class DragAndDropQuestion extends QuizQuestion {
      *
      * @param backgroundFilePath the filename of the background image, or the URL it is served under
      */
-    @JsonProperty("backgroundFilePath")
     public void setBackgroundFilePath(String backgroundFilePath) {
         this.backgroundFilePath = FileSystemLocation.storedFilename(backgroundFilePath);
     }
@@ -333,25 +315,6 @@ public class DragAndDropQuestion extends QuizQuestion {
 
         // check if at least one correct mapping exists (resolved getter, so orphan mappings left behind by a re-evaluation deletion don't count)
         return !getCorrectMappings().isEmpty();
-    }
-
-    /**
-     * This method is called when deleting the entity. It makes sure that the corresponding background file is deleted as well. Drag item picture files are deleted explicitly by
-     * the
-     * service layer (see {@code QuizExerciseService}) since drag items are no longer JPA entities with a {@code @PostRemove} callback.
-     */
-    @PostRemove
-    public void onDelete() {
-        // delete old file if necessary
-        try {
-            if (backgroundFilePath != null) {
-                fileService.schedulePathForDeletion(new FileSystemLocation.DragAndDropBackground(backgroundFilePath).path(), 0);
-            }
-        }
-        catch (IllegalArgumentException e) {
-            // if the file path is invalid, we don't need to delete it
-            log.warn("Could not delete file with path {}. Assume already deleted, DragAndDropQuestion {} can be removed.", backgroundFilePath, getId());
-        }
     }
 
     /**

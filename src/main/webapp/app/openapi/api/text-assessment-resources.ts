@@ -28,7 +28,7 @@ const BASE_PATH = '';
  * @param exerciseId
  * @param submissionId
  */
-export function getExampleResultForInstructorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<TextExampleResult | undefined> {
+export function getExampleResultForEditorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<TextExampleResult | undefined> {
     return httpResource<TextExampleResult>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
@@ -38,7 +38,7 @@ export function getExampleResultForInstructorResource(exerciseId: Signal<number 
         if (submissionIdValue === undefined) {
             return undefined;
         }
-        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/submissions/${submissionIdValue}/example-result/for-instructor`;
+        return `${BASE_PATH}/api/text/exercises/${exerciseIdValue}/submissions/${submissionIdValue}/example-result/for-editor`;
     });
 }
 

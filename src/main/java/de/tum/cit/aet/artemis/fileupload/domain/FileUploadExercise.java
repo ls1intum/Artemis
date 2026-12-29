@@ -6,8 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseWithExampleSolution;
 
@@ -16,7 +14,6 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseWithExampleSolution;
  */
 @Entity
 @DiscriminatorValue(value = "F")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class FileUploadExercise extends ExerciseWithExampleSolution {
 
     // used to distinguish the type when used in collections (e.g. SearchResultPageDTO --> resultsOnPage)

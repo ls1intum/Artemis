@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -117,7 +118,7 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
     }
 
     @Test
-    void everyTimelinePersistsAndRetainsTopLevelJsonDates() throws Exception {
+    void everyTimelinePersistsItsDates() throws Exception {
         var course = courseUtilService.createCourse();
         List<ExerciseTimeline> timelines = List.of(new TextExercise(), new FileUploadExercise(), new ModelingExercise(), new ProgrammingExercise(), new QuizExercise(),
                 new ExerciseVariantGroup());
@@ -130,11 +131,6 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
                 group.setTitle("Mapped timeline");
                 group.setCourse(course);
             }
-            var emptyJson = mapper.valueToTree(timeline);
-            for (String property : TIMELINE_COLUMNS.keySet()) {
-                assertThat(emptyJson.has(property)).as(property).isFalse();
-            }
-            assertThat(emptyJson.has("exampleSolution")).isFalse();
             setExampleSolution(timeline, "Example solution with\nmultiple lines");
             var start = ZonedDateTime.parse("2026-01-01T10:00:00Z");
             timeline.setReleaseDate(start);
@@ -142,15 +138,6 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
             timeline.setDueDate(start.plusHours(2));
             timeline.setAssessmentDueDate(start.plusHours(3));
             timeline.setExampleSolutionPublicationDate(start.plusHours(4));
-            // Serialize the transient entity, without unrelated lazy associations from a persistence context.
-            var json = mapper.valueToTree(timeline);
-            assertThat(json.has("timeline")).isFalse();
-            for (String property : TIMELINE_COLUMNS.keySet()) {
-                assertThat(json.has(property)).as(property).isTrue();
-            }
-            ExerciseTimeline decoded = timeline instanceof Exercise ? mapper.treeToValue(json, Exercise.class) : mapper.treeToValue(json, ExerciseVariantGroup.class);
-            assertDates(decoded, start);
-            assertThat(exampleSolution(decoded)).isEqualTo(exampleSolution(timeline));
             if (timeline instanceof Exercise exercise) {
                 exerciseRepository.saveAndFlush(exercise);
                 configurations.initialize(exercise);
@@ -184,42 +171,32 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
     }
 
     @Test
-    void assignedKeysKeepNewnessCallbacksAndUpdateRatherThanInsertLoadedRows() {
+    void notificationRowsAreInsertedWithoutLoadingThemAndLoadedRowsAreUpdated() throws Exception {
         userUtilService.addUsers("mappednotifications", 1, 0, 0, 0);
         var user = userUtilService.getUserByLogin("mappednotificationsstudent1");
         var course = courseUtilService.createCourse();
-        var notification = notifications.saveAndFlush(new CourseNotification(course, (short) 1, ZonedDateTime.now(), ZonedDateTime.now().plusDays(7)));
-        var parameter = new CourseNotificationParameter(notification, "key", "before");
-        var status = new UserCourseNotificationStatus(notification, user, UserCourseNotificationStatusType.UNSEEN);
-        assertThat(parameter.isNew()).isTrue();
-        assertThat(status.isNew()).isTrue();
-        parameters.saveAndFlush(parameter);
-        statuses.saveAndFlush(status);
-        assertThat(parameter.isNew()).isFalse();
-        assertThat(status.isNew()).isFalse();
-        var loadedParameter = load(CourseNotificationParameter.class, parameter.getId());
-        var loadedStatus = load(UserCourseNotificationStatus.class, status.getId());
-        assertThat(loadedParameter.isNew()).isFalse();
-        assertThat(loadedStatus.isNew()).isFalse();
+        var newNotification = new CourseNotification(course, (short) 1, ZonedDateTime.now(), ZonedDateTime.now().plusDays(7));
+        newNotification.getParameters()
+                .addAll(List.of(new CourseNotificationParameter(newNotification, "key", "before"), new CourseNotificationParameter(newNotification, "other", "value")));
+        // one statement for the notification and one for all of its parameters
+        var notification = assertThatDb(() -> notifications.saveAndFlush(newNotification)).hasBeenCalledTimes(2);
+        assertThatDb(() -> {
+            statuses.insertUnseenForUsers(notification.getId(), Set.of(user.getId()));
+            return null;
+        }).hasBeenCalledTimes(1);
+
+        var parameterId = new CourseNotificationParameter.CourseNotificationParameterId(notification.getId(), "key");
+        var statusId = new UserCourseNotificationStatus.UserCourseNotificationStatusId(notification.getId(), user.getId());
+        var loadedParameter = load(CourseNotificationParameter.class, parameterId);
+        var loadedStatus = load(UserCourseNotificationStatus.class, statusId);
+        assertThat(loadedParameter.getValue()).isEqualTo("before");
+        assertThat(loadedStatus.getStatus()).isEqualTo(UserCourseNotificationStatusType.UNSEEN);
         loadedParameter.setValue("after");
         loadedStatus.setStatus(UserCourseNotificationStatusType.SEEN);
         parameters.saveAndFlush(loadedParameter);
         statuses.saveAndFlush(loadedStatus);
-        assertThat(load(CourseNotificationParameter.class, parameter.getId()).getValue()).isEqualTo("after");
-        assertThat(load(UserCourseNotificationStatus.class, status.getId()).getStatus()).isEqualTo(UserCourseNotificationStatusType.SEEN);
-        // Serialize fresh, initialized instances so association loading is not part of this JSON contract.
-        notification = new CourseNotification();
-        notification.setId(1L);
-        user = new de.tum.cit.aet.artemis.account.domain.User();
-        user.setId(1L);
-        parameter = new CourseNotificationParameter(notification, "key", "value");
-        status = new UserCourseNotificationStatus(notification, user, UserCourseNotificationStatusType.UNSEEN);
-        assertThat(mapper.valueToTree(parameter).has("new")).isFalse();
-        assertThat(mapper.valueToTree(status).has("new")).isFalse();
-        assertThat(mapper.valueToTree(parameter).has("id")).isFalse();
-        assertThat(mapper.valueToTree(status).has("id")).isFalse();
-        assertThat(Arrays.asList(mapping(CourseNotificationParameter.class).getPropertyNames())).doesNotContain("isNew");
-        assertThat(Arrays.asList(mapping(UserCourseNotificationStatus.class).getPropertyNames())).doesNotContain("isNew");
+        assertThat(load(CourseNotificationParameter.class, parameterId).getValue()).isEqualTo("after");
+        assertThat(load(UserCourseNotificationStatus.class, statusId).getStatus()).isEqualTo(UserCourseNotificationStatusType.SEEN);
     }
 
     @Test

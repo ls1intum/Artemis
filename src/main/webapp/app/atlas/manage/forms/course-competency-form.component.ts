@@ -4,19 +4,18 @@ import { of } from 'rxjs';
 import { catchError, delay, map, switchMap } from 'rxjs/operators';
 import { CompetencyTaxonomy, DEFAULT_MASTERY_THRESHOLD } from 'app/atlas/shared/entities/competency.model';
 import dayjs from 'dayjs/esm';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 
 /**
  * Async validator to make sure that a competency title is unique within a course.
  */
-export const titleUniqueValidator = (courseCompetencyService: CourseCompetencyService, courseId: number, excludeCompetencyId?: number): AsyncValidatorFn => {
+export const titleUniqueValidator = (courseCompetencyApi: CourseCompetencyApi, courseId: number, excludeCompetencyId?: number): AsyncValidatorFn => {
     return (competencyTitleControl: AbstractControl<string | undefined>) => {
         return of(competencyTitleControl.value).pipe(
             delay(250),
             switchMap((title) => {
-                return courseCompetencyService.getCourseCompetencyTitles(courseId, excludeCompetencyId).pipe(
-                    map((res) => {
-                        const competencyTitles = res.body!;
+                return courseCompetencyApi.getCourseCompetencyTitles(courseId, excludeCompetencyId).pipe(
+                    map((competencyTitles) => {
                         if (title && competencyTitles.includes(title)) {
                             return {
                                 titleUnique: { valid: false },
@@ -39,7 +38,7 @@ export interface CourseCompetencyFormData {
     softDueDate?: dayjs.Dayjs;
     taxonomy?: CompetencyTaxonomy;
     optional?: boolean;
-    masteryThreshold?: number;
+    masteryThreshold: number;
 }
 
 @Component({
@@ -47,7 +46,7 @@ export interface CourseCompetencyFormData {
 })
 export abstract class CourseCompetencyFormComponent {
     private fb = inject(FormBuilder);
-    private courseCompetencyService = inject(CourseCompetencyService);
+    private courseCompetencyApi = inject(CourseCompetencyApi);
 
     abstract formData: InputSignal<CourseCompetencyFormData>;
 
@@ -116,7 +115,7 @@ export abstract class CourseCompetencyFormComponent {
             return;
         }
         const excludeCompetencyId = this.isEditMode() ? this.formData()?.id : undefined;
-        this.titleControl?.setAsyncValidators(titleUniqueValidator(this.courseCompetencyService, this.courseId(), excludeCompetencyId));
+        this.titleControl?.setAsyncValidators(titleUniqueValidator(this.courseCompetencyApi, this.courseId(), excludeCompetencyId));
         this.titleControl?.updateValueAndValidity({ emitEvent: false });
     }
 }

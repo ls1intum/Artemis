@@ -191,8 +191,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         var unit = (LectureDetailsDTO.TextUnitDTO) request.get("/api/lecture/lecture-units/" + textUnit.getId(), HttpStatus.OK, LectureDetailsDTO.LectureUnitDetailsDTO.class);
 
@@ -578,7 +577,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         transcription.setLanguage("en");
         lectureTranscriptionRepository.save(transcription);
 
-        // Call the bulk endpoint
+        queryInterceptor.startQueryCount();
         List<LectureUnitCombinedStatusDTO> statuses = request.getList("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/statuses", HttpStatus.OK,
                 LectureUnitCombinedStatusDTO.class);
 
@@ -586,6 +585,8 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         assertThat(statuses).hasSize(1);
         var status = statuses.getFirst();
         assertThat(status.lectureUnitId()).isEqualTo(attachmentVideoUnit.getId());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("lecture_unit_processing_state") || sql.contains("lecture_transcription")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("segments").contains("lecture_transcription", "lecture_unit_processing_state"));
         assertThat(status.processingPhase()).isEqualTo(ProcessingPhase.TRANSCRIBING);
         assertThat(status.retryCount()).isEqualTo(1);
         assertThat(status.startedAt()).isNotNull();
@@ -792,7 +793,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void findIngestedVersions_reportsNoVideoVersionWhenTheTranscriptionWasDeleted() {
         var unit = citedUnitFixture(ProcessingPhase.DONE);
-        lectureTranscriptionRepository.deleteAll(lectureTranscriptionRepository.findByLectureId(lecture1.getId()));
+        lectureTranscriptionRepository.delete(lectureTranscriptionRepository.findByLectureUnit_Id(unit.getId()).orElseThrow());
 
         var ingested = lectureUnitRepository.findIngestedVersionsByCourseId(lecture1.getCourse().getId()).stream().filter(versions -> versions.lectureUnitId() == unit.getId())
                 .toList();
@@ -842,7 +843,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     void getMaterialVersions_whenTheTranscriptionIsMissingButTheVideoIsNot_reportsTheVideoAsStillPresent() throws Exception {
         var unit = citedUnitFixture(ProcessingPhase.DONE);
         // The state a unit is in while its video is being re-transcribed: the transcription row is deleted and rewritten, the video itself never goes away
-        lectureTranscriptionRepository.deleteAll(lectureTranscriptionRepository.findByLectureId(lecture1.getId()));
+        lectureTranscriptionRepository.delete(lectureTranscriptionRepository.findByLectureUnit_Id(unit.getId()).orElseThrow());
 
         var versions = request.get("/api/lecture/lecture-units/" + unit.getId() + "/material-versions", HttpStatus.OK, LectureUnitMaterialVersionsDTO.class);
 
@@ -872,7 +873,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getMaterialVersions_whenTheVideoWasRemoved_reportsNoVideo() throws Exception {
         var unit = citedUnitFixture(ProcessingPhase.DONE);
-        lectureTranscriptionRepository.deleteAll(lectureTranscriptionRepository.findByLectureId(lecture1.getId()));
+        lectureTranscriptionRepository.delete(lectureTranscriptionRepository.findByLectureUnit_Id(unit.getId()).orElseThrow());
         unit.setVideoSource(null);
         attachmentVideoUnitRepository.saveWithVideoSource(unit);
 
