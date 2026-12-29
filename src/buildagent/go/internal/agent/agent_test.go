@@ -300,6 +300,32 @@ func TestFailureThresholdAndRecovery(t *testing.T) {
 	}
 }
 
+// A student with an endless loop must not pause the agents. Timeouts of different
+// participations do count, because the agent can be too slow.
+func TestRepeatedTimeoutsCountOnce(t *testing.T) {
+	agent := New(config.Config{Name: "local", FailureLimit: 3}, nil, nil)
+	now := time.Now()
+	for i, step := range []struct {
+		participation int64
+		status        model.BuildStatus
+		want          int
+	}{
+		{1, model.Timeout, 1}, {1, model.Timeout, 1}, {2, model.Timeout, 2}, {1, model.Timeout, 2},
+		{1, model.Successful, 0}, {1, model.Timeout, 1},
+	} {
+		agent.record(model.Job{ParticipationID: step.participation, Status: step.status, JobTimingInfo: model.Timing{BuildStartDate: &now, BuildCompletionDate: &now}}, nil)
+		if agent.details.ConsecutiveBuildFailures != step.want {
+			t.Fatalf("step %d: %d failures, want %d", i, agent.details.ConsecutiveBuildFailures, step.want)
+		}
+	}
+	agent.paused = model.SelfPaused
+	agent.control(model.Command{Action: model.Resume, Target: "local"})
+	agent.record(model.Job{ParticipationID: 1, Status: model.Timeout, JobTimingInfo: model.Timing{BuildStartDate: &now, BuildCompletionDate: &now}}, nil)
+	if agent.details.ConsecutiveBuildFailures != 1 {
+		t.Fatal("the resumed agent still knows the old timeouts")
+	}
+}
+
 // The administrator finds the reason of a failed build in the log of the agent. The store
 // refuses the first attempt to publish, which must not repeat the reason.
 func TestReasonOfFailedBuildIsLoggedOnce(t *testing.T) {

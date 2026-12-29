@@ -84,6 +84,7 @@ type Agent struct {
 	finished chan completion          // the builds report here that they have ended
 	paused   model.AgentStatus        // the kind of pause, or empty if the agent is not paused
 	grace    <-chan time.Time         // fires when a pause interrupts the builds that still run
+	timedOut map[int64]bool           // the participations with a timeout since the last successful build
 }
 
 // buildAttempt is one execution of a job. The same job gets a new attempt when it
@@ -119,6 +120,7 @@ func New(settings config.Config, provider DistributedDataProvider, buildRunner R
 		details: model.Details{StartDate: time.Now().UTC(), GitRevision: &settings.Revision, BuildRunner: "Docker",
 			OperatingSystem: new(readOperatingSystem("/etc/os-release"))},
 		active: map[string]*buildAttempt{}, finished: make(chan completion), repaired: make(chan struct{}),
+		timedOut: map[int64]bool{},
 	}
 }
 
@@ -434,6 +436,7 @@ func (agent *Agent) control(command model.Command) bool {
 		}
 		agent.paused = ""
 		agent.details.ConsecutiveBuildFailures = 0
+		clear(agent.timedOut)
 		agent.grace = nil
 	default:
 		return false
