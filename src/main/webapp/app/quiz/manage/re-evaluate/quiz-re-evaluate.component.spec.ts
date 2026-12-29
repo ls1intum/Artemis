@@ -423,6 +423,25 @@ describe('QuizExercise Re-evaluate Component', () => {
             expect(comp.pendingChanges()).toBe(false);
         });
 
+        it('warns before leaving with unsaved categories until they are saved', () => {
+            initWithCategories();
+            vi.spyOn(quizService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
+            const reload = () => {
+                const event = new Event('beforeunload', { cancelable: true });
+                window.dispatchEvent(event);
+                return event;
+            };
+            expect(comp.canDeactivate()).toBe(true);
+
+            comp.updateCategories([new ExerciseCategory('hard', '#ff0000')]);
+            expect(comp.canDeactivate()).toBe(false);
+            expect(reload().defaultPrevented).toBe(true);
+
+            comp.save();
+            expect(comp.canDeactivate()).toBe(true);
+            expect(reload().defaultPrevented).toBe(false);
+        });
+
         it('sends changed categories with a re-evaluation when other parts changed as well', async () => {
             initWithCategories();
             const updateCategories = vi.spyOn(quizService, 'updateCategoriesAfterEnd');

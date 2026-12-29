@@ -10,7 +10,7 @@ import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button'
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { QuizSaveStatusComponent } from 'app/quiz/manage/util/quiz-save-status.component';
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, ViewEncapsulation, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { QuizExerciseService } from '../service/quiz-exercise.service';
@@ -682,25 +682,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     /**
      * Returns whether pending changes are present, preventing a deactivation.
      */
-    canDeactivate(): boolean {
+    override canDeactivate(): boolean {
         if (!this.quizExercise()?.isEditable) {
             return true;
         }
         return !this.pendingChanges();
-    }
-
-    /**
-     * Displays the alert for confirming refreshing or closing the page if there are unsaved changes
-     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
-     * @param event the beforeunload event
-     */
-    @HostListener('window:beforeunload', ['$event'])
-    unloadNotification(event: BeforeUnloadEvent) {
-        if (!this.canDeactivate()) {
-            event.preventDefault();
-            return this.translateService.instant('pendingChanges');
-        }
-        return true;
     }
 
     /**
