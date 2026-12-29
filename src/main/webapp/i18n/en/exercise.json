@@ -233,6 +233,7 @@
                 "participants": "Participants"
             },
             "categories": "Categories",
+            "categories[]": "Category",
             "noCategory": "No Category",
             "selectCategories": "Select categories",
             "workMode": "Work mode",
