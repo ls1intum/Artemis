@@ -19,19 +19,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 @Entity
 @Table(name = "programming_exercise_build_config")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 // We dont want to expose the programming exercise in the build config
-@JsonIgnoreProperties(value = { "programmingExercise" })
 public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseBuildConfig.class);
@@ -44,8 +37,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     @Column(name = "build_plan_configuration", columnDefinition = "longtext")
     private String buildPlanConfiguration;
-
-    private transient String buildScript;
 
     /**
      * This boolean flag determines whether the solution repository should be checked out during the build (additional to the student's submission).
@@ -71,7 +62,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private ProgrammingExercise programmingExercise;
 
@@ -113,7 +103,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
         this.setCheckoutSolutionRepository(originalBuildConfig.getCheckoutSolutionRepository());
         this.setDockerFlags(originalBuildConfig.getDockerFlags());
         this.setSequentialTestRuns(originalBuildConfig.hasSequentialTestRuns());
-        this.setBuildScript(originalBuildConfig.getBuildScript());
         this.setTimeoutSeconds(originalBuildConfig.getTimeoutSeconds());
         this.setTheiaImage(originalBuildConfig.getTheiaImage());
         this.setOnlineIdeExperienceLevel(originalBuildConfig.getOnlineIdeExperienceLevel());
@@ -123,7 +112,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
         this.buildPlanAccessSecret = null;
     }
 
-    @JsonProperty("sequentialTestRuns")
     public boolean hasSequentialTestRuns() {
         return Objects.requireNonNullElse(sequentialTestRuns, false);
     }
@@ -160,24 +148,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      */
     public void setBuildPlanConfiguration(String buildPlanConfiguration) {
         this.buildPlanConfiguration = buildPlanConfiguration;
-    }
-
-    /**
-     * Legacy build script for imported exercises using the old LocalCI build plan format.
-     *
-     * @return the build script or null if the build script does not exist
-     */
-    public String getBuildScript() {
-        return buildScript;
-    }
-
-    /**
-     * Update the legacy build script.
-     *
-     * @param buildScript the new build script for the programming exercise
-     */
-    public void setBuildScript(String buildScript) {
-        this.buildScript = buildScript;
     }
 
     public boolean getCheckoutSolutionRepository() {
@@ -264,7 +234,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      * @return the settings, or null if all of them have their default value
      */
     @Nullable
-    @JsonIgnore
     public BuildConfigAdvancedSettings getAdvancedSettings() {
         return advancedSettings;
     }
@@ -274,7 +243,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @param advancedSettings the new settings, may be null
      */
-    @JsonIgnore
     public void setAdvancedSettings(@Nullable BuildConfigAdvancedSettings advancedSettings) {
         this.advancedSettings = BuildConfigAdvancedSettings.normalized(advancedSettings);
     }
@@ -285,7 +253,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      * @return the window, or null if pushes are always built
      */
     @Nullable
-    @JsonIgnore
     public BuildTimeWindow getBuildTimeWindow() {
         return advancedSettings != null ? advancedSettings.buildTimeWindow() : null;
     }
@@ -295,7 +262,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @param buildTimeWindow the window, or null if pushes should always be built
      */
-    @JsonIgnore
     public void setBuildTimeWindow(@Nullable BuildTimeWindow buildTimeWindow) {
         setAdvancedSettings(new BuildConfigAdvancedSettings(getBranchingSettings(), buildTimeWindow));
     }
@@ -326,7 +292,6 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      *
      * @return the build plan access value, null if none was generated
      */
-    @JsonIgnore
     @Nullable
     public String getBuildPlanAccessSecret() {
         return buildPlanAccessSecret;
@@ -355,8 +320,8 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
     @Override
     public String toString() {
         return "BuildJobConfig{" + "id=" + getId() + ", sequentialTestRuns=" + sequentialTestRuns + ", branch='" + branch + '\'' + ", buildPlanConfiguration='"
-                + buildPlanConfiguration + '\'' + ", buildScript='" + buildScript + '\'' + ", checkoutSolutionRepository=" + checkoutSolutionRepository + ", checkoutPath='"
-                + testCheckoutPath + '\'' + ", timeoutSeconds=" + timeoutSeconds + ", dockerFlags='" + dockerFlags + '\'' + ", theiaImage='" + theiaImage + '\''
-                + ", onlineIdeExperienceLevel=" + onlineIdeExperienceLevel + ", advancedSettings=" + advancedSettings + '}';
+                + buildPlanConfiguration + '\'' + ", checkoutSolutionRepository=" + checkoutSolutionRepository + ", checkoutPath='" + testCheckoutPath + '\'' + ", timeoutSeconds="
+                + timeoutSeconds + ", dockerFlags='" + dockerFlags + '\'' + ", theiaImage='" + theiaImage + '\'' + ", onlineIdeExperienceLevel=" + onlineIdeExperienceLevel
+                + ", advancedSettings=" + advancedSettings + '}';
     }
 }

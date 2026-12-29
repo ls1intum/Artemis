@@ -9,7 +9,7 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  * The normalized, persisted form of a correct short-answer mapping: it states that the solution with id {@link #solutionId} is a correct answer for the spot with id
  * {@link #spotId}. Stored inside {@link ShortAnswerQuestionContent#getCorrectMappings()} in the {@code quiz_question.content} JSON column.
  * <p>
- * This is an internal storage type (never serialized to the client directly). The object-based {@link ShortAnswerMapping} is the wire/in-memory representation;
+ * This is an internal storage type (never serialized to the client directly). The object-based {@link ShortAnswerMapping} is the in-memory representation;
  * {@link ShortAnswerQuestion#getCorrectMappings()} / {@code setCorrectMappings(...)} convert between the two, resolving ids against the question's spots and solutions.
  * <p>
  * It extends {@link DomainObject} to reuse the {@code id} field (the question-scoped mapping id, used by re-evaluation to match mappings across an edit) and its id-based

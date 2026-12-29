@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,16 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.atlas.dto.CourseAutoOrchestrationConfigDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.domain.InitialCommitAuthorMode;
 import de.tum.cit.aet.artemis.course.dto.InitialCommitAuthorDTO;
 
 /**
  * Spring Data JPA repository for the {@link CourseConfiguration} entity. The configuration holds the key to its course and
  * the course carries no mapped association to it, so loading a course never reads the configuration. A flow that needs
- * it reads it here, e.g. when updating the grade-relevance flag, and may attach it to the course it already holds with
- * {@link #attachTo(Course)} or {@link #attachTo(Collection)}.
+ * it reads it here, e.g. when updating the grade-relevance flag, and hands it on next to the course.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -191,39 +191,29 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
     List<CourseConfiguration> findAllByCourseIdIn(@Param("courseIds") Collection<Long> courseIds);
 
     /**
-     * Puts a course's configuration onto it, for a flow that reads or changes it through the course. A course without a
-     * configuration is left empty, which reads as the defaults.
+     * Reads the configurations of several courses with one query per {@value #COURSE_BATCH_SIZE} courses, so that a cleanup
+     * that looks at many courses does not read one configuration per course.
      *
-     * @param course the course, may be null
+     * @param courseIds the ids of the courses
+     * @return the configurations by course id; a course without a configuration has no entry
      */
-    default void attachTo(Course course) {
-        if (course != null) {
-            course.setCourseConfiguration(findByCourseId(course.getId()).orElse(null));
+    default Map<Long, CourseConfiguration> findConfigurationsByCourseIds(Collection<Long> courseIds) {
+        List<Long> distinctCourseIds = List.copyOf(new HashSet<>(courseIds));
+        Map<Long, CourseConfiguration> configurations = new HashMap<>();
+        for (int from = 0; from < distinctCourseIds.size(); from += COURSE_BATCH_SIZE) {
+            List<Long> batch = distinctCourseIds.subList(from, Math.min(from + COURSE_BATCH_SIZE, distinctCourseIds.size()));
+            findAllByCourseIdIn(batch).forEach(configuration -> configurations.put(configuration.getCourseId(), configuration));
         }
+        return configurations;
     }
 
-    /**
-     * Puts the configurations of several courses onto them with one query per {@value #ATTACH_BATCH_SIZE} courses, so
-     * that a cleanup that looks at many courses does not read one configuration per course.
-     *
-     * @param courses the courses to attach the configurations to
-     */
-    default void attachTo(Collection<Course> courses) {
-        Map<Long, Course> coursesById = new HashMap<>();
-        courses.forEach(course -> coursesById.put(course.getId(), course));
-        List<Long> courseIds = List.copyOf(coursesById.keySet());
-        courses.forEach(course -> course.setCourseConfiguration(null));
-        for (int from = 0; from < courseIds.size(); from += ATTACH_BATCH_SIZE) {
-            List<Long> batch = courseIds.subList(from, Math.min(from + ATTACH_BATCH_SIZE, courseIds.size()));
-            findAllByCourseIdIn(batch).forEach(configuration -> coursesById.get(configuration.getCourseId()).setCourseConfiguration(configuration));
-        }
-    }
-
-    /** The number of courses whose configurations are read by one query when attaching them in bulk. */
-    int ATTACH_BATCH_SIZE = 1000;
+    /** The number of courses whose configurations are read by one query. */
+    int COURSE_BATCH_SIZE = 1000;
 
     /** Home header and the optional welcome guidance. Keep courses without a configuration visible. */
     interface HomeHeader {
+
+        CourseInformationSharingConfiguration getSharing();
 
         @Nullable
         String getStudentWelcomeContext();
@@ -249,7 +239,7 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
     @Query("""
             SELECT c.id AS id, c.title AS title, SUBSTRING(c.description, 1, 4000) AS description,
                 c.language AS language, c.startDate AS startDate, c.endDate AS endDate,
-                config.studentWelcomeContext AS studentWelcomeContext
+                config.studentWelcomeContext AS studentWelcomeContext, c.courseInformationSharingConfiguration AS sharing
             FROM Course c
                 LEFT JOIN CourseConfiguration config ON config.course = c
             WHERE c.id = :courseId

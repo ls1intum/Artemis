@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.core.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -75,8 +74,8 @@ public class AuthorizationCheckService {
     }
 
     // Adaptive: if the caller pre-loaded course roles (e.g. dashboard endpoints that call
-    // getUserWithCourseRolesAndAuthorities()), we use the O(1) in-memory index built by
-    // getCourseRolesByCourseId(). Otherwise we fall back to a single indexed EXISTS query
+    // getUserWithCourseRolesAndAuthorities()), we read them from the user.
+    // Otherwise we fall back to a single indexed EXISTS query
     // so that endpoints that only load authorities do not pay the cost of fetching all
     // course memberships (which would be a heavy JOIN for users in many courses).
     private boolean hasCourseRole(User user, Course course, CourseRole role) {
@@ -95,8 +94,7 @@ public class AuthorizationCheckService {
      */
     private boolean hasCourseRole(User user, long courseId, CourseRole role) {
         if (user.isCourseRolesLoaded()) {
-            EnumSet<CourseRole> roles = user.getCourseRolesByCourseId().get(courseId);
-            return roles != null && roles.contains(role);
+            return user.getRolesInCourse(courseId).contains(role);
         }
         return userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(user.getId(), courseId, role);
     }
@@ -164,6 +162,26 @@ public class AuthorizationCheckService {
     }
 
     /**
+     * Authorize a course viewer and determine the visibility of student-only content in one role read.
+     * The supplied user may be the owner of a calendar subscription rather than the current principal.
+     *
+     * @param courseId the course to access
+     * @param user     the viewer
+     * @return true for a student without staff privileges
+     * @throws AccessForbiddenException if the viewer has no access to the course
+     */
+    public boolean checkCourseAccessAndIsOnlyStudent(long courseId, User user) {
+        var roles = userCourseRoleRepository.findRolesInCourse(user.getId(), courseId);
+        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess(user)) {
+            return false;
+        }
+        if (!roles.contains(CourseRole.STUDENT)) {
+            throw new AccessForbiddenException("course", courseId);
+        }
+        return true;
+    }
+
+    /**
      * Whether the user is a student in the course and nothing more, identified by id.
      *
      * @param courseId the course to check in
@@ -189,16 +207,7 @@ public class AuthorizationCheckService {
      */
     private boolean hasCourseRoleAtLeast(User user, long courseId, CourseRole minimum) {
         if (user.isCourseRolesLoaded()) {
-            EnumSet<CourseRole> roles = user.getCourseRolesByCourseId().get(courseId);
-            if (roles == null) {
-                return false;
-            }
-            for (CourseRole role : roles) {
-                if (role.isAtLeast(minimum)) {
-                    return true;
-                }
-            }
-            return false;
+            return user.getRolesInCourse(courseId).stream().anyMatch(role -> role.isAtLeast(minimum));
         }
         return userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRoleIn(user.getId(), courseId, CourseRole.valuesAtLeast(minimum));
     }
@@ -867,7 +876,7 @@ public class AuthorizationCheckService {
      * Preserves account classification for genuinely arbitrary users and internal processing, while requiring request elevation when the supplied user is the current caller.
      * <p>
      * The account half is read from the account the caller already loaded rather than asked for again. The per-course
-     * overloads run once per course in a list - {@code CourseService#fetchParticipationsWithSubmissionsAndResultsForCourses}
+     * overloads run once per course in a list - {@code CourseService#findAllForDashboardWithExercisesForUser}
      * loops over the dashboard's courses - so a query here would cost one round trip per course for an administrator.
      */
     private boolean hasAdminAccess(@Nullable User user) {
@@ -1340,8 +1349,8 @@ public class AuthorizationCheckService {
     public CourseViewerDTO getCurrentCourseViewerElseThrow(long courseId) {
         var viewer = userRepository.findCourseViewer(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
                 .orElseThrow(() -> new EntityNotFoundException("User"));
-        if (!viewer.staff() && isCurrentUserAdminAccessEnabled()) {
-            return new CourseViewerDTO(viewer.userId(), viewer.member(), true);
+        if (!viewer.instructor() && isCurrentUserAdminAccessEnabled()) {
+            return new CourseViewerDTO(viewer.userId(), viewer.member(), true, true);
         }
         if (!viewer.member()) {
             throw new AccessForbiddenException("Course", courseId);

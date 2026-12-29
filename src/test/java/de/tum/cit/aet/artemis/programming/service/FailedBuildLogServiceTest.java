@@ -24,7 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.service.ProfileService;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 
 /**
@@ -67,15 +67,15 @@ class FailedBuildLogServiceTest {
         lenient().when(programmingSubmissionRepository.findExistingIds(anySet())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private List<BuildLogEntry> save(long resultId, ZonedDateTime retentionTime, BuildLogEntry... entries) {
+    private List<BuildLogLine> save(long resultId, ZonedDateTime retentionTime, BuildLogLine... entries) {
         return failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID, resultId, retentionTime, List.of(entries));
     }
 
-    private List<BuildLogEntry> save(long resultId, BuildLogEntry... entries) {
+    private List<BuildLogLine> save(long resultId, BuildLogLine... entries) {
         return save(resultId, TIME, entries);
     }
 
-    private Optional<List<BuildLogEntry>> get(long resultId) {
+    private Optional<List<BuildLogLine>> get(long resultId) {
         return failedBuildLogService.getBuildLogs(EXERCISE_ID, SUBMISSION_ID, resultId);
     }
 
@@ -90,13 +90,13 @@ class FailedBuildLogServiceTest {
 
     @Test
     void shouldRoundTripTimestampAndLog() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "compilation failed"), new BuildLogEntry(TIME, "1 error"));
+        save(RESULT_ID, new BuildLogLine(TIME, "compilation failed"), new BuildLogLine(TIME, "1 error"));
 
-        Optional<List<BuildLogEntry>> read = get(RESULT_ID);
+        Optional<List<BuildLogLine>> read = get(RESULT_ID);
 
         assertThat(read).isPresent();
-        assertThat(read.get()).extracting(BuildLogEntry::getLog).containsExactly("compilation failed", "1 error");
-        assertThat(read.get()).allSatisfy(entry -> assertThat(entry.getTime()).isEqualTo(TIME));
+        assertThat(read.get()).extracting(BuildLogLine::log).containsExactly("compilation failed", "1 error");
+        assertThat(read.get()).allSatisfy(entry -> assertThat(entry.time()).isEqualTo(TIME));
     }
 
     /**
@@ -105,28 +105,28 @@ class FailedBuildLogServiceTest {
     @Test
     void shouldSplitAMultiLineEntryIntoOneEntryPerLineKeepingTheTimestamp() {
         String multiLine = "error: externally-managed-environment\n\n× This environment is externally managed\n╰─> To install packages, try apt install";
-        save(RESULT_ID, new BuildLogEntry(TIME, multiLine));
+        save(RESULT_ID, new BuildLogLine(TIME, multiLine));
 
-        List<BuildLogEntry> read = get(RESULT_ID).orElseThrow();
+        List<BuildLogLine> read = get(RESULT_ID).orElseThrow();
 
         // the blank line between the first and the second part is preserved, because it is what the message uses to separate them
-        assertThat(read).extracting(BuildLogEntry::getLog).containsExactly("error: externally-managed-environment", "", "× This environment is externally managed",
+        assertThat(read).extracting(BuildLogLine::log).containsExactly("error: externally-managed-environment", "", "× This environment is externally managed",
                 "╰─> To install packages, try apt install");
-        assertThat(read).allSatisfy(entry -> assertThat(entry.getTime()).isEqualTo(TIME));
+        assertThat(read).allSatisfy(entry -> assertThat(entry.time()).isEqualTo(TIME));
     }
 
     @Test
     void shouldNotProduceAnExtraEntryForATrailingLineBreak() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "a single line\n"));
+        save(RESULT_ID, new BuildLogLine(TIME, "a single line\n"));
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("a single line");
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("a single line");
     }
 
     @Test
     void shouldKeepATabInsideALogValue() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "Tests run: 3\tFailures: 1"));
+        save(RESULT_ID, new BuildLogLine(TIME, "Tests run: 3\tFailures: 1"));
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("Tests run: 3\tFailures: 1");
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("Tests run: 3\tFailures: 1");
     }
 
     /**
@@ -134,29 +134,29 @@ class FailedBuildLogServiceTest {
      */
     @Test
     void shouldNumberEntriesFromOne() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "first"), new BuildLogEntry(TIME, "second"), new BuildLogEntry(TIME, "third"));
+        save(RESULT_ID, new BuildLogLine(TIME, "first"), new BuildLogLine(TIME, "second"), new BuildLogLine(TIME, "third"));
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getId).containsExactly(1L, 2L, 3L);
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::id).containsExactly(1L, 2L, 3L);
     }
 
     @Test
     void shouldKeepLogsOfMultipleResultsOfTheSameSubmission() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "from the first build"));
-        save(RESULT_ID + 1, new BuildLogEntry(TIME.plusMinutes(1), "from the second build"));
+        save(RESULT_ID, new BuildLogLine(TIME, "from the first build"));
+        save(RESULT_ID + 1, new BuildLogLine(TIME.plusMinutes(1), "from the second build"));
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("from the first build");
-        assertThat(get(RESULT_ID + 1).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("from the second build");
-        assertThat(failedBuildLogService.getLatestBuildLogs(EXERCISE_ID, SUBMISSION_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("from the second build");
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("from the first build");
+        assertThat(get(RESULT_ID + 1).orElseThrow()).extracting(BuildLogLine::log).containsExactly("from the second build");
+        assertThat(failedBuildLogService.getLatestBuildLogs(EXERCISE_ID, SUBMISSION_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("from the second build");
     }
 
     @Test
     void shouldKeepTheContainerOfEachLineOfAMultiContainerBuild() {
-        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogEntry(TIME, "crashed")));
-        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogEntry(TIME, "timed out")));
+        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogLine(TIME, "crashed")));
+        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogLine(TIME, "timed out")));
 
         assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> {
-            assertThat(entries).extracting(BuildLogEntry::getLog).containsExactly("crashed", "timed out");
-            assertThat(entries).extracting(BuildLogEntry::getContainerName).containsExactly("student_tests", "instructor_tests");
+            assertThat(entries).extracting(BuildLogLine::log).containsExactly("crashed", "timed out");
+            assertThat(entries).extracting(BuildLogLine::containerName).containsExactly("student_tests", "instructor_tests");
         });
     }
 
@@ -168,7 +168,7 @@ class FailedBuildLogServiceTest {
         Path file = Files.write(submissionPath().resolve(RESULT_ID + ".log"), unreadable);
 
         assertThatExceptionOfType(UncheckedIOException.class).isThrownBy(
-                () -> failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogEntry(TIME, "timed out"))));
+                () -> failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogLine(TIME, "timed out"))));
 
         assertThat(Files.readAllBytes(file)).isEqualTo(unreadable);
     }
@@ -176,52 +176,51 @@ class FailedBuildLogServiceTest {
     @Test
     void shouldReplaceTheLinesOfAContainerThatReportsAgain() {
         // a container retried after its agent was lost reports a second time; its first report must not show twice
-        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogEntry(TIME, "first attempt")));
-        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogEntry(TIME, "sibling")));
-        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogEntry(TIME, "retried")));
+        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogLine(TIME, "first attempt")));
+        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogLine(TIME, "sibling")));
+        failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogLine(TIME, "retried")));
 
-        assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> assertThat(entries).extracting(BuildLogEntry::getLog).containsExactly("sibling", "retried"));
+        assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> assertThat(entries).extracting(BuildLogLine::log).containsExactly("sibling", "retried"));
     }
 
     @Test
     void shouldReadALineOfASingleContainerBuildWithoutAContainer() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "single container"));
+        save(RESULT_ID, new BuildLogLine(TIME, "single container"));
 
-        assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> assertThat(entries).extracting(BuildLogEntry::getContainerName).containsOnlyNulls());
+        assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> assertThat(entries).extracting(BuildLogLine::containerName).containsOnlyNulls());
     }
 
     @Test
     void shouldNotTakeAMarkerInsideALogForAContainer() {
         // the marker is only read in front of a line, where a build's output never stands: the timestamp comes first
-        save(RESULT_ID, new BuildLogEntry(TIME, "not a container text"));
+        save(RESULT_ID, new BuildLogLine(TIME, "not a container text"));
 
         assertThat(get(RESULT_ID)).hasValueSatisfying(entries -> {
-            assertThat(entries).extracting(BuildLogEntry::getLog).containsExactly("not a container text");
-            assertThat(entries).extracting(BuildLogEntry::getContainerName).containsOnlyNulls();
+            assertThat(entries).extracting(BuildLogLine::log).containsExactly("not a container text");
+            assertThat(entries).extracting(BuildLogLine::containerName).containsOnlyNulls();
         });
     }
 
     @Test
     void shouldTruncateALineToTheLengthTheBuildOutputPanelHasAlwaysReceived() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "x".repeat(300)));
+        save(RESULT_ID, new BuildLogLine(TIME, "x".repeat(300)));
 
-        assertThat(get(RESULT_ID).orElseThrow().getFirst().getLog()).hasSize(255);
+        assertThat(get(RESULT_ID).orElseThrow().getFirst().log()).hasSize(255);
     }
 
     @Test
     void shouldKeepSubmissionsInSeparateFiles() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "mine"));
-        failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogEntry(TIME, "someone else's")));
+        save(RESULT_ID, new BuildLogLine(TIME, "mine"));
+        failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogLine(TIME, "someone else's")));
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("mine");
-        assertThat(failedBuildLogService.getBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1).orElseThrow()).extracting(BuildLogEntry::getLog)
-                .containsExactly("someone else's");
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("mine");
+        assertThat(failedBuildLogService.getBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1).orElseThrow()).extracting(BuildLogLine::log).containsExactly("someone else's");
     }
 
     @Test
     void shouldGroupResultsByExerciseAndSubmission() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "first result"));
-        failedBuildLogService.saveBuildLogs(EXERCISE_ID + 1, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogEntry(TIME, "another exercise")));
+        save(RESULT_ID, new BuildLogLine(TIME, "first result"));
+        failedBuildLogService.saveBuildLogs(EXERCISE_ID + 1, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogLine(TIME, "another exercise")));
 
         assertThat(failedBuildLogsPath.resolve("7").resolve("42").resolve("80.log")).isRegularFile();
         assertThat(failedBuildLogsPath.resolve("8").resolve("43").resolve("81.log")).isRegularFile();
@@ -229,8 +228,8 @@ class FailedBuildLogServiceTest {
 
     @Test
     void shouldDeleteAllResultLogsOfASubmission() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "first"));
-        save(RESULT_ID + 1, new BuildLogEntry(TIME, "second"));
+        save(RESULT_ID, new BuildLogLine(TIME, "first"));
+        save(RESULT_ID + 1, new BuildLogLine(TIME, "second"));
 
         failedBuildLogService.deleteBuildLogs(EXERCISE_ID, SUBMISSION_ID);
 
@@ -248,8 +247,8 @@ class FailedBuildLogServiceTest {
 
     @Test
     void shouldDeleteOneResultsLogsAndKeepTheOtherResultsOfTheSameSubmission() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "the build that still failed"));
-        save(RESULT_ID + 1, new BuildLogEntry(TIME, "the build that succeeded afterwards"));
+        save(RESULT_ID, new BuildLogLine(TIME, "the build that still failed"));
+        save(RESULT_ID + 1, new BuildLogLine(TIME, "the build that succeeded afterwards"));
 
         failedBuildLogService.deleteBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID + 1);
 
@@ -267,8 +266,8 @@ class FailedBuildLogServiceTest {
     @Test
     void shouldDeleteLogsByTheirResultTimestampAndKeepTheRest() {
         ZonedDateTime now = ZonedDateTime.now();
-        save(RESULT_ID, now.minusDays(RETENTION_DAYS + 1L), new BuildLogEntry(TIME, "expired"));
-        save(RESULT_ID + 1, now.minusDays(RETENTION_DAYS - 1L), new BuildLogEntry(TIME, "still within retention"));
+        save(RESULT_ID, now.minusDays(RETENTION_DAYS + 1L), new BuildLogLine(TIME, "expired"));
+        save(RESULT_ID + 1, now.minusDays(RETENTION_DAYS - 1L), new BuildLogLine(TIME, "still within retention"));
         when(profileService.isSchedulingActive()).thenReturn(true);
 
         failedBuildLogService.deleteOldFailedBuildLogs();
@@ -283,8 +282,8 @@ class FailedBuildLogServiceTest {
      */
     @Test
     void shouldDeleteLogsOfSubmissionsThatNoLongerExist() {
-        save(RESULT_ID, new BuildLogEntry(TIME, "belongs to a deleted submission"));
-        failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogEntry(TIME, "belongs to a live submission")));
+        save(RESULT_ID, new BuildLogLine(TIME, "belongs to a deleted submission"));
+        failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID + 1, RESULT_ID + 1, TIME, List.of(new BuildLogLine(TIME, "belongs to a live submission")));
         when(profileService.isSchedulingActive()).thenReturn(true);
         when(programmingSubmissionRepository.findExistingIds(anySet())).thenReturn(Set.of(SUBMISSION_ID + 1));
 
@@ -299,7 +298,7 @@ class FailedBuildLogServiceTest {
      */
     @Test
     void shouldKeepAnUnexpiredTemporaryFile() throws IOException {
-        save(RESULT_ID, new BuildLogEntry(TIME, "a real log"));
+        save(RESULT_ID, new BuildLogLine(TIME, "a real log"));
         Path stray = submissionPath().resolve("42-17681234.tmp");
         Files.writeString(stray, "half a write");
         when(profileService.isSchedulingActive()).thenReturn(true);
@@ -312,7 +311,7 @@ class FailedBuildLogServiceTest {
 
     @Test
     void shouldKeepTheDirectoryHierarchyAfterDeletingItsLastLog() {
-        save(RESULT_ID, ZonedDateTime.now().minusDays(RETENTION_DAYS + 1L), new BuildLogEntry(TIME, "expired"));
+        save(RESULT_ID, ZonedDateTime.now().minusDays(RETENTION_DAYS + 1L), new BuildLogLine(TIME, "expired"));
         when(profileService.isSchedulingActive()).thenReturn(true);
 
         failedBuildLogService.deleteOldFailedBuildLogs();
@@ -322,7 +321,7 @@ class FailedBuildLogServiceTest {
 
     @Test
     void shouldNotDeleteAnythingWhenSchedulingIsInactive() {
-        save(RESULT_ID, ZonedDateTime.now().minusDays(RETENTION_DAYS + 1L), new BuildLogEntry(TIME, "expired"));
+        save(RESULT_ID, ZonedDateTime.now().minusDays(RETENTION_DAYS + 1L), new BuildLogLine(TIME, "expired"));
         when(profileService.isSchedulingActive()).thenReturn(false);
 
         failedBuildLogService.deleteOldFailedBuildLogs();
@@ -336,7 +335,7 @@ class FailedBuildLogServiceTest {
         Path logPath = submissionPath().resolve(RESULT_ID + ".log");
         Files.writeString(logPath, "a line without a separator\n" + TIME + "\tthe good one\n");
 
-        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogEntry::getLog).containsExactly("the good one");
+        assertThat(get(RESULT_ID).orElseThrow()).extracting(BuildLogLine::log).containsExactly("the good one");
     }
 
     /**
@@ -350,12 +349,12 @@ class FailedBuildLogServiceTest {
         ReflectionTestUtils.setField(failedBuildLogService, "failedBuildLogsPath", blockedStore);
 
         assertThatExceptionOfType(UncheckedIOException.class)
-                .isThrownBy(() -> failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, List.of(new BuildLogEntry(TIME, "lost"))));
+                .isThrownBy(() -> failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, List.of(new BuildLogLine(TIME, "lost"))));
     }
 
     @Test
     void shouldNotLeaveATemporaryFileBehindWhenTheWriteSucceeds() throws IOException {
-        save(RESULT_ID, new BuildLogEntry(TIME, "kept"));
+        save(RESULT_ID, new BuildLogLine(TIME, "kept"));
 
         try (var files = Files.list(submissionPath())) {
             assertThat(files.map(Path::toString)).containsExactly(submissionPath().resolve(RESULT_ID + ".log").toString());

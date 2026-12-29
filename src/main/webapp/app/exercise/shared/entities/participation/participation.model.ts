@@ -29,6 +29,7 @@ export enum ParticipationType {
     PROGRAMMING = 'programming',
     TEMPLATE = 'template',
     SOLUTION = 'solution',
+    EXAMPLE = 'example',
 }
 
 export abstract class Participation implements BaseEntity {

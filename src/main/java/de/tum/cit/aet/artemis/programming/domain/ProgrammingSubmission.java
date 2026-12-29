@@ -14,9 +14,6 @@ import jakarta.persistence.OrderBy;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
  */
 @Entity
 @DiscriminatorValue(value = "P")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ProgrammingSubmission extends Submission {
 
     @Override
@@ -51,7 +47,6 @@ public class ProgrammingSubmission extends Submission {
      */
     @OneToMany(mappedBy = "programmingSubmission", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("time, id")
-    @JsonIgnoreProperties(value = "programmingSubmission", allowSetters = true)
     private Set<BuildLogEntry> buildLogEntries = new LinkedHashSet<>();
 
     /**

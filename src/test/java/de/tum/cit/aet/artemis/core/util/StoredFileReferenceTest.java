@@ -237,22 +237,16 @@ class StoredFileReferenceTest {
         assertThat(slide.getSlideImagePath()).isEqualTo("slide.png");
     }
 
-    /**
-     * The one field whose client-facing value does not come from its own getter: the question stores the filename, and the served path is a second, derived Jackson property under
-     * the same name. Serializing and deserializing it is the only way to see that the two do not collide and that the round trip still reduces.
-     */
     @Test
-    void aDragAndDropBackgroundSerializesAsTheServedPathAndDeserializesAsTheFilename() throws Exception {
-        ObjectMapper mapper = new ObjectMapper();
+    void aDragAndDropBackgroundIsServedUnderItsQuestionAndStoredAsTheFilename() {
         DragAndDropQuestion question = new DragAndDropQuestion();
         question.setId(5L);
         question.setBackgroundFilePath("background.jpg");
 
-        JsonNode json = mapper.readTree(mapper.writeValueAsString(question));
-        assertThat(json.get("backgroundFilePath").asText()).isEqualTo("drag-and-drop/questions/5/backgrounds/background.jpg");
+        assertThat(question.servedBackgroundFilePath()).isEqualTo("drag-and-drop/questions/5/backgrounds/background.jpg");
 
-        DragAndDropQuestion sentBack = mapper.readValue(json.toString(), DragAndDropQuestion.class);
-        assertThat(sentBack.getBackgroundFilePath()).isEqualTo("background.jpg");
+        question.setBackgroundFilePath(question.servedBackgroundFilePath());
+        assertThat(question.getBackgroundFilePath()).isEqualTo("background.jpg");
     }
 
     /**

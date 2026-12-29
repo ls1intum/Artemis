@@ -22,7 +22,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -43,14 +42,8 @@ public class FileService implements DisposableBean {
      * would pull up the cache manager, and with it the distributed data provider, ahead of the deferred initialisation
      * the rest of the startup sequence relies on.
      */
-    @Nullable
     private final PerNodeCacheEvictionService perNodeCacheEvictionService;
 
-    /**
-     * Only needed by {@link #createTemporaryDirectory(Path, String, long)}, so it is absent on the directly constructed
-     * instances below, which never create temporary directories.
-     */
-    @Nullable
     private final TempFileUtilService tempFileUtilService;
 
     /**
@@ -70,17 +63,6 @@ public class FileService implements DisposableBean {
         return Set.copyOf(futures);
     }
 
-    /**
-     * For the JPA entities that construct this service directly to reach its path helpers. Such an instance cannot
-     * broadcast cache evictions, and {@link #evictCacheForPath(Path)} reports that loudly rather than silently skipping
-     * the eviction.
-     */
-    public FileService() {
-        this.perNodeCacheEvictionService = null;
-        this.tempFileUtilService = null;
-    }
-
-    @Autowired
     public FileService(PerNodeCacheEvictionService perNodeCacheEvictionService, TempFileUtilService tempFileUtilService) {
         this.perNodeCacheEvictionService = perNodeCacheEvictionService;
         this.tempFileUtilService = tempFileUtilService;
@@ -129,10 +111,6 @@ public class FileService implements DisposableBean {
      */
     public void evictCacheForPath(Path path) {
         log.debug("Invalidate files cache for {}", path);
-        if (perNodeCacheEvictionService == null) {
-            log.error("Cannot evict the files cache for {}: this FileService was constructed directly instead of being injected", path);
-            return;
-        }
         perNodeCacheEvictionService.evictEverywhere("files", path.toString());
     }
 
@@ -275,9 +253,6 @@ public class FileService implements DisposableBean {
      * @throws IOException if the directory could not be created
      */
     public @NonNull Path createTemporaryDirectory(Path parent, String prefix, long deleteDelayInMinutes) throws IOException {
-        if (tempFileUtilService == null) {
-            throw new IllegalStateException("Cannot create a temporary directory: this FileService was constructed directly instead of being injected");
-        }
         Path temporaryDirectory = tempFileUtilService.createTempDirectory(parent, prefix);
         scheduleDirectoryDeletion(temporaryDirectory, deleteDelayInMinutes);
         return temporaryDirectory;

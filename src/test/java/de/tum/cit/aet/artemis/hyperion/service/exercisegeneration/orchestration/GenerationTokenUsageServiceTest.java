@@ -46,7 +46,7 @@ class GenerationTokenUsageServiceTest {
 
         assertThat(observed.get().costUsd()).isEqualTo(cost);
         assertThat(observed.get().costUsdComplete()).isTrue();
-        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.domain.LLMRequest>> saved = org.mockito.ArgumentCaptor.captor();
+        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO>> saved = org.mockito.ArgumentCaptor.captor();
         org.mockito.Mockito.verify(persistence).saveLLMTokenUsage(saved.capture(), org.mockito.ArgumentMatchers.eq(de.tum.cit.aet.artemis.admin.domain.LLMServiceType.HYPERION),
                 org.mockito.ArgumentMatchers.any());
         assertThat(saved.getValue()).singleElement().satisfies(request -> {
@@ -143,7 +143,7 @@ class GenerationTokenUsageServiceTest {
         var observed = new java.util.concurrent.atomic.AtomicReference<GenerationUsage>();
         assertThat(service.trackChatResponseTokenUsage(response, de.tum.cit.aet.artemis.admin.domain.LLMServiceType.HYPERION, "generation", builder -> builder, observed::set))
                 .isTrue();
-        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.domain.LLMRequest>> saved = org.mockito.ArgumentCaptor.captor();
+        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO>> saved = org.mockito.ArgumentCaptor.captor();
         org.mockito.Mockito.verify(persistence).saveLLMTokenUsage(saved.capture(), org.mockito.ArgumentMatchers.eq(de.tum.cit.aet.artemis.admin.domain.LLMServiceType.HYPERION),
                 org.mockito.ArgumentMatchers.any());
         assertThat(saved.getValue()).singleElement().satisfies(request -> {
@@ -216,7 +216,7 @@ class GenerationTokenUsageServiceTest {
         assertThat(llmTokenUsageService.trackChatResponseTokenUsage(response, de.tum.cit.aet.artemis.admin.domain.LLMServiceType.HYPERION, "PIPE", builder -> builder, ignored -> {
             throw new IllegalStateException("observer unavailable");
         })).isFalse();
-        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.domain.LLMRequest>> requests = org.mockito.ArgumentCaptor.captor();
+        org.mockito.ArgumentCaptor<java.util.List<de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO>> requests = org.mockito.ArgumentCaptor.captor();
         org.mockito.Mockito.verify(persistence).saveLLMTokenUsage(requests.capture(), org.mockito.ArgumentMatchers.eq(de.tum.cit.aet.artemis.admin.domain.LLMServiceType.HYPERION),
                 org.mockito.ArgumentMatchers.any());
         assertThat(requests.getValue()).hasSize(1);

@@ -22,8 +22,8 @@ public record CourseDashboardExerciseDTO(@JsonUnwrapped ExerciseOverviewDTO over
         @Nullable String exampleSolution, @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation,
         @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable List<QuizQuestionWithSolutionDTO> quizQuestions) {
 
-    /** Maps an exercise after student-sensitive fields and results have been filtered. */
-    public static CourseDashboardExerciseDTO of(Exercise exercise) {
+    /** Maps an exercise after student-sensitive fields and results have been filtered, with the team of the student. */
+    public static CourseDashboardExerciseDTO of(Exercise exercise, @Nullable Long assignedTeamId) {
         String exampleSolution = switch (exercise) {
             case TextExercise textExercise -> textExercise.getExampleSolution();
             case FileUploadExercise fileUploadExercise -> fileUploadExercise.getExampleSolution();
@@ -32,9 +32,9 @@ public record CourseDashboardExerciseDTO(@JsonUnwrapped ExerciseOverviewDTO over
         ModelingExercise modelingExercise = exercise instanceof ModelingExercise modeling ? modeling : null;
         var questions = exercise instanceof QuizExercise quizExercise ? quizExercise.quizQuestionsIfLoaded() : null;
         List<QuizQuestionWithSolutionDTO> quizQuestions = questions == null ? null : questions.stream().map(QuizQuestionWithSolutionDTO::of).toList();
-        return new CourseDashboardExerciseDTO(ExerciseOverviewDTO.of(exercise), exercise.getProblemStatement(), exercise.getGradingInstructions(), exampleSolution,
-                modelingExercise == null ? null : modelingExercise.getExampleSolutionModel(), modelingExercise == null ? null : modelingExercise.getExampleSolutionExplanation(),
-                exercise.getExampleSolutionPublicationDate(), quizQuestions);
+        return new CourseDashboardExerciseDTO(ExerciseOverviewDTO.of(exercise, null, assignedTeamId), exercise.getProblemStatement(), exercise.getGradingInstructions(),
+                exampleSolution, modelingExercise == null ? null : modelingExercise.getExampleSolutionModel(),
+                modelingExercise == null ? null : modelingExercise.getExampleSolutionExplanation(), exercise.getExampleSolutionPublicationDate(), quizQuestions);
     }
 
     public Long id() {

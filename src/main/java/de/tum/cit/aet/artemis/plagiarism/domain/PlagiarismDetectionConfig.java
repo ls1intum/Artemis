@@ -11,9 +11,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -23,7 +20,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
  */
 @Entity
 @Table(name = "plagiarism_detection_config")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class PlagiarismDetectionConfig extends DomainObject {
 
     /**
@@ -34,7 +30,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private Exercise exercise;
 
@@ -42,29 +37,8 @@ public class PlagiarismDetectionConfig extends DomainObject {
      * The key of {@link #exercise}, read without touching the lazy association, so that the configurations of many
      * exercises can be matched to their exercises after one query. Written through {@link #exercise} only.
      */
-    @JsonIgnore
     @Column(name = "exercise_id", insertable = false, updatable = false)
     private Long exerciseId;
-
-    public PlagiarismDetectionConfig() {
-    }
-
-    /**
-     * Copies the settings of another configuration. The copy belongs to no exercise yet: the exercise and its key are not
-     * taken over, because they identify the source's exercise. The caller attaches the copy to the exercise it is for.
-     *
-     * @param inputConfig the configuration whose settings are copied
-     */
-    public PlagiarismDetectionConfig(PlagiarismDetectionConfig inputConfig) {
-        this.exercise = null;
-        this.exerciseId = null;
-        this.continuousPlagiarismControlEnabled = inputConfig.continuousPlagiarismControlEnabled;
-        this.continuousPlagiarismControlPostDueDateChecksEnabled = inputConfig.continuousPlagiarismControlPostDueDateChecksEnabled;
-        this.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod = inputConfig.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod;
-        this.similarityThreshold = inputConfig.similarityThreshold;
-        this.minimumScore = inputConfig.minimumScore;
-        this.minimumSize = inputConfig.minimumSize;
-    }
 
     @Column(name = "continuous_plagiarism_control_enabled")
     private boolean continuousPlagiarismControlEnabled = false;
@@ -107,17 +81,6 @@ public class PlagiarismDetectionConfig extends DomainObject {
 
     public Long getExerciseId() {
         return exerciseId;
-    }
-
-    /**
-     * Set all sensitive information to placeholders, so no info about plagiarism checks gets leaked to students through json.
-     */
-    public void filterSensitiveInformation() {
-        continuousPlagiarismControlEnabled = false;
-        continuousPlagiarismControlPostDueDateChecksEnabled = false;
-        similarityThreshold = -1;
-        minimumScore = -1;
-        minimumSize = -1;
     }
 
     public boolean isContinuousPlagiarismControlEnabled() {

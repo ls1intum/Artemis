@@ -104,6 +104,7 @@ import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSolutionRe
 import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSpotReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
 
 @Profile(PROFILE_CORE)
@@ -116,6 +117,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     private static final Logger log = LoggerFactory.getLogger(QuizExerciseService.class);
 
     private final QuizExerciseRepository quizExerciseRepository;
+
+    private final QuizQuestionRepository quizQuestionRepository;
 
     private final ResultRepository resultRepository;
 
@@ -155,14 +158,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
     private final FileUploadService fileUploadService;
 
-    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, ResultRepository resultRepository, QuizSubmissionRepository quizSubmissionRepository,
-            InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService, QuizStatisticsService quizStatisticsService,
-            QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService, ExerciseService exerciseService, UserRepository userRepository,
-            QuizBatchRepository quizBatchRepository, ChannelService channelService, GroupNotificationScheduleService groupNotificationScheduleService,
-            Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
+    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, QuizQuestionRepository quizQuestionRepository, ResultRepository resultRepository,
+            QuizSubmissionRepository quizSubmissionRepository, InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService,
+            QuizStatisticsService quizStatisticsService, QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService,
+            ExerciseService exerciseService, UserRepository userRepository, QuizBatchRepository quizBatchRepository, ChannelService channelService,
+            GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi,
+            CompetencyExerciseLinkService competencyExerciseLinkService, Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi,
+            ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
         super();
         this.quizExerciseRepository = quizExerciseRepository;
+        this.quizQuestionRepository = quizQuestionRepository;
         this.resultRepository = resultRepository;
         this.quizSubmissionRepository = quizSubmissionRepository;
         this.instanceMessageSendService = instanceMessageSendService;
@@ -667,7 +672,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         deleteOldFiles(originalQuizExercise, files, oldPaths, filesToRemove);
 
         originalQuizExercise.setMaxPoints(originalQuizExercise.getOverallQuizPoints());
-        originalQuizExercise.reconnectJSONIgnoreAttributes();
+        originalQuizExercise.setParentOfChildren();
         updateResultsOnQuizChanges(originalQuizExercise);
         QuizExercise savedQuizExercise = save(originalQuizExercise);
 
@@ -1169,15 +1174,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param originalQuiz     the original quiz exercise loaded from the database, used for comparisons
      *                             and checks (e.g., to verify if the quiz has started or for file change detection).
      * @param updatedQuiz      the quiz exercise object containing the updated values to be applied and saved.
+     * @param channelName      the requested name of the channel of the quiz, or null to keep the current one.
      * @param files            the list of multipart files for drag-and-drop question updates (may be null or empty).
      * @param notificationText optional text to include in notifications sent about the exercise update.
      * @param originalProgress mastery inputs before the update
-     * @return the updated and saved quiz exercise.
+     * @return the updated and saved quiz exercise together with the new name of its channel.
      * @throws IOException              if an error occurs during file handling or updates.
      * @throws BadRequestAlertException if the updated quiz is invalid (e.g., fails validation checks,
      *                                      quiz has already started, or conversion between exam/course types).
      */
-    public QuizExercise performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @NonNull List<MultipartFile> files, String notificationText,
+    public UpdatedQuiz performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @Nullable String channelName, @NonNull List<MultipartFile> files, String notificationText,
             ExerciseProgressSnapshotDTO originalProgress) throws IOException {
 
         if (!updatedQuiz.isValid()) {
@@ -1193,7 +1199,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         // Check if quiz has already started or ended, and reuse the fetched batches
         Set<QuizBatch> batches = checkQuizEditable(originalQuiz);
 
-        updatedQuiz.reconnectJSONIgnoreAttributes();
+        updatedQuiz.setParentOfChildren();
 
         if (originalQuiz.getQuizMode() == QuizMode.SYNCHRONIZED && updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED) {
             // The common start does not exist in the other modes. If it was kept, the quiz would count as started and be locked once that time passes. The quiz has not started
@@ -1208,18 +1214,24 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         handleDndQuizFileUpdates(updatedQuiz, originalQuiz, files);
 
-        Channel updatedChannel = channelService.updateExerciseChannel(originalQuiz, updatedQuiz);
+        Channel updatedChannel = channelService.updateExerciseChannel(originalQuiz.getId(), channelName);
 
         updatedQuiz = save(updatedQuiz);
         exerciseService.logUpdate(updatedQuiz, updatedQuiz.getCourseViaExerciseGroupOrCourseMember(), user);
         groupNotificationScheduleService.checkAndCreateAppropriateNotificationsWhenUpdatingExercise(originalQuiz, updatedQuiz, notificationText);
-        if (updatedChannel != null) {
-            updatedQuiz.setChannelName(updatedChannel.getName());
-        }
         QuizExercise finalQuizExercise = updatedQuiz;
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, finalQuizExercise));
         slideApi.ifPresent(api -> api.handleDueDateChange(originalQuiz, finalQuizExercise));
-        return updatedQuiz;
+        return new UpdatedQuiz(updatedQuiz, updatedChannel == null ? null : updatedChannel.getName());
+    }
+
+    /**
+     * A quiz exercise that was just updated.
+     *
+     * @param quizExercise the saved quiz exercise
+     * @param channelName  the name of its channel, or null if the update did not request one or the quiz has no channel
+     */
+    public record UpdatedQuiz(QuizExercise quizExercise, @Nullable String channelName) {
     }
 
     /**
@@ -1232,7 +1244,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     public void mergeDTOIntoDomainObject(QuizExercise quizExercise, UpdateQuizExerciseDTO updateQuizExerciseDTO) {
         // PUT semantics: all fields are assigned directly; null means "clear/unset".
         quizExercise.setTitle(updateQuizExerciseDTO.title());
-        quizExercise.setChannelName(updateQuizExerciseDTO.channelName());
         quizExercise.setCategories(updateQuizExerciseDTO.categories());
         quizExercise.setDifficulty(updateQuizExerciseDTO.difficulty());
         quizExercise.setDuration(updateQuizExerciseDTO.duration());
@@ -1399,13 +1410,15 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * Creates a new quiz exercise, handling validation, file processing, saving, and related updates.
      *
      * @param quizExercise    the quiz exercise domain object to create (without competency links)
+     * @param channelName     the requested name of the channel of a course quiz, or null for the default name
      * @param files           the files for drag and drop questions (optional)
      * @param isExam          true if creating for an exam, false for a course
      * @param competencyLinks the competency links to associate with the exercise (can be null or empty)
      * @return the created and saved quiz exercise
      * @throws IOException if there is an error handling the files
      */
-    public QuizExercise createQuizExercise(QuizExercise quizExercise, List<MultipartFile> files, boolean isExam, Set<CompetencyLinkDTO> competencyLinks) throws IOException {
+    public QuizExercise createQuizExercise(QuizExercise quizExercise, @Nullable String channelName, List<MultipartFile> files, boolean isExam,
+            Set<CompetencyLinkDTO> competencyLinks) throws IOException {
         // Mapping resolution is handled in the Create DTO toDomainObject() methods at question level.
         if (!quizExercise.isValid()) {
             throw new BadRequestAlertException("The quiz exercise is invalid", ENTITY_NAME, "invalidQuiz");
@@ -1428,7 +1441,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         QuizExercise result = savedExercise;
         if (!isExam) {
-            channelService.createExerciseChannel(result, Optional.ofNullable(quizExercise.getChannelName()));
+            channelService.createExerciseChannel(result, Optional.ofNullable(channelName));
         }
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(result));
         return result;
@@ -1442,15 +1455,13 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @return the response DTO for the current quiz state
      */
     public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExercise quizExercise, Optional<QuizBatch> batch) {
-        if (quizExercise.isQuizEnded()) {
-            return QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise));
-        }
-        else if (batch.isEmpty() || !batch.get().isSubmissionAllowed()) {
+        boolean ended = quizExercise.isQuizEnded();
+        if (!ended && (batch.isEmpty() || !batch.get().isSubmissionAllowed())) {
             return QuizExerciseForStudentResponseDTO.beforeQuizStart(QuizExerciseWithoutQuestionsDTO.of(quizExercise));
         }
-        else {
-            return QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
-        }
+        quizExercise.setQuizQuestions(quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(quizExercise.getId())));
+        return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise))
+                : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
     }
 
     /**

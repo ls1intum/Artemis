@@ -8,11 +8,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -22,11 +17,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "build_log_entry")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class BuildLogEntry extends DomainObject {
-
-    // Maximum characters for the attribute log as defined in the database model
-    private static final int MAX_LOG_LENGTH = 255;
 
     @Column(name = "time")
     private ZonedDateTime time;
@@ -34,14 +25,7 @@ public class BuildLogEntry extends DomainObject {
     @Column(name = "log")
     private String log;
 
-    // The build container that produced this line, null for a single-container build. Not persisted: only the files of
-    // FailedBuildLogService carry it, since nothing writes this table any more.
-    @Transient
-    @JsonIgnore
-    private String containerName;
-
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private ProgrammingSubmission programmingSubmission;
@@ -58,7 +42,7 @@ public class BuildLogEntry extends DomainObject {
     }
 
     public BuildLogEntry() {
-        // added for Hibernate and Jackson, because we have custom constructors
+        // added for Hibernate, because we have custom constructors
     }
 
     public ZonedDateTime getTime() {
@@ -77,29 +61,8 @@ public class BuildLogEntry extends DomainObject {
         this.log = log;
     }
 
-    public String getContainerName() {
-        return containerName;
-    }
-
-    public void setContainerName(String containerName) {
-        this.containerName = containerName;
-    }
-
-    public ProgrammingSubmission getProgrammingSubmission() {
-        return programmingSubmission;
-    }
-
     public void setProgrammingSubmission(ProgrammingSubmission programmingSubmission) {
         this.programmingSubmission = programmingSubmission;
-    }
-
-    /**
-     * Truncates the log to the maximum size allowed by the database model
-     */
-    public void truncateLogToMaxLength() {
-        if (log != null && log.length() > MAX_LOG_LENGTH) {
-            log = log.substring(0, MAX_LOG_LENGTH);
-        }
     }
 
     @Override

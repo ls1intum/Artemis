@@ -53,8 +53,10 @@ test.describe('Iris activity visibility (real Pyris)', { tag: '@slow' }, () => {
         expect(lecture.id, 'lecture should be created with an id').toBeDefined();
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
+    test.afterEach(async ({ courseManagementAPIRequests, page }) => {
         if (lecture?.id) {
+            // The test ends as the student, who must not delete lectures.
+            await Commands.login(page, instructor);
             await courseManagementAPIRequests.deleteLecture(lecture.id);
         }
     });

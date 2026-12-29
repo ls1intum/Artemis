@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,6 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.config.ArtemisJacksonDefaults;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
@@ -45,16 +45,12 @@ public class LegacyBuildPlanConverterService {
      * If successful it returns a present {@link BuildPlanPhasesDTO} containing the legacy build script wrapped into one build phase. If the build script is missing,
      * the old Windfile script actions are converted into the legacy script first.
      *
-     * @param buildConfig the build config that is assumed to be legacy
+     * @param buildPlanConfiguration the build plan configuration that is assumed to be legacy
+     * @param legacyBuildScript      the build script that was exported next to it, or null if there is none
      * @return the converted build plan phases
      */
-    public Optional<BuildPlanPhasesDTO> convertLegacyBuildPlanConfiguration(ProgrammingExerciseBuildConfig buildConfig) {
-        if (buildConfig == null) {
-            return Optional.empty();
-        }
-
-        String buildPlanConfiguration = buildConfig.getBuildPlanConfiguration();
-        String buildScript = buildConfig.getBuildScript();
+    public Optional<BuildPlanPhasesDTO> convertLegacyBuildPlanConfiguration(@Nullable String buildPlanConfiguration, @Nullable String legacyBuildScript) {
+        String buildScript = legacyBuildScript;
         LegacyBuildPlanConfiguration configuration = null;
 
         if (buildPlanConfiguration != null && !buildPlanConfiguration.isBlank()) {

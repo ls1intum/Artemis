@@ -2,7 +2,8 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -15,17 +16,17 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 
 /**
  * The body of a manual programming assessment save/submit.
  * <p>
  * The tutor editor builds this from the assessment it loaded, concatenating referenced, unreferenced and
  * <em>automatic</em> feedback. Saving replaces {@code Result.feedbacks} (cascade ALL + orphanRemoval), so anything
- * this record cannot express is deleted from the database — which is why the automatic feedback's {@code testCase}
- * reference and {@code hasLongFeedbackText} are part of the contract and not "read-only" fields:
+ * this record cannot express is deleted from the database. Two fields are therefore part of the contract although the
+ * editor does not change them:
  * <ul>
- * <li>{@code testCase}: a missing reference clears {@code feedback.test_case_id} for every automatic feedback.</li>
+ * <li>{@code testCase}: tells the automatic feedback of the tests, which is stored in a table of its own, from the
+ * feedback of the tutor, see {@link ProgrammingManualFeedbackDTO#toStoredFeedback(List)}.</li>
  * <li>{@code hasLongFeedbackText}: the server re-attaches an existing long feedback row only when the incoming
  * feedback has an id and this flag; defaulting it to false silently drops the stored long feedback text.</li>
  * </ul>
@@ -58,8 +59,8 @@ public record ProgrammingManualResultRequestDTO(Long id, Double score, Boolean s
     }
 
     /**
-     * A reference to an existing programming exercise test case. Only the id is written back; it exists so the
-     * automatic feedback keeps its test-case link across the assessment round trip.
+     * The test case of automatic feedback that the client sends back. Nothing is stored from it: feedback of a test case
+     * is dropped, see {@link ProgrammingManualFeedbackDTO#toStoredFeedback(List)}.
      *
      * @param id the test case id
      */
@@ -130,10 +131,29 @@ public record ProgrammingManualResultRequestDTO(Long id, Double score, Boolean s
                 instruction.setId(gradingInstruction.id());
                 feedback.setGradingInstruction(instruction);
             }
-            if (testCase != null) {
-                ProgrammingExerciseTestCase referencedTestCase = new ProgrammingExerciseTestCase();
-                referencedTestCase.setId(testCase.id());
-                feedback.setTestCase(referencedTestCase);
+            return feedback;
+        }
+
+        /**
+         * Whether the client only sends back automatic feedback of a test or of the static code analysis that it received. Such an item has no id of a stored feedback row,
+         * because its row is stored in a table of its own.
+         */
+        private boolean isAutomaticFeedbackOfResult() {
+            boolean isCodeIssue = type == FeedbackType.AUTOMATIC && text != null && text.startsWith(Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER);
+            return (id == null || id < 0) && (testCase != null || isCodeIssue);
+        }
+
+        /**
+         * Builds the feedback that a request asks to store. The automatic feedback of the tests and the static code analysis that the client sends back is dropped: it stays
+         * stored with the result, the server calculates its points, and saving it here would store it a second time as feedback of the tutor.
+         *
+         * @param items the feedback items of a request, null for none
+         * @return a new modifiable list of feedback entities, never null
+         */
+        static List<Feedback> toStoredFeedback(@Nullable List<ProgrammingManualFeedbackDTO> items) {
+            List<Feedback> feedback = new ArrayList<>();
+            if (items != null) {
+                items.stream().filter(item -> item != null && !item.isAutomaticFeedbackOfResult()).map(ProgrammingManualFeedbackDTO::toEntity).forEach(feedback::add);
             }
             return feedback;
         }
@@ -164,11 +184,7 @@ public record ProgrammingManualResultRequestDTO(Long id, Double score, Boolean s
         }
         // Never null: the endpoint iterates the feedback list for its validation checks and the save path replaces
         // the stored collection with it.
-        List<Feedback> feedbackEntities = new ArrayList<>();
-        if (feedbacks != null) {
-            feedbacks.stream().filter(Objects::nonNull).map(ProgrammingManualFeedbackDTO::toEntity).forEach(feedbackEntities::add);
-        }
-        result.setFeedbacks(feedbackEntities);
+        result.setFeedbacks(ProgrammingManualFeedbackDTO.toStoredFeedback(feedbacks));
         return result;
     }
 }

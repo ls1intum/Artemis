@@ -4,8 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
@@ -17,7 +15,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
  */
 @Entity
 @Table(name = "course_series")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Groups the instances of one recurring course. Courses reference it, it owns nothing.")
 public class CourseSeries extends DomainObject {
 

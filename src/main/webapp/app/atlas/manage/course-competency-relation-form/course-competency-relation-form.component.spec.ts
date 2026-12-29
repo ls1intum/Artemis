@@ -3,22 +3,25 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CourseCompetencyRelationFormComponent, UnionFind } from 'app/atlas/manage/course-competency-relation-form/course-competency-relation-form.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
+import { CompetencyRelation } from 'app/openapi/model/competency-relation';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetency, UpdateCourseCompetencyRelationDTO } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyRelationDTO, CompetencyRelationType, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { of, throwError } from 'rxjs';
 
 describe('CourseCompetencyRelationFormComponent', () => {
     let component: CourseCompetencyRelationFormComponent;
     let fixture: ComponentFixture<CourseCompetencyRelationFormComponent>;
-    let courseCompetencyApiService: CourseCompetencyApiService;
+    let httpTesting: HttpTestingController;
     let alertService: AlertService;
 
-    let createCourseCompetencyRelationSpy: ReturnType<typeof vi.spyOn>;
-    let updateCourseCompetencyRelationSpy: ReturnType<typeof vi.spyOn>;
-    let deleteCourseCompetencyRelationSpy: ReturnType<typeof vi.spyOn>;
+    let courseCompetencyApi: CourseCompetencyApi;
 
-    const courseId = 1;
+    // Differs from every other id, so that swapped ids change the request.
+    const courseId = 42;
     const courseCompetencies: CourseCompetency[] = [
         { id: 1, title: 'Competency 1' },
         { id: 2, title: 'Competency 2' },
@@ -26,16 +29,16 @@ describe('CourseCompetencyRelationFormComponent', () => {
     ];
     const relations: CompetencyRelationDTO[] = [
         {
-            id: 1,
+            id: 11,
             tailCompetencyId: 1,
             headCompetencyId: 2,
             relationType: CompetencyRelationType.EXTENDS,
         },
     ];
-    const selectedRelationId = 1;
+    const selectedRelationId = 11;
 
-    const newRelation = <CompetencyRelationDTO>{
-        id: 2,
+    const newRelation: CompetencyRelation = {
+        id: 12,
         headCompetencyId: 2,
         tailCompetencyId: 3,
         relationType: CompetencyRelationType.EXTENDS,
@@ -53,23 +56,14 @@ describe('CourseCompetencyRelationFormComponent', () => {
                     provide: TranslateService,
                     useClass: MockTranslateService,
                 },
-                {
-                    provide: CourseCompetencyApiService,
-                    useValue: {
-                        createCourseCompetencyRelation: vi.fn(),
-                        updateCourseCompetencyRelation: vi.fn(),
-                        deleteCourseCompetencyRelation: vi.fn(),
-                    },
-                },
+                provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         }).compileComponents();
 
-        courseCompetencyApiService = TestBed.inject(CourseCompetencyApiService);
+        courseCompetencyApi = TestBed.inject(CourseCompetencyApi);
+        httpTesting = TestBed.inject(HttpTestingController);
         alertService = TestBed.inject(AlertService);
-
-        createCourseCompetencyRelationSpy = vi.spyOn(courseCompetencyApiService, 'createCourseCompetencyRelation').mockResolvedValue(newRelation);
-        updateCourseCompetencyRelationSpy = vi.spyOn(courseCompetencyApiService, 'updateCourseCompetencyRelation').mockResolvedValue();
-        deleteCourseCompetencyRelationSpy = vi.spyOn(courseCompetencyApiService, 'deleteCourseCompetencyRelation').mockResolvedValue();
 
         fixture = TestBed.createComponent(CourseCompetencyRelationFormComponent);
         component = fixture.componentInstance;
@@ -81,7 +75,8 @@ describe('CourseCompetencyRelationFormComponent', () => {
     });
 
     afterEach(() => {
-        vi.clearAllMocks();
+        httpTesting.verify();
+        vi.restoreAllMocks();
     });
 
     it('should set relationAlreadyExists correctly', () => {
@@ -156,21 +151,21 @@ describe('CourseCompetencyRelationFormComponent', () => {
         component.tailCompetencyId.set(3);
         component.relationType.set(CompetencyRelationType.EXTENDS);
 
-        await component['createRelation']();
+        const creating = component['createRelation']();
+        const request = httpTesting.expectOne({ method: 'POST', url: '/api/atlas/courses/42/course-competencies/relations' });
+        expect(request.request.body).toEqual({ headCompetencyId: 2, tailCompetencyId: 3, relationType: 'EXTENDS' });
+        request.flush(newRelation);
+        await creating;
 
-        expect(createCourseCompetencyRelationSpy).toHaveBeenCalledExactlyOnceWith(courseId, {
-            headCompetencyId: 2,
-            tailCompetencyId: 3,
-            relationType: CompetencyRelationType.EXTENDS,
-        });
         expect(component.headCompetencyId()).toBe(2);
         expect(component.tailCompetencyId()).toBe(3);
         expect(component.relationType()).toBe(CompetencyRelationType.EXTENDS);
-        expect(component.selectedRelationId()).toBe(2);
+        expect(component.selectedRelationId()).toBe(12);
         expect(component.relations()).toEqual([...relations, newRelation]);
     });
 
     it('should set isLoading correctly when creating a relation', async () => {
+        vi.spyOn(courseCompetencyApi, 'createCompetencyRelation').mockReturnValue(of(newRelation));
         const isLoadingSpy = vi.spyOn(component.isLoading, 'set');
 
         component.headCompetencyId.set(2);
@@ -183,9 +178,26 @@ describe('CourseCompetencyRelationFormComponent', () => {
         expect(isLoadingSpy).toHaveBeenNthCalledWith(2, false);
     });
 
+    it.each([
+        ['create', 'createCompetencyRelation', 'createRelation'],
+        ['update', 'updateCompetencyRelation', 'updateRelation'],
+        ['delete', 'removeCompetencyRelation', 'deleteRelation'],
+    ] as const)('should not add a second message when the server gives the reason why it refused to %s a relation', async (_, request, action) => {
+        const refusal = new HttpErrorResponse({ status: 400, error: { title: 'No circular dependencies', message: 'error.competencyRelationCircular' } });
+        vi.spyOn(courseCompetencyApi, request).mockReturnValue(throwError(() => refusal));
+        const showsHttpErrorAlertSpy = vi.spyOn(alertService, 'showsHttpErrorAlert').mockReturnValue(true);
+        const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
+        fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
+        fixture.detectChanges();
+
+        await component[action]();
+
+        expect(showsHttpErrorAlertSpy).toHaveBeenCalledExactlyOnceWith(refusal);
+        expect(alertServiceErrorSpy).not.toHaveBeenCalled();
+    });
+
     it('should show error when creating relation fails', async () => {
-        const error = 'Error creating relation';
-        createCourseCompetencyRelationSpy.mockRejectedValue(error);
+        vi.spyOn(courseCompetencyApi, 'createCompetencyRelation').mockReturnValue(throwError(() => new Error('Error creating relation')));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
 
         component.headCompetencyId.set(2);
@@ -204,11 +216,12 @@ describe('CourseCompetencyRelationFormComponent', () => {
 
         component.relationType.set(CompetencyRelationType.ASSUMES);
 
-        await component['updateRelation']();
+        const updating = component['updateRelation']();
+        const request = httpTesting.expectOne({ method: 'PATCH', url: '/api/atlas/courses/42/course-competencies/relations/11' });
+        expect(request.request.body).toEqual({ newRelationType: 'ASSUMES' });
+        request.flush(null);
+        await updating;
 
-        expect(updateCourseCompetencyRelationSpy).toHaveBeenCalledExactlyOnceWith(courseId, selectedRelationId, <UpdateCourseCompetencyRelationDTO>{
-            newRelationType: CompetencyRelationType.ASSUMES,
-        });
         const newRelations = [...relations].map((relation) => {
             if (relation.id === selectedRelationId) {
                 return { ...relation, relationType: CompetencyRelationType.ASSUMES };
@@ -219,6 +232,7 @@ describe('CourseCompetencyRelationFormComponent', () => {
     });
 
     it('should set isLoading correctly when updating a relation', async () => {
+        vi.spyOn(courseCompetencyApi, 'updateCompetencyRelation').mockReturnValue(of(undefined));
         const isLoadingSpy = vi.spyOn(component.isLoading, 'set');
         fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
 
@@ -233,7 +247,7 @@ describe('CourseCompetencyRelationFormComponent', () => {
     });
 
     it('should show error when updating relation fails', async () => {
-        updateCourseCompetencyRelationSpy.mockRejectedValue('Error updating relation');
+        vi.spyOn(courseCompetencyApi, 'updateCompetencyRelation').mockReturnValue(throwError(() => new Error('Error updating relation')));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
         fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
 
@@ -265,7 +279,7 @@ describe('CourseCompetencyRelationFormComponent', () => {
         component['selectHeadCourseCompetency'](headId);
 
         expect(component.headCompetencyId()).toBe(2);
-        expect(component.selectedRelationId()).toBe(1);
+        expect(component.selectedRelationId()).toBe(11);
     });
 
     it('should set headCompetencyId and clear selectedRelationId when no existing relation is found', async () => {
@@ -333,13 +347,15 @@ describe('CourseCompetencyRelationFormComponent', () => {
 
         fixture.detectChanges();
 
-        await component['deleteRelation']();
+        const deleting = component['deleteRelation']();
+        httpTesting.expectOne({ method: 'DELETE', url: '/api/atlas/courses/42/course-competencies/relations/11' }).flush(null);
+        await deleting;
 
-        expect(deleteCourseCompetencyRelationSpy).toHaveBeenCalledExactlyOnceWith(courseId, selectedRelationId);
         expect(component.relations()).toHaveLength(relations.length - 1);
     });
 
     it('should set isLoading correctly when deleting a relation', async () => {
+        vi.spyOn(courseCompetencyApi, 'removeCompetencyRelation').mockReturnValue(of(undefined));
         const isLoadingSpy = vi.spyOn(component.isLoading, 'set');
         fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
 
@@ -352,7 +368,7 @@ describe('CourseCompetencyRelationFormComponent', () => {
     });
 
     it('should show error when deleting relation fails', async () => {
-        deleteCourseCompetencyRelationSpy.mockRejectedValue('Error deleting relation');
+        vi.spyOn(courseCompetencyApi, 'removeCompetencyRelation').mockReturnValue(throwError(() => new Error('Error deleting relation')));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
         fixture.componentRef.setInput('selectedRelationId', selectedRelationId);
 

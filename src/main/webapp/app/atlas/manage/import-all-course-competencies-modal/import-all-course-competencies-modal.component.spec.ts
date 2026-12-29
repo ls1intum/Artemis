@@ -10,6 +10,7 @@ import { CourseCompetencyImportSettings } from 'app/atlas/manage/import-course-c
 import { Course } from 'app/course/shared/entities/course.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { By } from '@angular/platform-browser';
+import dayjs from 'dayjs/esm';
 
 describe('ImportAllCourseCompetenciesModalComponent', () => {
     let component: ImportAllCourseCompetenciesModalComponent;
@@ -78,6 +79,30 @@ describe('ImportAllCourseCompetenciesModalComponent', () => {
                 importRelations: false,
                 referenceDate: undefined,
                 isReleaseDate: undefined,
+            },
+        });
+    });
+
+    it('should return the reference date as an ISO string', () => {
+        component.importSettings.set({
+            importRelations: true,
+            importExercises: true,
+            importLectures: false,
+            referenceDate: dayjs('2026-10-01T10:00:00+02:00'),
+            isReleaseDate: false,
+        });
+        const course = <Course>{ id: 2 };
+        component.selectCourse(course);
+
+        expect(closeModalSpy).toHaveBeenCalledExactlyOnceWith({
+            course,
+            courseCompetencyImportOptions: {
+                sourceCourseId: 2,
+                importRelations: true,
+                importExercises: true,
+                importLectures: false,
+                referenceDate: '2026-10-01T08:00:00.000Z',
+                isReleaseDate: false,
             },
         });
     });

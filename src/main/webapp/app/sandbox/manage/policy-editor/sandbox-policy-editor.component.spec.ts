@@ -68,7 +68,6 @@ type Handlers = {
     openReview(): void;
     saveReviewed(commitMessage: string): void;
     reload(): void;
-    openYaml(policy: EditorPolicy): void;
     renderYamlUnsaved(): void;
     requestScan(on: boolean): void;
     switchScanning(): void;
@@ -132,6 +131,10 @@ describe('SandboxPolicyEditorComponent', () => {
         return (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
     }
 
+    function entries(): HTMLElement[] {
+        return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="sandbox-policies-entry"]'));
+    }
+
     /** Reviews the unsaved changes and saves them with the proposed commit message. */
     function save(): void {
         handlers.openReview();
@@ -171,18 +174,18 @@ describe('SandboxPolicyEditorComponent', () => {
         );
     }
 
-    it('loads the policies of the exercise and shows one panel per policy', () => {
+    it('loads the policies of the exercise and shows the first one', () => {
         create();
-        comp.sectionCollapsed.set(false);
         fixture.detectChanges();
 
         expect(api.getPolicies).toHaveBeenCalledWith(42, OWN_ERRORS);
         expect(comp.policies().map((policy) => policy.name)).toEqual(['Security Policy']);
         expect(comp.shortBaseCommit()).toBe('aaaaaaa');
         expect(element('sandbox-policy-file')?.textContent).toContain('SecurityPolicy.yaml');
-        // Without changes there is nothing to save or discard, so the bar says that everything is saved and offers no buttons.
-        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.nothing');
-        expect(element('sandbox-policies-save-bar-idle')?.querySelector('button')).toBeNull();
+        expect(entries()).toHaveLength(1);
+        expect(entries()[0].getAttribute('aria-current')).toBe('true');
+        // Without changes there is nothing to save or discard.
+        expect(element('sandbox-policies-save-bar')).toBeNull();
         expect(comp.editingDisabled()).toBe(false);
     });
 
@@ -190,7 +193,6 @@ describe('SandboxPolicyEditorComponent', () => {
         const answer = new Subject<SandboxPolicies>();
         api.getPolicies.mockReturnValue(answer);
         create();
-        comp.sectionCollapsed.set(false);
         fixture.detectChanges();
         expect(element('sandbox-policies-loading')).not.toBeNull();
         expect(comp.editingDisabled()).toBe(true);
@@ -209,7 +211,6 @@ describe('SandboxPolicyEditorComponent', () => {
 
     it('keeps the shown policies mounted and locked while a reload fails and its Retry runs, so an open dialog keeps its input', () => {
         create();
-        comp.sectionCollapsed.set(false);
         fixture.detectChanges();
         const panel = fixture.debugElement.query(By.css('jhi-sandbox-policy-panel'));
         expect(panel).not.toBeNull();
@@ -338,7 +339,6 @@ describe('SandboxPolicyEditorComponent', () => {
     it('shows the save bar with the unsaved changes and saves from it', () => {
         create();
         answerSaves();
-        comp.sectionCollapsed.set(false);
         editFirstPolicy();
         fixture.detectChanges();
 
@@ -420,10 +420,45 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.sameFile']);
     });
 
+    it('shows the policy chosen in the list and marks the policies with unsaved changes', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/StressPolicy.yaml', document: { ...DOCUMENT, policyPath: 'test/StressPolicy.yaml' }, assignedTests: [] }])),
+        );
+        create();
+        editFirstPolicy();
+        fixture.detectChanges();
+        expect(entries().map((entry) => !!entry.querySelector('[data-testid="sandbox-policies-unsaved"]'))).toEqual([true, false]);
+
+        entries()[1].click();
+        fixture.detectChanges();
+
+        expect(entries().map((entry) => entry.getAttribute('aria-current'))).toEqual(['false', 'true']);
+        expect(element('sandbox-policy-file')?.textContent).toContain('StressPolicy.yaml');
+    });
+
+    it.each(['test', './test'])('keeps a new policy selected after saving in %s', (directory) => {
+        const initial = loaded();
+        const first = initial.policies![0];
+        first.policyPath = directory + '/SecurityPolicy.yaml';
+        first.document = { ...DOCUMENT, policyPath: first.policyPath };
+        api.getPolicies.mockReturnValue(of(initial));
+        create();
+        nameNewPolicies();
+        const saved = { policyPath: 'test/Policy2.yaml', document: { ...DOCUMENT, policyPath: 'test/Policy2.yaml' }, assignedTests: ['de.example.StressTest'] };
+        api.savePolicies.mockReturnValue(of<SandboxPolicySaveResult>({ policies: loaded('b'.repeat(40), [saved]), configuration: configured() }));
+
+        handlers.addPolicy();
+        expect(comp.selectedPolicy()?.id).toBe('new-1');
+        handlers.onPolicyChange(withAssignment(comp.policies()[1], ['de.example.StressTest'], []));
+        save();
+
+        expect(comp.totalChanges()).toBe(0);
+        expect(comp.selectedPolicy()?.id).toBe('test/Policy2.yaml');
+    });
+
     it('adds a policy with a name no other policy has, from the derived template when no policy is committed', () => {
         api.getPolicies.mockReturnValue(of({ ...loaded(), policies: [] }));
         create();
-        comp.sectionCollapsed.set(false);
         fixture.detectChanges();
         expect(element('sandbox-policies-empty')).not.toBeNull();
         nameNewPolicies();
@@ -747,14 +782,12 @@ describe('SandboxPolicyEditorComponent', () => {
     describe('YAML', () => {
         it('shows a policy without unsaved changes as committed', () => {
             create();
-            handlers.openYaml(comp.policies()[0]);
+            element('sandbox-policy-tab-yaml')!.click();
             fixture.detectChanges();
 
-            expect(comp.yamlOpen()).toBe(true);
             expect(comp.yamlUnsaved()).toBe('thisPolicyFileCompliesToThePolicyVersion: 1\n');
             expect(api.previewPolicies).not.toHaveBeenCalled();
-            const document = (fixture.nativeElement as HTMLElement).ownerDocument;
-            expect(document.querySelector('[data-testid="sandbox-yaml-code"]')?.textContent).toContain('thisPolicyFileCompliesToThePolicyVersion');
+            expect(element('sandbox-yaml-code')?.textContent).toContain('thisPolicyFileCompliesToThePolicyVersion');
         });
 
         it('renders a policy with unsaved changes through the preview, and only the latest rendering applies', () => {
@@ -762,7 +795,6 @@ describe('SandboxPolicyEditorComponent', () => {
             editFirstPolicy();
             const first = new Subject<SandboxPolicyPreview>();
             api.previewPolicies.mockReturnValueOnce(first).mockReturnValue(of(PREVIEW));
-            handlers.openYaml(comp.policies()[0]);
 
             handlers.renderYamlUnsaved();
             handlers.renderYamlUnsaved();
@@ -774,15 +806,12 @@ describe('SandboxPolicyEditorComponent', () => {
         it('says that a policy with problems or one the server cannot render is not rendered', () => {
             create();
             handlers.addPolicy();
-            handlers.openYaml(comp.policies()[1]);
 
             handlers.renderYamlUnsaved();
             expect(comp.yamlUnsavedFailed()).toBe(true);
             expect(api.previewPolicies).not.toHaveBeenCalled();
 
             handlers.onPolicyChange(withAssignment(comp.policies()[1], ['de.example.MergeTest'], []));
-            handlers.openYaml(comp.policies()[1]);
-            expect(comp.yamlUnsavedFailed()).toBe(false);
             api.previewPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             handlers.renderYamlUnsaved();
             expect(comp.yamlUnsavedFailed()).toBe(true);
@@ -796,7 +825,7 @@ describe('SandboxPolicyEditorComponent', () => {
         it('says that a read-only policy without text cannot be shown instead of rendering it forever', () => {
             api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Gone.yaml', readOnlyReason: 'YAML_ERROR' }])));
             create();
-            handlers.openYaml(comp.policies()[1]);
+            comp.selectedPolicyId.set('test/Gone.yaml');
 
             handlers.renderYamlUnsaved();
 
@@ -1041,12 +1070,10 @@ describe('SandboxPolicyEditorComponent', () => {
     it('shows the policies read-only to users who may not save them', () => {
         editor = false;
         create();
-        comp.sectionCollapsed.set(false);
         fixture.detectChanges();
 
         expect(comp.canSave()).toBe(false);
         expect(comp.editingDisabled()).toBe(true);
-        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.editorsOnly');
         expect((element('sandbox-policies-add') as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -1154,7 +1181,6 @@ describe('SandboxPolicyEditorComponent', () => {
 
         it('offers to scan the libraries only if the build attaches the Ares agent', () => {
             create();
-            comp.sectionCollapsed.set(false);
             fixture.detectChanges();
 
             expect(comp.scanning()).toBe(false);
@@ -1289,7 +1315,6 @@ describe('SandboxPolicyEditorComponent', () => {
             };
             api.getPolicies.mockReturnValue(of(loaded(HASH, [second])));
             create();
-            comp.sectionCollapsed.set(false);
             fixture.detectChanges();
 
             expect(comp.scanning()).toBe(true);
@@ -1355,7 +1380,6 @@ describe('SandboxPolicyEditorComponent', () => {
             const policies = { ...scanned(), policies: [...scanned().policies!, second], scanAvailable: true };
             api.getPolicies.mockReturnValue(of(policies));
             create();
-            comp.sectionCollapsed.set(false);
             fixture.detectChanges();
             api.savePolicies.mockReturnValue(of({ policies: scanned('e'.repeat(40)), configuration: configured() }));
 

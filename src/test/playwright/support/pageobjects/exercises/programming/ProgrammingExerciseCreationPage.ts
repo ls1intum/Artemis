@@ -24,8 +24,11 @@ export class ProgrammingExerciseCreationPage extends AbstractExerciseCreationPag
     }
 
     async setPackageName(packageName: string) {
-        const packageNameField = this.page.locator('#field_packageName');
-        await packageNameField.fill(packageName);
+        await this.getPackageName().fill(packageName);
+    }
+
+    getPackageName(): Locator {
+        return this.page.locator('#field_packageName');
     }
 
     async setPoints(points: number) {

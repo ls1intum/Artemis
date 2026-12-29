@@ -1,0 +1,15 @@
+{
+    "video": "documentation/docs/instructor/course-management/assets/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/course-management/assets/course-configuration/exercises-and-grading.png": "6e8f8ed046b403058d121e25f13a75a98b11208d9d88319738e74680a23d2ccb",
+        "documentation/docs/instructor/course-management/assets/course-configuration/general-information.png": "252bb1feeb4e1226ee879434938837021ad854d7e9283f4f2bd611b49479d8b2",
+        "documentation/docs/instructor/course-management/assets/course-configuration/student-enrollment.png": "2f95b4c7a69471fb242d60e3c834c5ffc87c9c626a18cca2505a08c714d679e6",
+        "documentation/docs/instructor/course-management/assets/course-requests/course-request-form.png": "228b98dc4db87618b0dae99623f968c6a02bff880e78c538549978bf2b983662",
+        "documentation/docs/instructor/course-management/assets/exports/course-archive-section.png": "af0f3a195c25848e476939058937a218e0a5646a24918da67c7ddc116d408c4a",
+        "documentation/docs/instructor/course-management/assets/exports/course-scores-export.png": "0c9f2be5f7cb84ef542a2d60d7f7b8026dcaca2622dbf6f490d55a3fbd341da3",
+        "documentation/docs/instructor/course-management/assets/exports/repository-export-dialog.png": "6b504ed7f9de29071f3db01bd9ef50941dac84fb65b5ae5593b92199cdc7fbdf",
+        "documentation/docs/instructor/course-management/assets/import-from-course/course-selection.png": "c19a5e0cf4ddf653329168bfb88ab8756acb82cc7394841d9abf46833720fc16",
+        "documentation/docs/instructor/course-management/assets/import-from-course/import-button.png": "c964de58d8ce7571e15f476d0ef8551133c1990fe4a2eed7cadee0be4166a88f",
+        "documentation/docs/instructor/course-management/assets/import-from-course/import-options.png": "1cf16a83153aca25cda34b068d1246d84623d532dd10e935fe3b6aea4e935d52"
+    }
+}

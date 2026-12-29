@@ -7,9 +7,8 @@ import { StandardizedCompetencyDetailStubComponent } from 'test/helpers/stubs/at
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { Competency } from 'app/atlas/shared/entities/competency.model';
 import { of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { KnowledgeAreaTreeStubComponent } from 'test/helpers/stubs/atlas/knowledge-area-tree-stub.component';
@@ -273,10 +272,12 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
         const navigateSpy = vi.spyOn(router, 'navigate');
         const prerequisiteService = TestBed.inject(PrerequisiteService);
         const importSpy = vi.spyOn(prerequisiteService, 'importStandardizedCompetencies').mockReturnValue(
-            of({
-                body: [{ id: 1 }, { id: 2 }],
-            } as HttpResponse<Competency[]>),
+            of([
+                { id: 1, optional: false, generatedByAi: false },
+                { id: 2, optional: false, generatedByAi: false },
+            ]),
         );
+        const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
         component['selectedCompetencies'] = [
             { id: 11, isVisible: true },
             { id: 12, isVisible: true },
@@ -285,6 +286,7 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
         component['importCompetencies']();
 
         expect(importSpy).toHaveBeenCalled();
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.standardizedCompetency.courseImport.success', { count: 2 });
         expect(navigateSpy).toHaveBeenCalled();
     });
 

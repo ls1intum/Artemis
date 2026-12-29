@@ -7,5 +7,4 @@ export class OnlineCourseDtoModel {
     public startDate?: dayjs.Dayjs;
     public endDate?: dayjs.Dayjs;
     public description?: string;
-    public numberOfStudents?: number;
 }

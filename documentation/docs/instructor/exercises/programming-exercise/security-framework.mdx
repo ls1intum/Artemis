@@ -2,14 +2,14 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-29
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 
 The Java test templates run the student code inside the [Ares 2](https://ls1intum.github.io/Ares2/) sandbox. This
-page explains what the sandbox restricts, how to read its state on the **Security** card of the exercise settings, and
+page explains what the sandbox restricts, how to read its state on the **Security Policies** page of the exercise, and
 what Artemis changes in the tests repository when you activate or deactivate it.
 
 ## What the Sandbox Restricts
@@ -52,34 +52,59 @@ for writing tests with Ares.
 
 ## Where to Find the Setting
 
-The **Security** card sits in the **Build** section of the edit form of an existing Java programming exercise. It is
-shown in advanced mode only, so the simple mode never asks you about the sandbox. It is not shown for
-the DejaGnu (black-box) project type, whose tests run without Ares.
+<Callout variant={CalloutVariant.info}>
+    The page is part of an optional module that is disabled by default. If you do not see the button **Security**, ask your
+    administrators to [enable it](#enable-the-page-for-your-instance). The sandbox itself does not depend on the module: the
+    policies in the tests repository are in effect either way.
+</Callout>
 
-The card has two controls: the **Activate Security Framework** toggle and the **Framework version** selector. Editors
-and instructors of the course see the card and can change it; tutors and students do not see it. Every change is committed to the tests repository right away; it does
-not wait until you save the form.
+Open an existing Java programming exercise and click **Security** next to **Grading**. This opens the
+**Security Policies** page of the exercise. It works the same for an exercise of a course and of an exam. The edit form
+shows the state of the sandbox in the **Build** section in advanced mode, with the button **Manage Security Policies**,
+which opens the page in a new tab. Neither is shown for the DejaGnu (black-box) project type, whose tests run without
+Ares.
 
-The creation and import forms do not show the card: a new exercise starts with the setup of its template, and an
+The card at the top of the page shows the state of the sandbox, the **Ares version** and the button **Deactivate**, or
+only the button **Activate Security** while the sandbox is inactive. The policies follow below the card.
+
+Editors and instructors of the course can open the page and change the sandbox; tutors and students cannot. Activating,
+deactivating and choosing another version are committed to the tests repository right away. Changes of the policies are
+committed when you save them.
+
+There is no page before the exercise exists: a new exercise starts with the setup of its template, and an
 imported exercise keeps the setup of its source, see [New and Imported Exercises](#new-and-imported-exercises).
-Administrators can switch the card off for the whole instance with `artemis.sandbox.enabled: false`.
+
+### Enable the Page for Your Instance
+
+Administrators set `artemis.sandbox.enabled` to `true` on every node that runs the `core` profile, either in the
+configuration the server reads at startup from its configuration directory (for example `application-prod.yml`) or as
+the environment variable `ARTEMIS_SANDBOX_ENABLED=true`, and restart the server:
+
+```yaml
+artemis:
+    sandbox:
+        enabled: true
+```
+
+Build agents do not need the module. While it is disabled, the button, the summary in the edit form and the page are not
+available, and exercises keep the policies and annotations in their tests repositories.
 
 ## States of the Card
 
 The card shows what Artemis finds when it inspects the tests repository: the policy files, the `@Policy` annotations
 and the pinned Ares version. Artemis stores no separate setting, so a change you make in the repository yourself is
-reflected the next time you open the form or switch it to advanced mode. Whether Ares accepts the policy when the
-tests run shows only in the template and solution build results, see [Configured](#configured).
+reflected the next time you open the page. Whether Ares accepts the policy when the
+tests run shows only in the template and solution build results, see [Active](#active).
 
-### Configured
+### Active
 
 At least one test class has an active policy, and the policy files and the Ares version pin it needs are in place.
 A test class you switched off yourself (with `activated = false`) does not change this, as long as another class
 still has an active policy.
 
-**Configured** is not the same as **confirmed ready**. Artemis checks the files itself (see
+**Active** is not the same as **confirmed ready**. Artemis checks the files itself (see
 [Misconfigured](#misconfigured)) but does not run Ares, so a policy that Ares rejects can still show as
-**Configured**. Only a result that Ares reports from a build can confirm that Ares started with the policy, and
+**Active**. Only a result that Ares reports from a build can confirm that Ares started with the policy, and
 Artemis does not receive one yet. Check the results of the template and solution builds after each change: if Ares
 rejects the policy, every test fails.
 
@@ -104,7 +129,7 @@ repository by hand.
 For an exercise that pins Ares 2.2.1, Artemis checks the policy file against the rules of that version, requires the
 package in `theSupervisedCodeUsesTheFollowingPackage`, and rejects a path, package, class or host name longer than
 1024 characters. For any other version, Artemis only checks that
-the file is a YAML mapping, so **Configured** does not guarantee that Ares accepts the policy. Check the template and
+the file is a YAML mapping, so **Active** does not guarantee that Ares accepts the policy. Check the template and
 solution results after you switch to another version.
 
 ### Not Supported
@@ -131,7 +156,7 @@ lists the reasons, which can be:
 - A test class does not register Ares through `@Public`, `@Hidden`, `@PublicTest` or `@HiddenTest`.
 - A `@Policy` argument is an expression instead of a literal.
 
-The toggle cannot change such an exercise. Resolve the listed reasons in the tests repository, or keep managing
+The page cannot change such an exercise. Resolve the listed reasons in the tests repository, or keep managing
 the policy by hand.
 
 Artemis reads Java sources and build files of up to 1 MiB. It skips a larger Java source, and it treats a larger
@@ -154,24 +179,23 @@ Artemis did not answer, for example because the connection broke, the change may
 then only reads the tests repository again and shows it as it is now; change the sandbox from there if needed, which
 asks for confirmation again. After a
 failed activation, for example because the pinned version does not accept the restored policy, you can also choose
-another version under **Framework version**: Artemis activates the sandbox with it and pins it only if the activation
+another version under **Ares version**: Artemis activates the sandbox with it and pins it only if the activation
 succeeds.
 
 A failed **Repair**, **Deactivate** or version change of a **Misconfigured** exercise does not show **Error**. The
 card stays **Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
 
-If the change failed before it was saved and you fix the cause in the tests repository yourself, reload the form or
-switch it to the simple mode and back. The card then shows the repository as it is now, without the error. A change
-that was saved but whose builds did not start keeps its error and **Retry** after a reload, because reading the
-repository does not start the builds: use **Retry** to start them. If the card cannot load the security status, it
-says so and still shows such an error with its **Retry**.
+If the change failed before it was saved and you fix the cause in the tests repository yourself, reload the
+page. The card then shows the repository as it is now, without the error. If a
+change was saved but its builds did not start, use **Retry** before you leave or reload the page, because reading the
+repository again does not start the builds.
 
 If the card cannot load the Ares versions, it says so and offers **Retry**. Until then, the version select stays
 locked, and activating uses the version the exercise pins.
 
 ## Deactivate the Sandbox
 
-Switching off **Activate Security Framework** opens a confirmation dialog first.
+**Deactivate** opens a confirmation dialog first.
 After you confirm, Artemis creates one commit in the tests repository that:
 
 - deletes `SecurityPolicy.yaml` and every other policy file an active `@Policy` annotation points to, and
@@ -195,10 +219,9 @@ Deactivating an exercise that is already inactive changes nothing.
 
 ## Activate the Sandbox
 
-Switching on **Activate Security Framework** opens a confirmation dialog first. It lists what activating switches
-on: the code execution sandbox, resource access control and test behaviour control. If you cancel, the toggle
-returns to off and nothing changes. **Repair** of a **Misconfigured** exercise activates without asking.
-After you confirm, Artemis creates one commit in the tests repository that:
+**Activate Security** opens a confirmation dialog first. It lists what activating switches
+on: the code execution sandbox, resource access control and test behaviour control. If you cancel, nothing changes.
+**Repair** of a **Misconfigured** exercise activates without asking. After you confirm, Artemis creates one commit in the tests repository that:
 
 - switches the `@Policy` annotations back on as they were before the last deactivation. A test class or a test
   method you had switched off yourself stays off. Test classes added since then are switched on, and a renamed class
@@ -208,7 +231,7 @@ After you confirm, Artemis creates one commit in the tests repository that:
   of `java.util.concurrent.ThreadLocalRandom` and imports from `java.text`, `java.util` and `org.apache.commons.lang3`.
 - adds test classes that are missing from the policy's `theFollowingClassesAreTestClasses`. It never removes an
   entry.
-- pins the selected framework version in the build file.
+- pins the Ares version in the build file.
 
 The template and solution builds then run again. If the restored policy file is not valid for the selected version,
 or a missing test class cannot be added because the policy writes its list of test classes in a form Artemis does
@@ -216,9 +239,9 @@ not rewrite, Artemis changes nothing and shows an error instead. The same happen
 sandbox, e.g. because the only active one was deleted while the sandbox was off: switch on the `@Policy` annotation
 of a test class in the tests repository first.
 
-## Choose the Framework Version
+## Choose the Ares Version
 
-**Framework version** is the Ares version pinned in the build file of the tests repository. Artemis supports Ares
+**Ares version** is the Ares version pinned in the build file of the tests repository. Artemis supports Ares
 2.2.1 and later. New Java exercises use Ares 2.2.2 by default. Existing exercises keep their pinned version.
 By default, you can select only the version used by the Java templates. Administrators can
 offer further versions with the `artemis.sandbox.supported-versions` setting; it should only
@@ -228,8 +251,8 @@ Newer versions support more policy settings and fix sandbox issues, so keep the 
 not to. Choose an older version only if an exercise must keep behaving exactly as it did with it, for example during a
 running course. The selector shows the versions as plain numbers, such as `2.2.2 (latest)`.
 
-The version can be changed while the sandbox is **Configured** or **Misconfigured**, and the change is again one
-commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector is locked:
+The version can be changed while the sandbox is **Active** or **Misconfigured**, and the change is again one
+commit followed by new template and solution builds. While the sandbox is **Inactive**, the page shows no selector:
 activating it pins a version it can use, after which you can change it. If a policy file has an invalid path or is
 too large, no version can repair it, so the selector is locked as well; fix the file in the tests repository or
 deactivate the sandbox. For a **Misconfigured** exercise, selecting a version runs the
@@ -238,7 +261,7 @@ This lets you switch to a version that accepts the policy if the pinned version 
 possible, the exercise stays on its previous version and the card shows the error.
 
 If the repository pins a version that is no longer offered, the selector shows it as no longer supported, and you can
-switch to a supported one while the sandbox is **Configured** or **Misconfigured**.
+switch to a supported one while the sandbox is **Active** or **Misconfigured**.
 
 A newer version can need changes to the policies. For example, Ares 2.2.2 permits only the packages `java.lang` and
 `java.io` without a permission, so a policy that worked with 2.2.1 has to list every other package the code imports,
@@ -265,9 +288,9 @@ that contains it, or contribute the entry to Artemis.
 ## New and Imported Exercises
 
 - **A new exercise** starts with the setup of its template: the sandbox is active and the build file pins the version
-  of the template. Change it in the edit form after the exercise is created.
+  of the template. Change it on the **Security Policies** page after the exercise is created.
 - **An imported exercise** keeps the setup of its source, because its tests repository is a copy of the source's.
-  A change in the edit form of the new exercise never changes the source.
+  A change of the new exercise never changes the source.
 
 A file import does not keep the repository history. Deactivating an exercise deletes its policy files, so if you
 export such an exercise and activate it after importing the file, Artemis generates a policy as described in
@@ -276,31 +299,33 @@ switched off are switched on again. Add them back in the tests repository.
 
 ## Edit the Policies in the Policy Editor
 
-While the sandbox is **Configured**, the section **Manage Security Policies** below the card lists every policy file
-that an active `@Policy` annotation of the tests refers to; a policy file that no test refers to is not shown. In it,
-you decide which resources the student code may access and which test cases run
-under which policy, without editing YAML or annotations. Like the card, the section is shown to editors and
-instructors of the course, and both can save it.
+While the sandbox is **Active**, the page lists every policy file that an active `@Policy` annotation of the tests
+refers to; a policy file that no test refers to is not shown. You decide which resources the student code may access
+and which test cases run under which policy, without editing YAML or annotations.
 
-Each policy shows its file, its name, the supervised code it applies to and two boxes:
+Choose a policy in the list to see its name, its file, the supervised code it applies to and three tabs:
 
-- **Allow Resource Access** has a tab for each kind of resource: **File System**, **Network System**,
-  **Command System**, **Thread System** and **Import System**. Each row permits exactly one path, endpoint, command,
+- **Allowed Access** has a filter for each kind of resource: **Files**, **Network**, **Commands**, **Threads** and
+  **Imports**. Each row permits exactly one path, endpoint, command,
   thread class or package, with the actions listed in its **Granted** column. A path also covers every path below it.
   A command may only be started with as many arguments as listed, in this order. Each argument must be the listed
   one, or a path that ends with the listed path, so `data/input.txt` also permits `build/data/input.txt`; an
   argument `*` permits any argument at its position, and a single argument `*` permits any arguments.
-- **Assign Test Cases** lists the test cases that run under the policy and the test classes the policy declares as
+- **Assigned Tests** lists the test cases that run under the policy and the test classes the policy declares as
   test code. **Add Test Cases** opens the test classes of the repository: a fully selected class is assigned as a
   whole, so test cases added to it later use the policy too; otherwise only the selected test cases are. Test cases
   of another policy are locked. Test methods that share a name, and test methods a class inherits, always use the
   policy of their class, so you select them together.
+- **YAML** shows the file of the policy read-only, as saved and with your unsaved changes. The keys are the names the
+  [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference) uses, so you can relate the
+  editor to it. To change the file, use the other tabs or edit it in the repository.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
+**Rename** changes both.
 **Add Security Policy** creates a new policy next to the existing ones. It starts with the allowed resource accesses and
 the helper classes of the first saved policy in the list, with your unsaved changes to it, not with those of the policy
 a test case leaves. Add what the test cases you move to it need, and remove what they do not need.
-**Delete policy**, the trash icon of a policy, deletes it.
+**Delete** deletes the selected policy.
 
 Every change stays an unsaved change, marked in the editor, until you save. Ares keeps enforcing the saved policies
 until then. **Review and Save** opens a review that shows the changes of every file side by side: the policy files,
@@ -310,9 +335,6 @@ a whole, and checks the policies against the pinned Ares version; a version that
 **Save Changes** then creates one commit with the description you enter, and the template and solution builds run
 again. **Discard** drops every unsaved change instead. Saving writes the policy files in a fixed format; a comment stays
 above the setting or entry it describes, unless your change removes or edits that entry.
-
-**View YAML** shows the file of a policy read-only, as saved and with your unsaved changes. The keys are the names the [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
-uses, so you can relate the editor to it. To change the file, use the editor or edit it in the repository.
 
 If someone changes the tests repository after you opened the editor, saving is refused, so nobody's change is
 overwritten, and the editor names who saved the newer commit. **Reload** reads the newer version. Your unsaved changes
@@ -354,8 +376,9 @@ have to change that file as well; fix the file in the tests repository first.
 
 You can still edit `SecurityPolicy.yaml`, the `@Policy` annotations and the build file yourself, in the online
 editor or through Git, for example for settings the policy editor does not offer. The card and the policy editor read
-the repository when the exercise form opens and do not notice a change made elsewhere while it is open, for example in
-another tab. Reload the page or open the form again after editing the files by hand, so they show your changes.
+the repository when the page opens and do not notice a change made elsewhere while it is open, for example in
+another tab. Reload the page after editing the files by hand, so they show your changes. Artemis asks before you leave
+the page with unsaved changes.
 
 A custom policy path such as `@Policy("custom.yaml")` is kept and respected by every operation. The path must stay
 inside the repository; a path that leaves it, points into `.git` or to a directory makes the exercise

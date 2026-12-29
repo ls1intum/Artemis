@@ -18,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
@@ -102,6 +104,13 @@ public class ProgrammingExerciseValidationService {
      * drift. Hyperion derives package names for generated exercises this way.
      */
     public static final Pattern PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN = Pattern.compile(PACKAGE_NAME_REGEX_FOR_JAVA_KOTLIN);
+
+    /**
+     * Kotlin additionally refuses its own hard keywords that Java allows, such as <code>when</code> or <code>fun</code>, because the package declaration of the Kotlin
+     * templates would not compile with them. Has to be kept in sync with the client constant <code>PACKAGE_NAME_PATTERN_FOR_KOTLIN</code>.
+     */
+    private static final Pattern PACKAGE_NAME_PATTERN_FOR_KOTLIN = Pattern
+            .compile("^(?!.*(?:\\.|^)(?:as|fun|in|is|object|typealias|typeof|val|var|when)(?:\\.|$))" + PACKAGE_NAME_REGEX_FOR_JAVA_KOTLIN.substring(1));
 
     /**
      * Packages that no Java or Kotlin exercise may use, and everything below them. Student classes in these packages would shadow the JDK, Ares 2 or one of the libraries
@@ -178,9 +187,11 @@ public class ProgrammingExerciseValidationService {
      *
      * @param programmingExercise The programming exercise that should be validated
      * @param buildConfig         The build configuration of that exercise, which is stored separately
+     * @param submissionPolicy    The submission policy of that exercise, which is stored separately, or null if it has none
      * @param course              The course the programming exercise should be created in or imported to
      */
-    public void validateNewProgrammingExerciseSettings(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, Course course) {
+    public void validateNewProgrammingExerciseSettings(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, Course course) {
         if (programmingExercise.getId() != null) {
             throw new BadRequestAlertException("A new programmingExercise cannot already have an ID", "Exercise", "idexists");
         }
@@ -199,7 +210,7 @@ public class ProgrammingExerciseValidationService {
         validateDockerFlags(buildConfig);
         validateBuildTimeWindow(programmingExercise, buildConfig);
         auxiliaryRepositoryService.validateAndAddAuxiliaryRepositoriesOfProgrammingExercise(programmingExercise, programmingExercise.getAuxiliaryRepositories());
-        submissionPolicyService.validateSubmissionPolicyCreation(programmingExercise);
+        submissionPolicyService.validateSubmissionPolicyCreation(submissionPolicy);
 
         ProgrammingLanguageFeature programmingLanguageFeature = programmingLanguageFeatureService.orElseThrow()
                 .getProgrammingLanguageFeatures(programmingExercise.getProgrammingLanguage());
@@ -255,7 +266,8 @@ public class ProgrammingExerciseValidationService {
 
         // Check if package name matches regex
         Matcher packageNameMatcher = switch (programmingExercise.getProgrammingLanguage()) {
-            case JAVA, KOTLIN -> PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN.matcher(programmingExercise.getPackageName());
+            case JAVA -> PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN.matcher(programmingExercise.getPackageName());
+            case KOTLIN -> PACKAGE_NAME_PATTERN_FOR_KOTLIN.matcher(programmingExercise.getPackageName());
             case SWIFT -> PACKAGE_NAME_PATTERN_FOR_SWIFT.matcher(programmingExercise.getPackageName());
             case GO -> PACKAGE_NAME_PATTERN_FOR_GO.matcher(programmingExercise.getPackageName());
             case DART -> PACKAGE_NAME_PATTERN_FOR_DART.matcher(programmingExercise.getPackageName());
@@ -631,6 +643,18 @@ public class ProgrammingExerciseValidationService {
     }
 
     /**
+     * Refuses the build script of a request that creates an exercise, because LocalCI runs the build phases of the build plan configuration. Only the import from a file still
+     * accepts a build script and converts it into phases.
+     *
+     * @param buildScript the build script that the request carries, or null if it carries none
+     */
+    public void validateNoBuildScript(@Nullable String buildScript) {
+        if (buildScript != null && profileService.isLocalCIActive()) {
+            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
+        }
+    }
+
+    /**
      * Validates custom build phase names in phases-based build plan configurations.
      * Phase names must match the configured pattern and be unique case-insensitively.
      *
@@ -639,10 +663,6 @@ public class ProgrammingExerciseValidationService {
     public void validateBuildPhaseNames(ProgrammingExerciseBuildConfig buildConfig) {
         if (!profileService.isLocalCIActive()) {
             return;
-        }
-
-        if (buildConfig.getBuildScript() != null) {
-            throw new BadRequestAlertException("The build config is invalid", "programmingExercise", "invalidBuildConfig");
         }
 
         BuildPlanPhasesDTO buildPlan;
@@ -749,8 +769,8 @@ public class ProgrammingExerciseValidationService {
         if (exercise.getSolutionBuildPlanId() != null && !continuousIntegration.checkIfBuildPlanExists(exercise.getProjectKey(), exercise.getSolutionBuildPlanId())) {
             throw new BadRequestAlertException("The Solution Build Plan ID seems to be invalid.", "Exercise", ProgrammingExerciseErrorKeys.INVALID_SOLUTION_BUILD_PLAN_ID);
         }
-        var solutionRepositoryUri = exercise.getVcsSolutionRepositoryUri();
-        if (solutionRepositoryUri != null && !versionControl.repositoryUriIsValid(solutionRepositoryUri)) {
+        // getVcsSolutionRepositoryUri() also returns null for an address that cannot be parsed, so whether there is an address is decided on the stored text
+        if (StringUtils.isNotEmpty(exercise.getSolutionRepositoryUri()) && !versionControl.repositoryUriIsValid(exercise.getVcsSolutionRepositoryUri())) {
             throw new BadRequestAlertException("The Solution Repository URI seems to be invalid.", "Exercise", ProgrammingExerciseErrorKeys.INVALID_SOLUTION_REPOSITORY_URL);
         }
     }

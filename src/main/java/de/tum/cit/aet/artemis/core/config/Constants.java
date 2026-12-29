@@ -163,8 +163,8 @@ public final class Constants {
      * Stride encoding a typed automatic feedback row into one synthetic negative feedback id:
      * {@code -(rowId * STRIDE)} for a test-case row and {@code -(rowId * STRIDE + 1)} for an SCA row.
      * <p>
-     * The two tables have independent id sequences, so the low bit is what tells a test-case view from an
-     * SCA view; without it the same client-visible id could mean either. Shared between the Java
+     * The two tables have independent id sequences, so the low bit is what tells the feedback of a test case from an
+     * SCA issue; without it the same client-visible id could mean either. Shared between the Java
      * encoder/decoder (ProgrammingFeedbackSynthesizerService) and the JPQL feedback-analysis query that
      * builds the same ids in the database, so the two sides cannot drift. Ids stay JavaScript-safe on the
      * client as long as {@code rowId * STRIDE} is below {@code Number.MAX_SAFE_INTEGER}, which allows

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -30,19 +31,28 @@ public class TextSubmissionImportApi extends AbstractTextApi {
     }
 
     /**
-     * Imports a student submission to an exercise.
+     * Loads a student submission with everything an example copies from it.
      *
-     * @param submissionId                  of the submission to be imported
-     * @param targetExercise                the exercise that owns the student submission and its copy
-     * @param gradingInstructionCopyTracker mapping of the gradingInstructionID to the gradingInstruction
-     * @return the imported text submission
+     * @param submissionId   the id of the submission to import
+     * @param targetExercise the exercise the submission must belong to
+     * @return the submission with its results, feedback and text blocks
      */
-    public TextSubmission importStudentSubmission(long submissionId, Exercise targetExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    public TextSubmission findStudentSubmissionForImport(long submissionId, Exercise targetExercise) {
         TextSubmission textSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(submissionId);
         checkGivenExerciseIdSameForSubmissionParticipation(targetExercise.getId(), textSubmission.getParticipation().getExercise().getId());
-        // example submission does not need participation
-        textSubmission.setParticipation(null);
-        return textExerciseImportService.copySubmission(textSubmission, targetExercise, gradingInstructionCopyTracker);
+        return textSubmission;
+    }
+
+    /**
+     * Copies a submission with its latest assessment into an example.
+     *
+     * @param originalSubmission            the submission to copy
+     * @param targetExample                 the saved example that owns the copy
+     * @param gradingInstructionCopyTracker mapping of the gradingInstructionID to the gradingInstruction
+     * @return the copied submission
+     */
+    public TextSubmission copySubmission(TextSubmission originalSubmission, ExampleParticipation targetExample, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+        return textExerciseImportService.copySubmission(originalSubmission, targetExample, gradingInstructionCopyTracker);
     }
 
     private void checkGivenExerciseIdSameForSubmissionParticipation(long originalExerciseId, long exerciseIdInSubmission) {

@@ -161,7 +161,7 @@ export class ExampleSubmissionsComponent implements OnInit, OnDestroy {
             if (!selectedSubmission) {
                 return;
             }
-            this.exampleSubmissionApi.importExampleSubmission(this.exercise().id!, selectedSubmission.id!).subscribe({
+            this.exampleSubmissionApi.importExampleSubmission(this.exercise().id!, selectedSubmission.id!, { usedForTutorial: false }).subscribe({
                 next: () => {
                     this.alertService.success('artemisApp.exampleSubmission.submitSuccessful');
                     location.reload();

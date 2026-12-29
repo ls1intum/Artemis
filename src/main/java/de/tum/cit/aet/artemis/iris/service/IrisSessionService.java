@@ -148,18 +148,19 @@ public class IrisSessionService {
     }
 
     /**
-     * Sends a message over the websocket to a specific user.
+     * Sends a message that the user wrote over the websocket to this user.
      * It decides which Iris subsystem should handle it based on the session type.
      *
-     * @param message The message to send
-     * @param session The session to send the message for
-     * @param <S>     The type of the session
+     * @param message               The message to send
+     * @param session               The session to send the message for
+     * @param messageDifferentiator The value from the request with which the client recognizes its own message
+     * @param <S>                   The type of the session
      * @throws BadRequestException If the session type is invalid
      */
-    public <S extends IrisSession> void sendOverWebsocket(IrisMessage message, S session) {
+    public <S extends IrisSession> void sendOverWebsocket(IrisMessage message, S session, @Nullable Integer messageDifferentiator) {
         var wrapper = getIrisSessionSubService(session);
         if (wrapper.irisSubFeatureInterface instanceof IrisChatBasedFeatureInterface<S> chatWrapper) {
-            chatWrapper.sendOverWebsocket(session, message);
+            chatWrapper.sendOverWebsocket(session, message, messageDifferentiator);
         }
         else {
             throw new BadRequestException("Invalid Iris session type " + message.getSession().getClass().getSimpleName());

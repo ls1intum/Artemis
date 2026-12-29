@@ -90,7 +90,12 @@
             "openAssessments": "Offene Abgaben",
             "closedAssessments": "Bewertete Abgaben",
             "ratings": "Ratings",
-            "exerciseDetails": "Aufgabendetails"
+            "exerciseDetails": "Aufgabendetails",
+            "trainingMissing": {
+                "editor": "Für diese Aufgabe gibt es noch kein Bewertungstraining. Erstelle ein Beispiel oder schließe eine Bewertung ab und wähle „Für Bewertungstraining verwenden“. Tutor:innen sehen nur Beispiele mit einer Bewertung.",
+                "setUp": "Bewertungstraining einrichten",
+                "tutor": "Für diese Aufgabe gibt es noch kein Bewertungstraining. Damit würdest du an Beispielen üben, bevor du Studierende bewertest. Frag die Lehrenden deines Kurses danach."
+            }
         }
     }
 }

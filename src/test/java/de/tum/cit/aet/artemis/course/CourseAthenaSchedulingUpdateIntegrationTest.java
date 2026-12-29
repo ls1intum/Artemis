@@ -19,13 +19,13 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigUpdateDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -79,30 +79,22 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(persisted);
         athenaConfig.setGradingFeedbackEnabled(enabled);
-        persisted.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(persisted);
+        courseUtilService.saveWithAthenaConfig(persisted, athenaConfig);
     }
 
     private CourseAthenaConfigDTO updateAthenaConfig(CourseAthenaConfigUpdateDTO update) throws Exception {
         return request.patchWithResponseBody("/api/course/courses/" + course.getId() + "/athena-configuration", update, CourseAthenaConfigDTO.class, HttpStatus.OK);
     }
 
-    /**
-     * {@code athenaConfig} is {@code @JsonIgnore} on {@link Course} (see {@link Course#isAthenaGradingFeedbackEnabled()}), so
-     * the flag never round-trips back onto a {@code Course} instance deserialized from a response body - only the raw JSON
-     * carries it. Returning the parsed tree instead of a {@code Course} lets callers read it directly.
-     */
-    private JsonNode updateCourse(Course courseToUpdate) throws Exception {
-        return updateCourse(courseToUpdate, HttpStatus.OK);
+    private CourseManagementDTO updateCourse(CourseUpdateDTO update) throws Exception {
+        MvcResult result = updateCourse(update, HttpStatus.OK);
+        return request.getObjectMapper().readValue(result.getResponse().getContentAsString(), CourseManagementDTO.class);
     }
 
-    private JsonNode updateCourse(Course courseToUpdate, HttpStatus expectedStatus) throws Exception {
-        JsonMapper mapper = request.getObjectMapper();
-        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsString(courseToUpdate).getBytes());
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + courseToUpdate.getId()).file(coursePart)
-                .contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
-        MvcResult result = request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value())).andReturn();
-        return mapper.readTree(result.getResponse().getContentAsString());
+    private MvcResult updateCourse(CourseUpdateDTO update, HttpStatus expectedStatus) throws Exception {
+        var coursePart = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(update));
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + update.id()).file(coursePart).contentType(MediaType.MULTIPART_FORM_DATA_VALUE);
+        return request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value())).andReturn();
     }
 
     @Test
@@ -162,14 +154,13 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         persistCourseGradingFeedbackEnabled(true);
         reset(instanceMessageSendService);
 
-        Course loaded = request.get("/api/course/courses/" + course.getId(), HttpStatus.OK, Course.class);
-        loaded.setDescription("Unrelated description change");
-        JsonNode updated = updateCourse(loaded);
+        CourseManagementDTO loaded = request.get("/api/course/courses/" + course.getId(), HttpStatus.OK, CourseManagementDTO.class);
+        CourseManagementDTO updated = updateCourse(CourseRequestUtilService.toCourseUpdateDTO(loaded, "Unrelated description change"));
 
-        assertThat(updated.get("description").asString()).isEqualTo("Unrelated description change");
+        assertThat(updated.description()).isEqualTo("Unrelated description change");
         // The response must still report the stored flag, so the client does not cache a course that claims Athena is off
-        assertThat(updated.get("athenaGradingFeedbackEnabled").asBoolean()).isTrue();
-        assertThat(courseAthenaConfigRepository.findByCourseId(course.getId()).orElseThrow().isGradingFeedbackEnabled()).isTrue();
+        assertThat(updated.athenaGradingFeedbackEnabled()).isTrue();
+        assertThat(courseAthenaConfigRepository.findConfigByCourseId(course.getId()).orElseThrow().gradingFeedbackEnabled()).isTrue();
         verify(instanceMessageSendService, never()).sendProgrammingExerciseSchedule(programmingExercise.getId());
         verify(instanceMessageSendService, never()).sendTextExerciseSchedule(textExercise.getId());
     }
@@ -180,18 +171,19 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         var originalConfigId = courseAthenaConfigRepository.findAthenaConfigIdByCourseId(course.getId());
         assertThat(originalConfigId).isPresent();
 
-        Course loaded = request.get("/api/course/courses/" + course.getId(), HttpStatus.OK, Course.class);
-        updateCourse(loaded);
+        CourseManagementDTO loaded = request.get("/api/course/courses/" + course.getId(), HttpStatus.OK, CourseManagementDTO.class);
+        CourseUpdateDTO unchanged = CourseRequestUtilService.toCourseUpdateDTO(loaded, loaded.description());
+        updateCourse(unchanged);
 
         var configId = courseAthenaConfigRepository.findAthenaConfigIdByCourseId(course.getId());
         assertThat(configId).isEqualTo(originalConfigId);
 
         // The switch reuses that configuration, and saving the course again leaves it attached.
         updateAthenaConfig(new CourseAthenaConfigUpdateDTO(true, null, null, null));
-        JsonNode updated = updateCourse(loaded);
+        CourseManagementDTO updated = updateCourse(unchanged);
 
         assertThat(courseAthenaConfigRepository.findAthenaConfigIdByCourseId(course.getId())).isEqualTo(configId);
-        assertThat(updated.get("athenaGradingFeedbackEnabled").asBoolean()).isTrue();
+        assertThat(updated.athenaGradingFeedbackEnabled()).isTrue();
     }
 
     @Test
@@ -201,7 +193,7 @@ class CourseAthenaSchedulingUpdateIntegrationTest extends AbstractSpringIntegrat
         var originalConfigId = courseAthenaConfigRepository.findAthenaConfigIdByCourseId(course.getId());
         assertThat(originalConfigId).isPresent();
 
-        updateCourse(course, HttpStatus.FORBIDDEN);
+        updateCourse(CourseRequestUtilService.toCourseUpdateDTO(course), HttpStatus.FORBIDDEN);
 
         assertThat(courseAthenaConfigRepository.findAthenaConfigIdByCourseId(course.getId())).isEqualTo(originalConfigId);
     }

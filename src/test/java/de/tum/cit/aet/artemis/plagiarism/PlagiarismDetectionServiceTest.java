@@ -122,7 +122,6 @@ class PlagiarismDetectionServiceTest {
         // given
         var textExercise = new TextExercise();
         textExercise.setId(1L);
-        textExercise.setPlagiarismDetectionConfig(config);
         var textPlagiarismResult = resultWithComparisonsOfSimilarity(10.0, 90.0, 50.0);
         when(textPlagiarismDetectionService.checkPlagiarism(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(textPlagiarismResult);
@@ -131,7 +130,7 @@ class PlagiarismDetectionServiceTest {
         when(plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(1L)).thenReturn(Optional.of(previousResult));
 
         // when
-        var result = service.checkTextExercise(textExercise);
+        var result = service.checkTextExercise(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(textPlagiarismResult);
@@ -144,7 +143,6 @@ class PlagiarismDetectionServiceTest {
         // given
         var programmingExercise = new ProgrammingExercise();
         programmingExercise.setId(1L);
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var programmingPlagiarismResult = resultWithComparisonsOfSimilarity(10.0, 90.0, 50.0);
         when(programmingPlagiarismDetectionService.checkPlagiarism(1L, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(programmingPlagiarismResult);
@@ -154,7 +152,7 @@ class PlagiarismDetectionServiceTest {
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // when
-        var result = service.checkProgrammingExercise(programmingExercise);
+        var result = service.checkProgrammingExercise(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(programmingPlagiarismResult);
@@ -166,12 +164,12 @@ class PlagiarismDetectionServiceTest {
     void shouldThrowExceptionOnUnsupportedProgrammingLanguage() {
         // given
         var programmingExercise = new ProgrammingExercise();
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var programmingLanguageFeature = new ProgrammingLanguageFeature(null, false, false, false, false, false, List.of(), false);
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // expect
-        assertThatThrownBy(() -> service.checkProgrammingExercise(programmingExercise)).isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
+        assertThatThrownBy(() -> service.checkProgrammingExercise(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
+                .isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
     }
 
     @Test
@@ -179,7 +177,6 @@ class PlagiarismDetectionServiceTest {
         // given
         var programmingExercise = new ProgrammingExercise();
         programmingExercise.setId(1L);
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var zipFile = Path.of("test.zip").toFile();
         when(programmingPlagiarismDetectionService.checkPlagiarismWithJPlagReport(1L, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(zipFile);
@@ -189,7 +186,7 @@ class PlagiarismDetectionServiceTest {
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // when
-        var result = service.checkProgrammingExerciseWithJplagReport(programmingExercise);
+        var result = service.checkProgrammingExerciseWithJplagReport(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(zipFile);
@@ -199,12 +196,12 @@ class PlagiarismDetectionServiceTest {
     void shouldThrowExceptionOnUnsupportedProgrammingLanguageForChecksWithJplagReport() {
         // given
         var programmingExercise = new ProgrammingExercise();
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var programmingLanguageFeature = new ProgrammingLanguageFeature(null, false, false, false, false, false, List.of(), false);
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // expect
-        assertThatThrownBy(() -> service.checkProgrammingExerciseWithJplagReport(programmingExercise))
+        assertThatThrownBy(
+                () -> service.checkProgrammingExerciseWithJplagReport(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
     }
 

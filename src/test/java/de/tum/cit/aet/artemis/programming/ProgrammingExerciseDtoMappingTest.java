@@ -29,6 +29,9 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -38,10 +41,11 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -57,6 +61,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
@@ -209,7 +214,7 @@ class ProgrammingExerciseDtoMappingTest {
         exercise.setCategories(Set.of("[\"easy\"]"));
         exercise.setCourse(course);
 
-        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.of(exercise, null, true);
+        ProgrammingExerciseResponseDTO dto = ProgrammingExerciseResponseDTO.ofForManagement(exercise, null, null, ExerciseSettingsDTO.NONE, true);
 
         assertThat(dto.exerciseGroup()).isNull();
         assertThat(dto.course()).isNotNull();
@@ -441,10 +446,19 @@ class ProgrammingExerciseDtoMappingTest {
         ProgrammingExercise exercise = exerciseWithEveryNestedId();
         ProgrammingExerciseBuildConfig buildConfig = new ProgrammingExerciseBuildConfig();
         buildConfig.setId(4L);
-        buildConfig.setBuildScript("build.sh");
+        buildConfig.setBuildPlanConfiguration("{\"phases\":[]}");
 
-        ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig);
-        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig);
+        LockRepositoryPolicy submissionPolicy = new LockRepositoryPolicy();
+        submissionPolicy.setId(3L);
+        submissionPolicy.setSubmissionLimit(5);
+        submissionPolicy.setActive(true);
+
+        PlagiarismDetectionConfig plagiarismDetectionConfig = PlagiarismDetectionConfig.createDefault();
+        plagiarismDetectionConfig.setId(2L);
+        var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(1L, 2, 4), PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfig), null);
+
+        ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig, submissionPolicy, settings);
+        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig, submissionPolicy, settings);
 
         // the response keeps the ids: the client edits a stored exercise through them
         assertThat(response.teamAssignmentConfig().id()).isEqualTo(1L);
@@ -459,8 +473,8 @@ class ProgrammingExerciseDtoMappingTest {
 
         assertThat(exported.teamAssignmentConfig().id()).isNull();
         assertThat(exported.plagiarismDetectionConfig().id()).isNull();
-        assertThat(exported.submissionPolicy().id()).isNull();
         assertThat(exported.buildConfig().id()).isNull();
+        assertThat(exported.submissionPolicy().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().id()).isNull();
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().id()).isNull();
         assertThat(exported.auxiliaryRepositories().getFirst().id()).isNull();
@@ -470,8 +484,8 @@ class ProgrammingExerciseDtoMappingTest {
         // only the identities go: the settings the import recreates have to survive
         assertThat(exported.id()).as("the exercise's own id stays, the import drops it").isEqualTo(42L);
         assertThat(exported.teamAssignmentConfig().maxTeamSize()).isEqualTo(4);
-        assertThat(exported.submissionPolicy().submissionLimit()).isEqualTo(5);
-        assertThat(exported.buildConfig().buildScript()).isEqualTo("build.sh");
+        assertThat(exported.buildConfig().buildPlanConfiguration()).isEqualTo("{\"phases\":[]}");
+        assertThat(exported.submissionPolicy()).isEqualTo(new SubmissionPolicyDTO(null, SubmissionPolicyDTO.TYPE_LOCK_REPOSITORY, 5, null, true));
         assertThat(exported.gradingCriteria().getFirst().title()).isEqualTo("criterion");
         assertThat(exported.gradingCriteria().getFirst().structuredGradingInstructions().getFirst().feedback()).isEqualTo("well done");
         assertThat(exported.auxiliaryRepositories().getFirst().name()).isEqualTo("hints");
@@ -501,22 +515,7 @@ class ProgrammingExerciseDtoMappingTest {
         exercise.setId(42L);
         exercise.setTitle("Exported exercise");
 
-        TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
-        teamAssignmentConfig.setId(1L);
-        teamAssignmentConfig.setMinTeamSize(2);
-        teamAssignmentConfig.setMaxTeamSize(4);
         exercise.setMode(ExerciseMode.TEAM);
-        exercise.setTeamAssignmentConfig(teamAssignmentConfig);
-
-        PlagiarismDetectionConfig plagiarismDetectionConfig = PlagiarismDetectionConfig.createDefault();
-        plagiarismDetectionConfig.setId(2L);
-        exercise.setPlagiarismDetectionConfig(plagiarismDetectionConfig);
-
-        LockRepositoryPolicy submissionPolicy = new LockRepositoryPolicy();
-        submissionPolicy.setId(3L);
-        submissionPolicy.setSubmissionLimit(5);
-        submissionPolicy.setActive(true);
-        exercise.setSubmissionPolicy(submissionPolicy);
 
         GradingCriterion criterion = new GradingCriterion();
         criterion.setId(5L);
@@ -569,11 +568,9 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(exercise.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
         assertThat(exercise.getMode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(exercise.isTeamMode()).isTrue();
-        assertThat(exercise.getTeamAssignmentConfig()).isNotNull();
-        assertThat(exercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-        assertThat(exercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(4);
+        assertThat(ProgrammingExerciseRequestDTO.settingsOf(dto).teamAssignmentConfig()).isEqualTo(new TeamAssignmentConfigDTO(null, 2, 4));
         assertThat(exercise.getCategories()).containsExactly("[\"cat\"]");
-        assertThat(exercise.getSubmissionPolicy()).isNull();
+        assertThat(ProgrammingExerciseRequestDTO.submissionPolicyOf(dto)).isNull();
     }
 
     @Test
@@ -595,8 +592,7 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(exercise.getId()).isEqualTo(77L);
         assertThat(exercise.getAssessmentType()).isEqualTo(AssessmentType.MANUAL);
         assertThat(exercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(exercise.getTeamAssignmentConfig()).isNotNull();
-        assertThat(exercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(5);
+        assertThat(ProgrammingExerciseRequestDTO.settingsOf(dto).teamAssignmentConfig()).isEqualTo(new TeamAssignmentConfigDTO(null, 3, 5));
         assertThat(exercise.getCategories()).isEmpty();
         assertThat(exercise.getGradingCriteria()).isEmpty();
         assertThat(exercise.getAuxiliaryRepositories()).isEmpty();
@@ -646,7 +642,7 @@ class ProgrammingExerciseDtoMappingTest {
         result.setScore(100.0);
         result.setSubmission(null);
 
-        ResultResponseDTO dto = ResultResponseDTO.ofNested(result, List.of(feedback));
+        ResultResponseDTO dto = ResultResponseDTO.ofNested(result, List.of(FeedbackItemDTO.of(feedback)));
 
         assertThat(dto.id()).isEqualTo(1L);
         assertThat(dto.score()).isEqualTo(100.0);
@@ -670,7 +666,7 @@ class ProgrammingExerciseDtoMappingTest {
         feedback.setCredits(3.0);
         feedback.setGradingInstruction(instruction);
 
-        var result = ResultResponseDTO.ofNested(new Result(), List.of(feedback));
+        var result = ResultResponseDTO.ofNested(new Result(), List.of(FeedbackItemDTO.of(feedback)));
         var json = objectMapper.valueToTree(result).at("/feedbacks/0/gradingInstruction");
         assertThat(json.path("feedback").asString()).isEqualTo("The order is correct.");
         assertThat(json.path("id").asLong()).isEqualTo(7L);
@@ -710,13 +706,10 @@ class ProgrammingExerciseDtoMappingTest {
         testCase.setActive(true);
         testCase.setVisibility(Visibility.ALWAYS);
 
-        Feedback feedback = new Feedback();
-        feedback.setId(9L);
-        feedback.setType(FeedbackType.MANUAL);
-        feedback.setGradingInstruction(instruction);
-        feedback.setTestCase(testCase);
+        FeedbackItemDTO item = new FeedbackItemDTO(9L, null, null, false, null, null, null, null, FeedbackType.MANUAL, null, null, GradingInstructionDTO.of(instruction),
+                FeedbackDTO.TestCaseDTO.of(testCase));
 
-        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback);
+        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(item);
 
         assertThat(dto.gradingInstruction()).isNotNull();
         assertThat(dto.gradingInstruction().credits()).isEqualTo(1.5);
@@ -733,15 +726,13 @@ class ProgrammingExerciseDtoMappingTest {
     }
 
     @Test
-    void latestResultFeedbackGuardsUninitializedAssociations() {
+    void latestResultFeedbackGuardsAnUninitializedGradingInstruction() {
         Feedback feedback = new Feedback();
         feedback.setId(1L);
-        feedback.setTestCase(uninitializedProxy(ProgrammingExerciseTestCase.class));
         feedback.setGradingInstruction(uninitializedProxy(GradingInstruction.class));
 
-        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback);
+        var dto = ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(FeedbackItemDTO.of(feedback));
 
-        assertThat(dto.testCase()).isNull();
         assertThat(dto.gradingInstruction()).isNull();
     }
 

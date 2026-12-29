@@ -28,7 +28,6 @@ export interface FileUploadExerciseContext {
     bonusPoints?: number;
     assessmentType?: AssessmentType;
     allowComplaintsForAutomaticAssessments?: boolean;
-    allowFeedbackRequests?: boolean;
     type: ExerciseType;
     filePattern?: string;
     teamMode: boolean;

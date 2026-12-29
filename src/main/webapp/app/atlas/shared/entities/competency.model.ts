@@ -13,6 +13,7 @@ import { faPlusMinus } from '@fortawesome/free-solid-svg-icons/faPlusMinus';
 import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
 import { StandardizedCompetency } from 'app/atlas/shared/entities/standardized-competency.model';
 import { GraphNodeDimension } from 'app/atlas/shared/dag-graph/dag-graph.model';
+import { CourseCompetencyProgress } from 'app/openapi/model/course-competency-progress';
 
 /**
  * The available competency types (based on Bloom's Taxonomy)
@@ -78,10 +79,6 @@ export abstract class BaseCompetency implements BaseEntity {
     taxonomy?: CompetencyTaxonomy;
 }
 
-export interface UpdateCourseCompetencyRelationDTO {
-    newRelationType: CompetencyRelationType;
-}
-
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
 export abstract class CourseCompetency extends BaseCompetency {
     softDueDate?: dayjs.Dayjs;
@@ -101,12 +98,13 @@ export abstract class CourseCompetency extends BaseCompetency {
     protected constructor(type: CourseCompetencyType) {
         super();
         this.type = type;
-        this.masteryThreshold = DEFAULT_MASTERY_THRESHOLD;
     }
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
 export class Competency extends CourseCompetency {
+    override masteryThreshold: number = DEFAULT_MASTERY_THRESHOLD;
+
     constructor() {
         super(CourseCompetencyType.COMPETENCY);
     }
@@ -145,18 +143,6 @@ export class CompetencyLectureUnitLink extends CompetencyLearningObjectLink {
     }
 }
 
-export interface CompetencyImportResponseDTO extends BaseEntity {
-    title?: string;
-    description?: string;
-    softDueDate?: dayjs.Dayjs;
-    taxonomy?: CompetencyTaxonomy;
-    masteryThreshold?: number;
-    optional?: boolean;
-    generatedByAi?: boolean;
-    courseId?: number;
-    linkedStandardizedCompetencyId?: number;
-}
-
 export enum ConfidenceReason {
     NO_REASON = 'NO_REASON',
     RECENT_SCORES_LOWER = 'RECENT_SCORES_LOWER',
@@ -174,50 +160,11 @@ export interface CompetencyProgress {
     confidenceReason?: ConfidenceReason;
 }
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction. */
-export class CourseCompetencyProgress {
-    competencyId?: number;
-    numberOfStudents?: number;
-    numberOfMasteredStudents?: number;
-    averageStudentScore?: number;
-}
-
-export interface CompetencyRelation extends BaseEntity {
-    id?: number;
-    tailCompetency?: CourseCompetency;
-    headCompetency?: CourseCompetency;
-    type?: CompetencyRelationType;
-}
-
-export interface CourseCompetencyImportOptionsDTO {
-    competencyIds: number[];
-    sourceCourseId?: number;
-    importRelations: boolean;
-    importExercises: boolean;
-    importLectures: boolean;
-    referenceDate?: dayjs.Dayjs;
-    isReleaseDate?: boolean;
-}
-
 export interface CompetencyRelationDTO extends BaseEntity {
     id?: number;
     tailCompetencyId?: number;
     headCompetencyId?: number;
     relationType?: CompetencyRelationType;
-}
-
-/**
- * Converts a CompetencyRelationDTO to a CompetencyRelation
- * @param competencyRelationDTO
- */
-export function dtoToCompetencyRelation(competencyRelationDTO: CompetencyRelationDTO) {
-    const relation: CompetencyRelation = {
-        id: competencyRelationDTO.id,
-        tailCompetency: { id: competencyRelationDTO.tailCompetencyId },
-        headCompetency: { id: competencyRelationDTO.headCompetencyId },
-        type: competencyRelationDTO.relationType,
-    };
-    return relation;
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
@@ -287,11 +234,4 @@ export function compareSoftDueDate(a: CourseCompetency, b: CourseCompetency): nu
         return 1;
     }
     return 0;
-}
-
-export interface CompetencyContributionCardDTO {
-    competencyId: number;
-    title: string;
-    weight: number;
-    mastery?: number;
 }

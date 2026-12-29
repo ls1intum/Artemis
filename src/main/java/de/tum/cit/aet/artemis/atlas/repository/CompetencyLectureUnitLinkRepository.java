@@ -1,10 +1,12 @@
 package de.tum.cit.aet.artemis.atlas.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -50,4 +52,7 @@ public interface CompetencyLectureUnitLinkRepository extends ArtemisJpaRepositor
             WHERE clul.lectureUnit.lecture.id = :lectureId
             """)
     void deleteAllByLectureId(@Param("lectureId") long lectureId);
+
+    @EntityGraph(attributePaths = { "lectureUnit.lecture.id" })
+    List<CompetencyLectureUnitLink> findLearningPathLinksByCompetencyIdIn(Set<Long> competencyIds);
 }
