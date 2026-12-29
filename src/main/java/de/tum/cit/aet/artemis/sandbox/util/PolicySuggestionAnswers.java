@@ -14,14 +14,14 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.Finding;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.AnswerFindingDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.CommandAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.FileAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.NetworkAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.PackageAccessDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.TestPermissionsDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO.ThreadAccessDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 
@@ -102,7 +102,7 @@ public final class PolicySuggestionAnswers {
      * @param problems what was refused, one sentence each; empty if the whole answer can be used
      * @param warnings what the answer permits that the instructor should look at before saving it, one sentence each
      */
-    public record Checked(PolicySuggestionAnswer answer, List<String> problems, List<String> warnings) {
+    public record Checked(PolicySuggestionAnswerDTO answer, List<String> problems, List<String> warnings) {
 
         /**
          * @return whether the whole answer can be used
@@ -119,7 +119,7 @@ public final class PolicySuggestionAnswers {
      * @param structure the classes of the tests repository with their test cases
      * @return the checked answer with the problems
      */
-    public static Checked check(PolicySuggestionAnswer answer, SandboxTestStructureDTO structure) {
+    public static Checked check(PolicySuggestionAnswerDTO answer, SandboxTestStructureDTO structure) {
         List<String> problems = new ArrayList<>();
         Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new LinkedHashMap<>();
         structure.testClasses().forEach(testClass -> classes.put(testClass.qualifiedName(), testClass));
@@ -127,8 +127,8 @@ public final class PolicySuggestionAnswers {
             problems.add("The answer lists " + answer.tests().size() + " tests; at most " + MAX_TESTS + " are accepted. Use a test class for all of its test cases.");
         }
         // A test the answer lists twice is checked once, with all of its accesses.
-        Map<String, TestPermissions> listed = new LinkedHashMap<>();
-        for (TestPermissions test : answer.tests().stream().limit(MAX_TESTS).toList()) {
+        Map<String, TestPermissionsDTO> listed = new LinkedHashMap<>();
+        for (TestPermissionsDTO test : answer.tests().stream().limit(MAX_TESTS).toList()) {
             if (test == null || test.test() == null) {
                 problems.add("An entry of tests names no test.");
                 continue;
@@ -136,11 +136,11 @@ public final class PolicySuggestionAnswers {
             String entry = test.test().strip();
             entryProblem(classes, entry).ifPresentOrElse(problems::add, () -> listed.merge(entry, test, PolicySuggestionAnswers::joined));
         }
-        List<TestPermissions> tests = new ArrayList<>();
+        List<TestPermissionsDTO> tests = new ArrayList<>();
         listed.forEach((entry, test) -> tests.add(checkedPermissions(entry, test, problems)));
         tests.removeIf(PolicySuggestionAnswers::grantsNothing);
-        List<Finding> findings = checkedFindings(answer.findings(), classes, problems);
-        return new Checked(new PolicySuggestionAnswer(List.copyOf(tests), findings), problems.stream().limit(MAX_PROBLEMS).toList(), warnings(tests));
+        List<AnswerFindingDTO> findings = checkedFindings(answer.findings(), classes, problems);
+        return new Checked(new PolicySuggestionAnswerDTO(List.copyOf(tests), findings), problems.stream().limit(MAX_PROBLEMS).toList(), warnings(tests));
     }
 
     /**
@@ -188,17 +188,18 @@ public final class PolicySuggestionAnswers {
         return cases;
     }
 
-    private static TestPermissions checkedPermissions(String entry, TestPermissions test, List<String> problems) {
-        List<FileAccess> files = checkedAccesses(entry, "files", test.files(), problems, PolicySuggestionAnswers::checkedFile, FileAccess::path, PolicySuggestionAnswers::merged);
-        List<NetworkAccess> network = checkedAccesses(entry, "network connections", test.network(), problems, PolicySuggestionAnswers::checkedEndpoint,
+    private static TestPermissionsDTO checkedPermissions(String entry, TestPermissionsDTO test, List<String> problems) {
+        List<FileAccessDTO> files = checkedAccesses(entry, "files", test.files(), problems, PolicySuggestionAnswers::checkedFile, FileAccessDTO::path,
+                PolicySuggestionAnswers::merged);
+        List<NetworkAccessDTO> network = checkedAccesses(entry, "network connections", test.network(), problems, PolicySuggestionAnswers::checkedEndpoint,
                 endpoint -> endpoint.host() + ":" + endpoint.port(), PolicySuggestionAnswers::merged);
-        List<CommandAccess> commands = checkedAccesses(entry, "commands", test.commands(), problems, PolicySuggestionAnswers::checkedCommand,
+        List<CommandAccessDTO> commands = checkedAccesses(entry, "commands", test.commands(), problems, PolicySuggestionAnswers::checkedCommand,
                 command -> List.of(command.command(), command.arguments()), (first, _) -> first);
-        List<ThreadAccess> threads = checkedAccesses(entry, "thread classes", test.threads(), problems, PolicySuggestionAnswers::checkedThread, ThreadAccess::threadClass,
-                (first, second) -> new ThreadAccess(first.threadClass(), Math.max(first.maxThreads(), second.maxThreads()), first.reason()));
-        List<PackageAccess> packages = checkedAccesses(entry, "packages", test.packages(), problems, PolicySuggestionAnswers::checkedPackage, PackageAccess::packageName,
+        List<ThreadAccessDTO> threads = checkedAccesses(entry, "thread classes", test.threads(), problems, PolicySuggestionAnswers::checkedThread, ThreadAccessDTO::threadClass,
+                (first, second) -> new ThreadAccessDTO(first.threadClass(), Math.max(first.maxThreads(), second.maxThreads()), first.reason()));
+        List<PackageAccessDTO> packages = checkedAccesses(entry, "packages", test.packages(), problems, PolicySuggestionAnswers::checkedPackage, PackageAccessDTO::packageName,
                 (first, _) -> first);
-        TestPermissions checked = new TestPermissions(entry, files, network, commands, threads, packages);
+        TestPermissionsDTO checked = new TestPermissionsDTO(entry, files, network, commands, threads, packages);
         // The rules of a policy document check what the checks above leave open, e.g. a host with a blank. A suggested access is new to the policy, so one that
         // grants nothing is refused like a new entry of the editor.
         SandboxPolicyDocumentDTO document = PolicySuggestionChanges.documentOf(ANY_LANGUAGE_CONFIGURATION, checked);
@@ -247,9 +248,9 @@ public final class PolicySuggestionAnswers {
         return List.copyOf(byResource.values());
     }
 
-    private static Optional<FileAccess> checkedFile(FileAccess file, List<String> problems) {
+    private static Optional<FileAccessDTO> checkedFile(FileAccessDTO file, List<String> problems) {
         Optional<String> path = name(file.path(), "A path", problems).flatMap(name -> normalizedPath(name, problems));
-        return path.map(valid -> new FileAccess(valid, file.read(), file.overwrite(), file.create(), file.execute(), file.delete(), reason(file.reason())));
+        return path.map(valid -> new FileAccessDTO(valid, file.read(), file.overwrite(), file.create(), file.execute(), file.delete(), reason(file.reason())));
     }
 
     /**
@@ -280,7 +281,7 @@ public final class PolicySuggestionAnswers {
         return Optional.of((absolute ? "/" : "") + String.join("/", segments));
     }
 
-    private static Optional<NetworkAccess> checkedEndpoint(NetworkAccess endpoint, List<String> problems) {
+    private static Optional<NetworkAccessDTO> checkedEndpoint(NetworkAccessDTO endpoint, List<String> problems) {
         Optional<String> host = name(endpoint.host(), "A host", problems);
         if (host.isPresent() && host.get().equals(WILDCARD)) {
             problems.add("A host" + NOT_A_WILDCARD);
@@ -290,10 +291,10 @@ public final class PolicySuggestionAnswers {
             problems.add("The port 0 of the host " + quoted(host.orElse("")) + " permits every port. Name the port.");
             return Optional.empty();
         }
-        return host.map(valid -> new NetworkAccess(valid, endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive(), reason(endpoint.reason())));
+        return host.map(valid -> new NetworkAccessDTO(valid, endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive(), reason(endpoint.reason())));
     }
 
-    private static Optional<CommandAccess> checkedCommand(CommandAccess command, List<String> problems) {
+    private static Optional<CommandAccessDTO> checkedCommand(CommandAccessDTO command, List<String> problems) {
         Optional<String> name = name(command.command(), "A command", problems);
         boolean wildcard = name.isPresent() && name.get().equals(WILDCARD) || command.arguments().contains(WILDCARD);
         if (wildcard) {
@@ -304,10 +305,10 @@ public final class PolicySuggestionAnswers {
             problems.add("An argument of the command " + quoted(name.orElse("")) + " is missing or longer than " + MAX_NAME_LENGTH + " characters.");
             return Optional.empty();
         }
-        return name.map(valid -> new CommandAccess(valid, List.copyOf(command.arguments()), reason(command.reason())));
+        return name.map(valid -> new CommandAccessDTO(valid, List.copyOf(command.arguments()), reason(command.reason())));
     }
 
-    private static Optional<ThreadAccess> checkedThread(ThreadAccess thread, List<String> problems) {
+    private static Optional<ThreadAccessDTO> checkedThread(ThreadAccessDTO thread, List<String> problems) {
         Optional<String> threadClass = name(thread.threadClass(), "A thread class", problems);
         if (threadClass.isPresent() && threadClass.get().equals(WILDCARD)) {
             problems.add("A thread class" + NOT_A_WILDCARD);
@@ -317,10 +318,10 @@ public final class PolicySuggestionAnswers {
             problems.add("The thread class " + quoted(threadClass.orElse("")) + " permits " + thread.maxThreads() + " threads; at most " + MAX_THREADS + " are accepted.");
             return Optional.empty();
         }
-        return threadClass.map(valid -> new ThreadAccess(valid, thread.maxThreads(), reason(thread.reason())));
+        return threadClass.map(valid -> new ThreadAccessDTO(valid, thread.maxThreads(), reason(thread.reason())));
     }
 
-    private static Optional<PackageAccess> checkedPackage(PackageAccess permission, List<String> problems) {
+    private static Optional<PackageAccessDTO> checkedPackage(PackageAccessDTO permission, List<String> problems) {
         Optional<String> packageName = name(permission.packageName(), "A package", problems);
         if (packageName.isPresent() && packageName.get().equals(WILDCARD)) {
             problems.add("A package" + NOT_A_WILDCARD);
@@ -330,7 +331,7 @@ public final class PolicySuggestionAnswers {
             problems.add("The package " + quoted(packageName.get()) + " is or contains the package " + ARES_PACKAGE + " of Ares, which no policy may permit.");
             return Optional.empty();
         }
-        return packageName.map(valid -> new PackageAccess(valid, reason(permission.reason())));
+        return packageName.map(valid -> new PackageAccessDTO(valid, reason(permission.reason())));
     }
 
     /**
@@ -357,20 +358,20 @@ public final class PolicySuggestionAnswers {
         return stripped.length() > MAX_REASON_LENGTH ? stripped.substring(0, MAX_REASON_LENGTH) : stripped;
     }
 
-    private static FileAccess merged(FileAccess first, FileAccess second) {
-        return new FileAccess(first.path(), first.read() || second.read(), first.overwrite() || second.overwrite(), first.create() || second.create(),
+    private static FileAccessDTO merged(FileAccessDTO first, FileAccessDTO second) {
+        return new FileAccessDTO(first.path(), first.read() || second.read(), first.overwrite() || second.overwrite(), first.create() || second.create(),
                 first.execute() || second.execute(), first.delete() || second.delete(), first.reason());
     }
 
-    private static NetworkAccess merged(NetworkAccess first, NetworkAccess second) {
-        return new NetworkAccess(first.host(), first.port(), first.open() || second.open(), first.send() || second.send(), first.receive() || second.receive(), first.reason());
+    private static NetworkAccessDTO merged(NetworkAccessDTO first, NetworkAccessDTO second) {
+        return new NetworkAccessDTO(first.host(), first.port(), first.open() || second.open(), first.send() || second.send(), first.receive() || second.receive(), first.reason());
     }
 
     /**
      * Joins the accesses of a test that the answer lists twice, before they are checked.
      */
-    private static TestPermissions joined(TestPermissions first, TestPermissions second) {
-        return new TestPermissions(first.test(), joined(first.files(), second.files()), joined(first.network(), second.network()), joined(first.commands(), second.commands()),
+    private static TestPermissionsDTO joined(TestPermissionsDTO first, TestPermissionsDTO second) {
+        return new TestPermissionsDTO(first.test(), joined(first.files(), second.files()), joined(first.network(), second.network()), joined(first.commands(), second.commands()),
                 joined(first.threads(), second.threads()), joined(first.packages(), second.packages()));
     }
 
@@ -391,16 +392,16 @@ public final class PolicySuggestionAnswers {
      * @param tests the checked accesses of the tests
      * @return a sentence for each shell and each internal package of the JDK a test may access
      */
-    private static List<String> warnings(List<TestPermissions> tests) {
+    private static List<String> warnings(List<TestPermissionsDTO> tests) {
         List<String> warnings = new ArrayList<>();
-        for (TestPermissions test : tests) {
+        for (TestPermissionsDTO test : tests) {
             test.commands().stream()
                     .filter(command -> isShell(command.command())
                             || command.arguments().stream().flatMap(argument -> Arrays.stream(argument.strip().split("\\s+"))).anyMatch(PolicySuggestionAnswers::isShell))
                     .forEach(command -> warnings.add(test.test() + ": The command " + quoted(command.command())
                             + " starts a shell, which can run every other command. Check that the test needs it and that its arguments run only what the test needs."));
             // A package that contains an internal one, e.g. jdk or java.lang, permits it as well.
-            test.packages().stream().map(PackageAccess::packageName)
+            test.packages().stream().map(PackageAccessDTO::packageName)
                     .filter(packageName -> INTERNAL_PACKAGES.stream().anyMatch(internal -> isWithin(packageName, internal) || isWithin(internal, packageName)))
                     .forEach(packageName -> warnings.add(test.test() + ": The package " + quoted(packageName)
                             + " is or contains internals of the JDK or reflection, through which code can get around the sandbox."));
@@ -416,16 +417,16 @@ public final class PolicySuggestionAnswers {
         return SHELLS.contains(fileName.endsWith(".exe") ? fileName.substring(0, fileName.length() - ".exe".length()) : fileName);
     }
 
-    private static boolean grantsNothing(TestPermissions test) {
+    private static boolean grantsNothing(TestPermissionsDTO test) {
         return test.files().isEmpty() && test.network().isEmpty() && test.commands().isEmpty() && test.threads().isEmpty() && test.packages().isEmpty();
     }
 
-    private static List<Finding> checkedFindings(List<Finding> findings, Map<String, SandboxTestStructureDTO.TestClassDTO> classes, List<String> problems) {
+    private static List<AnswerFindingDTO> checkedFindings(List<AnswerFindingDTO> findings, Map<String, SandboxTestStructureDTO.TestClassDTO> classes, List<String> problems) {
         if (findings.size() > MAX_FINDINGS) {
             problems.add("The answer lists " + findings.size() + " findings; at most " + MAX_FINDINGS + " are accepted.");
         }
-        List<Finding> checked = new ArrayList<>();
-        for (Finding finding : findings.stream().limit(MAX_FINDINGS).filter(Objects::nonNull).toList()) {
+        List<AnswerFindingDTO> checked = new ArrayList<>();
+        for (AnswerFindingDTO finding : findings.stream().limit(MAX_FINDINGS).filter(Objects::nonNull).toList()) {
             String test = finding.test() == null || finding.test().isBlank() ? null : finding.test().strip();
             if (test != null && !isKnownTest(classes, test)) {
                 problems.add("A finding names the test " + quoted(test) + ", which the tests repository does not have. Use only the tests that are listed, or no test.");
@@ -434,7 +435,7 @@ public final class PolicySuggestionAnswers {
                 problems.add("A finding does not say what was blocked or why it is not permitted.");
             }
             else {
-                checked.add(new Finding(test, shortened(finding.access()), finding.verdict(), reason(finding.explanation())));
+                checked.add(new AnswerFindingDTO(test, shortened(finding.access()), finding.verdict(), reason(finding.explanation())));
             }
         }
         return List.copyOf(checked);

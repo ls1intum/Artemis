@@ -31,11 +31,11 @@ import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionConfiguration;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
-import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+import de.tum.cit.aet.artemis.sandbox.dto.PolicySuggestionAnswerDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
@@ -187,7 +187,7 @@ public class SandboxPolicySuggestionService {
         List<String> problems = List.of();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             store(key, progress.at(PolicySuggestionState.ASKING_MODEL));
-            Optional<PolicySuggestionAnswer> answer;
+            Optional<PolicySuggestionAnswerDTO> answer;
             try {
                 answer = modelService.ask(data, problems, caller);
             }
@@ -218,7 +218,7 @@ public class SandboxPolicySuggestionService {
     /**
      * Checks an answer of the model and builds the change it asks for. A new policy gets a path that no file or directory of the tests repository has.
      */
-    private Attempt check(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, PolicySuggestionAnswer answer) {
+    private Attempt check(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, PolicySuggestionAnswerDTO answer) {
         PolicySuggestionAnswers.Checked checked = PolicySuggestionAnswers.check(answer, snapshot.structure());
         if (!checked.problems().isEmpty()) {
             return new Attempt(null, checked.problems());
@@ -277,7 +277,7 @@ public class SandboxPolicySuggestionService {
                     failure, problems, List.of());
         }
 
-        private SandboxPolicySuggestionDTO succeeded(PolicySuggestionAnswer answer, PolicySuggestionChanges.Built built, List<String> warnings) {
+        private SandboxPolicySuggestionDTO succeeded(PolicySuggestionAnswerDTO answer, PolicySuggestionChanges.Built built, List<String> warnings) {
             return new SandboxPolicySuggestionDTO(PolicySuggestionState.SUCCEEDED, startedAt, baseCommitHash, false, builds, inputTruncated,
                     PolicySuggestionResults.tests(answer.tests(), built.policyPathsByTest()), PolicySuggestionResults.findings(answer.findings()), built.change(),
                     PolicySuggestionResults.assignmentChanges(built), null, List.of(), warnings);
