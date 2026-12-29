@@ -55,7 +55,7 @@ export class CommunicationService implements OnDestroy {
     private accountService = inject(AccountService);
     private websocketService = inject(WebsocketService);
     private conversationApi = inject(ConversationApi);
-    private forwardedMessageApi = inject(ForwardedMessageApi);
+    private readonly forwardedMessageApi = inject(ForwardedMessageApi);
     private savedPostService = inject(SavedPostService);
     private courseConversationsService = inject(CourseConversationsService);
     private alertService = inject(AlertService);

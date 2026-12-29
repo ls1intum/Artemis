@@ -11,7 +11,7 @@ export interface LinkPreview extends LinkPreviewResponse {
 
 @Service()
 export class LinkPreviewService {
-    private linkPreviewApi = inject(LinkPreviewApi);
+    private readonly linkPreviewApi = inject(LinkPreviewApi);
 
     // object used to store the link preview data as observables, with the URL of the link as the key
     private cache: { [url: string]: Observable<LinkPreview> } = {};

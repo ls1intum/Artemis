@@ -8,7 +8,7 @@ import { PlagiarismPostCreation } from 'app/openapi/model/plagiarism-post-creati
 
 @Service()
 export class PlagiarismPostService {
-    private plagiarismPostApi = inject(PlagiarismPostApi);
+    private readonly plagiarismPostApi = inject(PlagiarismPostApi);
 
     createPlagiarismPost(courseId: number, post: PlagiarismPostCreation): Observable<Post> {
         return this.plagiarismPostApi.createPost(courseId, post).pipe(map(toCreatedPlagiarismPost));
