@@ -6,28 +6,51 @@ import { firstValueFrom } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { Channel } from 'app/openapi/model/channel';
 import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
+import { ConversationUser } from 'app/openapi/model/conversation-user';
 
 describe('ChannelService', () => {
     const base = '/api/communication/courses/1';
-    const channelFromServer: Channel = {
+    // Every field differs from what a new ChannelDTO holds, so a field the conversion drops shows up.
+    const creator: Required<ConversationUser> = {
+        id: 10,
+        login: 'instructor',
+        name: 'Ada Instructor',
+        firstName: 'Ada',
+        lastName: 'Instructor',
+        imageUrl: 'ada.png',
+        isInstructor: true,
+        isEditor: true,
+        isTeachingAssistant: true,
+        isStudent: true,
+        isChannelModerator: true,
+        isRequestingUser: true,
+    };
+    const channelFromServer: Required<Channel> = {
         id: 2,
         type: 'channel',
         name: 'exercise-channel',
+        description: 'channel description',
+        topic: 'channel topic',
         subType: 'exercise',
         subTypeReferenceId: 3,
+        tutorialGroupId: 6,
+        tutorialGroupTitle: 'tutorial group',
         isPublic: true,
-        isAnnouncementChannel: false,
-        isArchived: false,
-        isCourseWide: false,
-        isChannelModerator: false,
+        isAnnouncementChannel: true,
+        isArchived: true,
+        isCourseWide: true,
+        isChannelModerator: true,
         hasChannelModerationRights: true,
         isMember: true,
+        isCreator: true,
+        isFavorite: true,
+        isHidden: true,
+        isMuted: true,
         numberOfMembers: 5,
         unreadMessagesCount: 4,
-        creator: { id: 10, login: 'instructor', isInstructor: true },
+        creator,
         creationDate: '2026-01-01T09:00:00Z',
         lastMessageDate: '2026-01-01T10:00:00Z',
         lastReadDate: '2026-01-01T11:00:00Z',
@@ -67,28 +90,21 @@ describe('ChannelService', () => {
         const result = firstValueFrom(service.getChannelOfExercise(1, 3));
         httpMock.expectOne({ method: 'GET', url: base + '/exercises/3/channel' }).flush(channelFromServer);
         const channel = await result;
-        expect(channel).toMatchObject({
-            id: 2,
-            type: ConversationType.CHANNEL,
-            name: 'exercise-channel',
-            subType: ChannelSubType.Exercise,
-            subTypeReferenceId: 3,
-            isPublic: true,
-            isAnnouncementChannel: false,
-            isArchived: false,
-            isCourseWide: false,
-            isChannelModerator: false,
-            hasChannelModerationRights: true,
-            isMember: true,
-            numberOfMembers: 5,
-            unreadMessagesCount: 4,
-            creator: { id: 10, login: 'instructor', isInstructor: true },
-        });
-        expect(channel?.creationDate?.toISOString()).toBe('2026-01-01T09:00:00.000Z');
-        expect(channel?.lastMessageDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
-        expect(channel?.lastReadDate?.toISOString()).toBe('2026-01-01T11:00:00.000Z');
-        expect(channel?.subTypeReferenceStartDate?.toISOString()).toBe('2026-01-02T09:00:00.000Z');
-        expect(channel?.subTypeReferenceEndDate?.toISOString()).toBe('2026-01-03T09:00:00.000Z');
+        const { creationDate, lastMessageDate, lastReadDate, subTypeReferenceStartDate, subTypeReferenceEndDate, ...fieldsWithoutDates } = channelFromServer;
+        expect(channel).toMatchObject(fieldsWithoutDates);
+        expect(channel?.creationDate?.toISOString()).toBe(new Date(creationDate).toISOString());
+        expect(channel?.lastMessageDate?.toISOString()).toBe(new Date(lastMessageDate).toISOString());
+        expect(channel?.lastReadDate?.toISOString()).toBe(new Date(lastReadDate).toISOString());
+        expect(channel?.subTypeReferenceStartDate?.toISOString()).toBe(new Date(subTypeReferenceStartDate).toISOString());
+        expect(channel?.subTypeReferenceEndDate?.toISOString()).toBe(new Date(subTypeReferenceEndDate).toISOString());
+    });
+
+    it('reads the channel of a lecture', async () => {
+        const result = firstValueFrom(service.getChannelOfLecture(1, 8));
+        httpMock.expectOne({ method: 'GET', url: base + '/lectures/8/channel' }).flush({ ...channelFromServer, subType: 'lecture', subTypeReferenceId: 8 });
+        const channel = await result;
+        expect(channel).toBeInstanceOf(ChannelDTO);
+        expect(channel).toMatchObject({ id: 2, subType: ChannelSubType.Lecture, subTypeReferenceId: 8 });
     });
 
     it.each([
@@ -146,10 +162,16 @@ describe('ChannelService', () => {
         request.flush(null);
     });
 
-    it('sends only the group flags that are set', () => {
-        service.registerUsersToChannel(1, 2, true, false, true, ['other']).subscribe();
-        const request = httpMock.expectOne({ method: 'POST', url: base + '/channels/2/register?addAllStudents=true&addAllInstructors=true' });
-        expect(request.request.body).toEqual(['other']);
+    it.each([
+        { flag: 'addAllStudents', groups: [true, false, false] },
+        { flag: 'addAllTutors', groups: [false, true, false] },
+        { flag: 'addAllInstructors', groups: [false, false, true] },
+    ])('sends only $flag when only this group is added', ({ flag, groups }) => {
+        const [students, tutors, instructors] = groups;
+        // the dialog passes an empty list of logins when it adds whole groups
+        service.registerUsersToChannel(1, 2, students, tutors, instructors, []).subscribe();
+        const request = httpMock.expectOne({ method: 'POST', url: `${base}/channels/2/register?${flag}=true` });
+        expect(request.request.body).toEqual([]);
         request.flush(null);
     });
 

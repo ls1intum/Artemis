@@ -379,10 +379,25 @@ describe('FeedbackAnalysisComponent', () => {
         fixture.detectChanges();
         const channelModal = fixture.debugElement.query(By.directive(FeedbackDetailChannelModalComponent)).componentInstance as FeedbackDetailChannelModalComponent;
 
-        channelModal.formSubmitted.emit({ channelDto: { name: 'Test Channel' } as ChannelDTO, navigate: false });
+        const channelDto = new ChannelDTO();
+        channelDto.name = 'Test Channel';
+        channelDto.description = 'Test description';
+        channelDto.topic = 'FeedbackDiscussion';
+        channelDto.isPublic = true;
+        channelDto.isAnnouncementChannel = true;
+        channelModal.formSubmitted.emit({ channelDto, navigate: false });
         const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/7/exercises/1/feedback-channel' });
         expect(request.request.body).toEqual({
-            channel: { type: 'channel', name: 'Test Channel' },
+            channel: {
+                type: 'channel',
+                name: 'Test Channel',
+                description: 'Test description',
+                topic: 'FeedbackDiscussion',
+                isPublic: true,
+                isAnnouncementChannel: true,
+                isArchived: false,
+                isCourseWide: false,
+            },
             feedbackDetailTexts: feedbackMock[0].detailTexts,
             testCaseName: feedbackMock[0].testCaseName,
         });
