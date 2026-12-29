@@ -86,7 +86,7 @@ artemis:
             images:
                 java:
                     # possible overrides: maven, gradle
-                    default: "ls1tum/artemis-maven-template:java25-7"
+                    default: "ls1tum/artemis-maven-template:java25-9"
                     maven_blackbox: "ghcr.io/uni-passau-artemis/artemis-dejagnu:25"
                 kotlin:
                     # possible overrides: maven, gradle
@@ -199,6 +199,7 @@ artemis:
             max-participations-per-run: 5000
             page-size: 200
             max-window-days: 31
+        max-analysis-attempts: 2 # first attempt plus re-asks of an unparseable response; 1 disables the re-ask, at most 5
 
     # Metis asks students comprehension questions about their own solution after the due date of a programming exercise.
     # Assign at least one chat preset before enabling Metis. Only university-hosted models belong under local-llm-preset.
@@ -228,9 +229,10 @@ artemis:
             answer-grace-seconds: 15
             max-answer-characters: 5000
 
-    # The sandbox lets instructors switch the Ares security policy of a Java exercise on and off in the advanced mode of the exercise settings
+    # The sandbox module adds the page "Security Policies" to Java exercises, on which editors and instructors switch the Ares sandbox on or off and edit
+    # its security policies. Set enabled to true on every core node to use it. Without it, the policies in the tests repositories stay in effect.
     sandbox:
-        enabled: true
+        enabled: false
         # Ares versions instructors can pin, comma-separated, in addition to the version the Java templates use, which is always selectable.
         # Versions older than 2.2.1 are ignored, and the versions are shown newest first. Only list published versions, otherwise the builds fail.
         # supported-versions: 2.2.1
@@ -418,7 +420,7 @@ spring: #disabled by default, you must enable it
             max-file-size: 20MB # NOSONAR - this should match the value in /webapp/app/foundation/constants/input.constants.ts MAX_FILE_SIZE
             max-request-size: 20MB # NOSONAR
     lifecycle:
-        timeout-per-shutdown-phase: 10
+        timeout-per-shutdown-phase: 10s # the unit is required, a plain number means milliseconds
     websocket:
         broker:
             username: guest
@@ -431,12 +433,24 @@ springdoc:
   api-docs: # Having these endpoints publicly available is a security risk, so we disable them by default
     path: /api-docs
     enabled: false
-  swagger-ui:
-    path: api.html
-    operationsSorter: method
-    enabled: false
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
+
+# The Scalar API reference at /scalar renders /api-docs, so it needs springdoc.api-docs.enabled as well. It is off by default for the same reason.
+# The page loads its script from this server. The keys below keep it from reaching Scalar's services: no telemetry, no fonts from their CDN,
+# no link that opens the specification in Scalar's hosted client, and on localhost no AI agent or developer tools.
+scalar:
+  enabled: false
+  path: /scalar
+  url: /api-docs
+  page-title: Artemis API Reference
+  favicon: /logo/favicon.svg
+  telemetry: false
+  with-default-fonts: false
+  show-developer-tools: never
+  hide-client-button: true
+  agent:
+    disabled: true
 
 server:
     servlet:
@@ -454,14 +468,14 @@ server:
 # Properties to be exposed on the /management/info endpoint via DeduplicatedEnvironmentInfoContributor.
 # Define keys in camelCase here; INFO_* environment-variable overrides (necessarily all-lowercase) are case-normalized back to these camelCase keys.
 info:
-    # Specifies whether text assessment analytics service (TextAssessmentEventResource) is enabled/disabled
-    # default value set to false
-    textAssessmentAnalyticsEnabled: false
     studentExamStoreSessionData: true
     localLLMDeploymentEnabled: false # Defines whether local on-premise LLMs are available or not
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
     # The host of Artemis itself is always allowed. Empty (the default) allows every host.
     allowedImageHosts: ''
+    # The beginning of the package name that the client proposes for new Java and Kotlin exercises, for example "edu.example" for "edu.example.<course>.<exercise>".
+    # Empty proposes names without a prefix. Instructors can change the proposed name.
+    packageNamePrefix: de.tum.cit.aet
     # Enables seasonal decorations in the client, for example the Christmas logo in the navbar from 24 to 26 December.
     seasonalFeaturesEnabled: false
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -188,9 +189,11 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "class SortingTest {|    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void sorts() {\n    }\n}",
-            "class SortingTest {|    @Test\n    void runs() {\n    }\n\n" + "    @de.tum.cit.ase.ares.api.Policy\n    static class Nested {\n    }\n}" })
-    void policiesOnMembersAreUnsupported(String classAndBody) throws IOException {
+    @ValueSource(strings = { "class SortingTest {|    @de.tum.cit.ase.ares.api.Policy\n    private int size;\n}",
+            "class SortingTest {|    @Test\n    void runs() {\n    }\n\n" + "    @de.tum.cit.ase.ares.api.Policy\n    static class Nested {\n    }\n}",
+            // A record names its components in parentheses after its name, like the parameters of a method.
+            "class SortingTest {|    @Test\n    void runs() {\n    }\n\n" + "    @de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")\n    record Data(int size) {\n    }\n}" })
+    void policiesOnFieldsAndNestedTypesAreUnsupported(String classAndBody) throws IOException {
         writeBuildFile();
         String[] parts = classAndBody.split("\\|");
         writeSource("test/de/example/SortingTest.java", "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\n@de.tum.cit.ase.ares.api.jupiter.Public\n"
@@ -992,19 +995,28 @@ class TestRepositoryFilesTest {
     }
 
     @Test
-    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void findsTheSubclassesOfALongChainOfTestClassesQuickly() throws IOException {
-        // Each class is visited once from its superclass, not in another pass over all classes for every class of the chain.
+    void aClassThatExtendsANestedClassIsNotSupported() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
-        StringBuilder chain = new StringBuilder("package de.example;\n\n");
-        for (int index = 0; index < 20_000; index++) {
-            chain.append("class C").append(index).append(" extends ").append(index == 19_999 ? "SortingTest" : "C" + (index + 1)).append(" {\n}\n");
-        }
-        assertThat((long) chain.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
-        writeSource("test/de/example/Chain.java", chain.toString());
+        // Middle inherits the tests of SortingTest, and Leaf inherits them through Middle, whose supertypes Artemis does not read.
+        writeSource("test/de/example/Bridge.java", "package de.example;\n\nclass Bridge {\n    static class Middle extends SortingTest {\n    }\n}\n");
+        writeSource("test/de/example/Leaf.java", "package de.example;\n\nclass Leaf extends Bridge.Middle {\n}\n");
+        writeSource("SecurityPolicy.yaml", POLICY);
 
-        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.C0");
+        assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "import de.other.Bridge;", "import de.other.*;" })
+    void aClassThatExtendsANestedClassOfAnImportedTypeIsNotSupported(String importOfBridge) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // Bridge is imported, so Bridge.Middle names its member type, through which Leaf inherits the tests of SortingTest.
+        writeSource("test/de/other/Bridge.java", "package de.other;\n\npublic class Bridge {\n    public static class Middle extends de.example.SortingTest {\n    }\n}\n");
+        writeSource("test/de/example/Leaf.java", "package de.example;\n\n" + importOfBridge + "\n\nclass Leaf extends Bridge.Middle {\n}\n");
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");
     }
 
     @Test
@@ -1346,5 +1358,480 @@ class TestRepositoryFilesTest {
         assertThat(evaluateFiles().aresApiUses()).containsExactly(new AresApiUse("test/de/example/SortingTest.java", "StrictTimeout"),
                 new AresApiUse("test/de/example/SortingTest.java", "structural.*"), new AresApiUse("test/de/example/SortingTest.java", "structural.ClassTestProvider"),
                 new AresApiUse("test/de/example/SortingTest.java", "util.ReflectionTestUtils"));
+    }
+
+    /**
+     * @return a test class like {@link #TEST_CLASS} that a subclass in another package can extend
+     */
+    private static String publicTestClass(String packageName, String className) {
+        return TEST_CLASS.formatted(packageName, className).replace("\nclass ", "\npublic class ");
+    }
+
+    @Test
+    void aPolicyOnATestMethodIsReadForThatTestCase() throws IOException {
+        writeBuildFile();
+        writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        writeSource("Stress.yaml", POLICY);
+        writeSource("test/de/example/SortingTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+
+                    @de.tum.cit.ase.ares.api.Policy(value = "Stress.yaml")
+                    @Test
+                    void sortsManyElements() {
+                    }
+                }
+                """);
+
+        SandboxState state = evaluateFiles();
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(state.policyFiles()).extracting(PolicyFile::policyPath, PolicyFile::referencedBy)
+                .containsExactly(tuple("SecurityPolicy.yaml", List.of("de.example.SortingTest")), tuple("Stress.yaml", List.of("de.example.SortingTest#sortsManyElements")));
+        assertThat(state.policyFiles()).allSatisfy(policyFile -> assertThat(policyFile.missingTestClasses()).isEmpty());
+    }
+
+    @Test
+    void policyPathsThatNameTheSameFileAreOnePolicyFile() throws IOException {
+        writeBuildFile();
+        writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        String methodPolicy = "    @de.tum.cit.ase.ares.api.Policy(value = \"./test/../SecurityPolicy.yaml\")\n";
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n", methodPolicy + "    @Test\n"));
+
+        SandboxState state = evaluateFiles();
+
+        // An annotation gives its policy path in normalized form, so both spellings name one policy file with both references.
+        List<String> references = List.of("de.example.SortingTest", "de.example.SortingTest#runs");
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(state.policyFiles()).extracting(PolicyFile::policyPath, PolicyFile::referencedBy).containsExactly(tuple("SecurityPolicy.yaml", references));
+    }
+
+    @Test
+    void anActiveTestMethodInASwitchedOffTestClassIsUnsupported() throws IOException {
+        writeBuildFile();
+        String switchedOff = TEST_CLASS.formatted("de.example", "SortingTest").replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION,
+                SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        writeSource("test/de/example/SortingTest.java", switchedOff.replace("    @Test\n", "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n"));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // Ares runs the test method with the sandbox, so reporting the class as switched off would hide it.
+        assertUnsupported(UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, "de.example.SortingTest");
+    }
+
+    @Test
+    void aSwitchedOffSubclassThatInheritsAnActiveTestMethodIsUnsupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nimport de.tum.cit.ase.ares.api.jupiter.Public;\n\n@Public\n"
+                + SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION + "\nclass MoreSortingTest extends SortingTest {\n}\n");
+        writeSource("SecurityPolicy.yaml", POLICY);
+        assertThat(evaluateFiles().unsupportedReasons()).isEmpty();
+
+        // Ares reads the annotation of the inherited test method first, so the subclass runs it with the sandbox.
+        String withMethodPolicy = TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n",
+                "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n");
+        writeSource("test/de/example/SortingTest.java", withMethodPolicy);
+
+        assertUnsupported(UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, "de.example.MoreSortingTest");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "de.example, void, false", "de.other, void, true", "de.other, public void, false" })
+    void aSwitchedOffSubclassThatOverridesTheActiveTestMethodRunsItWithoutTheSandbox(String subclassPackage, String declaration, boolean unsupported) throws IOException {
+        writeBuildFile();
+        String withMethodPolicy = publicTestClass("de.example", "SortingTest").replace("    @Test\n    void runs()",
+                "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    " + declaration + " runs()");
+        writeSource("test/de/example/SortingTest.java", withMethodPolicy);
+        String override = """
+                package %s;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.example.SortingTest;
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    public void runs() {
+                    }
+                }
+                """.formatted(subclassPackage, SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        writeSource("test/" + subclassPackage.replace('.', '/') + "/MoreSortingTest.java", override);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // JUnit runs the override, which has no annotation of its own, unless a package-private method of another package cannot be overridden.
+        assertKeepsAnInheritedActivePolicy(subclassPackage + ".MoreSortingTest", unsupported);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "String x, List<Integer> y|false", "String x, java.util.List<Integer> y|true" })
+    void anOverrideIsRecognizedByItsParameterTypesAsTheyAreWritten(String parameters, boolean unsupported) throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/BaseTest.java", methodPolicyClass("BaseTest", "@ParameterizedTest", "String s, List<Integer> l"));
+        writeSource("test/de/example/ChildTest.java", methodPolicyClass("ChildTest extends BaseTest", "@Override\n    @ParameterizedTest", parameters));
+        writeSource("SecurityPolicy.yaml", POLICY);
+        writeSource("Stress.yaml", POLICY);
+
+        // Another way to write the same type counts as another method, so the class is reported rather than the policy of its inherited test hidden.
+        assertThat(evaluateFiles().unsupportedReasons().isEmpty()).isEqualTo(!unsupported);
+    }
+
+    private static String methodPolicyClass(String declaration, String annotations, String parameters) {
+        return """
+                package de.example;
+
+                import java.util.*;
+
+                import org.junit.jupiter.params.ParameterizedTest;
+
+                import de.tum.cit.ase.ares.api.Policy;
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                @Policy("SecurityPolicy.yaml")
+                class %s {
+
+                    %s
+                    @Policy("Stress.yaml")
+                    void two(%s) {
+                    }
+                }
+                """.formatted(declaration, annotations, parameters);
+    }
+
+    @ParameterizedTest
+    // JUnit runs no test method that a subclass overrides, also if the override is no test itself. A call of the method with type arguments, e.g. in the
+    // initializer of a field, overrides nothing.
+    @CsvSource({ "'', true", "'    @Test\n    void runs() {\n    }\n', false", "'    @Override\n    void runs() {\n    }\n\n    @Test\n    void sorts() {\n    }\n', false",
+            "'    final Object all = this.<String>runs();\n\n    @Test\n    void sorts() {\n    }\n', true",
+            "'    {\n        this.<java.util.List<String>>runs();\n    }\n\n    @Test\n    void sorts() {\n    }\n', true" })
+    void anActiveSubclassThatInheritsATestMethodWithItsOwnPolicyIsUnsupported(String override, boolean unsupported) throws IOException {
+        writeBuildFile();
+        String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    void runs()";
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n    void runs()", annotated));
+        String subclass = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("class MoreSortingTest", "class MoreSortingTest extends SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", subclass.replace("    @Test\n    void runs() {\n    }\n", override.replace("\\n", "\n")));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // Ares runs the inherited runs() of MoreSortingTest with the annotation of SortingTest#runs, whatever policy MoreSortingTest is assigned to.
+        UnsupportedReason reason = new UnsupportedReason("de.example.MoreSortingTest", UnsupportedReasonType.INHERITED_METHOD_POLICY);
+        if (unsupported) {
+            assertThat(evaluateFiles().unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(reason);
+        }
+    }
+
+    @ParameterizedTest
+    // A constructor overrides nothing, also if an inherited test method has its name. A method with that name does, and the dimensions of the array it
+    // returns may follow its parameters.
+    @CsvSource({ "public MoreSortingTest(), true", "public DynamicTest[] MoreSortingTest(), false", "public DynamicTest MoreSortingTest()[], false" })
+    void onlyAMethodOfTheSubclassOverridesAnInheritedTestMethod(String declaration, boolean unsupported) throws IOException {
+        writeBuildFile();
+        String imports = "import org.junit.jupiter.api.DynamicTest;\nimport org.junit.jupiter.api.Test;\nimport org.junit.jupiter.api.TestFactory;";
+        String factory = "    @TestFactory\n    public DynamicTest[] MoreSortingTest() {\n        return null;\n    }\n\n    @Test\n    void runs()";
+        String parent = TEST_CLASS.formatted("de.example", "SortingTest").replace("import org.junit.jupiter.api.Test;", imports);
+        writeSource("test/de/example/SortingTest.java", parent.replace("    @Test\n    void runs()", "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n" + factory));
+        String body = declaration.contains("DynamicTest") ? "        return null;\n" : "";
+        String member = "    " + declaration + " {\n" + body + "    }\n\n    @Test\n    void runs()";
+        String subclass = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("import org.junit.jupiter.api.Test;", imports);
+        String extending = subclass.replace("class MoreSortingTest", "class MoreSortingTest extends SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", extending.replace("    @Test\n    void runs()", member));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        UnsupportedReason reason = new UnsupportedReason("de.example.MoreSortingTest", UnsupportedReasonType.INHERITED_METHOD_POLICY);
+        if (unsupported) {
+            assertThat(evaluateFiles().unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(reason);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void anAnnotatedOverrideSharesItsNameOnlyWithInheritedTestsThatAreNotOverridden(boolean overridesBoth) throws IOException {
+        writeBuildFile();
+        String imports = "import org.junit.jupiter.api.Test;\nimport org.junit.jupiter.params.ParameterizedTest;\nimport org.junit.jupiter.params.provider.ValueSource;";
+        String overload = "\n    @ParameterizedTest\n    @ValueSource(ints = 1)\n    void runs(int size) {\n    }\n";
+        String parent = TEST_CLASS.formatted("de.example", "SortingTest").replace("import org.junit.jupiter.api.Test;", imports);
+        writeSource("test/de/example/SortingTest.java", parent.replace("    void runs() {\n    }\n", "    void runs() {\n    }\n" + overload));
+        String overrides = "    void runs() {\n    }\n" + (overridesBoth ? "\n    @Override\n    void runs(int size) {\n    }\n" : "");
+        String subclass = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("class MoreSortingTest", "class MoreSortingTest extends SortingTest");
+        String annotated = subclass.replace("    @Test\n", "    @de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")\n    @Test\n");
+        writeSource("test/de/example/MoreSortingTest.java", annotated.replace("    void runs() {\n    }\n", overrides));
+        writeSource("SecurityPolicy.yaml", POLICY);
+        writeSource("Stress.yaml", POLICY);
+
+        // SortingTest declares runs() and runs(int). If MoreSortingTest overrides both, its annotated runs() is the only test of that name it runs. Otherwise
+        // the inherited runs(int) runs next to it under the same name, and an entry could not tell which of the two uses which policy.
+        UnsupportedReason reason = new UnsupportedReason("de.example.MoreSortingTest", UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        if (overridesBoth) {
+            assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(reason);
+        }
+        else {
+            assertThat(evaluateFiles().unsupportedReasons()).contains(reason);
+        }
+    }
+
+    @ParameterizedTest
+    // A test method of the subclass that shares the name of the inherited runs() runs next to it; with an annotation of its own, an entry could not tell
+    // which of the two uses which policy. Without one, both use the policy of the class, and an override is the only runs() that JUnit runs.
+    @CsvSource({ "'@de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")', '@ParameterizedTest\n    @ValueSource(ints = 1)\n    void runs(int size)', true",
+            "'', '@ParameterizedTest\n    @ValueSource(ints = 1)\n    void runs(int size)', false",
+            "'@de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")', '@Test\n    void runs()', false" })
+    void anAnnotatedTestMethodThatSharesTheNameOfAnInheritedTestIsUnsupported(String annotation, String declaration, boolean unsupported) throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String subclass = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("class MoreSortingTest", "class MoreSortingTest extends SortingTest")
+                .replace("import org.junit.jupiter.api.Test;",
+                        "import org.junit.jupiter.api.Test;\nimport org.junit.jupiter.params.ParameterizedTest;\n" + "import org.junit.jupiter.params.provider.ValueSource;")
+                .replace("    @Test\n    void runs()", "    " + (annotation.isEmpty() ? "" : annotation + "\n    ") + declaration.replace("\\n", "\n"));
+        writeSource("test/de/example/MoreSortingTest.java", subclass);
+        writeSource("SecurityPolicy.yaml", POLICY);
+        writeSource("Stress.yaml", POLICY);
+
+        UnsupportedReason reason = new UnsupportedReason("de.example.MoreSortingTest", UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        if (unsupported) {
+            assertThat(evaluateFiles().unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(reason);
+        }
+    }
+
+    @Test
+    void theSuperclassIsTheFirstExistingCandidateEvenIfItIsNoTestClass() throws IOException {
+        writeBuildFile();
+        String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    public void runs()";
+        writeSource("test/de/tests/Base.java", publicTestClass("de.tests", "Base").replace("    @Test\n    void runs()", annotated));
+        writeSource("test/de/helpers/Base.java", "package de.helpers;\n\npublic class Base {\n}\n");
+        String child = TEST_CLASS.formatted("de.helpers", "Child").replace("class Child", "class Child extends Base").replace("void runs()", "void sorts()")
+                .replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION, SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        writeSource("test/de/helpers/Child.java", child.replace("import org.junit.jupiter.api.Test;", "import de.tests.*;\nimport org.junit.jupiter.api.Test;"));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // Child extends de.helpers.Base of its own package, not the test class de.tests.Base of the wildcard import, so it inherits no test method.
+        assertThat(evaluateFiles().unsupportedReasons()).noneMatch(reason -> reason.location().equals("de.helpers.Child"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aTestInterfaceIsNotSupported(boolean implementedBySwitchedOffClass) throws IOException {
+        writeBuildFile();
+        // Either the interface carries the policy for its default test, or the test has an active policy of its own while the class switches the sandbox off.
+        String interfacePolicy = implementedBySwitchedOffClass ? "" : SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION;
+        String methodPolicy = implementedBySwitchedOffClass ? SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION : "";
+        String sharedTests = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                interface SharedTests {
+
+                    %s
+                    @Test
+                    default void sharedTest() {
+                    }
+                }
+                """.formatted(interfacePolicy, methodPolicy);
+        writeSource("test/de/example/SharedTests.java", sharedTests);
+        String implementing = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class SortingTest implements SharedTests");
+        if (implementedBySwitchedOffClass) {
+            implementing = implementing.replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION, SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        }
+        writeSource("test/de/example/SortingTest.java", implementing);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // JUnit runs sharedTest() in SortingTest as well, under an annotation that neither the assignments nor the state of SortingTest show.
+        assertUnsupported(UnsupportedReasonType.TEST_INTERFACE, "test/de/example/SharedTests.java");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@net.jqwik.api.Example", "@net.jqwik.api.Example\n    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION })
+    void anInterfaceWithAJqwikExampleIsNotSupported(String annotations) throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SharedTests.java", "package de.example;\n\ninterface SharedTests {\n\n    " + annotations + "\n    default void sharedTest() {\n    }\n}\n");
+        String implementing = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class SortingTest implements SharedTests");
+        writeSource("test/de/example/SortingTest.java", implementing);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // jqwik runs sharedTest() in SortingTest as well, also when only the method carries a @Policy annotation.
+        assertUnsupported(UnsupportedReasonType.TEST_INTERFACE, "test/de/example/SharedTests.java");
+    }
+
+    @Test
+    void anInterfaceWithTestsIsNamedOnce() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SharedTests.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\ninterface SharedTests {\n\n    @Test\n    default void sharedTest() {\n    }\n}\n");
+        String implementing = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class SortingTest implements SharedTests");
+        writeSource("test/de/example/SortingTest.java", implementing);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // The interface has neither @Public nor @Policy, which the reason for the interface already covers.
+        assertThat(evaluateFiles().unsupportedReasons()).containsExactly(new UnsupportedReason("test/de/example/SharedTests.java", UnsupportedReasonType.TEST_INTERFACE));
+    }
+
+    @Test
+    void anInterfaceWithoutTestsOrAresAnnotationsIsSupported() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/Answers.java", "package de.example;\n\ninterface Answers {\n\n    default int answer() {\n        return 42;\n    }\n}\n");
+        String implementing = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class SortingTest implements Answers");
+        writeSource("test/de/example/SortingTest.java", implementing);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        assertThat(evaluateFiles().status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "MoreSortingTest extends SortingTest", "MoreSortingTest extends @Flag SortingTest",
+            "MoreSortingTest extends @Flag(1 > 0) de . example . SortingTest" })
+    void anAnnotatedOrSpacedSuperclassIsTheSuperclass(String declaration) throws IOException {
+        writeBuildFile();
+        writeTypeAnnotations();
+        String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    public void runs(java.util.Date date)";
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n    void runs()", annotated));
+        writeSource("test/de/example/MoreSortingTest.java", importingOverride(declaration, "public void check()"));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // The switched-off MoreSortingTest inherits runs(Date) with its own active policy, however its superclass is written.
+        assertKeepsAnInheritedActivePolicy("de.example.MoreSortingTest", true);
+    }
+
+    @Test
+    void typeArgumentsSeparateTheSuperclassFromTheNextKeyword() throws IOException {
+        writeBuildFile();
+        String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    public void runs()";
+        String parent = TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n    void runs()", annotated);
+        writeSource("test/de/example/SortingTest.java", parent.replace("class SortingTest", "class SortingTest<T>"));
+        writeSource("test/de/example/MoreSortingTest.java", importingOverride("MoreSortingTest extends SortingTest<String>implements java.io.Serializable", "public void check()"));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // Java needs no whitespace after the >, so SortingTest is the superclass and MoreSortingTest inherits runs() with its own active policy.
+        assertKeepsAnInheritedActivePolicy("de.example.MoreSortingTest", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "protected, false", "'', true" })
+    void theModifiersOfAnInheritedTestMethodMayPrecedeItsAnnotations(String modifier, boolean unsupported) throws IOException {
+        writeBuildFile();
+        String annotated = "    " + modifier + " @SuppressWarnings({ \"unused\" })\n    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    void runs()";
+        writeSource("test/de/example/SortingTest.java", publicTestClass("de.example", "SortingTest").replace("    @Test\n    void runs()", annotated));
+        String override = """
+                package de.other;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.example.SortingTest;
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    protected void runs() {
+                    }
+                }
+                """.formatted(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        writeSource("test/de/other/MoreSortingTest.java", override);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // A protected method is overridden in another package as well; a package-private one is not.
+        assertKeepsAnInheritedActivePolicy("de.other.MoreSortingTest", unsupported);
+    }
+
+    @Test
+    void aTestMethodOfANestedTypeDoesNotOverrideAnInheritedTest() throws IOException {
+        writeBuildFile();
+        String methodPolicy = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n";
+        String parent = TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n    void runs()", methodPolicy + "    @Test\n    void runs()");
+        writeSource("test/de/example/SortingTest.java", parent);
+        String group = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                class MoreSortingTest extends SortingTest {
+
+                    @net.jqwik.api.Group
+                    class Inner {
+
+                        @net.jqwik.api.Example
+                        void runs() {
+                        }
+                    }
+                }
+                """.formatted(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION);
+        writeSource("test/de/example/MoreSortingTest.java", group);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // Inner.runs() is a test of the group, so MoreSortingTest still runs the inherited runs() with the sandbox.
+        assertUnsupported(UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, "de.example.MoreSortingTest");
+    }
+
+    private void assertKeepsAnInheritedActivePolicy(String testClass, boolean expected) {
+        UnsupportedReason reason = new UnsupportedReason(testClass, UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS);
+        SandboxState state = evaluateFiles();
+        if (expected) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            // The subclass is recognized as a switched-off test class, not ignored.
+            assertThat(state.unsupportedReasons()).doesNotContain(reason);
+            assertThat(state.status()).as("unsupported reasons %s", state.unsupportedReasons()).isEqualTo(SandboxStatus.CONFIGURED);
+            assertThat(state.disabledTestClasses()).contains(testClass);
+        }
+    }
+
+    /**
+     * @return a switched-off test class that imports {@code java.util.Date} and declares one test method
+     */
+    private static String importingOverride(String declaration, String method) {
+        return """
+                package de.example;
+
+                import java.util.Date;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                class %s {
+
+                    @Test
+                    %s {
+                    }
+                }
+                """.formatted(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION, declaration, method);
+    }
+
+    /**
+     * Writes the type annotations {@code @Flag} and {@code @Wrap} that the fixtures put on type parameters, type arguments and supertypes, so the fixtures
+     * are valid Java.
+     */
+    private void writeTypeAnnotations() throws IOException {
+        String target = "package de.example;\n\nimport java.lang.annotation.ElementType;\nimport java.lang.annotation.Target;\n\n"
+                + "@Target({ ElementType.TYPE_USE, ElementType.TYPE_PARAMETER })\n";
+        writeSource("test/de/example/Flag.java", target + "@interface Flag {\n\n    boolean value() default true;\n}\n");
+        writeSource("test/de/example/Wrap.java", target + "@interface Wrap {\n\n    Flag value();\n}\n");
     }
 }

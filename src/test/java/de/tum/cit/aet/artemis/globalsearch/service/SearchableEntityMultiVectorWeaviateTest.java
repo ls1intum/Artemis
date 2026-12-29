@@ -24,6 +24,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.env.MockEnvironment;
@@ -56,6 +59,8 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * whose vectors are derived from the text.
  */
 @EnabledIf("isWeaviateAvailable")
+@Execution(ExecutionMode.CONCURRENT)
+@ResourceLock("SearchableEntityMultiVectorWeaviateTest") // the tests of this class use the same collections
 class SearchableEntityMultiVectorWeaviateTest {
 
     private static final String PREFIX = "MultiVectorTest_";

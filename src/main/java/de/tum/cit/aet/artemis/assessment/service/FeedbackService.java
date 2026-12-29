@@ -112,14 +112,14 @@ public class FeedbackService {
             return;
         }
         // fetch the shared message rows eagerly: the copies keep the message reference, and the new result
-        // may be synthesized for serialization right away (e.g. exam test-run drafts) - a lazy proxy would
+        // may be sent to the client right away (e.g. exam test-run drafts) - a lazy proxy would
         // fail there with a LazyInitializationException
         testCaseFeedbackRepository.findWithTestCaseAndMessageByResultIds(List.of(oldResult.getId())).stream().map(this::copyTestCaseFeedback)
                 .forEach(newResult::addTestCaseFeedback);
         scaFeedbackRepository.findWithMessageByResultIds(List.of(oldResult.getId())).stream().map(this::copyScaFeedback).forEach(newResult::addScaFeedback);
 
-        // Insert the copies right away when the target result already exists: a synthesized legacy view is addressed by the id of the row it comes from, so every caller that
-        // serializes the new result afterwards needs those ids. The rows are new, so this persists them in place - the ids land on these very instances and the eagerly
+        // Insert the copies right away when the target result already exists: the client addresses this feedback by the id of its row, so every caller that sends the new
+        // result afterwards needs those ids. The rows are new, so this persists them in place - the ids land on these very instances and the eagerly
         // fetched test cases and messages above survive, both of which a merge copy would lose. A result that is not persisted yet gets its rows through the caller's save.
         if (newResult.getId() != null) {
             newResult.setTestCaseFeedbacks(testCaseFeedbackRepository.saveAll(newResult.getTestCaseFeedbacks()));
@@ -148,7 +148,6 @@ public class FeedbackService {
         feedback.setReference(originalFeedback.getReference());
         feedback.setVisibility(originalFeedback.getVisibility());
         feedback.setGradingInstruction(originalFeedback.getGradingInstruction());
-        feedback.setTestCase(originalFeedback.getTestCase());
 
         feedback.setHasLongFeedbackText(originalFeedback.getHasLongFeedbackText());
         longFeedbackText.ifPresent(longFeedback -> feedback.setDetailText(longFeedback.getText()));

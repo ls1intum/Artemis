@@ -5,10 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -17,7 +13,6 @@ import inet.ipaddr.IPAddressString;
 
 @Entity
 @Table(name = "exam_session")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExamSession extends AbstractAuditingEntity {
 
     @ManyToOne
@@ -39,9 +34,6 @@ public class ExamSession extends AbstractAuditingEntity {
 
     @Column(name = "ip_address")
     private String ipAddress;
-
-    @Transient
-    private boolean isInitialSessionTransient;
 
     public StudentExam getStudentExam() {
         return studentExam;
@@ -91,7 +83,6 @@ public class ExamSession extends AbstractAuditingEntity {
         this.ipAddress = ipAddress;
     }
 
-    @JsonIgnore
     public IPAddress getIpAddressAsIpAddress() {
         return ipAddress != null ? new IPAddressString(ipAddress).getAddress() : null;
     }
@@ -99,20 +90,5 @@ public class ExamSession extends AbstractAuditingEntity {
     public void setIpAddressFromIpAddress(IPAddress ipAddress) {
         this.ipAddress = ipAddress != null ? ipAddress.toCanonicalString() : null;
 
-    }
-
-    public boolean isInitialSession() {
-        return isInitialSessionTransient;
-    }
-
-    public void setInitialSession(boolean isInitialSessionTransient) {
-        this.isInitialSessionTransient = isInitialSessionTransient;
-    }
-
-    public void hideDetails() {
-        setUserAgent(null);
-        setBrowserFingerprintHash(null);
-        setInstanceId(null);
-        setIpAddress(null);
     }
 }

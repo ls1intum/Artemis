@@ -1,6 +1,6 @@
 <div class="course-info-bar">
-    <div class="flex justify-between">
-        <div class="w-1/2">
+    <div class="flex justify-between gap-4">
+        <div class="min-w-0 flex-1">
             <h2>
                 @if (isNewSubmission()) {
                     <span jhiTranslate="artemisApp.exampleSubmission.createNew"></span>
@@ -17,7 +17,7 @@
             }
         </div>
         @if ((exercise?.isAtLeastEditor || false) && !readOnly() && !toComplete() && exercise) {
-            <div class="flex w-1/3 items-center justify-end gap-2 text-right">
+            <div class="flex shrink-0 items-center justify-end gap-2 text-right">
                 <div>
                     <div class="text-left">
                         <span id="example-submission-training-mode-label" jhiTranslate="artemisApp.exampleSubmission.assessmentTraining"></span>
@@ -92,6 +92,22 @@
         }
     </div>
 </div>
+@if (exercise?.isAtLeastEditor && !readOnly() && !toComplete()) {
+    <tumaet-ui-form-field class="mt-4 block" controlId="example-submission-title" [label]="'artemisApp.exampleSubmission.title' | artemisTranslate">
+        <input
+            tumAetUiInput
+            id="example-submission-title"
+            data-testid="example-submission-title"
+            type="text"
+            maxlength="255"
+            [attr.aria-label]="'artemisApp.exampleSubmission.title' | artemisTranslate"
+            [placeholder]="'artemisApp.exampleSubmission.titlePlaceholder' | artemisTranslate"
+            [value]="title()"
+            (input)="onTitleChange(titleInput.value)"
+            #titleInput
+        />
+    </tumaet-ui-form-field>
+}
 @if (toComplete()) {
     <h5 class="mt-4 text-lg" jhiTranslate="artemisApp.exampleSubmission.home.assessmentTraining"></h5>
 }
@@ -162,13 +178,14 @@
     <!--endregion-->
 </jhi-resizeable-container>
 @if (state.ui === UIStates.ASSESSMENT) {
-    @if (result() && result()!.id) {
+    <!-- In the training, the result has no id because it hides the expected feedback. Tutors must still be able to give general feedback. -->
+    @if (toComplete() || result()?.id) {
         <jhi-unreferenced-feedback
             [(feedbacks)]="unreferencedFeedback"
             [readOnly]="readOnly()"
             [addReferenceIdForExampleSubmission]="true"
             (feedbacksChange)="validateFeedback()"
-            [resultId]="result()!.id!"
+            [resultId]="result()?.id!"
             [gradingCriteria]="exercise?.gradingCriteria ?? []"
             [allFeedbacks]="allAssessmentFeedbacks()"
             [maxPoints]="getTotalMaxPoints(exercise)"

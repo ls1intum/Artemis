@@ -37,19 +37,15 @@ export class EditCompetencyComponent extends EditCourseCompetencyComponent imple
                     this.courseId = Number(parentParams.get('courseId'));
 
                     const competencyObservable = this.competencyService.findById(competencyId, this.courseId);
-                    const competencyCourseProgressObservable = this.competencyService.getCourseProgress(competencyId, this.courseId);
+                    const competencyCourseProgressObservable = this.courseCompetencyApi.getCompetencyCourseProgress(this.courseId, competencyId);
                     return forkJoin([competencyObservable, competencyCourseProgressObservable]);
                 }),
                 finalize(() => this.isLoading.set(false)),
             )
             .subscribe({
-                next: ([competencyResult, courseProgressResult]) => {
-                    if (competencyResult.body) {
-                        this.competency.set(competencyResult.body);
-                        if (courseProgressResult.body) {
-                            this.competency().courseProgress = courseProgressResult.body;
-                        }
-                    }
+                next: ([competency, courseProgress]) => {
+                    competency.courseProgress = courseProgress;
+                    this.competency.set(competency);
 
                     this.formData.set({
                         id: this.competency().id,

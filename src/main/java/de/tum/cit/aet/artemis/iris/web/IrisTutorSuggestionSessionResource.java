@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.web;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisTutorSuggestionSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Iris tutor suggestion sessions.
@@ -67,6 +69,8 @@ public class IrisTutorSuggestionSessionResource {
      */
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @PostMapping("posts/{postId}/sessions/current")
+    @ApiResponse(responseCode = "200", description = "Existing tutor suggestion session")
+    @ApiResponse(responseCode = "201", description = "Tutor suggestion session created")
     public ResponseEntity<IrisChatSessionResponseDTO> getCurrentSessionOrCreateIfNotExists(@PathVariable Long postId) throws URISyntaxException {
         var user = userRepository.getUserWithAuthorities();
         var post = postRepository.findPostOrMessagePostByIdElseThrow(postId);
@@ -79,7 +83,7 @@ public class IrisTutorSuggestionSessionResource {
         var sessionOptional = irisTutorSuggestionSessionRepository.findLatestSessionsByPostIdAndUserIdWithMessages(postId, user.getId(), Pageable.ofSize(1)).stream().findFirst();
         if (sessionOptional.isPresent()) {
             var session = sessionOptional.get();
-            return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session));
+            return ResponseEntity.ok(IrisChatSessionResponseDTO.ofWithMessages(session, List.of()));
         }
         return createSessionForPost(postId);
     }
@@ -92,6 +96,7 @@ public class IrisTutorSuggestionSessionResource {
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
     @PostMapping("posts/{postId}/sessions")
+    @ApiResponse(responseCode = "201", description = "Tutor suggestion session created")
     public ResponseEntity<IrisChatSessionResponseDTO> createSessionForPost(@PathVariable Long postId) throws URISyntaxException {
         var post = postRepository.findPostOrMessagePostByIdElseThrow(postId);
 

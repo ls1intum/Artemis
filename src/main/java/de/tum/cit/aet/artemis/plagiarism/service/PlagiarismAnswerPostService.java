@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.plagiarism.service;
 
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.context.annotation.Conditional;
@@ -11,7 +12,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
@@ -59,7 +60,7 @@ public class PlagiarismAnswerPostService extends PostingService {
      * @param request  payload carrying the parent post id and the new answer's content
      * @return created answer post that was persisted
      */
-    public AnswerPost createAnswerPost(Long courseId, PlagiarismAnswerPostCreateRequestDTO request) {
+    public AnswerPostResponseDTO createAnswerPost(Long courseId, PlagiarismAnswerPostCreateRequestDTO request) {
         final User user = this.userRepository.getUserWithAuthorities();
         final Course course = courseRepository.findByIdElseThrow(courseId);
 
@@ -73,7 +74,6 @@ public class PlagiarismAnswerPostService extends PostingService {
         answerPost.setContent(request.content());
         // set author to current user
         answerPost.setAuthor(user);
-        setAuthorRoleForPosting(answerPost, course);
         // on creation of an answer post, we set the resolves_post field to false per default
         answerPost.setResolvesPost(false);
         AnswerPost savedAnswerPost = answerPostRepository.save(answerPost);
@@ -84,9 +84,9 @@ public class PlagiarismAnswerPostService extends PostingService {
         // delete it, intermittently losing the answer that was just created (see AnswerMessageService, which also
         // does not re-save the parent post on answer creation).
 
-        preparePostAndBroadcast(savedAnswerPost, course);
+        var details = preparePostAndBroadcast(savedAnswerPost, course.getId(), user.getId(), Map.of(user.getId(), determineAuthorRole(user, course)));
 
-        return savedAnswerPost;
+        return AnswerPostResponseDTO.from(savedAnswerPost, details);
     }
 
     /**
@@ -99,7 +99,7 @@ public class PlagiarismAnswerPostService extends PostingService {
      * @param request      update payload carrying the fields the caller may mutate
      * @return updated answer post that was persisted
      */
-    public AnswerPost updateAnswerPost(Long courseId, Long answerPostId, PlagiarismAnswerPostUpdateRequestDTO request) {
+    public AnswerPostResponseDTO updateAnswerPost(Long courseId, Long answerPostId, PlagiarismAnswerPostUpdateRequestDTO request) {
         final User user = userRepository.getUserWithAuthorities();
 
         AnswerPost existingAnswerPost = this.findById(answerPostId);
@@ -130,13 +130,17 @@ public class PlagiarismAnswerPostService extends PostingService {
         boolean resolveFlagChanging = request.resolvesPost() != null && !Objects.equals(existingAnswerPost.doesResolvePost(), request.resolvesPost());
         if (resolveFlagChanging) {
             mayMarkAnswerPostAsResolvingElseThrow(existingAnswerPost, user, course);
+            boolean contentChanging = request.content() != null && !Objects.equals(existingAnswerPost.getContent(), request.content());
+            // authorize the content edit before anything is saved, so a rejected request leaves the parent post unchanged
+            if (contentChanging) {
+                mayUpdateOrDeleteAnswerPostElseThrow(existingAnswerPost, user);
+            }
             existingAnswerPost.setResolvesPost(request.resolvesPost());
             // re-evaluate the parent post's resolved status — any resolving answer keeps the post marked as resolved
             existingAnswerPost.getPost().setResolved(existingAnswerPost.getPost().getAnswers().stream().anyMatch(AnswerPost::doesResolvePost));
             postRepository.save(existingAnswerPost.getPost());
 
-            if (request.content() != null && !Objects.equals(existingAnswerPost.getContent(), request.content())) {
-                mayUpdateOrDeleteAnswerPostElseThrow(existingAnswerPost, user);
+            if (contentChanging) {
                 existingAnswerPost.setContent(request.content());
                 existingAnswerPost.setUpdatedDate(ZonedDateTime.now());
             }
@@ -150,8 +154,8 @@ public class PlagiarismAnswerPostService extends PostingService {
         }
 
         AnswerPost updatedAnswerPost = answerPostRepository.save(existingAnswerPost);
-        this.preparePostAndBroadcast(updatedAnswerPost, course);
-        return updatedAnswerPost;
+        var details = this.preparePostAndBroadcast(updatedAnswerPost, course.getId(), user.getId(), Map.of());
+        return AnswerPostResponseDTO.from(updatedAnswerPost, details);
     }
 
     /**
@@ -185,8 +189,7 @@ public class PlagiarismAnswerPostService extends PostingService {
 
         // delete
         answerPostRepository.deleteById(answerPostId);
-        preparePostForBroadcast(post);
-        broadcastForPost(post, CommunicationCrudAction.UPDATE, course.getId(), null);
+        broadcastPostUpdate(post, course.getId(), user.getId());
     }
 
     /**

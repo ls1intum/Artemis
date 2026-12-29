@@ -39,7 +39,7 @@ class ProgrammingExerciseTestCaseSnapshotDTOTest {
     void exerciseVersionsActuallyCaptureTheNamedTestSnapshot() {
         var exercise = new ProgrammingExercise();
         exercise.getTestCases().add(new ProgrammingExerciseTestCase().id(7L).testName("popEmptyStack").active(true));
-        var snapshot = ProgrammingExerciseSnapshotDTO.of(exercise, new ProgrammingExerciseBuildConfig(),
+        var snapshot = ProgrammingExerciseSnapshotDTO.of(exercise, new ProgrammingExerciseBuildConfig(), null,
                 new ProgrammingExerciseSnapshotDTO.CommitHashesDTO("template", "solution", "tests", Map.of()));
         assertThat(snapshot.testCases()).singleElement().satisfies(test -> {
             assertThat(test.testName()).isEqualTo("popEmptyStack");

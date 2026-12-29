@@ -72,7 +72,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM } from 'app/app.constants';
+import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX } from 'app/app.constants';
 import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -187,9 +187,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
     };
     const metisService = { config: vi.fn() };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         metisService.config.mockReset().mockReturnValue(of(metisConfig));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
@@ -460,19 +460,20 @@ describe('ProgrammingExerciseDetailComponent', () => {
             expect(comp.repositoryDiffInformation!.diffInformations).toHaveLength(1);
         });
 
-        it.each([true, false])(
-            'should only call service method to get build log statistics onInit if the user is at least an editor for this exercise',
-            async (isEditor: boolean) => {
-                const programmingExercise = new ProgrammingExercise(new Course(), undefined);
-                programmingExercise.id = 123;
-                programmingExercise.isAtLeastEditor = isEditor;
-                vi.spyOn(exerciseService, 'findWithTemplateAndSolutionParticipationAndLatestResults').mockReturnValue(
-                    of({ body: programmingExercise } as unknown as HttpResponse<ProgrammingExercise>),
-                );
-                comp.ngOnInit();
-                await new Promise((r) => setTimeout(r, 100));
-            },
-        );
+        it.each([
+            [true, 1],
+            [false, 0],
+        ])('should check the consistency onInit only for users who are at least editors (isEditor=%s)', (isEditor: boolean, expectedChecks: number) => {
+            const programmingExercise = new ProgrammingExercise(new Course(), undefined);
+            programmingExercise.id = 123;
+            programmingExercise.isAtLeastEditor = isEditor;
+            TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise };
+            const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+
+            comp.ngOnInit();
+
+            expect(check).toHaveBeenCalledTimes(expectedChecks);
+        });
 
         it('should handle repositoryFilesError gracefully', async () => {
             // Create a fresh programming exercise for this test
@@ -494,10 +495,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
                 .mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
 
             comp.ngOnInit();
-            // Wait for all async operations to complete
-            await new Promise((r) => setTimeout(r, 1000));
 
-            // The error should be reported
+            // The error should be reported, and the page stops waiting for the diff
+            await vi.waitFor(() => expect(comp.lineChangesLoading).toBe(false));
             expect(errorSpy).toHaveBeenCalledWith('artemisApp.programmingExercise.repositoryFilesError');
 
             // Repository diff information should not be set due to the error
@@ -848,6 +848,23 @@ describe('ProgrammingExerciseDetailComponent', () => {
             message: 'error',
             disableTranslation: true,
         });
+    });
+
+    it.each([
+        ['a Java exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, true, true],
+        ['a Java exercise without the sandbox module', [], ProgrammingLanguage.JAVA, true, false],
+        ['a Python exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.PYTHON, true, false],
+        ['a Java exercise of a tutor', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, false, false],
+    ])('links the security policies only for editors of an exercise with a sandbox: %s', (_, activeModuleFeatures, programmingLanguage, isAtLeastEditor, isLinked) => {
+        profileInfo.activeModuleFeatures = activeModuleFeatures;
+        const detail = TestBed.createComponent(ProgrammingExerciseDetailComponent);
+        profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM];
+        const exercise = Object.assign(new ProgrammingExercise(new Course(), undefined), { id: 21715, isAtLeastEditor, programmingLanguage });
+        detail.componentInstance.programmingExercise.set(exercise);
+        detail.componentInstance.baseResource.set('/course-management/1/programming-exercises/21715/');
+        detail.detectChanges();
+
+        expect(!!detail.nativeElement.querySelector('[data-testid="security-policies-action"]')).toBe(isLinked);
     });
 
     describe('comprehension check entry point', () => {

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisDefaultCatego
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.StaticCodeAnalysisCategoryDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
 class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
@@ -169,7 +170,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStaticCodeAnalysisCategories_asStudent_forbidden() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
-        request.getList(endpoint, HttpStatus.FORBIDDEN, StaticCodeAnalysisCategory.class);
+        request.getList(endpoint, HttpStatus.FORBIDDEN, StaticCodeAnalysisCategoryDTO.class);
     }
 
     @Test
@@ -177,14 +178,14 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testGetStaticCodeAnalysisCategories_notAtLeastTAInCourse_forbidden() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         userUtilService.addTeachingAssistant(TEST_PREFIX + "other-ta1");
-        request.getList(endpoint, HttpStatus.FORBIDDEN, StaticCodeAnalysisCategory.class);
+        request.getList(endpoint, HttpStatus.FORBIDDEN, StaticCodeAnalysisCategoryDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStaticCodeAnalysisCategories_staticCodeAnalysisNotEnabled_badRequest() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExercise);
-        request.getList(endpoint, HttpStatus.BAD_REQUEST, StaticCodeAnalysisCategory.class);
+        request.getList(endpoint, HttpStatus.BAD_REQUEST, StaticCodeAnalysisCategoryDTO.class);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -206,7 +207,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
         var removedCategory = categoryIterator.next();
         categoryIterator.remove();
 
-        var responseCategories = request.patchWithResponseBody(endpoint, programmingExSCAEnabled.getStaticCodeAnalysisCategories(),
+        var responseCategories = request.patchWithResponseBody(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExSCAEnabled),
                 new TypeReference<List<StaticCodeAnalysisCategoryDTO>>() {
                 }, HttpStatus.OK);
         var savedCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(programmingExSCAEnabled.getId());
@@ -273,7 +274,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testUpdateStaticCodeAnalysisCategories_asStudent_forbidden() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.FORBIDDEN);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -281,14 +282,14 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testUpdateStaticCodeAnalysisCategories_notAtLeastTAInCourse_forbidden() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         userUtilService.addTeachingAssistant(TEST_PREFIX + "other-ta");
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.FORBIDDEN);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateStaticCodeAnalysisCategories_staticCodeAnalysisNotEnabled_badRequest() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExercise);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -296,7 +297,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testUpdateStaticCodeAnalysisCategories_categoryIdMissing_badRequest() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().setId(null);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -304,9 +305,9 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testUpdateStaticCodeAnalysisCategories_penaltyNullOrNegative_badRequest() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().setPenalty(null);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
         programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().setPenalty(-1D);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -316,7 +317,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
         var category = programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next();
         category.setMaxPenalty(3D);
         category.setPenalty(5D);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -324,7 +325,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testUpdateStaticCodeAnalysisCategories_stateIsNull_badRequest() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().setState(null);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.BAD_REQUEST);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -332,7 +333,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     void testUpdateStaticCodeAnalysisCategories_exerciseIdsDoNotMatch_conflict() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
         programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().getExercise().setId(1234L);
-        request.patch(endpoint, programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories(), HttpStatus.CONFLICT);
+        request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.CONFLICT);
     }
 
     @Test

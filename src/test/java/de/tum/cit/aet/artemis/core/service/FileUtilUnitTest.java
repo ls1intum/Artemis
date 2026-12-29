@@ -150,7 +150,7 @@ class FileUtilUnitTest {
 
         assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> failingHalfWay, target)).isInstanceOf(IOException.class).hasMessageContaining("stream broke");
 
-        assertThat(Files.exists(target)).as("the truncated file must not be left behind").isFalse();
+        assertThat(target).as("the truncated file must not be left behind").doesNotExist();
     }
 
     /**

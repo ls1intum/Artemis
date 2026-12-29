@@ -15,7 +15,6 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 import de.tum.cit.aet.artemis.core.config.StrictIntegerDeserializer;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -33,7 +32,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * </ul>
  * <p>
  * The {@link #toCourse()} method creates a clean, server-controlled entity instance
- * with all fields properly initialized from the DTO values.
+ * with all fields properly initialized from the DTO values. The settings that are stored in the course configuration are
+ * returned separately by {@link #toCourseConfiguration()}.
  *
  * @see de.tum.cit.aet.artemis.admin.web.AdminCourseResource#createCourse
  */
@@ -93,22 +93,27 @@ public record CourseCreateDTO(
 
         // Course features
         applyFeatureSettingsTo(course);
-        // Start every new course with Athena disabled; enabling it goes through the dedicated settings endpoint.
-        course.setAthenaConfig(new CourseAthenaConfig());
 
-        // Attach the course configuration holding the grade-relevance flag (drives the student-data retention period)
-        // and the Atlas auto-orchestration settings.
-        // Fail safe to grade-relevant (longer retention) when the client omits the flag.
+        return course;
+    }
+
+    /**
+     * Creates the configuration requested for the new course: the grade-relevance flag (drives the student-data retention
+     * period), presentation assessments, the Atlas auto-orchestration settings and the welcome context.
+     * <p>
+     * It only carries values and is not stored itself. The course gets its permanent configuration row when it is created.
+     *
+     * @return the requested settings
+     */
+    public CourseConfiguration toCourseConfiguration() {
         CourseConfiguration configuration = new CourseConfiguration();
+        // Fail safe to grade-relevant (longer retention) when the client omits the flag.
         configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
         configuration.setPresentationAssessmentsEnabled(presentationAssessmentsEnabled);
         configuration.setAutoOrchestratorEnabled(autoOrchestratorEnabled);
         configuration.setDebounceWindowSecondsOverride(debounceWindowSecondsOverride);
         configuration.setMaxDailyOrchestrationOverride(maxDailyOrchestrationOverride);
         configuration.setStudentWelcomeContext(studentWelcomeContext);
-        configuration.setCourse(course);
-        course.setCourseConfiguration(configuration);
-
-        return course;
+        return configuration;
     }
 }

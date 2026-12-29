@@ -64,7 +64,6 @@ export interface StudentParticipationDTO {
     presentationScore?: number;
     testRun: boolean;
     type: ParticipationType.STUDENT | ParticipationType.PROGRAMMING;
-    submissionCount?: number;
     participantName?: string;
     participantIdentifier?: string;
     student?: UserPublicInfoDTO;
@@ -86,7 +85,6 @@ export function fromStudentParticipationDTO(dto: StudentParticipationDTO): Stude
     participation.individualDueDate = convertDateStringFromServer(dto.individualDueDate);
     participation.presentationScore = dto.presentationScore;
     participation.testRun = dto.testRun;
-    participation.submissionCount = dto.submissionCount;
     participation.participantName = dto.participantName;
     participation.participantIdentifier = dto.participantIdentifier;
     participation.student = dto.student ? hydrate(new User(), dto.student) : undefined;

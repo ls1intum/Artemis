@@ -71,8 +71,7 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
         configuration.setGradeRelevant(false);
         configuration.setDataRetentionHold(true);
         configuration.setResetWarningSentDate(warningSentDate);
-        course.setCourseConfiguration(configuration);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     private CourseManagementDTO updateCourse(long courseId, Object courseToUpdate) throws Exception {
@@ -259,10 +258,11 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void allowedComplaintsReportsRemainingAllowanceAndRejectsTeamWithoutMembership() throws Exception {
         course.setMaxComplaints(3);
+        course.setMaxTeamComplaints(null);
         course.setMaxComplaintTimeDays(7);
         courseRepository.save(course);
         String url = "/api/course/courses/" + course.getId() + "/allowed-complaints";
-        assertThat(request.get(url, HttpStatus.OK, Long.class)).isEqualTo(3L);
+        assertThat(assertThatDb(() -> request.get(url, HttpStatus.OK, Long.class)).hasBeenCalledAtMostTimes(3)).isEqualTo(3L);
         request.performMvcRequest(MockMvcRequestBuilders.get(url).param("teamMode", "true")).andExpect(status().isBadRequest())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value("noAssignedTeamInCourse"));
         course.setMaxComplaintTimeDays(0);

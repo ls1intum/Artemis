@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,7 +50,11 @@ class CourseNotificationSettingOpenApiCustomizerTest {
     @Test
     void shouldLeaveAbsentContractsAlone() {
         var customizer = new CourseNotificationSettingOpenApiCustomizer();
-        customizer.customise(new OpenAPI());
-        customizer.customise(new OpenAPI().components(new Components().addSchemas("CourseNotificationSettingInfo", new ObjectSchema())));
+        var withoutProperties = new OpenAPI().components(new Components().addSchemas("CourseNotificationSettingInfo", new ObjectSchema()));
+
+        assertThatCode(() -> customizer.customise(new OpenAPI())).doesNotThrowAnyException();
+        customizer.customise(withoutProperties);
+
+        assertThat(withoutProperties).isEqualTo(new OpenAPI().components(new Components().addSchemas("CourseNotificationSettingInfo", new ObjectSchema())));
     }
 }

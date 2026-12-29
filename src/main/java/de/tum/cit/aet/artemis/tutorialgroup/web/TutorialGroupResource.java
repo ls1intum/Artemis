@@ -204,7 +204,7 @@ public class TutorialGroupResource {
     private List<TutorialGroupSummaryDTO> loadTutorialGroupsForCourse(Long courseId, boolean instructorProjection, boolean staffOverview) {
         var course = courseRepository.findByIdElseThrow(courseId);
         var user = userRepository.getUserWithAuthorities();
-        return tutorialGroupService.findAllForCourse(course, user, instructorProjection, staffOverview).stream().map(TutorialGroupSummaryDTO::from).toList();
+        return tutorialGroupService.findAllForCourse(course, user, instructorProjection, staffOverview);
     }
 
     /**
@@ -350,7 +350,8 @@ public class TutorialGroupResource {
 
         String updatedTitle = updateTutorialGroupRequestDTO.title().trim();
         boolean titleChanges = !tutorialGroup.getTitle().equals(updatedTitle);
-        if (titleChanges && tutorialGroupRepository.existsByTitleAndCourse(updatedTitle, course)) {
+        // MySQL ignores case when it compares titles, so the group itself must not count as a duplicate
+        if (titleChanges && tutorialGroupRepository.existsByTitleAndCourseAndIdNot(updatedTitle, course, tutorialGroup.getId())) {
             throw new BadRequestException("A tutorial group with this title already exists in the course.");
         }
 
@@ -585,11 +586,9 @@ public class TutorialGroupResource {
     public ResponseEntity<byte[]> exportTutorialGroupsToCSV(@PathVariable Long courseId, @RequestParam List<String> fields) {
         log.debug("REST request to export TutorialGroups to CSV for course: {}", courseId);
         var course = courseRepository.findByIdElseThrow(courseId);
-        var user = userRepository.getUserWithAuthorities();
-        boolean isAdminOrInstructor = authorizationCheckService.isAtLeastInstructorInCourse(course, user);
         String csvContent;
         try {
-            csvContent = tutorialGroupService.exportTutorialGroupsToCSV(course, user, isAdminOrInstructor, fields);
+            csvContent = tutorialGroupService.exportTutorialGroupsToCSV(course, fields);
         }
         catch (IOException e) {
             throw new BadRequestException("Error occurred while exporting tutorial groups", e);

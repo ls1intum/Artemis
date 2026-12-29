@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
@@ -21,11 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -66,6 +68,10 @@ import de.tum.cit.aet.artemis.text.dto.TextParticipationDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.service.TextExerciseService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing TextExercise.
@@ -105,7 +111,7 @@ public class TextExerciseResource {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final GradingCriterionRepository gradingCriterionRepository;
 
@@ -113,7 +119,7 @@ public class TextExerciseResource {
 
     public TextExerciseResource(TextExerciseRepository textExerciseRepository, TextExerciseService textExerciseService, FeedbackRepository feedbackRepository,
             ExerciseDeletionService exerciseDeletionService, UserRepository userRepository, AuthorizationCheckService authCheckService,
-            StudentParticipationRepository studentParticipationRepository, ExampleSubmissionRepository exampleSubmissionRepository, ExerciseService exerciseService,
+            StudentParticipationRepository studentParticipationRepository, ExampleParticipationRepository exampleParticipationRepository, ExerciseService exerciseService,
             GradingCriterionRepository gradingCriterionRepository, TextBlockRepository textBlockRepository, ChannelRepository channelRepository,
             Optional<ExamAccessApi> examAccessApi, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
             PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository) {
@@ -127,7 +133,7 @@ public class TextExerciseResource {
         this.userRepository = userRepository;
         this.authCheckService = authCheckService;
         this.studentParticipationRepository = studentParticipationRepository;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.exerciseService = exerciseService;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.channelRepository = channelRepository;
@@ -185,27 +191,17 @@ public class TextExerciseResource {
         if (forExam ? !textExercise.isExamExercise() : !textExercise.isCourseExercise()) {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
-        if (withPlagiarismDetectionConfig) {
-            plagiarismDetectionConfigRepository.attachTo(textExercise);
-        }
+        // The response reports these settings, which an exercise does not carry by itself.
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(textExercise),
+                withPlagiarismDetectionConfig ? plagiarismDetectionConfigRepository.loadFor(exerciseId) : null,
+                textExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exerciseId) : null);
 
-        if (textExercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(textExercise.getId());
-            if (channelName != null) {
-                textExercise.setChannelName(channelName);
-            }
-        }
-
-        // The response reports the team assignment configuration, which an exercise does not carry by itself.
-        teamAssignmentConfigRepository.attachTo(textExercise);
-
-        Set<ExampleSubmission> exampleSubmissions = this.exampleSubmissionRepository.findAllWithResultByExerciseId(exerciseId);
+        Set<ExampleParticipation> exampleParticipations = this.exampleParticipationRepository.findAllWithResultByExerciseId(exerciseId);
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         textExercise.setGradingCriteria(gradingCriteria);
-        textExercise.setExampleSubmissions(exampleSubmissions);
+        textExercise.setExampleParticipations(exampleParticipations);
 
-        exerciseService.checkExerciseIfStructuredGradingInstructionFeedbackUsed(gradingCriteria, textExercise);
-        return ResponseEntity.ok().body(TextExerciseResponseDTO.of(textExercise));
+        return ResponseEntity.ok().body(TextExerciseResponseDTO.ofForManagement(textExercise, settings, exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria)));
     }
 
     /**
@@ -216,6 +212,7 @@ public class TextExerciseResource {
      */
     @DeleteMapping("text-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion of the text exercise has started.")
     public ResponseEntity<Void> deleteTextExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete TextExercise : {}", exerciseId);
         var textExercise = textExerciseRepository.findByIdElseThrow(exerciseId);
@@ -374,10 +371,12 @@ public class TextExerciseResource {
      * @param isExamFilter   Whether to search in the groups for exercises
      * @return The desired page, sorted and matching the given query
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @GetMapping("text-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<TextExerciseListItemDTO>> getAllExercisesOnPage(SearchTermPageableSearchDTO<String> search,
+    public ResponseEntity<SearchResultPageDTO<TextExerciseListItemDTO>> getTextExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         SearchResultPageDTO<TextExercise> page = textExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);

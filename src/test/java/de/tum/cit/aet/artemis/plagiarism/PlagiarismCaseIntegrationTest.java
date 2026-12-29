@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
+import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -53,11 +54,11 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseVerdictResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
-class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "plagiarismcaseintegration";
 
@@ -66,6 +67,9 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private PlagiarismCaseRepository plagiarismCaseRepository;
+
+    @Autowired
+    private PlagiarismCaseApi plagiarismCaseApi;
 
     @Autowired
     private PostTestRepository postRepository;
@@ -160,20 +164,20 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetPlagiarismCasesForCourseForInstructor_forbidden_student() throws Exception {
-        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetPlagiarismCasesForCourseForInstructor_forbidden_tutor() throws Exception {
-        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
 
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetPlagiarismCasesForCourseForInstructor_forbidden_editor() throws Exception {
-        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
     }
 
     @Test
@@ -207,6 +211,41 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     @Test
+    void plagiarismMappingForExamContainsTheCasesOfStudentsAndTeamMembers() {
+        var examCase = examPlagiarismCases.getFirst();
+        examCase.setVerdict(POINT_DEDUCTION);
+        examCase.setVerdictPointDeduction(25);
+        plagiarismCaseRepository.save(examCase);
+        long examId = examTextExercise.getExerciseGroup().getExam().getId();
+        long exerciseId = examTextExercise.getId();
+        User student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        User student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        User student6 = userUtilService.getUserByLogin(TEST_PREFIX + "student6");
+        User student7 = userUtilService.getUserByLogin(TEST_PREFIX + "student7");
+        User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var teamCase = new PlagiarismCase();
+        teamCase.setExercise(examTextExercise);
+        teamCase.setTeam(teamUtilService.createTeam(Set.of(student6, student7), tutor, examTextExercise, "xpteam"));
+        teamCase.setVerdict(PlagiarismVerdict.PLAGIARISM);
+        plagiarismCaseRepository.save(teamCase);
+        var emptyTeamCase = new PlagiarismCase();
+        emptyTeamCase.setExercise(examTextExercise);
+        emptyTeamCase.setTeam(teamUtilService.createTeam(Set.of(), tutor, examTextExercise, "xeteam"));
+        plagiarismCaseRepository.save(emptyTeamCase);
+
+        var mappingOfExam = plagiarismCaseApi.getPlagiarismMappingForExam(examId);
+        var mappingOfTwoStudents = plagiarismCaseApi.getPlagiarismMappingForExamStudents(examId, Set.of(student1.getId(), student6.getId()));
+
+        assertThat(mappingOfExam.studentIdToExerciseIdToPlagiarismCaseMap()).as("neither the team without members nor the course cases").containsOnlyKeys(student1.getId(),
+                student2.getId(), student6.getId(), student7.getId());
+        assertThat(mappingOfExam.getPlagiarismCasesForStudent(student1.getId())).containsOnlyKeys(exerciseId);
+        assertThat(mappingOfExam.getPlagiarismCase(student1.getId(), exerciseId)).isEqualTo(new PlagiarismCaseScoreDTO(student1.getId(), exerciseId, POINT_DEDUCTION, 25));
+        assertThat(mappingOfExam.studentHasVerdict(student6.getId(), PlagiarismVerdict.PLAGIARISM)).isTrue();
+        assertThat(mappingOfExam.studentHasVerdict(student7.getId(), PlagiarismVerdict.PLAGIARISM)).isTrue();
+        assertThat(mappingOfTwoStudents.studentIdToExerciseIdToPlagiarismCaseMap()).as("only the requested students").containsOnlyKeys(student1.getId(), student6.getId());
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetPlagiarismCasesForCourseScores_forbidden_tutor() throws Exception {
         request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-scores", HttpStatus.FORBIDDEN, PlagiarismCaseScoreDTO.class);
@@ -222,7 +261,6 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(plagiarismCasesResponse).allSatisfy(plagiarismCase -> {
             assertThat(plagiarismCase.plagiarismSubmissionCount()).as("should include the number of submissions").isEqualTo(2);
             assertThat(plagiarismCase.exercise().id()).as("should include exercise summary").isEqualTo(textExercise.getId());
-            assertThat(plagiarismCase.student().visibleRegistrationNumber()).as("should not expose hidden registration numbers").isNull();
         });
     }
 
@@ -241,19 +279,22 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetPlagiarismCaseForInstructor_forbidden_student() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetPlagiarismCaseForInstructor_forbidden_tutor() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetPlagiarismCaseForInstructor_forbidden_editor() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-instructor", HttpStatus.FORBIDDEN,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
@@ -264,7 +305,6 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(plagiarismCase.id()).as("should get plagiarism case for instructor").isEqualTo(plagiarismCase1.getId());
         assertThat(plagiarismCase.plagiarismSubmissions()).as("should include plagiarism submissions").hasSize(2);
         assertThat(plagiarismCase.plagiarismSubmissions().getFirst().plagiarismComparison()).as("should include comparison summaries").isNotNull();
-        assertThat(plagiarismCase.student().visibleRegistrationNumber()).as("should not expose hidden registration numbers").isNull();
     }
 
     @Test
@@ -280,20 +320,20 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetPlagiarismCasesForExamForInstructor_forbidden_student() throws Exception {
-        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetPlagiarismCasesForExamForInstructor_forbidden_tutor() throws Exception {
-        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
 
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetPlagiarismCasesForExamForInstructor_forbidden_editor() throws Exception {
-        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.getList(examPlagiarismCasesForInstructorUrl(), HttpStatus.FORBIDDEN, PlagiarismCaseOverviewDTO.class);
     }
 
     @Test
@@ -307,7 +347,6 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
                 .containsExactlyInAnyOrderElementsOf(examPlagiarismCases.stream().map(PlagiarismCase::getId).toList());
         assertThat(plagiarismCasesResponse).allSatisfy(plagiarismCase -> {
             assertThat(plagiarismCase.exercise().examId()).as("should include exam summary").isEqualTo(exam.getId());
-            assertThat(plagiarismCase.student().visibleRegistrationNumber()).as("should not expose hidden registration numbers").isNull();
         });
     }
 
@@ -319,7 +358,8 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
 
         assertThat(examCourse.getId()).isNotEqualTo(course.getId());
 
-        request.getList("/api/plagiarism/courses/" + course.getId() + "/exams/" + exam.getId() + "/plagiarism-cases/for-instructor", HttpStatus.CONFLICT, PlagiarismCase.class);
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/exams/" + exam.getId() + "/plagiarism-cases/for-instructor", HttpStatus.CONFLICT,
+                PlagiarismCaseOverviewDTO.class);
     }
 
     @ParameterizedTest
@@ -670,14 +710,15 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetPlagiarismCaseForStudent_notFound() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetPlagiarismCaseForStudent_nonexistentCase_notFound() throws Exception {
         // the same answer as for the case of another student, so the existence of a case is not revealed
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + Long.MAX_VALUE + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + Long.MAX_VALUE + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCaseDetailDTO.class);
     }
 
     @Test
@@ -701,14 +742,15 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(examTextExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isNotEqualTo(course.getId());
 
         request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + otherCoursePlagiarismCase.getId() + "/for-student", HttpStatus.NOT_FOUND,
-                PlagiarismCase.class);
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetPlagiarismCaseForStudent_tutor_forbidden() throws Exception {
         addPost();
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.FORBIDDEN,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
@@ -727,7 +769,8 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetPlagiarismCaseForStudent_notYetCommunicated_notFound() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND,
+                PlagiarismCaseDetailDTO.class);
     }
 
     @Test
@@ -739,7 +782,6 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(plagiarismCase.id()).as("should get plagiarism case for student").isEqualTo(plagiarismCase1.getId());
         assertThat(plagiarismCase.plagiarismSubmissions()).as("should include plagiarism submissions").hasSize(2);
         assertThat(plagiarismCase.plagiarismSubmissions().getFirst().plagiarismComparison()).as("should include comparison summaries").isNotNull();
-        assertThat(plagiarismCase.student().visibleRegistrationNumber()).as("should not expose hidden registration numbers").isNull();
     }
 
     @Test

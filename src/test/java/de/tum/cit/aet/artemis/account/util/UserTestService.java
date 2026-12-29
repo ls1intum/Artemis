@@ -42,7 +42,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.test_repository.ScienceEventTestRepository;
-import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -190,26 +189,7 @@ public class UserTestService {
         assertThat(dto.getImageUrl()).as("UserDTO.imageUrl matches User.imageUrl").isEqualTo(user.getImageUrl());
         assertThat(dto.isActivated()).as("UserDTO.activated matches User.activated").isEqualTo(user.getActivated());
         assertThat(dto.getLangKey()).as("UserDTO.langKey matches User.langKey").isEqualTo(user.getLangKey());
-        assertThat(dto.getVisibleRegistrationNumber()).as("UserDTO.visibleRegistrationNumber matches User.visibleRegistrationNumber")
-                .isEqualTo(user.getVisibleRegistrationNumber());
-    }
-
-    private void assertThatUserWasSoftDeleted(User originalUser, User deletedUser) {
-        assertThat(deletedUser.isDeleted()).isTrue();
-        assertThat(deletedUser.getFirstName()).isEqualTo(Constants.USER_FIRST_NAME_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getLastName()).isEqualTo(Constants.USER_LAST_NAME_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getLogin()).isNotEqualTo(originalUser.getLogin());
-        assertThat(deletedUser.getPassword()).isNotEqualTo(originalUser.getPassword());
-        assertThat(deletedUser.getEmail()).endsWith(Constants.USER_EMAIL_DOMAIN_AFTER_SOFT_DELETE);
-        assertThat(deletedUser.getRegistrationNumber()).isNull();
-        assertThat(deletedUser.getImageUrl()).isNull();
-        assertThat(deletedUser.getActivated()).isFalse();
-
-        // check only if owner of event is asserted
-        if (originalUser.getLogin().equals(scienceEvent.getIdentity())) {
-            final var deletedEvent = scienceEventRepository.findById(scienceEvent.getId()).orElseThrow();
-            assertThat(deletedEvent.getIdentity()).isEqualTo(deletedUser.getLogin());
-        }
+        assertThat(dto.getVisibleRegistrationNumber()).as("UserDTO.visibleRegistrationNumber matches User.registrationNumber").isEqualTo(user.getRegistrationNumber());
     }
 
     private void assertThatUserWasNotSoftDeleted(User originalUser, User deletedUser) {
@@ -219,7 +199,7 @@ public class UserTestService {
         assertThat(deletedUser.getLogin()).isEqualTo(originalUser.getLogin());
         assertThat(deletedUser.getPassword()).isEqualTo(originalUser.getPassword());
         assertThat(deletedUser.getEmail()).isEqualTo(originalUser.getEmail());
-        assertThat(deletedUser.getRegistrationNumber()).isEqualTo(originalUser.getVisibleRegistrationNumber());
+        assertThat(deletedUser.getRegistrationNumber()).isEqualTo(originalUser.getRegistrationNumber());
         assertThat(deletedUser.getImageUrl()).isEqualTo(originalUser.getImageUrl());
 
         // check only if owner of event is asserted
@@ -239,6 +219,7 @@ public class UserTestService {
 
         // Permanent rather than soft deletion: the row itself is gone, so there is nothing left to anonymize.
         assertThat(userTestRepository.findById(student.getId())).isEmpty();
+        assertThat(scienceEventRepository.findById(scienceEvent.getId())).isEmpty();
     }
 
     /**
@@ -505,22 +486,6 @@ public class UserTestService {
         final var userInDB = userTestRepository.findById(response.getId()).orElseThrow();
 
         assertThat(userInDB.getPassword()).isNotBlank();
-    }
-
-    // Test
-    public void createUser_withExternalUserManagement() throws Exception {
-        userTestRepository.findOneByLogin("batman").ifPresent(userTestRepository::delete);
-
-        var newUser = student;
-        newUser.setId(null);
-        newUser.setLogin("batman");
-        newUser.setEmail("foobar@tum.com");
-
-        request.post("/api/account/admin/users", new ManagedUserVM(newUser), HttpStatus.CREATED);
-
-        var createdUser = userTestRepository.findOneByEmailIgnoreCase(newUser.getEmail());
-        assertThat(createdUser).isPresent();
-        assertThat(createdUser.get().getId()).isNotNull();
     }
 
     // Test

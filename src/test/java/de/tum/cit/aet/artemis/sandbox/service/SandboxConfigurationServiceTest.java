@@ -334,7 +334,7 @@ class SandboxConfigurationServiceTest {
 
     @Test
     void anEmptyTestsRepositoryIsInactive() throws Exception {
-        FileUtils.deleteDirectory(remote.toFile());
+        remote = root.resolve("empty.git");
         Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch("main").call().close();
 
         SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
@@ -463,8 +463,8 @@ class SandboxConfigurationServiceTest {
     void versionsOlderThanTheMinimumOrUnparseableAreNeverSelectableAndTheNewestComesFirst() {
         SandboxConfigurationService service = createService("2.1.0", " ", "2.2.10", "not-a-version", "2.3.0", "2.3.0");
 
-        // The template version 2.2.1 is always selectable; blank and repeated entries are ignored like the versions Ares 2 does not support.
-        assertThat(service.getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.1");
+        // The template version is always selectable; blank and repeated entries are ignored like the versions Ares 2 does not support.
+        assertThat(service.getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.2");
         assertThat(SandboxConfigurationService.isAtLeastMinimumVersion("2.3.0-SNAPSHOT")).isTrue();
         assertThat(SandboxConfigurationService.isAtLeastMinimumVersion("2.2.1-SNAPSHOT")).isFalse();
         assertThat(SandboxConfigurationService.isAtLeastMinimumVersion("not-a-version")).isFalse();

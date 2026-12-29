@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -47,6 +48,8 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
@@ -66,6 +69,7 @@ import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -84,6 +88,9 @@ public class ExerciseUtilService {
 
     @Autowired
     private ExerciseTestRepository exerciseTestRepository;
+
+    @Autowired
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private ExerciseConfigurationService exerciseConfigurationService;
@@ -198,9 +205,7 @@ public class ExerciseUtilService {
         exercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
         exercise.setMaxPoints(100.0);
         exercise.setBonusPoints(10.0);
-        var savedExercise = exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(exercise);
     }
 
     /**
@@ -414,8 +419,7 @@ public class ExerciseUtilService {
         if (exercise instanceof ProgrammingExercise) {
             ((ProgrammingExercise) exercise).setBuildAndTestStudentSubmissionsAfterDueDate(newDueDate);
         }
-        exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
     }
 
     /**
@@ -428,8 +432,7 @@ public class ExerciseUtilService {
         Exercise exercise = exerciseTestRepository.findById(exerciseId)
                 .orElseThrow(() -> new IllegalArgumentException("Exercise with given ID " + exerciseId + " could not be found"));
         exercise.setAssessmentDueDate(newDueDate);
-        exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
     }
 
     /**
@@ -574,16 +577,16 @@ public class ExerciseUtilService {
 
     /**
      * Gives an exercise that is saved already its permanent configuration rows, as the flows that create exercises do, and
-     * applies the given team settings to its row. The rows hold the key to their exercise and the exercise carries no mapped
-     * association to them, so saving an exercise through its repository does not create them. Calling this again is safe.
+     * applies the given team settings to its row. Saving an exercise through its repository does not create the rows. Calling
+     * this again is safe.
      *
      * @param exercise the saved exercise
      * @param config   the team settings to apply, or null to keep the stored ones (the defaults for a new row)
      * @param <E>      the exercise type
-     * @return the exercise, whose slot now carries the stored configuration
+     * @return the exercise
      */
     public <E extends Exercise> E saveTeamAssignmentConfig(E exercise, TeamAssignmentConfig config) {
-        exerciseConfigurationService.initialize(exercise, config, null);
+        exerciseConfigurationService.initialize(exercise, new ExerciseSettingsDTO(TeamAssignmentConfigDTO.of(config), null, null));
         return exercise;
     }
 
@@ -593,7 +596,7 @@ public class ExerciseUtilService {
      *
      * @param exercise the saved exercise
      * @param <E>      the exercise type
-     * @return the exercise, whose slots now carry the stored configurations
+     * @return the exercise
      */
     public <E extends Exercise> E initializeConfigurations(E exercise) {
         exerciseConfigurationService.initialize(exercise);
@@ -619,16 +622,13 @@ public class ExerciseUtilService {
     }
 
     /**
-     * Reads the stored team assignment configuration of an exercise onto it, as the flows that report it do. An exercise read
-     * from the database does not carry it.
+     * Reads the stored team assignment configuration of an exercise.
      *
-     * @param exercise the exercise
-     * @param <E>      the exercise type
-     * @return the exercise, whose slot now carries the stored configuration
+     * @param exerciseId the id of the exercise
+     * @return the stored configuration
      */
-    public <E extends Exercise> E attachTeamAssignmentConfig(E exercise) {
-        teamAssignmentConfigRepository.attachTo(exercise);
-        return exercise;
+    public TeamAssignmentConfig teamAssignmentConfigOf(long exerciseId) {
+        return teamAssignmentConfigRepository.findByExerciseId(exerciseId).orElseThrow();
     }
 
     /**
@@ -638,23 +638,20 @@ public class ExerciseUtilService {
      * @param exercise the saved exercise
      * @param config   the plagiarism detection settings to apply, or null to keep the stored ones (the defaults for a new row)
      * @param <E>      the exercise type
-     * @return the exercise, whose slot now carries the stored configuration
+     * @return the exercise
      */
     public <E extends Exercise> E savePlagiarismDetectionConfig(E exercise, PlagiarismDetectionConfig config) {
-        exerciseConfigurationService.initialize(exercise, null, config);
+        exerciseConfigurationService.initialize(exercise, new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(config), null));
         return exercise;
     }
 
     /**
-     * Reads the stored plagiarism detection configuration of an exercise onto it, as the flows that report it do. An exercise
-     * read from the database does not carry it.
+     * Reads the stored plagiarism detection configuration of an exercise.
      *
-     * @param exercise the exercise
-     * @param <E>      the exercise type
-     * @return the exercise, whose slot now carries the stored configuration
+     * @param exerciseId the id of the exercise
+     * @return the stored configuration
      */
-    public <E extends Exercise> E attachPlagiarismDetectionConfig(E exercise) {
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-        return exercise;
+    public PlagiarismDetectionConfig plagiarismDetectionConfigOf(long exerciseId) {
+        return plagiarismDetectionConfigRepository.findByExerciseId(exerciseId).orElseThrow();
     }
 }

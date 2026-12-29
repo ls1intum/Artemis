@@ -113,6 +113,10 @@ The language, package name and project type cannot be changed after creation or 
 
 - **Programming language**: Determines which template Artemis uses. See [supported languages](/instructor/exercises/programming-exercise#supported-programming-languages).
 - **Package Name**: The package structure students must use, for Java, Kotlin, Go, Dart and Swift. For a Swift project built with Xcode, the field is **App Name**.
+  Artemis derives it from the course and exercise short names, for example `de.tum.cit.aet.itp2026.sorting` for Java and Kotlin.
+  The beginning, here `de.tum.cit.aet`, is [set by the administrators](/admin/production-setup/programming-exercise-adjustments#package-names-of-new-exercises) of your Artemis installation.
+  You can change it before you create the exercise.
+  If you want to reuse the exercise in later courses, choose a name without the semester, because the package name cannot be changed later.
 - **Project type**: The project structure of the template, for example Gradle or Maven for Java. Advanced mode only, for the languages that offer a choice, such as Java, C and Swift.
 - **Include an example dependency**: Java only, except the DejaGnu project type. Adds an external Apache Commons Lang dependency as an example of using a third-party library. Advanced mode only, while creating.
 
@@ -128,7 +132,7 @@ Artemis creates a default build plan for the exercise. You adapt it after creati
 - **Run structural tests before behavior tests**: [Sequential test runs](/instructor/exercises/programming-exercise#run-structural-tests-before-behavior-tests), for the languages that support them. **Cannot be changed after creation.** Advanced mode only.
 - **Check out repository of sample solution**: Haskell and OCaml only, while creating. Shown in both modes.
 - **Recreate Build Plans**: Only while [importing an existing exercise](/instructor/exercises/programming-exercise/reuse-an-exercise#import-an-existing-exercise).
-- **Security**: A Java exercise starts with the Ares 2 sandbox of its template. While you edit an exercise, the **Security** card in advanced mode switches the sandbox on or off, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
+- **Security**: A Java exercise starts with the Ares 2 sandbox of its template. While you edit an exercise, the advanced mode shows the state of the sandbox and links the page on which you switch it on or off and edit its policies, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
 
 ### Repositories
 

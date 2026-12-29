@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.InitialCommitAuthorDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
@@ -58,11 +59,13 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.structureoraclegenerator.OracleGenerator;
 
@@ -124,6 +127,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final CourseConfigurationRepository courseConfigurationRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private static final int MAX_PROBLEM_STATEMENT_LENGTH = 100_000;
 
     /**
@@ -158,8 +163,10 @@ public class ProgrammingExerciseCreationUpdateService {
             Optional<VersionControlService> versionControlService, GitService gitService, CompetencyExerciseLinkService competencyExerciseLinkService,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
-            ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository) {
+            ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository,
+            SubmissionPolicyRepository submissionPolicyRepository) {
         this.courseConfigurationRepository = courseConfigurationRepository;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
@@ -205,14 +212,16 @@ public class ProgrammingExerciseCreationUpdateService {
      *
      * @param programmingExercise The programmingExercise that should be setup
      * @param buildConfig         Its build configuration, which is stored as a row of its own
+     * @param submissionPolicy    Its submission policy, which is stored as a row of its own, or null if it has none
+     * @param settings            The requested team assignment, plagiarism detection and channel settings, which are stored outside the exercise
      * @param emptyRepositories   if true, clear sources in template, solution, and test repositories after setup
      * @return The new setup exercise
      * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
-    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories)
-            throws GitAPIException, IOException {
-        return createProgrammingExercise(programmingExercise, buildConfig, emptyRepositories, false);
+    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean emptyRepositories) throws GitAPIException, IOException {
+        return createProgrammingExercise(programmingExercise, buildConfig, submissionPolicy, settings, emptyRepositories, false);
     }
 
     /**
@@ -220,14 +229,17 @@ public class ProgrammingExerciseCreationUpdateService {
      *
      * @param programmingExercise           The programmingExercise that should be setup
      * @param buildConfig                   Its build configuration, which is stored as a row of its own
+     * @param submissionPolicy              Its submission policy, which is stored as a row of its own, or null if it has none
+     * @param settings                      The requested team assignment, plagiarism detection and channel settings, which are stored outside the exercise
      * @param emptyRepositories             if true, clear sources in template, solution, and test repositories after setup
      * @param skipRepositoryAndBuildTrigger if true, skip repository setups, initial submissions, and build plan setup
      * @return The new setup exercise
      * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
-    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories,
-            boolean skipRepositoryAndBuildTrigger) throws GitAPIException, IOException {
+    public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean emptyRepositories, boolean skipRepositoryAndBuildTrigger)
+            throws GitAPIException, IOException {
         if (programmingExercise == null) {
             throw new BadRequestAlertException("ProgrammingExercise must not be null", "ProgrammingExercise", "programmingExerciseNull");
         }
@@ -266,12 +278,12 @@ public class ProgrammingExerciseCreationUpdateService {
         // We save once in order to generate an id for the programming exercise. The build configuration names the
         // exercise, so it is written afterwards rather than before.
         var savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
-        // Like the build configuration, the team assignment and plagiarism detection configuration name the exercise, so they
-        // are written afterwards. The re-fetches below do not carry them, so the stored ones are put back on the exercise
-        // that is returned.
-        exerciseConfigurationService.initialize(savedProgrammingExercise, programmingExercise.getTeamAssignmentConfig(), programmingExercise.getPlagiarismDetectionConfig());
-        final var storedTeamAssignmentConfig = savedProgrammingExercise.getStoredTeamAssignmentConfig();
-        final var storedPlagiarismDetectionConfig = savedProgrammingExercise.getPlagiarismDetectionConfig();
+        // Like the build configuration, the team assignment and plagiarism detection configuration and the submission policy
+        // name the exercise, so they are written afterwards.
+        exerciseConfigurationService.initialize(savedProgrammingExercise, settings);
+        if (submissionPolicy != null) {
+            submissionPolicyRepository.createFor(savedProgrammingExercise, submissionPolicy);
+        }
 
         buildConfig.setBranch(defaultBranch);
         var savedBuildConfig = programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, savedProgrammingExercise);
@@ -287,7 +299,7 @@ public class ProgrammingExerciseCreationUpdateService {
 
         connectAuxiliaryRepositoriesToExercise(savedProgrammingExercise);
 
-        channelService.createExerciseChannel(savedProgrammingExercise, Optional.ofNullable(programmingExercise.getChannelName()));
+        channelService.createExerciseChannel(savedProgrammingExercise, Optional.ofNullable(settings.channelName()));
 
         if (!skipRepositoryAndBuildTrigger) {
             programmingExerciseRepositoryService.setupExerciseTemplate(savedProgrammingExercise, savedBuildConfig, exerciseCreator,
@@ -316,8 +328,6 @@ public class ProgrammingExerciseCreationUpdateService {
             programmingExerciseRepository.addLinksToNewExercise(savedProgrammingExercise.getId(), resolvedLinks);
             createdProgrammingExercise = programmingExerciseRepository.findForCreationByIdElseThrow(savedProgrammingExercise.getId());
         }
-        createdProgrammingExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
-        createdProgrammingExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
 
         // Pre-provision repository-scoped VCS access tokens for all current course staff for the exercise's base repositories. Done asynchronously (after the exercise is saved) so
         // exercise creation does not block on token generation for potentially many staff members; the clone-dialog lazy fallback covers the brief window before the tokens exist.
@@ -335,10 +345,7 @@ public class ProgrammingExerciseCreationUpdateService {
     public ProgrammingExercise setupBuildPlansAndTriggerInitialBuilds(ProgrammingExercise programmingExercise) {
         programmingSubmissionService.createInitialSubmissions(programmingExercise);
         programmingExerciseBuildPlanService.setupBuildPlansForNewExercise(programmingExercise);
-        // The re-fetch does not carry the team assignment and plagiarism detection settings, so the stored ones are put back.
-        var refetched = programmingExerciseRepository.findForCreationByIdElseThrow(programmingExercise.getId());
-        exerciseConfigurationService.carryOver(programmingExercise, refetched);
-        return refetched;
+        return programmingExerciseRepository.findForCreationByIdElseThrow(programmingExercise.getId());
     }
 
     private void validateAiGenerationPreconditions(ProgrammingExercise programmingExercise) {
@@ -401,6 +408,7 @@ public class ProgrammingExerciseCreationUpdateService {
     /**
      * @param updatedProgrammingExercise     the changed programming exercise with its new values
      * @param updatedBuildConfig             the build configuration the update carries, which is stored as a row of its own
+     * @param updatedSettings                the plagiarism detection settings and the channel name the update carries, which are stored outside the exercise; a missing one is kept
      * @param notificationText               optional text about the changes for a notification
      * @param originalProgress               mastery inputs before the update
      * @param originalBuildPlanConfiguration the build plan configuration before the update (for change detection)
@@ -411,7 +419,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @return the updated programming exercise from the database
      */
     public ProgrammingExercise updateProgrammingExercise(ProgrammingExercise updatedProgrammingExercise, ProgrammingExerciseBuildConfig updatedBuildConfig,
-            @Nullable String notificationText, ExerciseProgressSnapshotDTO originalProgress, @Nullable String originalBuildPlanConfiguration,
+            ExerciseSettingsDTO updatedSettings, @Nullable String notificationText, ExerciseProgressSnapshotDTO originalProgress, @Nullable String originalBuildPlanConfiguration,
             @Nullable ZonedDateTime originalReleaseDate, @Nullable ZonedDateTime originalAssessmentDueDate, @Nullable Duration buildAndTestOffset,
             @Nullable String originalProblemStatement) {
         validateProblemStatementLength(updatedProgrammingExercise.getProblemStatement());
@@ -421,7 +429,7 @@ public class ProgrammingExerciseCreationUpdateService {
         prepareAndValidateTimelineForUpdate(updatedProgrammingExercise, updatedBuildConfig, buildAndTestOffset);
         programmingExerciseBuildPlanService.updateBuildPlanForExercise(originalBuildPlanConfiguration, updatedProgrammingExercise, updatedBuildConfig);
 
-        channelService.updateExerciseChannel(updatedProgrammingExercise, updatedProgrammingExercise);
+        channelService.updateExerciseChannel(updatedProgrammingExercise.getId(), updatedSettings.channelName());
 
         String problemStatementWithTestNames = updatedProgrammingExercise.getProblemStatement();
         programmingExerciseTaskService.replaceTestNamesWithIds(updatedProgrammingExercise);
@@ -436,10 +444,10 @@ public class ProgrammingExerciseCreationUpdateService {
 
         // The returned value should use test case names since it gets send back to the client
         savedProgrammingExercise.setProblemStatement(problemStatementWithTestNames);
-        // Team mode and its configuration are fixed at creation, so an update only reports the stored configuration and
-        // adds the default row an incomplete creation left out. The plagiarism detection configuration is stored when the update carried one and read otherwise.
-        teamAssignmentConfigRepository.applyTo(savedProgrammingExercise, null);
-        plagiarismDetectionConfigRepository.applyTo(savedProgrammingExercise, updatedProgrammingExercise.getPlagiarismDetectionConfig());
+        // Team mode and its configuration are fixed at creation, so an update only adds the default row an incomplete creation
+        // left out. The plagiarism detection configuration is stored when the update carried one and kept otherwise.
+        teamAssignmentConfigRepository.ensureExistsFor(savedProgrammingExercise.getId());
+        plagiarismDetectionConfigRepository.applyTo(savedProgrammingExercise.getId(), updatedSettings.plagiarismDetectionConfig());
 
         programmingExerciseTaskService.updateTasksFromProblemStatement(savedProgrammingExercise);
 
@@ -689,10 +697,11 @@ public class ProgrammingExerciseCreationUpdateService {
      * Refuses an update of the exercise that changes the name of its channel to one that the channel does not accept. The update itself refuses it only after it has done other
      * work, so a request that shares the update with other changes asks for this first. Nothing is changed.
      *
-     * @param updatedProgrammingExercise the exercise with the update applied
+     * @param exerciseId  the id of the exercise
+     * @param channelName the name the update requests for the channel, or null to keep the current one
      */
-    public void validateChannelNameOfUpdate(ProgrammingExercise updatedProgrammingExercise) {
-        channelService.validateExerciseChannelUpdate(updatedProgrammingExercise);
+    public void validateChannelNameOfUpdate(long exerciseId, @Nullable String channelName) {
+        channelService.validateExerciseChannelUpdate(exerciseId, channelName);
     }
 
     /**

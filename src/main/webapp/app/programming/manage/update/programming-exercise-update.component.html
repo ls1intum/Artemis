@@ -67,7 +67,8 @@
                 (exerciseChange)="programmingExercise = $event"
             />
             <jhi-programming-exercise-info
-                [(programmingExercise)]="programmingExercise"
+                [programmingExercise]="programmingExercise"
+                (programmingExerciseChange)="onInformationChange($event)"
                 [difficulty]="programmingExercise.difficulty"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
@@ -104,7 +105,7 @@
                 [repositoriesInvalid]="areRepositoriesInvalid()"
                 [buildTimeWindowError]="getBuildTimeWindowError()"
                 [showBuildTimeWindow]="isBuildTimeWindowDisplayed()"
-                [showSandbox]="sandboxCardAvailable()"
+                [showSandbox]="sandboxSummaryAvailable()"
             />
             <jhi-programming-exercise-participation
                 [(programmingExercise)]="programmingExercise"

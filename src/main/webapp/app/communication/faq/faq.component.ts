@@ -253,8 +253,12 @@ export class FaqComponent implements OnInit, OnDestroy {
         this.faqService.update(courseId, UpdateFaqDTO.toUpdateDto(faq)).subscribe({
             next: () => this.alertService.success(successMessageKey, { title: faq.questionTitle }),
             error: (error: HttpErrorResponse) => {
-                this.dialogErrorSource.next(error.message);
                 faq.faqState = previousState;
+                // The state is no signal, so a new array makes the row show it.
+                this.filteredFaqs.update((faqs) => [...faqs]);
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
             },
         });
     }

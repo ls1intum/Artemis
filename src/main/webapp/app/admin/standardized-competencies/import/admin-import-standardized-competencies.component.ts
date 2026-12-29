@@ -5,6 +5,7 @@ import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import {
     KnowledgeAreaDTO,
+    KnowledgeAreaForTree,
     KnowledgeAreaValidators,
     KnowledgeAreasForImportDTO,
     Source,
@@ -204,7 +205,9 @@ export class AdminImportStandardizedCompetenciesComponent {
                 const count = this.countKnowledgeAreasAndCompetencies({ children: parsedData.knowledgeAreas });
                 count.knowledgeAreas -= 1;
                 this.importCount.set(count);
-                this.dataSource.set({ data: parsedData.knowledgeAreas.map((knowledgeArea) => convertToKnowledgeAreaForTree(knowledgeArea)) });
+                const treeData = parsedData.knowledgeAreas.map((knowledgeArea) => convertToKnowledgeAreaForTree(knowledgeArea));
+                this.assignTreeIds(treeData);
+                this.dataSource.set({ data: treeData });
             }
         } catch (e) {
             parsedData = undefined;
@@ -222,6 +225,21 @@ export class AdminImportStandardizedCompetenciesComponent {
                 this.validationErrors.set([]);
             }
         }
+    }
+
+    /**
+     * The tree tells its entries apart by their id, and the entries of a file have none before the import.
+     * The ids are set on the copies for the tree only, so they are not part of the import.
+     */
+    private assignTreeIds(knowledgeAreas: KnowledgeAreaForTree[], nextId = 1): number {
+        for (const knowledgeArea of knowledgeAreas) {
+            knowledgeArea.id = nextId++;
+            for (const competency of knowledgeArea.competencies ?? []) {
+                competency.id = nextId++;
+            }
+            nextId = this.assignTreeIds(knowledgeArea.children ?? [], nextId);
+        }
+        return nextId;
     }
 
     /**

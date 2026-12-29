@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
 import de.tum.cit.aet.artemis.athena.dto.ExerciseBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.SubmissionBaseDTO;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -69,20 +70,22 @@ public class AthenaSubmissionSendingService {
     /**
      * Calls the remote Athena service to submit a job for calculating automatic feedback
      *
-     * @param exercise the exercise the automatic assessments should be calculated for
+     * @param exercise     the exercise the automatic assessments should be calculated for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
      */
-    public void sendSubmissions(Exercise exercise) {
-        sendSubmissions(exercise, 1);
+    public void sendSubmissions(Exercise exercise, CourseAthenaConfigDTO athenaConfig) {
+        sendSubmissions(exercise, athenaConfig, 1);
     }
 
     /**
      * Calls the remote Athena service to submit a job for calculating automatic feedback
      *
-     * @param exercise   the exercise the automatic assessments should be calculated for
-     * @param maxRetries number of retries before the request will be canceled
+     * @param exercise     the exercise the automatic assessments should be calculated for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param maxRetries   number of retries before the request will be canceled
      */
-    public void sendSubmissions(Exercise exercise, int maxRetries) {
-        if (!exercise.areFeedbackSuggestionsEnabled()) {
+    public void sendSubmissions(Exercise exercise, CourseAthenaConfigDTO athenaConfig, int maxRetries) {
+        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
             throw new IllegalArgumentException("The Exercise does not have feedback suggestions enabled.");
         }
 

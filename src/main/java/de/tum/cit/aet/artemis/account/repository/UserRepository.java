@@ -45,9 +45,11 @@ import org.springframework.util.StringUtils;
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
+import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
@@ -362,9 +364,9 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @Query(COURSE_NOTIFICATION_RECIPIENTS + """
                 AND user.id IN :userIds
+                AND (user.id = :postAuthorId OR cp.user.id IS NOT NULL)
             """)
-    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(@Param("conversationId") long conversationId, @Param("courseId") long courseId,
-            @Param("userIds") Set<Long> userIds);
+    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(long conversationId, long courseId, Set<Long> userIds, long postAuthorId);
 
     /**
      * Like {@link #findAllNotificationRecipientsInCourseForConversation} but restricted to course staff
@@ -582,6 +584,18 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     List<User> findAllByCourseIdAndRoleAndRegistrationNumberIn(@Param("courseId") long courseId, @Param("role") CourseRole role,
             @Param("registrationNumbers") Set<String> registrationNumbers);
+
+    @Query("""
+            SELECT u.id, u.firstName, u.lastName, u.login,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT) > 0
+            FROM User u
+                JOIN u.courseRoles r
+            WHERE r.course.id = :courseId
+                AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND u.deleted = FALSE
+            GROUP BY u.id, u.firstName, u.lastName, u.login
+            """)
+    List<LeaderboardStaffDTO> findLeaderboardStaff(long courseId);
 
     /**
      * Fetches all non-deleted users enrolled in a course with any of the given roles.
@@ -1152,10 +1166,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             specification = specification.and(getAllUsersWithoutCourseEnrollment());
         }
 
-        return findAll(specification, sorted).map(user -> {
-            user.setVisibleRegistrationNumber();
-            return new UserDTO(user);
-        });
+        return findAll(specification, sorted).map(UserDTO::ofWithRegistrationNumber);
     }
 
     /**
@@ -1485,32 +1496,15 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     List<CourseRoleCountDTO> countAllRolesByCourseIds(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Counts non-deleted users for all roles of a course and sets the counts on the course object.
+     * Counts the non-deleted users of a course per role, with a single query for all roles.
      *
-     * @param course the course to set user counts for
+     * @param courseId the id of the course
+     * @return the number of users per role, 0 for a role that nobody has
      */
-    default void setUserCountsForCourse(Course course) {
-        setUserCountsForCourses(List.of(course));
-    }
-
-    /**
-     * Counts non-deleted users for all roles of multiple courses and sets the counts on each course object.
-     * Uses a single query for all courses and all roles combined.
-     *
-     * @param courses the courses to set user counts for
-     */
-    default void setUserCountsForCourses(List<Course> courses) {
-        Set<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
-        Map<Long, Map<CourseRole, Long>> countMap = countAllRolesByCourseIds(courseIds).stream()
-                .collect(Collectors.groupingBy(CourseRoleCountDTO::courseId, Collectors.toMap(CourseRoleCountDTO::role, CourseRoleCountDTO::count)));
-
-        for (Course course : courses) {
-            var roleCounts = countMap.getOrDefault(course.getId(), Map.of());
-            course.setNumberOfStudents(roleCounts.getOrDefault(CourseRole.STUDENT, 0L));
-            course.setNumberOfTeachingAssistants(roleCounts.getOrDefault(CourseRole.TEACHING_ASSISTANT, 0L));
-            course.setNumberOfEditors(roleCounts.getOrDefault(CourseRole.EDITOR, 0L));
-            course.setNumberOfInstructors(roleCounts.getOrDefault(CourseRole.INSTRUCTOR, 0L));
-        }
+    default CourseMemberCountsDTO countMembersByCourseId(long courseId) {
+        Map<CourseRole, Long> countByRole = countAllRolesByCourseIds(Set.of(courseId)).stream().collect(Collectors.toMap(CourseRoleCountDTO::role, CourseRoleCountDTO::count));
+        return new CourseMemberCountsDTO(countByRole.getOrDefault(CourseRole.STUDENT, 0L), countByRole.getOrDefault(CourseRole.TEACHING_ASSISTANT, 0L),
+                countByRole.getOrDefault(CourseRole.EDITOR, 0L), countByRole.getOrDefault(CourseRole.INSTRUCTOR, 0L));
     }
 
     @Query(value = """
@@ -1657,7 +1651,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT EXISTS (
                 FROM User user
-                    INNER JOIN Participation participation ON user.login = :login AND participation.id = :participationId
+                    INNER JOIN StudentParticipation participation ON user.login = :login AND participation.id = :participationId
                     LEFT JOIN participation.exercise exercise
                     LEFT JOIN exercise.course course
                     LEFT JOIN exercise.exerciseGroup.exam.course examCourse
@@ -1846,7 +1840,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     }
 
     @Query("""
-            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0
+            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR) > 0
             FROM User u
                 LEFT JOIN UserCourseRole r ON r.user = u AND r.course.id = :courseId
             WHERE u.login = :login

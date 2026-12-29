@@ -6,20 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -214,12 +210,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(statsForDashboardDTO.getNumberOfSubmissions().inTime()).isZero();
         assertThat(statsForDashboardDTO.getTotalNumberOfAssessments()).isZero();
         assertThat(statsForDashboardDTO.getNumberOfAutomaticAssistedAssessments().inTime()).isZero();
-
-        for (Exercise exercise : course.getExercises()) {
-            StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK, StatsForDashboardDTO.class);
-            assertThat(stats.getNumberOfComplaints()).isZero();
-            assertThat(stats.getNumberOfMoreFeedbackRequests()).isZero();
-        }
+        assertThat(statsForDashboardDTO.getNumberOfComplaints()).isZero();
+        assertThat(statsForDashboardDTO.getNumberOfMoreFeedbackRequests()).isZero();
     }
 
     @Test
@@ -328,7 +320,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseServer.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseServer.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     case TextExercise ignored -> assertThat(exerciseServer.exampleSolution()).as("Sample solution was filtered out").isNull();
                     default -> {
@@ -515,13 +506,11 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     /**
      * The exercise-by-id route is reachable with a SCORPIO tool token from a client that cannot be audited in this
-     * tree, and used to hand out the {@code Course} entity. The key set of the nested course therefore has to stay the
-     * key set the entity serialized. It is compared against the entity itself rather than against a hand-written list,
-     * because a list is exactly what silently falls behind when {@code Course} gains a column.
+     * tree, so the nested course keeps every property that is stored with the course. Its settings are stored on their own and are not part of it.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetExerciseCarriesTheCourseKeySetTheEntityUsedToSerialize() throws Exception {
+    void testGetExerciseKeepsEveryPropertyOfTheCourse() throws Exception {
         var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         // Every nullable scalar needs a value: NON_EMPTY hides an unset one on both sides, which would let a dropped
@@ -549,7 +538,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
         Map<String, Object> courseNode = mapOf(getJsonMap("/api/exercise/exercises/" + exercise.getId()), "course");
 
-        assertThat(courseNode.keySet()).containsExactlyInAnyOrderElementsOf(serializedKeysOf(courseRepository.findByIdElseThrow(course.getId())));
+        assertThat(courseNode.keySet()).containsExactlyInAnyOrder("id", "title", "description", "shortName", "startDate", "endDate", "enrollmentStartDate", "enrollmentEndDate",
+                "unenrollmentEndDate", "semester", "testCourse", "language", "defaultProgrammingLanguage", "onlineCourse", "accuracyOfScores", "maxComplaints", "maxTeamComplaints",
+                "maxComplaintTimeDays", "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "complaintsEnabled", "requestMoreFeedbackEnabled",
+                "maxRequestMoreFeedbackTimeDays", "presentationScore", "maxPoints", "timeZone", "color", "courseIcon", "enrollmentEnabled", "enrollmentConfirmationMessage",
+                "unenrollmentEnabled", "onboardingDone", "learningPathsEnabled", "courseArchivePath", "courseInformationSharingConfiguration",
+                "courseInformationSharingMessagingCodeOfConduct");
         assertThat(courseNode.get("description")).isEqualTo("A course description");
         assertThat(courseNode.get("semester")).isEqualTo("WS24/25");
         assertThat(courseNode.get("language")).isEqualTo(Language.ENGLISH.name());
@@ -560,12 +554,11 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     }
 
     /**
-     * The same route hands an exam exercise its {@code ExerciseGroup} with the {@code Exam}. Both key sets are pinned
-     * against the entities for the same reason.
+     * The same route returns an exam exercise with its exercise group and exam, which keep every property for the same reason.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetExamExerciseCarriesTheExamKeySetTheEntityUsedToSerialize() throws Exception {
+    void testGetExamExerciseKeepsEveryPropertyOfTheExam() throws Exception {
         TextExercise exercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Exam exam = exercise.getExerciseGroup().getExam();
         exam.setExamMode(ExamMode.REAL);
@@ -594,7 +587,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
         assertThat(groupNode.keySet()).containsExactlyInAnyOrder("id", "title", "isMandatory", "exam");
         Map<String, Object> examNode = mapOf(groupNode, "exam");
-        assertThat(examNode.keySet()).containsExactlyInAnyOrderElementsOf(serializedKeysOf(examRepository.findByIdElseThrow(exam.getId())));
+        assertThat(examNode.keySet()).containsExactlyInAnyOrder("id", "title", "examMode", "examWithAttendanceCheck", "numberOfCorrectionRoundsInExam", "numberOfExercisesInExam",
+                "visibleDate", "startDate", "endDate", "publishResultsDate", "examStudentReviewStart", "examStudentReviewEnd", "examSummaryPublicationDate",
+                "exampleSolutionPublicationDate", "gracePeriod", "workingTime", "examMaxPoints", "randomizeExerciseOrder", "startText", "endText", "confirmationStartText",
+                "confirmationEndText", "examiner", "moduleNumber", "courseName", "examArchivePath", "course");
         assertThat(examNode.get("examMode")).isEqualTo(ExamMode.REAL.name());
         assertThat(examNode.get("examWithAttendanceCheck")).isEqualTo(true);
         assertThat(examNode.get("numberOfExercisesInExam")).isEqualTo(3);
@@ -604,20 +600,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     }
 
     /**
-     * The same route is the one a SCORPIO client reads a programming exercise through, and it used to hand out the
-     * {@code ProgrammingExercise} entity. The whole document is compared here, values and nesting, against the entity
-     * the route used to serialize: a key-set check alone would pass a wrong title or a wrong nested course value, and
-     * NON_EMPTY would hide a dropped mapping for a field the fixture left unset, so every optional field the route can
-     * carry gets a distinct value first.
-     * <p>
-     * The entity oracle alone is not enough. Expectation and actual both flow through the same query and the same
-     * filter call, so a change to either could move them together and keep the test green. The literal block below is
-     * the guard: it is written out by hand, does not derive from the query, and pins the values the external client
-     * reads.
+     * A SCORPIO client reads a programming exercise through the same route. Every optional field gets a distinct value first, because
+     * {@code NON_EMPTY} would otherwise hide a missing one. The values are written out here, so they do not depend on the query.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testGetProgrammingExerciseCarriesTheProgrammingScalarsTheEntityUsedToSerialize() throws Exception {
+    void testGetProgrammingExerciseKeepsEveryProgrammingProperty() throws Exception {
         Course course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         ProgrammingExercise exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
         exercise.setTitle(TITLE);
@@ -659,20 +647,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         gradingCriterionRepository.saveAll(exerciseUtilService.addGradingInstructionsToExercise(exercise));
 
         Map<String, Object> response = getJsonMap("/api/exercise/exercises/" + exercise.getId() + "/for-staff");
-        // The entity side has to be loaded and filtered exactly as the endpoint did, otherwise a collection the query
-        // never fetched shows up as a difference that says nothing about the migration.
-        Exercise reloaded = exerciseRepository.findByIdWithCategoriesElseThrow(exercise.getId());
-        reloaded.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
-        Map<String, Object> entityJson = objectMapper.convertValue(reloaded, new TypeReference<>() {
-        });
-
-        // The team assignment configuration is not part of the entity's JSON: the exercise carries it in a transient slot that
-        // only an explicit read fills. The response reports it, so it is pinned by hand and left out of the comparison.
-        Map<String, Object> responseWithoutTeamConfig = new LinkedHashMap<>(response);
-        Object teamConfigOnTheWire = responseWithoutTeamConfig.remove("teamAssignmentConfig");
-        assertThat(teamConfigOnTheWire).asInstanceOf(InstanceOfAssertFactories.MAP).containsEntry("minTeamSize", 2).containsEntry("maxTeamSize", 4);
-
-        assertThat(normalized(responseWithoutTeamConfig)).as("Complete response against the entity the route used to serialize").isEqualTo(normalized(entityJson));
+        assertThat(response.keySet()).containsExactlyInAnyOrder("id", "type", "exerciseType", "title", "shortName", "problemStatement", "gradingInstructions", "releaseDate",
+                "startDate", "dueDate", "assessmentDueDate", "exampleSolutionPublicationDate", "maxPoints", "bonusPoints", "assessmentType", "difficulty", "mode", "teamMode",
+                "visibleToStudents", "includedInOverallScore", "allowComplaintsForAutomaticAssessments", "presentationScoreEnabled", "secondCorrectionEnabled", "categories",
+                "teamAssignmentConfig", "course", "gradingCriteria", "allowOnlineEditor", "allowOfflineIde", "allowOnlineIde", "staticCodeAnalysisEnabled",
+                "maxStaticCodeAnalysisPenalty", "showTestNamesToStudents", "buildAndTestStudentSubmissionsAfterDueDate", "releaseTestsWithExampleSolution", "programmingLanguage",
+                "projectType", "packageName", "projectKey", "testRepositoryUri", "testCasesChanged", "defaultTestCaseVisibility");
 
         assertThat(response).as("Values the external client reads, pinned by hand")
                 .containsAllEntriesOf(Map.ofEntries(Map.entry("type", "programming"), Map.entry("exerciseType", "programming"), Map.entry("title", TITLE),
@@ -680,11 +660,11 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                         Map.entry("bonusPoints", 7.0), Map.entry("difficulty", "HARD"), Map.entry("mode", "TEAM"), Map.entry("teamMode", true),
                         Map.entry("visibleToStudents", true), Map.entry("includedInOverallScore", "INCLUDED_COMPLETELY"), Map.entry("assessmentType", "SEMI_AUTOMATIC"),
                         Map.entry("secondCorrectionEnabled", true), Map.entry("presentationScoreEnabled", true), Map.entry("allowComplaintsForAutomaticAssessments", true),
-                        Map.entry("studentAssignedTeamIdComputed", false), Map.entry("gradingInstructionFeedbackUsed", false), Map.entry("testRepositoryUri", TEST_REPOSITORY_URI),
-                        Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"), Map.entry("projectType", "PLAIN_GRADLE"),
-                        Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true), Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true),
-                        Map.entry("staticCodeAnalysisEnabled", true), Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true),
-                        Map.entry("releaseTestsWithExampleSolution", true), Map.entry("testCasesChanged", true)));
+                        Map.entry("testRepositoryUri", TEST_REPOSITORY_URI), Map.entry("defaultTestCaseVisibility", "ALWAYS"), Map.entry("programmingLanguage", "JAVA"),
+                        Map.entry("projectType", "PLAIN_GRADLE"), Map.entry("packageName", "de.tum.cit.ase"), Map.entry("allowOnlineEditor", true),
+                        Map.entry("allowOfflineIde", true), Map.entry("allowOnlineIde", true), Map.entry("staticCodeAnalysisEnabled", true),
+                        Map.entry("maxStaticCodeAnalysisPenalty", 20), Map.entry("showTestNamesToStudents", true), Map.entry("releaseTestsWithExampleSolution", true),
+                        Map.entry("testCasesChanged", true)));
         assertThat(response.get("categories")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactlyInAnyOrder("homework", "bonus");
         assertWireDate(response, "releaseDate", RELEASE_DATE);
         assertWireDate(response, "startDate", START_DATE);
@@ -726,44 +706,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         });
     }
 
-    /**
-     * The keys an entity puts on the wire, read off a detached instance the way the endpoint serialized it: its lazy
-     * collections stay uninitialized and NON_EMPTY drops them, exactly as they were dropped before the migration.
-     *
-     * @param entity the entity to serialize
-     * @return its top-level key set
-     */
-    private Set<String> serializedKeysOf(Object entity) {
-        Map<String, Object> json = objectMapper.convertValue(entity, new TypeReference<>() {
-        });
-        return json.keySet();
-    }
-
-    /**
-     * Canonicalizes a parsed JSON document so two equal documents compare equal: maps become key-sorted, arrays are
-     * sorted by their canonical text because a {@code Set} on either side has no defined order on the wire, and whole
-     * numbers collapse to one type because {@code convertValue} keeps a {@code Long} where parsing the wire yields an
-     * {@code Integer}. Whole and fractional stay distinct, so a {@code 42} that should be {@code 42.0} still fails.
-     *
-     * @param node the parsed node
-     * @return the canonical form of the node
-     */
-    private static Object normalized(Object node) {
-        if (node instanceof Number number) {
-            boolean fractional = number instanceof Float || number instanceof Double || number instanceof BigDecimal;
-            return fractional ? number.doubleValue() : new BigInteger(number.toString());
-        }
-        if (node instanceof Map<?, ?> map) {
-            Map<String, Object> sorted = new TreeMap<>();
-            map.forEach((key, value) -> sorted.put(String.valueOf(key), normalized(value)));
-            return sorted;
-        }
-        if (node instanceof List<?> list) {
-            return list.stream().map(ExerciseIntegrationTest::normalized).sorted(Comparator.comparing(String::valueOf)).toList();
-        }
-        return node;
-    }
-
     private static void assertWireDate(Map<String, Object> response, String key, ZonedDateTime expected) {
         assertThat(response.get(key)).as(key + " is on the wire").isInstanceOf(String.class);
         assertThat(ZonedDateTime.parse((String) response.get(key))).as(key + " on the wire").isEqualTo(expected);
@@ -785,7 +727,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     private void getExamExercise() throws Exception {
         TextExercise textExercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
         request.get("/api/exercise/exercises/" + textExercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -875,7 +817,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     }
                     case QuizExercise ignored -> {
                         assertThat(exerciseWithDetails.duration()).isEqualTo(120);
-                        assertThat(exerciseWithDetails.allowedNumberOfAttempts()).isEqualTo(1);
                         assertThat(participations).as("Number of participations is correct").isEmpty();
                     }
                     case TextExercise ignored -> {
@@ -1031,7 +972,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExerciseDetails_withExamExercise_asStudent() throws Exception {
         Exercise exercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1107,7 +1048,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var course = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text");
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         request.get("/api/exercise/exercises/" + exercise.getId(), HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
     }
 
     @Test
@@ -1137,7 +1078,6 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                     case ProgrammingExercise ignored -> assertThat(exerciseForAssessmentDashboard.projectKey()).as("Project key was set").isNotNull();
                     case QuizExercise ignored -> {
                         assertThat(exerciseForAssessmentDashboard.duration()).as("Duration was set correctly").isEqualTo(120);
-                        assertThat(exerciseForAssessmentDashboard.allowedNumberOfAttempts()).as("Allowed number of attempts was set correctly").isEqualTo(1);
                     }
                     default -> {
                     }
@@ -1251,7 +1191,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         participationUtilService.addResultToSubmission(toRead.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1")).assessedExercise(exercise)
                 .status(TutorParticipationStatus.TRAINED);
-        tutorParticipation.addTrainedExampleSubmissions(toAssess);
+        tutorParticipation.addTrainedExampleParticipation(toAssess);
         tutorParticipationRepo.save(tutorParticipation);
 
         Map<String, Object> json = getJsonMap("/api/exercise/exercises/" + exercise.getId() + "/for-assessment-dashboard");
@@ -1277,8 +1217,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         for (Course course : courses) {
             var tutors = findTutors(course);
             for (Exercise exercise : course.getExercises()) {
+                queryInterceptor.startQueryCount();
                 StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK,
                         StatsForDashboardDTO.class);
+                assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(3);
                 assertThat(stats.getTotalNumberOfAssessments()).as("Number of in-time assessments is correct").isZero();
 
                 assertThat(stats.getTutorLeaderboardEntries()).as("Number of tutor leaderboard entries is correct").hasSameSizeAs(tutors);
@@ -1315,20 +1257,20 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         userUtilService.createAndSaveUser(TEST_PREFIX + "tutor6");
         // Use a course without TEST_PREFIX enrollment so tutor6 is not enrolled (it should be FORBIDDEN)
         var exercise = textExerciseUtilService.addCourseWithOneReleasedTextExercise("Text").getExercises().iterator().next();
-        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, Exercise.class);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.FORBIDDEN, StatsForDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testResetExercise() throws Exception {
         List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, NUMBER_OF_TUTORS);
-        for (Course course : courses) {
-            for (Exercise exercise : course.getExercises()) {
-                request.delete("/api/exercise/exercises/" + exercise.getId() + "/reset", HttpStatus.OK);
-                assertThat(exercise.getStudentParticipations()).as("Student participations have been deleted").isEmpty();
-                assertThat(exercise.getTutorParticipations()).as("Tutor participations have been deleted").isEmpty();
-                assertThat(participationRepository.findWithIndividualDueDateByExerciseId(exercise.getId())).isEmpty();
-            }
+        List<Long> exerciseIds = courses.stream().flatMap(course -> course.getExercises().stream()).map(Exercise::getId).toList();
+        assertThat(exerciseIds).as("At least one exercise has participations before the reset")
+                .anySatisfy(exerciseId -> assertThat(participationRepository.countByExerciseId(exerciseId)).isPositive());
+
+        for (long exerciseId : exerciseIds) {
+            request.delete("/api/exercise/exercises/" + exerciseId + "/reset", HttpStatus.OK);
+            assertThat(participationRepository.countByExerciseId(exerciseId)).as("Student participations have been deleted").isZero();
         }
     }
 

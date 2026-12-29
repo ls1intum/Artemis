@@ -18,7 +18,6 @@ import { QuizStatisticComponent } from 'app/quiz/manage/statistics/quiz-statisti
 import { MockProvider } from 'ng-mocks';
 import { ChangeDetectorRef } from '@angular/core';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
-import { TumAetUiChartTooltipConfig } from '@tumaet/ui-angular/chart';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 const question = { id: 1 };
@@ -331,30 +330,12 @@ describe('QuizStatisticComponent', () => {
         expect(comp.rated).toBe(false);
     });
 
-    it('should format correctly', () => {
+    it('should show the average with its percentage of the participants', () => {
         fixture = TestBed.createComponent(QuizStatisticComponent);
         comp = fixture.componentInstance;
+        comp.data = [10, 20, 15];
         comp.participants = 100;
 
-        // the data label formatter is wired into the chart config
-        const datum = { seriesIndex: 0, index: 0, label: '', value: 30 };
-
-        expect(comp.chartConfig().dataLabels!.formatter(30, datum)).toBe('30 (30%)');
-
-        // without participants the percentage cannot be computed and falls back to 0%
-        comp.participants = 0;
-
-        expect(comp.chartConfig().dataLabels!.formatter(30, datum)).toBe('30 (0%)');
-    });
-
-    it('uses the correct-solutions tooltip for question bars and the average tooltip for the last bar', () => {
-        fixture = TestBed.createComponent(QuizStatisticComponent);
-        comp = fixture.componentInstance;
-        // two question bars plus the trailing average bar
-        comp.data = [10, 20, 15];
-        const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
-
-        expect(tooltip.label!({ seriesIndex: 0, index: 0, label: '', value: 10 })).toContain('tooltip.correctSolutions');
-        expect(tooltip.label!({ seriesIndex: 0, index: 2, label: '', value: 15 })).toContain('tooltip.average');
+        expect(comp.averageShare).toBe('15 (15%)');
     });
 });

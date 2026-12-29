@@ -20,6 +20,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseDescriptionFormComponent } from 'app/atlas/manage/generate-competencies/course-description-form.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -70,6 +71,7 @@ type CompetencyGenerationStatusUpdate = {
 export class GenerateCompetenciesComponent implements OnInit, OnDestroy, ComponentCanDeactivate {
     private courseManagementService = inject(CourseManagementService);
     private courseCompetencyService = inject(CourseCompetencyService);
+    private courseCompetencyApi = inject(CourseCompetencyApi);
     private competencyService = inject(CompetencyService);
     private alertService = inject(AlertService);
     private activatedRoute = inject(ActivatedRoute);
@@ -154,7 +156,7 @@ export class GenerateCompetenciesComponent implements OnInit, OnDestroy, Compone
         // One subscription owns HTTP preparation, generation and streaming; route changes cancel every stage.
         this.generationSubscription = this.getCurrentCompetencies(courseId)
             .pipe(
-                switchMap((currentCompetencies) => this.courseCompetencyService.generateCompetenciesFromCourseDescription(courseId, courseDescription, currentCompetencies)),
+                switchMap((currentCompetencies) => this.courseCompetencyApi.generateCompetenciesFromCourseDescription(courseId, { courseDescription, currentCompetencies })),
                 switchMap(() => this.websocketService.subscribe<CompetencyGenerationStatusUpdate>(`/user/topic/iris/competencies/${courseId}`)),
                 takeWhile((update) => update.runState === IrisRunState.RUNNING, true),
                 finalize(() => {
@@ -197,8 +199,7 @@ export class GenerateCompetenciesComponent implements OnInit, OnDestroy, Compone
         const courseCompetenciesObservable = this.courseCompetencyService.getAllForCourse(courseId);
         if (courseCompetenciesObservable) {
             return courseCompetenciesObservable.pipe(
-                map((competencies) => competencies.body?.map((c) => ({ title: c.title, description: c.description, taxonomy: c.taxonomy }))),
-                map((competencies) => currentCompetencySuggestions.concat(competencies ?? [])),
+                map((competencies) => currentCompetencySuggestions.concat(competencies.map((c) => ({ title: c.title, description: c.description, taxonomy: c.taxonomy })))),
             );
         }
         return new Observable<CompetencyRecommendation[]>((subscriber) => {

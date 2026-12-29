@@ -65,9 +65,8 @@ export const EXAM_DASHBOARD_TIMEOUT = readTimeoutMs('EXAM_DASHBOARD_TIMEOUT_MS',
 /**
  * Timeout for the first assertion after a full `page.reload()`.
  * <p>
- * A reload re-bootstraps the entire client, and Playwright disables the HTTP cache per context, so the bundle and its
- * lazy chunks are re-fetched from scratch. Under parallel CI load that regularly exceeds the default 10s expect
- * timeout, which is what made the post-reload assertions in the channel and exam participation tests flaky.
+ * A reload re-bootstraps the entire client. Under parallel CI load that can exceed the default 10s expect timeout,
+ * which is what made the post-reload assertions in the channel and exam participation tests flaky.
  * <p>
  * Apply it only to the first assertion after the reload: anything rendered in the same pass is already present by then,
  * so later assertions keep the default timeout and the budgets cannot stack into the per-test cap.
@@ -85,6 +84,12 @@ export const RELOAD_RENDER_TIMEOUT = readTimeoutMs('RELOAD_RENDER_TIMEOUT_MS', D
 export const DELETION_COMPLETION_TIMEOUT = readTimeoutMs('DELETION_COMPLETION_TIMEOUT_MS', DEFAULT_DELETION_COMPLETION_TIMEOUT);
 
 /**
- * Interval between polling attempts (shared across all polling operations).
+ * Interval between polling attempts that reload the page.
  */
 export const POLLING_INTERVAL = 2000; // 2 seconds
+
+/**
+ * Interval between polling attempts that only send one API request. Shorter than {@link POLLING_INTERVAL}, because the request is
+ * cheap and a test waits half an interval too long on average.
+ */
+export const API_POLLING_INTERVAL = 1000; // 1 second

@@ -39,10 +39,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -51,7 +49,6 @@ import de.tum.cit.aet.artemis.core.util.RateLimitTestUtil;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
@@ -64,7 +61,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentResultDTO.ProgrammingAssessmentFeedbackDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForAssessmentDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForTutorAssessmentDTO;
 import de.tum.cit.aet.artemis.programming.dto.SelectedBuildRunDTO;
 import de.tum.cit.aet.artemis.programming.dto.SelectedBuildRunStatusDTO;
 import de.tum.cit.aet.artemis.programming.service.SelectedBuildRunStatusService;
@@ -102,8 +101,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, exercise);
         exercise = programmingExerciseRepository.save(exercise);
         exercise = programmingExerciseRepository.findWithEagerStudentParticipationsStudentAndSubmissionsById(exercise.getId()).orElseThrow();
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         participationUtilService.addProgrammingParticipationWithResultForExercise(exercise, TEST_PREFIX + "student1");
 
         Result result = participationUtilService.addProgrammingParticipationWithResultForExercise(exercise, TEST_PREFIX + "student1");
@@ -674,9 +672,10 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         }
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submissions";
-        final var responseSubmissions = request.getList(url, HttpStatus.OK, ProgrammingSubmission.class);
+        final var responseSubmissions = request.getList(url, HttpStatus.OK, ProgrammingSubmissionForAssessmentDTO.class);
 
-        assertThat(responseSubmissions).containsExactly(submissions.toArray(ProgrammingSubmission[]::new));
+        assertThat(responseSubmissions).extracting(ProgrammingSubmissionForAssessmentDTO::id)
+                .containsExactlyElementsOf(submissions.stream().map(ProgrammingSubmission::getId).toList());
     }
 
     /**
@@ -717,10 +716,10 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         paramMap.add("assessedByTutor", "true");
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submissions";
-        final var responseSubmissions = request.getList(url, HttpStatus.OK, ProgrammingSubmission.class, paramMap);
+        final var responseSubmissions = request.getList(url, HttpStatus.OK, ProgrammingSubmissionForAssessmentDTO.class, paramMap);
 
-        assertThat(responseSubmissions).containsExactly(assessedSubmission);
-        assertThat(responseSubmissions.getFirst().getResults()).hasSize(1);
+        assertThat(responseSubmissions).extracting(ProgrammingSubmissionForAssessmentDTO::id).containsExactly(assessedSubmission.getId());
+        assertThat(responseSubmissions.getFirst().results()).hasSize(1);
     }
 
     @Test
@@ -734,9 +733,9 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC, null);
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment";
-        final var responseSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        final var responseSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-        assertThat(responseSubmission).isEqualTo(submission);
+        assertThat(responseSubmission.id()).isEqualTo(submission.getId());
     }
 
     /**
@@ -811,15 +810,15 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         var submissions = submissionRepository.findAll();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure no new submissions are created
         var latestSubmissions = submissionRepository.findAll();
         assertThat(submissions).hasSameSizeAs(latestSubmissions);
 
         // Check that grading instructions are loaded
-        ProgrammingExercise exercise = (ProgrammingExercise) storedSubmission.getParticipation().getExercise();
-        assertThat(exercise.getGradingCriteria().stream().map(GradingCriterion::getStructuredGradingInstructions).map(Set::size)).containsExactlyInAnyOrder(1, 1, 3);
+        assertThat(storedSubmission.participation().exercise().gradingCriteria()).extracting(criterion -> criterion.structuredGradingInstructions().size())
+                .containsExactlyInAnyOrder(1, 1, 3);
     }
 
     @Test
@@ -840,7 +839,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         final var paramMap = new LinkedMultiValueMap<String, String>();
         // the course exercise has one correction round, but the result of the complaint response exists and can be opened
         paramMap.add("correction-round", "1");
-        request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmission.class, paramMap);
+        request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class, paramMap);
 
         assertThat(resultRepository.countBySubmissionId(submission.getId())).as("opening the existing result creates no further result").isEqualTo(numberOfResults);
     }
@@ -862,10 +861,10 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
 
         String url = "/api/programming/programming-submissions/" + outdatedSubmission.getId() + "/lock";
         for (int request = 1; request <= 3; request++) {
-            var response = this.request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+            var response = this.request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-            assertThat(response.getId()).as("the manual result is created on the submission of the latest commit, request %d", request).isEqualTo(latestSubmission.getId());
-            assertThat(response.getLatestResult().getFeedbacks()).extracting(Feedback::getDetailText).contains("latest commit failure");
+            assertThat(response.id()).as("the manual result is created on the submission of the latest commit, request %d", request).isEqualTo(latestSubmission.getId());
+            assertThat(response.results().getFirst().feedbacks()).extracting(ProgrammingAssessmentFeedbackDTO::detailText).contains("latest commit failure");
             assertThat(manualResultsOf(outdatedSubmission)).as("no manual result on the outdated submission, request %d", request).isEmpty();
             assertThat(manualResultsOf(latestSubmission)).as("exactly one manual result after request %d", request).singleElement().satisfies(manualResult -> {
                 assertThat(manualResult.getCorrectionRound()).isZero();
@@ -891,11 +890,13 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         ProgrammingSubmission newerSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/programming-submissions/" + newerSubmission.getId() + "/lock";
-        var response = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        queryInterceptor.startQueryCount();
+        var response = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(" join feedback ")).hasSize(1);
 
-        assertThat(response.getId()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
-        assertThat(response.getLatestResult().getAssessmentNote()).as("the internal note of the draft is returned with the reopened result").isNotNull()
-                .extracting(AssessmentNote::getNote).isEqualTo("note of the draft");
+        assertThat(response.id()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
+        assertThat(response.results().getFirst().assessmentNote()).as("the internal note of the draft is returned with the reopened result").isNotNull()
+                .extracting(AssessmentNoteDTO::note).isEqualTo("note of the draft");
         assertThat(manualResultsOf(assessedSubmission)).hasSize(1);
         assertThat(manualResultsOf(newerSubmission)).as("the correction round is taken, so no second result is created").isEmpty();
     }
@@ -939,15 +940,15 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "lock failure message");
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-        Result draft = storedSubmission.getLatestResult();
-        assertThat(draft).isNotNull();
-        assertThat(draft.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        assertThat(storedSubmission.results()).hasSize(1);
+        var draft = storedSubmission.results().getFirst();
+        assertThat(draft.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
         // the automatic feedback was copied into the draft as typed rows and must be exposed as synthesized views
-        assertThat(draft.getFeedbacks()).anySatisfy(feedback -> {
-            assertThat(feedback.getId()).isNegative();
-            assertThat(feedback.getDetailText()).isEqualTo("lock failure message");
+        assertThat(draft.feedbacks()).anySatisfy(feedback -> {
+            assertThat(feedback.id()).isNegative();
+            assertThat(feedback.detailText()).isEqualTo("lock failure message");
         });
     }
 
@@ -968,12 +969,13 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(submission.getLatestResult()).isNull();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure that the stored submission has a semi-automatic assessment by tutor 1
-        assertThat(storedSubmission.getLatestResult()).isNotNull();
-        assertThat(storedSubmission.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
-        assertThat(storedSubmission.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(storedSubmission.results()).singleElement().satisfies(result -> {
+            assertThat(result.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+            assertThat(result.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
+        });
     }
 
     @Test
@@ -1000,12 +1002,13 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(submission.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock?correction-round=0";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure that the stored submission has a latest manual assessment by tutor 1
-        assertThat(storedSubmission.getLatestResult()).isNotNull();
-        assertThat(storedSubmission.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
-        assertThat(storedSubmission.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(storedSubmission.results()).singleElement().satisfies(manualResult -> {
+            assertThat(manualResult.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+            assertThat(manualResult.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
+        });
     }
 
     @Test
@@ -1017,7 +1020,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         final Result resultBefore = resultRepository.findDistinctBySubmissionId(submission.getId()).orElseThrow();
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=true&correction-round=-1";
-        request.get(url, HttpStatus.BAD_REQUEST, ProgrammingSubmission.class);
+        request.get(url, HttpStatus.BAD_REQUEST, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         assertThat(resultRepository.countBySubmissionId(submission.getId())).as("no result is created for a negative correction round").isOne();
         final Result resultAfter = resultRepository.findDistinctBySubmissionId(submission.getId()).orElseThrow();
@@ -1038,7 +1041,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         var submissions = submissionRepository.findAll();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        request.get(url, HttpStatus.FORBIDDEN, Participation.class);
+        request.get(url, HttpStatus.FORBIDDEN, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure no new submissions are created
         var latestSubmissions = submissionRepository.findAll();
@@ -1054,17 +1057,16 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment";
-        ProgrammingSubmission storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-        // Pin the fields the tutor assessment page reads instead of a recursive comparison against the entity: the
-        // response is a DTO now, so a recursive comparison would only assert which entity fields it happens to omit.
-        assertThat(storedSubmission.getId()).as("submission was found").isEqualTo(submission.getId());
-        assertThat(storedSubmission.isBuildFailed()).isEqualTo(submission.isBuildFailed());
-        assertThat(storedSubmission.getCommitHash()).as("the feedback dialog shows the commit hash").isEqualTo(submission.getCommitHash());
-        assertThat(storedSubmission.getSubmissionDate()).as("the dashboard shows the submission date").isCloseTo(submission.getSubmissionDate(), HalfSecond());
-        assertThat(storedSubmission.getParticipation()).as("participation is set").isNotNull();
-        assertThat(storedSubmission.getParticipation().getId()).isEqualTo(submission.getParticipation().getId());
-        assertThat(storedSubmission.getLatestResult()).as("result is not set").isNull();
+        // Pin the fields the tutor assessment page reads.
+        assertThat(storedSubmission.id()).as("submission was found").isEqualTo(submission.getId());
+        assertThat(storedSubmission.buildFailed()).isEqualTo(submission.isBuildFailed());
+        assertThat(storedSubmission.commitHash()).as("the feedback dialog shows the commit hash").isEqualTo(submission.getCommitHash());
+        assertThat(storedSubmission.submissionDate()).as("the dashboard shows the submission date").isCloseTo(submission.getSubmissionDate(), HalfSecond());
+        assertThat(storedSubmission.participation()).as("participation is set").isNotNull();
+        assertThat(storedSubmission.participation().id()).isEqualTo(submission.getParticipation().getId());
+        assertThat(storedSubmission.results()).as("result is not set").isEmpty();
     }
 
     /**
@@ -1108,7 +1110,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         programmingExerciseUtilService.addProgrammingSubmission(exercise, ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "student2");
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submissions";
-        assertThatDb(() -> request.getList(url, HttpStatus.OK, ProgrammingSubmission.class)).hasBeenCalledAtMostTimes(10);
+        assertThatDb(() -> request.getList(url, HttpStatus.OK, ProgrammingSubmissionForAssessmentDTO.class)).hasBeenCalledAtMostTimes(10);
     }
 
     @Test
@@ -1124,14 +1126,14 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=true";
-        ProgrammingSubmission storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
-        assertThat(storedSubmission.getLatestResult()).as("result is set").isNotNull();
-        assertThat(storedSubmission.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
-        var automaticResults = storedSubmission.getLatestResult().getFeedbacks().stream().filter(feedback -> feedback.getType() == FeedbackType.AUTOMATIC).toList();
-        assertThat(storedSubmission.getLatestResult().getFeedbacks()).hasSameSizeAs(automaticResults);
-        assertThat(storedSubmission.getLatestResult().getAssessor()).as("assessor is tutor1").isEqualTo(user);
-        assertThat(storedSubmission.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(storedSubmission.results()).as("result is set").hasSize(1);
+        var lockedResult = storedSubmission.results().getFirst();
+        assertThat(lockedResult.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        assertThat(lockedResult.feedbacks()).as("the automatic result has no feedback to copy").isNullOrEmpty();
+        assertThat(lockedResult.assessor().id()).as("assessor is tutor1").isEqualTo(user.getId());
+        assertThat(lockedResult.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
         assertThat(submission.getLatestResult()).isNotNull();
 
         // Make sure no new submissions are created
@@ -1140,8 +1142,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(latestSubmissions.getFirst().getId()).isEqualTo(submission.getId());
 
         // Check that grading instructions are loaded
-        ProgrammingExercise exercise = (ProgrammingExercise) storedSubmission.getParticipation().getExercise();
-        assertThat(exercise.getGradingCriteria().stream().map(GradingCriterion::getStructuredGradingInstructions).map(Set::size)).containsExactlyInAnyOrder(1, 1, 3);
+        assertThat(storedSubmission.participation().exercise().gradingCriteria()).extracting(criterion -> criterion.structuredGradingInstructions().size())
+                .containsExactlyInAnyOrder(1, 1, 3);
     }
 
     /**
@@ -1208,7 +1210,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment";
-        request.get(url, HttpStatus.BAD_REQUEST, ProgrammingSubmission.class);
+        request.get(url, HttpStatus.BAD_REQUEST, ProgrammingSubmissionForTutorAssessmentDTO.class);
     }
 
     @Test
@@ -1256,8 +1258,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
             request.get(url, HttpStatus.FORBIDDEN, String.class);
         }
         else {
-            ProgrammingSubmission storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
-            assertThat(storedSubmission.getId()).isEqualTo(submission.getId());
+            var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+            assertThat(storedSubmission.id()).isEqualTo(submission.getId());
         }
     }
 
@@ -1275,7 +1277,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
 
         String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=" + lock;
 
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
         assertThat(storedSubmission).isNull();
         // The dashboard reads "no submission left to assess" from a genuinely empty 200 body, not from an empty object.
         assertThat(request.get(url, HttpStatus.OK, String.class)).isNullOrEmpty();

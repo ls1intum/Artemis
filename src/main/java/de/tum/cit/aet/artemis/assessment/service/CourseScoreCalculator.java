@@ -124,13 +124,18 @@ public final class CourseScoreCalculator {
      * @return the presentation score and the relative and absolute points achieved by the given student
      */
     public static StudentScoresDTO calculateCourseScoreForStudent(CourseScoreContextDTO context, StudentCourseScoreInputDTO studentInput) {
+        return calculateCourseScoreForStudent(context, studentInput, bestRatedScoreByExercise(studentInput.gradeScores()));
+    }
+
+    // The full course table shares the same reduced scores between the overall and per-type calculations.
+    static StudentScoresDTO calculateCourseScoreForStudent(CourseScoreContextDTO context, StudentCourseScoreInputDTO studentInput,
+            Map<Long, CourseGradeScoreDTO> gradeScorePerExercise) {
         Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent = plagiarismCasesForStudent(studentInput);
         if (studentHasVerdict(plagiarismCasesForStudent.values(), PlagiarismVerdict.PLAGIARISM)) {
             return new StudentScoresDTO(0.0, 0.0, 0.0, 0.0, 0);
         }
 
         CourseScoreSettingsDTO settings = context.settings();
-        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = bestRatedScoreByExercise(studentInput.gradeScores());
 
         // Non-variant exercises are summed individually.
         double pointsAchievedByStudentInCourse = context.exercises().stream().filter(exercise -> !isExerciseVariant(exercise))

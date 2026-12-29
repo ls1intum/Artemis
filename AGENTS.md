@@ -5,18 +5,20 @@
 Read the checked-in skill for the task at hand. Installation is optional for reading these files;
 see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native skill discovery.
 
-| Task                                                          | Guidance                                                   |
-| ------------------------------------------------------------- | ---------------------------------------------------------- |
-| Start a change, or decide which review comments to implement  | [scope-control](skills/scope-control/SKILL.md)             |
-| Run, write, or debug Playwright E2E tests                     | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
-| Diagnose failed, stuck, or missing CI checks                  | [ci-triage](skills/ci-triage/SKILL.md)                     |
-| Change server Java or investigate an architecture violation   | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
-| Change a database schema or fix a failing changeset           | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
-| Change Angular application code or its TUM AET UI integration | [client-conventions](skills/client-conventions/SKILL.md)   |
-| Write or debug JUnit or Vitest tests                          | [write-tests](skills/write-tests/SKILL.md)                 |
-| Set up, build, or troubleshoot the local application          | [local-setup](skills/local-setup/SKILL.md)                 |
-| Test a change in a local browser across every affected screen | [browser-qa](skills/browser-qa/SKILL.md)                   |
-| Upgrade Spring or an overridden library version               | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
+| Task                                                           | Guidance                                                   |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+| Start a change, or decide which review comments to implement   | [scope-control](skills/scope-control/SKILL.md)             |
+| Run, write, or debug Playwright E2E tests                      | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
+| Diagnose failed, stuck, or missing CI checks                   | [ci-triage](skills/ci-triage/SKILL.md)                     |
+| Change server Java or investigate an architecture violation    | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
+| Change a database schema or fix a failing changeset            | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
+| Change Angular application code or its TUM AET UI integration  | [client-conventions](skills/client-conventions/SKILL.md)   |
+| Write or debug JUnit or Vitest tests                           | [write-tests](skills/write-tests/SKILL.md)                 |
+| Set up, build, or troubleshoot the local application           | [local-setup](skills/local-setup/SKILL.md)                 |
+| Test a change in a local browser across every affected screen  | [browser-qa](skills/browser-qa/SKILL.md)                   |
+| Render, update or add documentation trailers                   | [trailers](skills/trailers/SKILL.md)                       |
+| Upgrade Spring or an overridden library version                | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
+| Verify a change against the user documentation of its features | [verify-artemis](skills/verify-artemis/SKILL.md)           |
 
 Read the relevant guideline for a rule-governed change. Keep procedures in the matching skill.
 When changing a convention, update its skill and supporting documentation in the same change.
@@ -66,6 +68,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 - Read and write JSON through records, never through the Jackson tree model (`JsonNode`, `ObjectNode`,
   `ArrayNode`, `readTree`, `valueToTree`, `createObjectNode`) in production code, without exceptions.
   [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#use-records-not-the-tree-model)
+- Never put an entity into a websocket message or into JSON, and never read JSON into one. Use a DTO.
+  An entity has no Jackson annotations.
+  [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#data-transfer-objects-dtos)
 - Every websocket destination is a declared topic: a `WebsocketTopic` with its `WebsocketTopicAccess`
   rule, or a `WebsocketUserTopic`, as a constant of the module's `web/<Module>WebsocketTopics` class.
   Send only through `WebsocketMessagingService` with `TOPIC.at(...)`. Clients send only to `/app/...`

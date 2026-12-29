@@ -19,8 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIf;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,14 +55,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
 @EnabledIf("isDockerAvailable")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 @Isolated
 class LocalCIDockerImageIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
@@ -311,7 +308,6 @@ class LocalCIDockerImageIntegrationTest extends AbstractProgrammingIntegrationLo
         programmingExercise.setProjectType(projectType);
         programmingExercise.setStaticCodeAnalysisEnabled(false);
         var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setBuildScript(null);
         var phases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(programmingExercise, buildConfig);
         var dockerImage = buildPhasesTemplateService.getDefaultDockerImageFor(programmingExercise);
         var buildPlanPhasesDTO = new BuildPlanPhasesDTO(phases, dockerImage);
@@ -556,8 +552,8 @@ class LocalCIDockerImageIntegrationTest extends AbstractProgrammingIntegrationLo
         }
 
         StringBuilder persistedLogs = new StringBuilder();
-        for (BuildLogEntry buildLog : buildLogs) {
-            persistedLogs.append(buildLog.getLog());
+        for (BuildLogLine buildLog : buildLogs) {
+            persistedLogs.append(buildLog.log());
         }
 
         diagnostics.append(System.lineSeparator()).append("Persisted build log excerpt:").append(System.lineSeparator())

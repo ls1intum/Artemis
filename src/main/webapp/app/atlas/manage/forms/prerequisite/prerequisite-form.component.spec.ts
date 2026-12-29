@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import type { Mocked } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { CompetencyTaxonomy } from 'app/atlas/shared/entities/competency.model';
@@ -20,7 +20,7 @@ import { PrerequisiteFormComponent } from 'app/atlas/manage/forms/prerequisite/p
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
-import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { MockThemeService } from 'test/helpers/mocks/service/mock-theme.service';
@@ -31,21 +31,21 @@ describe('PrerequisiteFormComponent', () => {
 
     let translateService: TranslateService;
     const prerequisiteServiceMock = { getAllForCourse: vi.fn() } as unknown as PrerequisiteService;
-    const courseCompetencyServiceMock: Mocked<Pick<CourseCompetencyService, 'getCourseCompetencyTitles'>> = {
+    const courseCompetencyApiMock: Mocked<Pick<CourseCompetencyApi, 'getCourseCompetencyTitles'>> = {
         getCourseCompetencyTitles: vi.fn(),
     };
     let originalResizeObserver: typeof ResizeObserver | undefined;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         originalResizeObserver = globalThis.ResizeObserver;
-        courseCompetencyServiceMock.getCourseCompetencyTitles.mockReturnValue(of(new HttpResponse({ body: [] })));
+        courseCompetencyApiMock.getCourseCompetencyTitles.mockReturnValue(of([]));
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [CompetencyFormComponent, ReactiveFormsModule],
             providers: [
                 { provide: PrerequisiteService, useValue: prerequisiteServiceMock },
                 { provide: TranslateService, useClass: MockTranslateService },
-                { provide: CourseCompetencyService, useValue: courseCompetencyServiceMock },
+                { provide: CourseCompetencyApi, useValue: courseCompetencyApiMock },
                 MockProvider(LectureUnitService),
                 { provide: ThemeService, useClass: MockThemeService },
                 provideHttpClient(),
@@ -74,18 +74,9 @@ describe('PrerequisiteFormComponent', () => {
         vi.useFakeTimers();
         try {
             // stubbing prerequisite service for asynchronous validator
-            const getCourseCompetencyTitlesSpy = vi
-                .spyOn(courseCompetencyServiceMock, 'getCourseCompetencyTitles')
-                .mockReturnValue(of(new HttpResponse({ body: ['test'], status: 200 })));
+            const getCourseCompetencyTitlesSpy = vi.spyOn(courseCompetencyApiMock, 'getCourseCompetencyTitles').mockReturnValue(of(['test']));
 
-            const competencyOfResponse: Prerequisite = { id: 1, title: 'test' };
-
-            const response: HttpResponse<Prerequisite[]> = new HttpResponse({
-                body: [competencyOfResponse],
-                status: 200,
-            });
-
-            vi.spyOn(prerequisiteServiceMock, 'getAllForCourse').mockReturnValue(of(response));
+            vi.spyOn(prerequisiteServiceMock, 'getAllForCourse').mockReturnValue(of([{ id: 1, title: 'test', masteryThreshold: 100 }]));
 
             prerequisiteFormComponentFixture.detectChanges();
 
@@ -130,6 +121,7 @@ describe('PrerequisiteFormComponent', () => {
             description: 'lorem ipsum',
             softDueDate: dayjs(),
             taxonomy: CompetencyTaxonomy.ANALYZE,
+            masteryThreshold: 100,
             optional: true,
         };
         prerequisiteFormComponentFixture.componentRef.setInput('formData', formData);
@@ -153,7 +145,7 @@ describe('PrerequisiteFormComponent', () => {
         beforeEach(() => {
             vi.useFakeTimers();
             submitted.mockClear();
-            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['used'], status: 200 })));
+            vi.spyOn(TestBed.inject(CourseCompetencyApi), 'getCourseCompetencyTitles').mockReturnValue(of(['used']));
             prerequisiteFormComponent.formSubmitted.subscribe(submitted);
             prerequisiteFormComponentFixture.detectChanges();
         });
@@ -286,14 +278,7 @@ describe('PrerequisiteFormComponent', () => {
         vi.useFakeTimers();
         try {
             const existingTitles = ['nameExisting'];
-            vi.spyOn(courseCompetencyServiceMock, 'getCourseCompetencyTitles').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: existingTitles,
-                        status: 200,
-                    }),
-                ),
-            );
+            vi.spyOn(courseCompetencyApiMock, 'getCourseCompetencyTitles').mockReturnValue(of(existingTitles));
             prerequisiteFormComponentFixture.componentRef.setInput('isEditMode', true);
             prerequisiteFormComponentFixture.componentRef.setInput('formData', { id: 7, title: 'initialName' } as CourseCompetencyFormData);
             prerequisiteFormComponentFixture.detectChanges();
@@ -321,14 +306,7 @@ describe('PrerequisiteFormComponent', () => {
     it('validator should exclude the edited prerequisite id when checking titles', () => {
         vi.useFakeTimers();
         try {
-            const getTitlesSpy = vi.spyOn(courseCompetencyServiceMock, 'getCourseCompetencyTitles').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: [],
-                        status: 200,
-                    }),
-                ),
-            );
+            const getTitlesSpy = vi.spyOn(courseCompetencyApiMock, 'getCourseCompetencyTitles').mockReturnValue(of([]));
             prerequisiteFormComponentFixture.componentRef.setInput('isEditMode', true);
             prerequisiteFormComponentFixture.componentRef.setInput('courseId', 42);
             prerequisiteFormComponentFixture.componentRef.setInput('formData', { id: 7, title: 'initialName' } as CourseCompetencyFormData);

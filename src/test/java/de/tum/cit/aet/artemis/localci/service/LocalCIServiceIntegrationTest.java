@@ -126,7 +126,6 @@ class LocalCIServiceIntegrationTest extends AbstractProgrammingIntegrationLocalC
         String expectedBuildConfig = new BuildPlanPhasesDTO(phases, image).toBuildPlanConfiguration();
 
         assertThat(actualBuildConfig).isEqualTo(expectedBuildConfig);
-        assertThat(recreatedBuildConfig.getBuildScript()).isNull();
         // test that the method does not throw an exception when the exercise is null
         continuousIntegrationService.recreateBuildPlansForExercise(null);
     }

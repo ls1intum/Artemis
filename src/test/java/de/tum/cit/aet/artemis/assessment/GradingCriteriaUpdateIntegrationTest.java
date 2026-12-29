@@ -37,13 +37,13 @@ import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCBatchTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /** Updating the grading criteria of an exercise must not reach the criteria, instructions and feedback of another exercise. */
-class GradingCriteriaUpdateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCBatchTest {
+class GradingCriteriaUpdateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "gradingcriteriaupdate";
 
@@ -125,8 +125,7 @@ class GradingCriteriaUpdateIntegrationTest extends AbstractSpringIntegrationLoca
         Exercise exercise = type == ExerciseType.FILE_UPLOAD ? ExerciseUtilService.findFileUploadExerciseWithTitle(course.getExercises(), "released")
                 : course.getExercises().iterator().next();
         gradingCriterionRepository.saveAll(exerciseUtilService.addGradingInstructionsToExercise(exercise));
-        return exercise instanceof ProgrammingExercise ? programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(exercise.getId()).orElseThrow()
-                : exercise;
+        return exercise instanceof ProgrammingExercise ? programmingExerciseUtilService.findWithGradingCriteriaById(exercise.getId()).orElseThrow() : exercise;
     }
 
     private static GradingCriterion criterion(Long criterionId, Long instructionId) {

@@ -22,9 +22,9 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTargetDTO;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
 @Service
 @Lazy
@@ -39,13 +39,10 @@ public class CourseHomeCommunicationService {
 
     private final CourseHomeCommunicationRepository repository;
 
-    private final CourseRepository courses;
-
     private final AuthorizationCheckService authorization;
 
-    public CourseHomeCommunicationService(CourseHomeCommunicationRepository repository, CourseRepository courses, AuthorizationCheckService authorization) {
+    public CourseHomeCommunicationService(CourseHomeCommunicationRepository repository, AuthorizationCheckService authorization) {
         this.repository = repository;
-        this.courses = courses;
         this.authorization = authorization;
     }
 
@@ -56,14 +53,15 @@ public class CourseHomeCommunicationService {
      * @param user     the authenticated user
      * @param asOf     the single server timestamp for this snapshot
      * @param since    the preserved new-content baseline
+     * @param sharing  course communication configuration from the header
      * @return bounded own questions, announcements and accepted FAQs
      */
-    public CourseHomeCommunicationDTO load(long courseId, User user, Instant asOf, Instant since) {
+    public CourseHomeCommunicationDTO load(long courseId, User user, Instant asOf, Instant since, CourseInformationSharingConfiguration sharing) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
-        boolean enabled = courses.isCommunicationEnabled(courseId);
+        boolean enabled = sharing != null && sharing.isAnyCommunicationEnabled();
         var questions = enabled ? repository.findQuestions(courseId, user.getId(), now, PageRequest.of(0, 3)).stream()
                 .map(row -> new CourseHomeQuestionsDTO.ItemDTO(row.getId(), row.getConversationId(), plainTitle(row.getTitle(), row.getExcerpt()), row.getReplies(),
                         row.getResolved() ? CourseHomeQuestionState.RESOLVED

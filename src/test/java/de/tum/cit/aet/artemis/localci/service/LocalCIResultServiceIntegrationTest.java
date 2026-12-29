@@ -65,7 +65,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
@@ -110,9 +110,6 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
 
     @Autowired
     private FailedBuildLogService failedBuildLogService;
-
-    @Autowired
-    private LocalCIResultProcessingService localCIResultProcessingService;
 
     @Autowired
     private ResultService resultService;
@@ -406,10 +403,10 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
                 .as("the instructor feedback is not lost when a sibling container crashes").isNotEmpty();
 
         ProgrammingSubmission reloadedSubmission = programmingSubmissionRepository.findById(submission.getId()).orElseThrow();
-        List<BuildLogEntry> buildLogs = buildLogEntryService.getLatestBuildLogs(reloadedSubmission);
+        List<BuildLogLine> buildLogs = buildLogEntryService.getLatestBuildLogs(reloadedSubmission);
         assertThat(buildLogs).anySatisfy(logEntry -> {
-            assertThat(logEntry.getContainerName()).isEqualTo("student_tests");
-            assertThat(logEntry.getLog()).contains("out of memory");
+            assertThat(logEntry.containerName()).isEqualTo("student_tests");
+            assertThat(logEntry.log()).contains("out of memory");
         });
 
         List<BuildJob> crashJobs = buildJobRepository.findAllByBuildGroupId("crash");
@@ -895,7 +892,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         programmingExerciseGradingService.finalizeContainerResult(appended.result().getId(), participation, true, true, ZonedDateTime.now(), null);
 
         ProgrammingSubmission reloaded = programmingSubmissionRepository.findById(submission.getId()).orElseThrow();
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, assessment.getId())).extracting(BuildLogEntry::getLog, BuildLogEntry::getContainerName)
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, assessment.getId())).extracting(BuildLogLine::log, BuildLogLine::containerName)
                 .containsExactly(tuple("container_a failed", "container_a"));
         assertThat(buildLogEntryService.getBuildLogs(reloaded, appended.result().getId())).isEmpty();
 
@@ -1483,10 +1480,10 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
                 null, null);
 
         assertThat(failedBuildLogService.getBuildLogs(programmingExercise.getId(), submission.getId(), appended.result().getId())).as("filed under the exercise")
-                .hasValueSatisfying(buildLogs -> assertThat(buildLogs).extracting(BuildLogEntry::getLog, BuildLogEntry::getContainerName)
+                .hasValueSatisfying(buildLogs -> assertThat(buildLogs).extracting(BuildLogLine::log, BuildLogLine::containerName)
                         .containsExactly(tuple("solution container failed", "container_a")));
         ProgrammingSubmission reloaded = programmingSubmissionRepository.findProgrammingSubmissionWithResultsById(submission.getId()).orElseThrow();
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, appended.result().getId())).as("found where the feedback dialog reads them").extracting(BuildLogEntry::getLog)
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, appended.result().getId())).as("found where the feedback dialog reads them").extracting(BuildLogLine::log)
                 .containsExactly("solution container failed");
 
         programmingExerciseGradingService.discardContainerResult(appended.result().getId());
@@ -1555,9 +1552,9 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         programmingExerciseGradingService.appendContainerResult(participation, failedResult(commitHash, "container_b failed now"), false, "container_b", appendedA.result().getId(),
                 null);
 
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, appendedA.result().getId())).extracting(BuildLogEntry::getLog).containsExactly("container_b failed now");
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, appendedA.result().getId())).extracting(BuildLogEntry::getContainerName).containsExactly("container_b");
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, earlier.result().getId())).extracting(BuildLogEntry::getLog).containsExactly("container_a failed earlier");
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, appendedA.result().getId())).extracting(BuildLogLine::log).containsExactly("container_b failed now");
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, appendedA.result().getId())).extracting(BuildLogLine::containerName).containsExactly("container_b");
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, earlier.result().getId())).extracting(BuildLogLine::log).containsExactly("container_a failed earlier");
     }
 
     @Test
@@ -1572,13 +1569,13 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         // the first build: container_a fails and the build is still merging when the second build starts
         var first = programmingExerciseGradingService.appendContainerResult(participation, failedResult(commitHash, "first build failed"), false, "container_a", null, null);
         var second = programmingExerciseGradingService.appendContainerResult(participation, okResult(commitHash), false, "container_a", null, null);
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, first.result().getId())).as("a build in progress keeps its logs").extracting(BuildLogEntry::getLog)
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, first.result().getId())).as("a build in progress keeps its logs").extracting(BuildLogLine::log)
                 .containsExactly("first build failed");
         programmingExerciseGradingService.appendContainerResult(participation, failedResult(commitHash, "second build failed"), false, "container_b", second.result().getId(),
                 null);
 
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, first.result().getId())).extracting(BuildLogEntry::getLog).containsExactly("first build failed");
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, second.result().getId())).extracting(BuildLogEntry::getLog).containsExactly("second build failed");
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, first.result().getId())).extracting(BuildLogLine::log).containsExactly("first build failed");
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, second.result().getId())).extracting(BuildLogLine::log).containsExactly("second build failed");
     }
 
     /** A compile-only container that timed out has no exit code, so it counts as failed to build and keeps its logs. */
@@ -1611,7 +1608,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(reloaded.isBuildFailed()).isTrue();
         assertThat(finalizedResult.isSuccessful()).isFalse();
         assertThat(finalizedResult.getPassedTestCaseCount()).as("the sibling's feedback is kept").isEqualTo(1);
-        assertThat(buildLogEntryService.getBuildLogs(reloaded, tests.result().getId())).extracting(BuildLogEntry::getLog, BuildLogEntry::getContainerName)
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, tests.result().getId())).extracting(BuildLogLine::log, BuildLogLine::containerName)
                 .containsExactly(tuple("compiling ...", "compile"));
     }
 

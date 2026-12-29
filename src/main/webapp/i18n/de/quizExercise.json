@@ -148,7 +148,6 @@
             "options": "Optionen",
             "explanation": "Erklärung",
             "randomizeQuestionOrder": "Fragen in zufälliger Reihenfolge anzeigen",
-            "allowedNumberOfAttempts": "Erlaubte Anzahl an Versuchen",
             "isVisibleBeforeStart": "Vor dem Start sichtbar",
             "isOpenForPractice": "Zum Üben freigegeben",
             "isPlannedToStart": "Geplante Startzeit",
@@ -213,9 +212,7 @@
                 "waitForStart": "Bitte warte.<br><br>Diese Seite lädt automatisch neu, sobald das Quiz beginnt.",
                 "timeUntilPlannedStart": "Zeit bis zum geplanten Start:",
                 "enterPassword": "Passwort eingeben um das Quiz zu bearbeiten.",
-                "startNow": "Quiz jetzt bearbeiten",
-                "noMoreAttempts": "Du hast bereits alle deine Versuche für dieses Quiz verwendet.",
-                "alreadyAttempted": "Du hast bereits an diesem Quiz teilgenommen."
+                "startNow": "Quiz jetzt bearbeiten"
             },
             "isSaving": "Wird gespeichert...",
             "lastSaved": "Gespeichert",

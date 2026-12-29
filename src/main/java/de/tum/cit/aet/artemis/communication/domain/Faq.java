@@ -20,9 +20,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -32,8 +29,10 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "faq")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Faq extends AbstractAuditingEntity {
+
+    /** The length of the columns question_title and question_answer. Keep in sync with FAQ_TEXT_MAX_LENGTH in input.constants.ts. */
+    public static final int MAX_TEXT_LENGTH = 2000;
 
     @Column(name = "question_title")
     private String questionTitle;
@@ -51,7 +50,6 @@ public class Faq extends AbstractAuditingEntity {
     private FaqState faqState;
 
     @ManyToOne
-    @JsonIgnoreProperties(value = { "faqs" }, allowSetters = true)
     @JoinColumn(nullable = false)
     @Parent
     private Course course;

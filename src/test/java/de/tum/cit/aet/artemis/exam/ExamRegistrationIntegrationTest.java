@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionsAnalysisOptions;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -316,12 +317,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
         assertThat(linked).hasSize(1).doesNotContainAnyElementsOf(closed.getStudentParticipations());
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isTrue();
-        assertThat(studentExamRepository.findAttemptIdsForLatestParticipation(student1.getId(), exam.getId(), exercise.getId())).containsExactly(open.getId());
+        assertThat(studentExamRepository.findAttemptIdForLatestParticipation(student1.getId(), exam.getId(), exercise.getId())).contains(open.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void supervisedAutosaveRejectsAmbiguousWorkSharedWithAClosedAttempt() {
+    void supervisedAutosaveRejectsWorkOfAClosedAttemptThatNoOtherAttemptCanTakeOver() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession1, false, false);
         var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
         var closed = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
@@ -335,9 +336,10 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         studentExamRepository.saveAll(List.of(closed, active));
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isFalse();
 
-        closed.setStudentParticipations(List.of(participation));
-        active.setStudentParticipations(List.of(participation));
-        studentExamRepository.saveAll(List.of(closed, active));
+        closed.setStudentParticipations(Set.of(participation));
+        studentExamRepository.save(closed);
+        active.setStudentParticipations(Set.of(participation));
+        assertThatThrownBy(() -> studentExamRepository.saveAndFlush(active)).as("a participation belongs to one attempt").isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> examSubmissionService.checkSubmissionAllowanceElseThrow(exercise, student1)).isInstanceOf(AccessForbiddenException.class);
     }
 
@@ -440,7 +442,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         textSubmissionRepository.save(answer);
         attempt.setSubmitted(submitted);
         attempt.setExercises(List.of(exercise));
-        attempt.setStudentParticipations(List.of(participation));
+        attempt.setStudentParticipations(Set.of(participation));
         studentExamRepository.save(attempt);
     }
 
@@ -590,7 +592,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         String url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + legacy.getId();
         userUtilService.changeUser(student1.getLogin());
-        request.get(url + "/summary", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get(url + "/summary", HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
         request.put(url + "/toggle-to-submitted", null, HttpStatus.FORBIDDEN);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         request.put(url + "/toggle-to-unsubmitted", null, HttpStatus.BAD_REQUEST);

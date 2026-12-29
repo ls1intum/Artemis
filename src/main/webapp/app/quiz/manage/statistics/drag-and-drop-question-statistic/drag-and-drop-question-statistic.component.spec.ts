@@ -18,6 +18,8 @@ import { DragAndDropQuestionStatisticComponent } from 'app/quiz/manage/statistic
 import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { DragAndDropQuestionStatistic } from 'app/quiz/shared/entities/drag-and-drop-question-statistic.model';
 import { DropLocationCounter } from 'app/quiz/shared/entities/drop-location-counter.model';
+import { DragItem } from 'app/quiz/shared/entities/drag-item.model';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { MockProvider } from 'ng-mocks';
 import { ChangeDetectorRef } from '@angular/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -40,8 +42,8 @@ describe('QuizExercise Drag And Drop Question Statistic Component', () => {
     let accountService: MockAccountService;
     let quizServiceFindSpy: any;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 LocalStorageService,
@@ -55,14 +57,13 @@ describe('QuizExercise Drag And Drop Question Statistic Component', () => {
             ],
         })
             .overrideTemplate(DragAndDropQuestionStatisticComponent, '')
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(DragAndDropQuestionStatisticComponent);
-                comp = fixture.componentInstance;
-                quizService = TestBed.inject(QuizExerciseService);
-                accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
-                quizServiceFindSpy = vi.spyOn(quizService, 'findQuestionStatistic').mockReturnValue(of(quizExercise));
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(DragAndDropQuestionStatisticComponent);
+        comp = fixture.componentInstance;
+        quizService = TestBed.inject(QuizExerciseService);
+        accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
+        quizServiceFindSpy = vi.spyOn(quizService, 'findQuestionStatistic').mockReturnValue(of(quizExercise));
     });
 
     afterEach(() => {
@@ -94,20 +95,42 @@ describe('QuizExercise Drag And Drop Question Statistic Component', () => {
     });
 
     describe('loadLayout', () => {
-        it('should call functions from loadLayout', () => {
-            accountService.isAtLeastTutor.set(true);
-            const orderDropLocationSpy = vi.spyOn(comp, 'orderDropLocationByPos');
-            const resetLabelsSpy = vi.spyOn(comp, 'resetLabelsColors');
-            const addLastBarSpy = vi.spyOn(comp, 'addLastBarLayout');
-            const loadInvalidLayoutSpy = vi.spyOn(comp, 'loadInvalidLayout');
+        it('should order the rows by position and name the correct drag item', () => {
+            const client = { id: 1, text: 'Client' } as DragItem;
+            comp.question = {
+                id: 1,
+                dropLocations: [
+                    { id: 1, posX: 50, invalid: false },
+                    { id: 2, posX: 10, invalid: false },
+                    { id: 3, posX: 90, invalid: true },
+                ],
+                dragItems: [client],
+                correctMappings: [{ dragItem: client, dropLocation: { id: 2 } }],
+            } as DragAndDropQuestion;
 
-            comp.ngOnInit();
             comp.loadLayout();
 
-            expect(orderDropLocationSpy).toHaveBeenCalledTimes(2);
-            expect(resetLabelsSpy).toHaveBeenCalledTimes(2);
-            expect(addLastBarSpy).toHaveBeenCalledTimes(2);
-            expect(loadInvalidLayoutSpy).toHaveBeenCalledTimes(2);
+            // drop locations without a correct drag item have no solution to show
+            expect(comp.rows()).toEqual([
+                { letter: 'A', solution: 'Client', invalid: false },
+                { letter: 'B', solution: undefined, invalid: false },
+                { letter: 'C', solution: undefined, invalid: true },
+            ]);
+        });
+
+        it('should keep the rows in line with the data after a live update', () => {
+            accountService.isAtLeastTutor.set(true);
+            comp.ngOnInit();
+            const refreshedQuestion = { id: 1, dropLocations: [dropLocation1, dropLocation2] } as DragAndDropQuestion;
+            const counters = [cloneWith(dropLocationCounter1, { ratedCounter: 7 }), cloneWith(dropLocationCounter2, { ratedCounter: 3 })];
+
+            comp.loadQuiz(
+                cloneWith(quizExercise, { quizQuestion: refreshedQuestion, quizQuestionStatistic: { dropLocationCounters: counters } as DragAndDropQuestionStatistic }),
+                true,
+            );
+
+            // the second drop location is further left, so it comes first
+            expect(comp.data).toEqual([3, 7]);
         });
     });
 
@@ -115,13 +138,13 @@ describe('QuizExercise Drag And Drop Question Statistic Component', () => {
         it('should call functions from loadData', () => {
             accountService.isAtLeastTutor.set(true);
             const resetDataSpy = vi.spyOn(comp, 'resetData');
-            const updateDataSpy = vi.spyOn(comp, 'updateData');
+            const loadDataInDiagramSpy = vi.spyOn(comp, 'loadDataInDiagram');
 
             comp.ngOnInit();
             comp.loadData();
 
             expect(resetDataSpy).toHaveBeenCalledTimes(2);
-            expect(updateDataSpy).toHaveBeenCalledTimes(2);
+            expect(loadDataInDiagramSpy).toHaveBeenCalledTimes(2);
         });
     });
 });

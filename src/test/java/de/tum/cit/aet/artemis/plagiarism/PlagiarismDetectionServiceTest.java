@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.plagiarism;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -18,12 +19,15 @@ import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
@@ -60,6 +64,8 @@ class PlagiarismDetectionServiceTest {
             programmingPlagiarismDetectionService, plagiarismResultRepository, plagiarismService);
 
     // Constants for test content
+    private List<Double> savedSimilarities;
+
     private static final String SIMPLE_JAVA_CONTENT = "public class Test { public static void main(String[] args) { System.out.println(\"Hello World\"); } }";
 
     private static final String MINIMAL_JAVA_CONTENT = "class Test { }";
@@ -76,13 +82,47 @@ class PlagiarismDetectionServiceTest {
         tempFileUtilService = new TempFileUtilService(tempPath);
     }
 
+    @BeforeEach
+    void limitTheStoredComparisons() {
+        ReflectionTestUtils.setField(service, "plagiarismResultsLimit", 2);
+        // the result is a mutable entity, so its comparisons have to be recorded at the moment they are saved
+        lenient().when(plagiarismResultRepository.save(any(PlagiarismResult.class))).thenAnswer(invocation -> {
+            PlagiarismResult savedResult = invocation.getArgument(0);
+            savedSimilarities = savedResult.getComparisons().stream().map(PlagiarismComparison::getSimilarity).toList();
+            return savedResult;
+        });
+    }
+
+    /**
+     * A result with one comparison per given similarity.
+     */
+    private static PlagiarismResult resultWithComparisonsOfSimilarity(double... similarities) {
+        var result = new PlagiarismResult();
+        for (double similarity : similarities) {
+            var comparison = new PlagiarismComparison();
+            comparison.setSimilarity(similarity);
+            result.getComparisons().add(comparison);
+        }
+        return result;
+    }
+
+    /**
+     * Only the most similar comparisons are stored, and the result is prepared for the client after it was stored.
+     */
+    private void assertTrimmedSavedAndPrepared(PlagiarismResult result) {
+        assertThat(savedSimilarities).as("trimmed before it is saved").containsExactlyInAnyOrder(90.0, 50.0);
+        assertThat(result.getComparisons()).extracting(PlagiarismComparison::getSimilarity).containsExactlyInAnyOrder(90.0, 50.0);
+        var order = inOrder(plagiarismResultRepository);
+        order.verify(plagiarismResultRepository).save(result);
+        order.verify(plagiarismResultRepository).prepareResultForClient(result);
+    }
+
     @Test
     void shouldExecuteChecksForTextExercise() {
         // given
         var textExercise = new TextExercise();
         textExercise.setId(1L);
-        textExercise.setPlagiarismDetectionConfig(config);
-        var textPlagiarismResult = new PlagiarismResult();
+        var textPlagiarismResult = resultWithComparisonsOfSimilarity(10.0, 90.0, 50.0);
         when(textPlagiarismDetectionService.checkPlagiarism(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(textPlagiarismResult);
         var previousResult = new PlagiarismResult();
@@ -90,11 +130,11 @@ class PlagiarismDetectionServiceTest {
         when(plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(1L)).thenReturn(Optional.of(previousResult));
 
         // when
-        var result = service.checkTextExercise(textExercise);
+        var result = service.checkTextExercise(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(textPlagiarismResult);
-        verify(plagiarismResultRepository).save(textPlagiarismResult);
+        assertTrimmedSavedAndPrepared(result);
         verify(plagiarismService).deletePlagiarismResultKeepingEvidenceOfVerdicts(2L);
     }
 
@@ -103,8 +143,7 @@ class PlagiarismDetectionServiceTest {
         // given
         var programmingExercise = new ProgrammingExercise();
         programmingExercise.setId(1L);
-        programmingExercise.setPlagiarismDetectionConfig(config);
-        var programmingPlagiarismResult = new PlagiarismResult();
+        var programmingPlagiarismResult = resultWithComparisonsOfSimilarity(10.0, 90.0, 50.0);
         when(programmingPlagiarismDetectionService.checkPlagiarism(1L, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(programmingPlagiarismResult);
 
@@ -113,22 +152,24 @@ class PlagiarismDetectionServiceTest {
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // when
-        var result = service.checkProgrammingExercise(programmingExercise);
+        var result = service.checkProgrammingExercise(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(programmingPlagiarismResult);
+        assertThat(result.getExercise()).as("the stored result belongs to the checked exercise").isSameAs(programmingExercise);
+        assertTrimmedSavedAndPrepared(result);
     }
 
     @Test
     void shouldThrowExceptionOnUnsupportedProgrammingLanguage() {
         // given
         var programmingExercise = new ProgrammingExercise();
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var programmingLanguageFeature = new ProgrammingLanguageFeature(null, false, false, false, false, false, List.of(), false);
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // expect
-        assertThatThrownBy(() -> service.checkProgrammingExercise(programmingExercise)).isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
+        assertThatThrownBy(() -> service.checkProgrammingExercise(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
+                .isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
     }
 
     @Test
@@ -136,7 +177,6 @@ class PlagiarismDetectionServiceTest {
         // given
         var programmingExercise = new ProgrammingExercise();
         programmingExercise.setId(1L);
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var zipFile = Path.of("test.zip").toFile();
         when(programmingPlagiarismDetectionService.checkPlagiarismWithJPlagReport(1L, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(zipFile);
@@ -146,7 +186,7 @@ class PlagiarismDetectionServiceTest {
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // when
-        var result = service.checkProgrammingExerciseWithJplagReport(programmingExercise);
+        var result = service.checkProgrammingExerciseWithJplagReport(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
 
         // then
         assertThat(result).isEqualTo(zipFile);
@@ -156,12 +196,12 @@ class PlagiarismDetectionServiceTest {
     void shouldThrowExceptionOnUnsupportedProgrammingLanguageForChecksWithJplagReport() {
         // given
         var programmingExercise = new ProgrammingExercise();
-        programmingExercise.setPlagiarismDetectionConfig(config);
         var programmingLanguageFeature = new ProgrammingLanguageFeature(null, false, false, false, false, false, List.of(), false);
         when(programmingLanguageFeatureService.getProgrammingLanguageFeatures(any())).thenReturn(programmingLanguageFeature);
 
         // expect
-        assertThatThrownBy(() -> service.checkProgrammingExerciseWithJplagReport(programmingExercise))
+        assertThatThrownBy(
+                () -> service.checkProgrammingExerciseWithJplagReport(programmingExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
     }
 
@@ -229,6 +269,26 @@ class PlagiarismDetectionServiceTest {
         boolean result = ProgrammingPlagiarismDetectionService.meetsMinimumSize(repository, exercise, 20);
 
         assertThat(result).isTrue();
+    }
+
+    @Test
+    void testMeetsMinimumSize_CountsTheMinimumItselfAsReached() throws IOException {
+        Repository repository = createMockRepository();
+        ProgrammingExercise exercise = createProgrammingExercise(ProgrammingLanguage.JAVA);
+        // "class Test { }" has the two tokens "class" and "Test"
+        setupRepositoryWithFile("Test.java", MINIMAL_JAVA_CONTENT, repository);
+
+        assertThat(ProgrammingPlagiarismDetectionService.meetsMinimumSize(repository, exercise, 2)).isTrue();
+        assertThat(ProgrammingPlagiarismDetectionService.meetsMinimumSize(repository, exercise, 3)).isFalse();
+    }
+
+    @Test
+    void testMeetsMinimumSize_IncludesARepositoryWithoutLocalDirectory() throws IOException {
+        Repository repository = createMockRepository();
+        ProgrammingExercise exercise = createProgrammingExercise(ProgrammingLanguage.JAVA);
+        when(repository.getLocalPath()).thenReturn(createTemporaryDirectory().resolve("missing"));
+
+        assertThat(ProgrammingPlagiarismDetectionService.meetsMinimumSize(repository, exercise, 100)).isTrue();
     }
 
     @Test

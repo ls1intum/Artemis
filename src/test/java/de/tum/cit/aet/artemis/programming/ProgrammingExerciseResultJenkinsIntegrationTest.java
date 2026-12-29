@@ -209,7 +209,7 @@ class ProgrammingExerciseResultJenkinsIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void resultBuildJobLookupSupportsStudentAndBaseParticipations() throws Exception {
-        var exercise = programmingExerciseResultTestService.getProgrammingExercise();
+        var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseResultTestService.getProgrammingExercise().getId());
         var participation = participationRepository.findByExerciseId(exercise.getId()).iterator().next();
         for (Long id : List.of(participation.getId(), exercise.getTemplateParticipation().getId(), exercise.getSolutionParticipation().getId())) {
             var response = request.get("/api/assessment/participations/" + id + "/results/build-job-ids", org.springframework.http.HttpStatus.OK, java.util.Map.class);

@@ -138,12 +138,6 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
 
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
-    routerEditLinksBase: { [key: string]: string } = {
-        [LectureUnitType.ATTACHMENT_VIDEO]: 'attachment-video-units',
-        [LectureUnitType.TEXT]: 'text-units',
-        [LectureUnitType.ONLINE]: 'online-units',
-    };
-
     private resolvedLectureId: number | undefined;
     private retryProcessingTimeouts = new Map<number, ReturnType<typeof setTimeout>>();
     private processingStateSubscription?: Subscription;

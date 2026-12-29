@@ -2,6 +2,7 @@ import {
     programmingExerciseBuildPlanRoute,
     programmingExerciseDetailRoute,
     programmingExerciseGradingRoute,
+    programmingExerciseSecurityPoliciesRoute,
     programmingExerciseUpdateRoute,
     programmingExerciseVersionHistoryRoute,
 } from 'app/programming/manage/programming-exercise-shared.route';
@@ -20,10 +21,11 @@ import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/mana
 export const routes: Routes = [
     programmingExerciseUpdateRoute('programming-exercises/new'),
     programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit'),
-    programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
-    programmingExerciseUpdateRoute('programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
+    programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
+    programmingExerciseUpdateRoute('programming-exercises/import-from-file', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
     programmingExerciseDetailRoute('programming-exercises/:exerciseId'),
     programmingExerciseVersionHistoryRoute('programming-exercises/:exerciseId/version-history'),
+    programmingExerciseSecurityPoliciesRoute('programming-exercises/:exerciseId/security-policies'),
     {
         path: 'programming-exercises/:exerciseId/generation/runs/:runId',
         canActivate: [

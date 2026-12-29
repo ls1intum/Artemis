@@ -17,8 +17,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
@@ -48,7 +46,7 @@ import de.tum.cit.aet.artemis.notification.service.notifications.MailRetryQueueS
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 
 /**
@@ -56,8 +54,7 @@ import io.micrometer.registry.otlp.OtlpMeterRegistry;
  * Uses GreenMail to verify template rendering, i18n resolution, and SMTP delivery
  * for account-related emails and security notification emails.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final int EMAIL_TIMEOUT_MS = 5000;
 

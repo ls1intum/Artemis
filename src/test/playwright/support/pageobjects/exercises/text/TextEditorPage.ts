@@ -25,20 +25,14 @@ export class TextEditorPage {
         await expect(this.page.locator('#text-editor')).toHaveValue(text!);
     }
 
-    async saveAndContinue() {
-        const responsePromise = this.page.waitForResponse(`api/text/exercises/*/text-submissions`);
-        await this.page.click('#save');
-        return await responsePromise;
-    }
-
     async shouldShowNumberOfWords(numberOfWords: number): Promise<void> {
-        const wordCountElement = this.page.locator('[data-testid="word-count"]');
+        const wordCountElement = this.page.getByTestId('word-count');
         await expect(wordCountElement).toContainText(numberOfWords.toString());
         await expect(wordCountElement).toBeVisible();
     }
 
     async shouldShowNumberOfCharacters(numberOfCharacters: number): Promise<void> {
-        const characterCountElement = this.page.locator('[data-testid="character-count"]');
+        const characterCountElement = this.page.getByTestId('character-count');
         await expect(characterCountElement).toContainText(numberOfCharacters.toString());
         await expect(characterCountElement).toBeVisible();
     }

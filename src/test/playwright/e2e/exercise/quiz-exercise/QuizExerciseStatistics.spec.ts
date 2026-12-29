@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.quizParticipation.id } as any;
+const course = SEED_COURSES.quizParticipation;
 
 test.describe('Quiz Exercise Statistics', { tag: '@fast' }, () => {
     let quizExercise: QuizExercise;
@@ -51,17 +51,17 @@ test.describe('Quiz Exercise Statistics', { tag: '@fast' }, () => {
         // The instructor ends and evaluates the quiz (via the instructor session's request context), which creates the
         // rated result and recomputes the per-question statistic. Evaluation is synchronous, so the statistic is
         // persisted by the time these calls return.
-        await login(instructor, `/course-management/${course.id}`);
+        await login(instructor);
         expect((await page.request.put(`api/quiz/quiz-exercises/${quizExercise.id!}/end-now`)).ok()).toBeTruthy();
         expect((await page.request.post(`api/quiz/quiz-exercises/${quizExercise.id!}/evaluate`)).ok()).toBeTruthy();
 
         // Open the multiple-choice statistics page and assert the rendered participant count reflects the one submission.
         const questionId = quizExercise.quizQuestions![0].id!;
         await login(instructor, `/course-management/${course.id}/quiz-exercises/${quizExercise.id!}/mc-question-statistic/${questionId}`);
-        const participants = page.locator('.chart-title-text', { hasText: 'Participants' });
+        const participants = page.getByTestId('quiz-statistic-participants');
         // The generous timeout only absorbs the cold-worker latency of the first deep-linked statistics render
         // (login -> quiz find -> chart bootstrap); the value itself is deterministic once the statistic is loaded.
-        await expect(participants).toContainText('1', { timeout: 30_000 });
+        await expect(participants).toContainText('1 Participants', { timeout: 30_000 });
     });
 
     // Seed courses are persistent - no cleanup needed

@@ -1,6 +1,7 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import { GraphNodeDimension } from 'app/atlas/shared/dag-graph/dag-graph.model';
-import { CompetencyGraphNodeDTO, CompetencyGraphNodeValueType } from 'app/atlas/shared/entities/learning-path.model';
+import { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
 
 export interface SizeUpdate {
     id: string;
@@ -16,14 +17,21 @@ export interface SizeUpdate {
 export class CompetencyNodeComponent implements AfterViewInit {
     private readonly element = inject(ElementRef);
 
-    protected readonly CompetencyGraphNodeValueType = CompetencyGraphNodeValueType;
     // height of node element in pixels
     private readonly nodeHeight = 45.59;
 
-    readonly competencyNode = input.required<CompetencyGraphNodeDTO>();
+    readonly competencyNode = input.required<CompetencyGraphNode>();
     readonly valueType = computed(() => this.competencyNode().valueType);
 
     readonly value = computed(() => this.competencyNode().value);
+    /** The server sends the average of a course as a fraction and the progress of a student as a percentage. */
+    protected readonly percentage = computed(() => {
+        const value = this.value();
+        if (value === undefined) {
+            return undefined;
+        }
+        return Math.round(this.valueType() === CompetencyNodeValueType.AverageMasteryProgress ? value * 100 : value);
+    });
 
     readonly onSizeSet = output<SizeUpdate>();
 
@@ -33,8 +41,8 @@ export class CompetencyNodeComponent implements AfterViewInit {
 
     isGreen(): boolean {
         switch (this.valueType()) {
-            case CompetencyGraphNodeValueType.MASTERY_PROGRESS:
-                return this.value() >= 100;
+            case CompetencyNodeValueType.MasteryProgress:
+                return (this.value() ?? 0) >= 100;
             default:
                 return false;
         }
@@ -42,9 +50,11 @@ export class CompetencyNodeComponent implements AfterViewInit {
 
     isYellow(): boolean {
         switch (this.valueType()) {
-            case CompetencyGraphNodeValueType.MASTERY_PROGRESS:
-            case CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS:
-                return this.value() > 0 && this.value() < 100;
+            case CompetencyNodeValueType.MasteryProgress:
+            case CompetencyNodeValueType.AverageMasteryProgress: {
+                const value = this.value() ?? 0;
+                return value > 0 && value < 100;
+            }
             default:
                 return false;
         }
@@ -52,8 +62,8 @@ export class CompetencyNodeComponent implements AfterViewInit {
 
     isGray(): boolean {
         switch (this.valueType()) {
-            case CompetencyGraphNodeValueType.MASTERY_PROGRESS:
-            case CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS:
+            case CompetencyNodeValueType.MasteryProgress:
+            case CompetencyNodeValueType.AverageMasteryProgress:
                 return this.value() === 0;
             default:
                 return false;

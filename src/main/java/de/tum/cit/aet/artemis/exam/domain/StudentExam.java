@@ -23,10 +23,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -35,7 +31,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 
 @Entity
 @Table(name = "student_exam")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class StudentExam extends AbstractAuditingEntity {
 
     @Column(name = "submitted")
@@ -88,13 +83,15 @@ public class StudentExam extends AbstractAuditingEntity {
     private List<Exercise> exercises = new ArrayList<>();
 
     @OneToMany(mappedBy = "studentExam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("studentExam")
     private Set<ExamSession> examSessions = new HashSet<>();
 
-    @ManyToMany
-    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id"))
-    @OrderColumn(name = "participation_order")
-    private List<StudentParticipation> studentParticipations = new ArrayList<>();
+    /**
+     * The participations of a practice attempt. Each attempt has its own, so a participation belongs to at most one student exam. The link is in its own table, because
+     * participations of courses have no student exam. Only practice attempts use it.
+     */
+    @OneToMany
+    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id", unique = true))
+    private Set<StudentParticipation> studentParticipations = new HashSet<>();
 
     public Boolean isSubmitted() {
         return submitted;
@@ -104,7 +101,6 @@ public class StudentExam extends AbstractAuditingEntity {
         return Boolean.TRUE.equals(testRun);
     }
 
-    @JsonIgnore
     public ExamMode getExamMode() {
         return examMode;
     }
@@ -199,15 +195,11 @@ public class StudentExam extends AbstractAuditingEntity {
         return examSessions;
     }
 
-    public void setExamSessions(Set<ExamSession> examSessions) {
-        this.examSessions = examSessions;
-    }
-
-    public List<StudentParticipation> getStudentParticipations() {
+    public Set<StudentParticipation> getStudentParticipations() {
         return studentParticipations;
     }
 
-    public void setStudentParticipations(List<StudentParticipation> studentParticipations) {
+    public void setStudentParticipations(Set<StudentParticipation> studentParticipations) {
         this.studentParticipations = studentParticipations;
     }
 
@@ -275,7 +267,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDate() {
         return individualEndDate(exam, startedDate, workingTime);
     }
@@ -323,7 +314,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if the content is withheld until the submission overview is visible
      */
-    @JsonIgnore
     public boolean isContentWithheldUntilSummary() {
         if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
             return false;
@@ -340,7 +330,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDateWithGracePeriod() {
         return individualEndDateWithGracePeriod(exam, startedDate, workingTime);
     }
@@ -390,7 +379,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true the results are published
      */
-    @JsonIgnore
     public boolean areResultsPublishedYet() {
         if (!this.exam.getExamMode().isReal()) {
             return (this.submitted != null && this.submitted);
@@ -407,7 +395,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if quiz solutions may be revealed
      */
-    @JsonIgnore
     public boolean shouldRevealQuizSolutions() {
         return isTestRun() || areResultsPublishedYet();
     }

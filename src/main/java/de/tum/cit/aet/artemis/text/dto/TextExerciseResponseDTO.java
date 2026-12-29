@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -14,6 +15,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
@@ -21,11 +23,13 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for a single {@link TextExercise}.
@@ -33,24 +37,59 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * Lazy associations are guarded with {@link Hibernate#isInitialized(Object)} so uninitialized proxies map to {@code null}/empty.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextExerciseResponseDTO(Long id, String title, String shortName, String type, ExerciseType exerciseType, DifficultyLevel difficulty, ExerciseMode mode,
-        Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
-        ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, AssessmentType assessmentType, boolean secondCorrectionEnabled,
-        Boolean presentationScoreEnabled, String problemStatement, String exampleSolution, String gradingInstructions, Set<String> categories, String channelName,
-        boolean allowComplaintsForAutomaticAssessments, boolean allowFeedbackRequests, Long courseId, Double courseAccuracyOfScores, CourseForQuizExerciseDTO course,
-        Long exerciseGroupId, Long examId, ZonedDateTime examPublishResultsDate, TeamAssignmentConfigDTO teamAssignmentConfig, List<GradingCriterionDTO> gradingCriteria,
-        Set<CompetencyLinkDTO> competencyLinks, PlagiarismDetectionConfigDTO plagiarismDetectionConfig, boolean gradingInstructionFeedbackUsed,
+public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, String shortName, String type, ExerciseType exerciseType,
+        DifficultyLevel difficulty, ExerciseMode mode, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore, ZonedDateTime releaseDate,
+        ZonedDateTime startDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, AssessmentType assessmentType,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean secondCorrectionEnabled, Boolean presentationScoreEnabled, String problemStatement, String exampleSolution,
+        String gradingInstructions, Set<String> categories, String channelName, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean allowComplaintsForAutomaticAssessments,
+        @Nullable Boolean allowFeedbackRequests, Long courseId, Double courseAccuracyOfScores, CourseForQuizExerciseDTO course, Long exerciseGroupId, Long examId,
+        ZonedDateTime examPublishResultsDate, TeamAssignmentConfigDTO teamAssignmentConfig, List<GradingCriterionDTO> gradingCriteria, Set<CompetencyLinkDTO> competencyLinks,
+        PlagiarismDetectionConfigDTO plagiarismDetectionConfig, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean gradingInstructionFeedbackUsed,
         Set<ExampleSubmissionDTO> exampleSubmissions, Boolean teamMode, TextExerciseExamGroupDTO exerciseGroup, ExerciseVariantGroupReferenceDTO exerciseVariantGroup)
         implements Serializable, CourseManagementExerciseDTO {
 
     /**
-     * Creates a {@link TextExerciseResponseDTO} from the given {@link TextExercise}.
+     * Creates a {@link TextExerciseResponseDTO} from the given {@link TextExercise}, without the settings that are stored outside the exercise.
      *
      * @param exercise the text exercise to convert (may be {@code null})
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static TextExerciseResponseDTO of(TextExercise exercise) {
-        return of(exercise, false);
+        return of(exercise, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates a {@link TextExerciseResponseDTO} from the given {@link TextExercise} and its settings.
+     *
+     * @param exercise the text exercise to convert (may be {@code null})
+     * @param settings its settings that are stored outside the exercise
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static TextExerciseResponseDTO of(TextExercise exercise, ExerciseSettingsDTO settings) {
+        return of(exercise, settings, null, false, false);
+    }
+
+    /**
+     * Creates the response for the assessment editor, which offers feedback suggestions depending on the Athena settings of the course.
+     *
+     * @param exercise     the text exercise to convert
+     * @param athenaConfig the Athena settings of the course the exercise belongs to, or {@code null} if the response does not report them
+     * @return the corresponding DTO
+     */
+    public static TextExerciseResponseDTO ofForAssessment(TextExercise exercise, @Nullable CourseAthenaConfigDTO athenaConfig) {
+        return of(exercise, ExerciseSettingsDTO.NONE, athenaConfig, false, false);
+    }
+
+    /**
+     * Creates the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
+     *
+     * @param exercise                       the text exercise to convert
+     * @param settings                       its settings that are stored outside the exercise
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the corresponding DTO
+     */
+    public static TextExerciseResponseDTO ofForManagement(TextExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, settings, null, gradingInstructionFeedbackUsed, false);
     }
 
     /**
@@ -59,18 +98,20 @@ public record TextExerciseResponseDTO(Long id, String title, String shortName, S
      * of this instance, and a file read back elsewhere must not carry them.
      *
      * @param exercise the text exercise to export (may be {@code null})
+     * @param settings its settings that are stored outside the exercise
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
-    public static TextExerciseResponseDTO forExport(TextExercise exercise) {
-        return of(exercise, true);
+    public static TextExerciseResponseDTO forExport(TextExercise exercise, ExerciseSettingsDTO settings) {
+        return of(exercise, settings.withoutIds(), null, false, true);
     }
 
-    private static TextExerciseResponseDTO of(TextExercise exercise, boolean forExport) {
+    private static TextExerciseResponseDTO of(TextExercise exercise, ExerciseSettingsDTO settings, @Nullable CourseAthenaConfigDTO athenaConfig,
+            boolean gradingInstructionFeedbackUsed, boolean forExport) {
         if (exercise == null) {
             return null;
         }
 
-        var context = ExerciseResponseContextDTO.of(exercise, TextExerciseExamGroupDTO::of);
+        var context = ExerciseResponseContextDTO.of(exercise, athenaConfig, TextExerciseExamGroupDTO::of);
 
         List<GradingCriterionDTO> gradingCriterionDTOs;
         Set<GradingCriterion> criteria = exercise.getGradingCriteria();
@@ -90,23 +131,13 @@ public record TextExerciseResponseDTO(Long id, String title, String shortName, S
             competencyLinkDTOs = null;
         }
 
-        TeamAssignmentConfigDTO teamAssignmentConfigDTO = Hibernate.isInitialized(exercise.getTeamAssignmentConfig())
-                ? TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig())
-                : null;
-
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfigDTO = Hibernate.isInitialized(exercise.getPlagiarismDetectionConfig())
-                ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
-                : null;
-
         if (forExport) {
-            teamAssignmentConfigDTO = teamAssignmentConfigDTO == null ? null : teamAssignmentConfigDTO.withoutId();
-            plagiarismDetectionConfigDTO = plagiarismDetectionConfigDTO == null ? null : plagiarismDetectionConfigDTO.withoutId();
             gradingCriterionDTOs = gradingCriterionDTOs == null ? null : gradingCriterionDTOs.stream().map(GradingCriterionDTO::withoutIds).toList();
         }
 
         // Only populated on the single-exercise detail endpoint, which explicitly loads example submissions; null/omitted elsewhere.
-        Set<ExampleSubmissionDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exercise.getExampleSubmissions())
-                ? exercise.getExampleSubmissions().stream().map(ExampleSubmissionDTO::of).collect(Collectors.toSet())
+        Set<ExampleSubmissionDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exercise.getExampleParticipations())
+                ? exercise.getExampleParticipations().stream().map(ExampleSubmissionDTO::of).collect(Collectors.toSet())
                 : null;
 
         // The exercise edit form renders its timeline as read-only "locked to group" pickers when the exercise belongs to a
@@ -122,9 +153,10 @@ public record TextExerciseResponseDTO(Long id, String title, String shortName, S
                 exercise.getMode(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getReleaseDate(), exercise.getStartDate(),
                 exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getAssessmentType(),
                 exercise.getSecondCorrectionEnabled(), exercise.getPresentationScoreEnabled(), exercise.getProblemStatement(), exercise.getExampleSolution(),
-                exercise.getGradingInstructions(), categories, exercise.getChannelName(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getAllowFeedbackRequests(),
-                context.courseId(), context.courseAccuracyOfScores(), context.course(), context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(),
-                teamAssignmentConfigDTO, gradingCriterionDTOs, competencyLinkDTOs, plagiarismDetectionConfigDTO, exercise.isGradingInstructionFeedbackUsed(), exampleSubmissionDTOs,
-                exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(), exerciseVariantGroupDTO);
+                exercise.getGradingInstructions(), categories, settings.channelName(), exercise.getAllowComplaintsForAutomaticAssessments(),
+                athenaConfig == null ? null : athenaConfig.formativeFeedbackEnabled(), context.courseId(), context.courseAccuracyOfScores(), context.course(),
+                context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(), settings.teamAssignmentConfig(), gradingCriterionDTOs, competencyLinkDTOs,
+                settings.plagiarismDetectionConfig(), gradingInstructionFeedbackUsed, exampleSubmissionDTOs, exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(),
+                exerciseVariantGroupDTO);
     }
 }

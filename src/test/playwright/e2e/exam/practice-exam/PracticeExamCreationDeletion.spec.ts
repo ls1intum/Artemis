@@ -25,7 +25,7 @@ const newExamData = () => ({
     confirmationEndText: 'Exam confirmation end text',
 });
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test Exam creation/deletion', { tag: '@fast' }, () => {
     let exam: Exam;
@@ -95,13 +95,6 @@ test.describe('Test Exam creation/deletion', { tag: '@fast' }, () => {
         });
     });
 
-    test.afterEach('Delete exam if exists', async ({ examAPIRequests }) => {
-        if (exam?.id) {
-            try {
-                await examAPIRequests.deleteExam(exam);
-            } catch {
-                // Exam may already be deleted by the test
-            }
-        }
-    });
+    // An exam that the test has already deleted is fine.
+    test.afterEach('Delete exam if exists', ({ cleanup }) => cleanup.deleteExam(exam));
 });

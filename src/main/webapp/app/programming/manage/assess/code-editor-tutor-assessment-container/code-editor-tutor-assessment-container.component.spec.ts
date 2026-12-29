@@ -557,7 +557,7 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(comp.isAssessor()).toBe(true);
     });
 
-    it('should be able to override directly after submitting', () => {
+    it('should be able to override directly after submitting', async () => {
         vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment');
 
         const exercise = new ProgrammingExercise(undefined, undefined);
@@ -567,7 +567,7 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         comp.isAssessor.set(true);
         comp.participation.set(participation);
         comp.manualResult.set(result);
-        comp.submit();
+        await comp.submit();
         expect(comp.canOverride).toBe(true);
     });
 
@@ -1639,7 +1639,8 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
 
         const stalePromise = comp['loadFeedbackSuggestions']();
         comp.submission.set({ id: 84 } as ProgrammingSubmission);
-        comp['loadFeedbackSuggestions']();
+        // The newer request never gets an answer
+        void comp['loadFeedbackSuggestions']();
 
         staleSubject.error(new Error('network error'));
         await stalePromise;

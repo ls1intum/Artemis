@@ -368,7 +368,7 @@ class IrisCitationServiceTest {
     }
 
     @Test
-    void enrichmentReloadsUninitializedMessagesAndWritesResolvedMetadataToOriginalSession() {
+    void resolvingTheCitationsOfASessionReloadsUninitializedMessages() {
         var original = new de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession();
         original.setId(12L);
         org.springframework.test.util.ReflectionTestUtils.setField(original, "messages", new org.hibernate.collection.spi.PersistentSet<>());
@@ -378,8 +378,7 @@ class IrisCitationServiceTest {
         loaded.setMessages(List.of(message));
         when(irisSessionRepository.findByIdWithMessagesAndContents(12L)).thenReturn(loaded);
         when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(lectureUnit(42L, 1L, 1L, "Lecture", "Unit")));
-        citationService.enrichSessionWithCitationInfo(original);
-        assertThat(original.getCitationInfo()).containsExactly(new IrisCitationMetaDTO(42L, "Lecture", "Unit", 1L, 1L));
+        assertThat(citationService.resolveCitationInfoFromSession(original)).containsExactly(new IrisCitationMetaDTO(42L, "Lecture", "Unit", 1L, 1L));
         verify(irisSessionRepository).findByIdWithMessagesAndContents(12L);
     }
 

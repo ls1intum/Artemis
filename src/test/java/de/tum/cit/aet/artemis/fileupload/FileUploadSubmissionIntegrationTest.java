@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.within;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
@@ -17,11 +19,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -43,13 +47,13 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionDeletionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionInputDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 
 class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationTest {
 
@@ -75,6 +79,9 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     private final MockMultipartFile validFile = new MockMultipartFile("file", "file.png", "application/json", "some data".getBytes());
 
     private StudentParticipation participation;
+
+    @Autowired
+    private SubmissionDeletionService submissionDeletionService;
 
     @BeforeEach
     void initTestCase() {
@@ -290,7 +297,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     void getAllSubmissionsOfExerciseAsStudent() throws Exception {
         fileUploadExerciseUtilService.addFileUploadSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
 
-        request.getList("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submissions", HttpStatus.FORBIDDEN, ModelingSubmission.class);
+        request.getList("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submissions", HttpStatus.FORBIDDEN, FileUploadSubmissionDTO.class);
     }
 
     @Test
@@ -310,12 +317,11 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getSubmissionWithoutAssessmentWithoutSubmission() throws Exception {
         exerciseUtilService.updateExerciseDueDate(releasedFileUploadExercise.getId(), ZonedDateTime.now().minusHours(1));
-        assertThat(releasedFileUploadExercise.getNumberOfSubmissions()).as("no submissions").isNull();
 
         FileUploadSubmissionDTO storedSubmission = assertThatDb(
                 () -> request.get("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment", HttpStatus.OK,
                         FileUploadSubmissionDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+                .hasBeenCalledAtMostTimes(7);
 
         assertThat(storedSubmission).as("no submission eligible for new assessment").isNull();
     }
@@ -387,8 +393,6 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetSubmissionWithoutAssessmentWithoutSubmissionLock() throws Exception {
         exerciseUtilService.updateExerciseDueDate(releasedFileUploadExercise.getId(), ZonedDateTime.now().minusHours(1));
-
-        assertThat(releasedFileUploadExercise.getNumberOfSubmissions()).as("no submissions").isNull();
 
         FileUploadSubmissionDTO storedSubmission = request.get(
                 "/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment?lock=true", HttpStatus.NOT_FOUND,
@@ -784,19 +788,27 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteSubmission() {
+    void deletingASubmissionDeletesItsUploadedFile() throws Exception {
         submittedFileUploadSubmission.setFilePath("file-upload-exercises/769/submissions/406062/Pinguin.pdf");
-        fileUploadSubmissionRepository.save(submittedFileUploadSubmission);
-        fileUploadSubmissionRepository.delete(submittedFileUploadSubmission);
+        participationUtilService.addSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
+        Path file = submittedFileUploadSubmission.fileLocation().orElseThrow().path();
+        FileUtils.writeStringToFile(file.toFile(), "answer", StandardCharsets.UTF_8);
+
+        submissionDeletionService.delete(submittedFileUploadSubmission);
+
         assertThat(fileUploadSubmissionRepository.findAll()).doesNotContain(submittedFileUploadSubmission);
+        await().untilAsserted(() -> assertThat(file).doesNotExist());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testOnDeleteSubmission() {
-        submittedFileUploadSubmission.setFilePath("file-upload-exercises/769/submissions/406062/Pinguin.pdf");
-        fileUploadSubmissionRepository.save(submittedFileUploadSubmission);
-        assertThatNoException().isThrownBy(() -> submittedFileUploadSubmission.onDelete());
+    void aSubmissionWithoutItsFileCanBeDeleted() {
+        submittedFileUploadSubmission.setFilePath("file-upload-exercises/769/submissions/406063/Missing.pdf");
+        participationUtilService.addSubmission(releasedFileUploadExercise, submittedFileUploadSubmission, TEST_PREFIX + "student1");
+
+        assertThatNoException().isThrownBy(() -> submissionDeletionService.delete(submittedFileUploadSubmission));
+
+        assertThat(fileUploadSubmissionRepository.findAll()).doesNotContain(submittedFileUploadSubmission);
     }
 
     @Test

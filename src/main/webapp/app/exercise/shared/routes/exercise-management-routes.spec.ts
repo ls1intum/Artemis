@@ -12,6 +12,7 @@ import { routes as fileUploadRoutes } from 'app/fileupload/manage/file-upload-ex
 import { fileUploadExerciseUpdateRoute } from 'app/fileupload/manage/file-upload-exercise-update.route';
 import { routes as programmingRoutes } from 'app/programming/manage/programming-exercise-management.route';
 import { programmingExerciseUpdateRoute } from 'app/programming/manage/programming-exercise-shared.route';
+import { SandboxGuard } from 'app/sandbox/shared/sandbox-guard.service';
 import { quizManagementRoute as quizRoutes } from 'app/quiz/manage/quiz-management.route';
 import { quizExerciseUpdateRoute } from 'app/quiz/manage/quiz-exercise-update.route';
 
@@ -41,7 +42,6 @@ const courseRoutes: { name: string; routes: Routes; expectedPaths: string[] }[] 
             'text-exercises/:exerciseId/plagiarism',
             'text-exercises/:exerciseId/example-submissions',
             'text-exercises/:exerciseId/exercise-statistics',
-            'text-exercises/:exerciseId/tutor-effort-statistics',
             'text-exercises/:exerciseId/example-submissions/:exampleSubmissionId',
         ],
     },
@@ -67,6 +67,7 @@ const courseRoutes: { name: string; routes: Routes; expectedPaths: string[] }[] 
             'programming-exercises/import-from-file',
             'programming-exercises/:exerciseId',
             'programming-exercises/:exerciseId/version-history',
+            'programming-exercises/:exerciseId/security-policies',
             'programming-exercises/:exerciseId/generation/runs/:runId',
             'programming-exercises/:exerciseId/generation',
             'programming-exercises/:exerciseId/plagiarism',
@@ -112,13 +113,13 @@ describe('exercise management route composition', () => {
             textExerciseUpdateRoute(prefix + 'text-exercises/:exerciseId/edit'),
             fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/new'),
             fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/:exerciseId/edit'),
-            fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/import/:exerciseId', 'artemisApp.fileUploadExercise.home.importLabel'),
+            fileUploadExerciseUpdateRoute(prefix + 'file-upload-exercises/import/:exerciseId', { pageTitle: 'artemisApp.fileUploadExercise.home.importLabel' }),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/new'),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/import/:exerciseId'),
             quizExerciseUpdateRoute(prefix + 'quiz-exercises/:exerciseId/edit'),
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/new'),
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import/:exerciseId', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/import-from-file', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/:exerciseId/edit'),
         ];
         const first = children.findIndex((route) => route.path === expected[0].path);
@@ -126,7 +127,7 @@ describe('exercise management route composition', () => {
         expect(children.slice(first, first + expected.length)).toEqual(expected);
     });
 
-    it('keeps programming detail, grading, history and build-plan policies identical in both contexts', () => {
+    it('keeps programming detail, grading, history, security-policies and build-plan policies identical in both contexts', () => {
         const shell = examManagementRoutes.find((route) => route.path === '' && route.children);
         const examRoutes = [...examManagementRoutes, ...(shell?.children ?? [])];
         for (const context of [
@@ -144,6 +145,15 @@ describe('exercise management route composition', () => {
                 { suffix: ':exerciseId/grading/:tab', title: 'artemisApp.programmingExercise.home.title', editor: true, resolve: undefined, buildPlan: false },
                 { suffix: ':exerciseId/version-history', title: 'artemisApp.exercise.versionHistory.title', editor: true, resolve: undefined, buildPlan: false },
                 {
+                    suffix: ':exerciseId/security-policies',
+                    title: 'artemisApp.sandbox.page.title',
+                    editor: true,
+                    resolve: { exercise: ProgrammingExerciseResolve },
+                    buildPlan: false,
+                    guarded: true,
+                    moduleGuard: SandboxGuard,
+                },
+                {
                     suffix: ':exerciseId/edit-build-plan',
                     title: 'artemisApp.programmingExercise.buildPlanEditor',
                     editor: true,
@@ -156,8 +166,11 @@ describe('exercise management route composition', () => {
                 expect(route!.data).toEqual({ pageTitle: policy.title, authorities: policy.editor ? IS_AT_LEAST_EDITOR : IS_AT_LEAST_TUTOR });
                 expect(route!.resolve).toEqual(policy.resolve);
                 expect(route!.canActivate?.[0]).toBe(UserRouteAccessService);
-                expect(route!.canActivate).toHaveLength(policy.buildPlan ? 2 : 1);
-                expect(route!.canDeactivate).toEqual(policy.buildPlan ? [PendingChangesGuard] : undefined);
+                expect(route!.canActivate).toHaveLength(policy.buildPlan || policy.moduleGuard ? 2 : 1);
+                if (policy.moduleGuard) {
+                    expect(route!.canActivate?.[1]).toBe(policy.moduleGuard);
+                }
+                expect(route!.canDeactivate).toEqual(policy.buildPlan || policy.guarded ? [PendingChangesGuard] : undefined);
                 if (policy.buildPlan) {
                     expect(route!.canActivate?.[1]).toBeTypeOf('function');
                 }
@@ -165,7 +178,7 @@ describe('exercise management route composition', () => {
         }
     });
 
-    it('keeps the quiz leaving guard in course management and preserves course import titles', () => {
+    it('keeps the leaving guards of quiz updates in course management and preserves course import titles', () => {
         for (const { name, routes } of courseRoutes) {
             const updates = routes.filter((route) => route.path?.endsWith('/new') || route.path?.endsWith('/edit') || route.path?.includes('/import'));
             for (const route of updates) {

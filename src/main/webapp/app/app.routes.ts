@@ -115,7 +115,6 @@ const routes: Routes = [
         data: {
             authorities: IS_AT_LEAST_STUDENT,
             pageTitle: 'artemisApp.courseRequest.title',
-            usesModuleBackground: true,
         },
         canActivate: [UserRouteAccessService],
     },

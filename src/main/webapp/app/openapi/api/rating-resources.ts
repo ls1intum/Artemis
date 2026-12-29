@@ -47,8 +47,9 @@ export function getRatingForInstructorDashboardResource(courseId: Signal<number 
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/rating${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/rating${query}`;
     });
 }
 
@@ -58,8 +59,8 @@ export function getRatingForInstructorDashboardResource(courseId: Signal<number 
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param resultId
  */
-export function getRatingForResultResource(resultId: Signal<number | undefined> | number): HttpResourceRef<number | undefined> {
-    return httpResource<number>(() => {
+export function getRatingForResultResource(resultId: Signal<number | undefined> | number): HttpResourceRef<(number) | null | undefined> {
+    return httpResource<(number) | null>(() => {
         const resultIdValue = typeof resultId === 'function' ? resultId() : resultId;
         if (resultIdValue === undefined) {
             return undefined;

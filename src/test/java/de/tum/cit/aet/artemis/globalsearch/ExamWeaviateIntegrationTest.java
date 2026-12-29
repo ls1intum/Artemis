@@ -19,7 +19,9 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exam.dto.ExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -28,8 +30,8 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEn
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests verifying that exam create and update operations correctly index exams in Weaviate.
@@ -37,7 +39,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class ExamWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "examweaviateint";
 
@@ -52,6 +54,9 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamTestRepository examRepository;
 
     private Course course;
 
@@ -68,16 +73,16 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_indexesExamInWeaviate() throws Exception {
-        Exam exam = ExamFactory.generateExam(course, "weaviate-create-test");
+        Exam exam = ExamFactory.generateExam(course);
         exam.setTitle("Weaviate Create Test Exam");
 
-        Exam createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
 
-        assertThat(createdExam.getId()).isNotNull();
-        assertExamExistsInWeaviate(weaviateService, createdExam.getId());
+        assertThat(createdExam.id()).isPositive();
+        assertExamExistsInWeaviate(weaviateService, createdExam.id());
 
         awaitIndexing(() -> {
-            var properties = queryExamProperties(weaviateService, createdExam.getId());
+            var properties = queryExamProperties(weaviateService, createdExam.id());
             assertThat(properties).isNotNull();
             assertThat(properties.get(SearchableEntitySchema.Properties.TITLE)).isEqualTo("Weaviate Create Test Exam");
         });
@@ -91,21 +96,22 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
 
         // Verify the exam is initially not in Weaviate (it was created via the util, not the API)
         // Now create it via API so it gets indexed
-        Exam examForCreate = ExamFactory.generateExam(course, "weaviate-update-create");
-        Exam createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(examForCreate), Exam.class, HttpStatus.CREATED);
-        assertExamExistsInWeaviate(weaviateService, createdExam.getId());
+        Exam examForCreate = ExamFactory.generateExam(course);
+        ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(examForCreate), ExamDTO.class, HttpStatus.CREATED);
+        assertExamExistsInWeaviate(weaviateService, createdExam.id());
 
         // Update the exam title and dates
-        createdExam.setTitle("Updated Weaviate Exam Title");
-        ZonedDateTime newStartDate = createdExam.getStartDate().plusHours(1);
-        createdExam.setStartDate(newStartDate);
-        createdExam.setEndDate(newStartDate.plusHours(2));
-        createdExam.setWorkingTime(createdExam.getDuration());
+        examForCreate.setId(createdExam.id());
+        examForCreate.setTitle("Updated Weaviate Exam Title");
+        ZonedDateTime newStartDate = examForCreate.getStartDate().plusHours(1);
+        examForCreate.setStartDate(newStartDate);
+        examForCreate.setEndDate(newStartDate.plusHours(2));
+        examForCreate.setWorkingTime(examForCreate.getDuration());
 
-        Exam updatedExam = request.putWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(createdExam), Exam.class, HttpStatus.OK);
+        ExamDTO updatedExam = request.putWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(examForCreate), ExamDTO.class, HttpStatus.OK);
 
         awaitIndexing(() -> {
-            var properties = queryExamProperties(weaviateService, updatedExam.getId());
+            var properties = queryExamProperties(weaviateService, updatedExam.id());
             assertThat(properties).isNotNull();
             assertThat(properties.get(SearchableEntitySchema.Properties.TITLE)).isEqualTo("Updated Weaviate Exam Title");
         });
@@ -115,22 +121,22 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_updatesExamInWeaviate() throws Exception {
         // Create exam via API so it gets indexed
-        Exam exam = ExamFactory.generateExam(course, "weaviate-wt-test");
-        Exam createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
-        assertExamExistsInWeaviate(weaviateService, createdExam.getId());
+        Exam exam = ExamFactory.generateExam(course);
+        ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
+        assertExamExistsInWeaviate(weaviateService, createdExam.id());
 
-        ZonedDateTime originalEndDate = createdExam.getEndDate();
+        ZonedDateTime originalEndDate = createdExam.endDate();
         int workingTimeChange = 600; // extend by 10 minutes
 
-        Exam updatedExam = request.patchWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + createdExam.getId() + "/working-time", workingTimeChange, Exam.class,
-                HttpStatus.OK);
+        ExamDTO updatedExam = request.patchWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + createdExam.id() + "/working-time", workingTimeChange,
+                ExamDTO.class, HttpStatus.OK);
 
-        assertThat(updatedExam.getEndDate()).isAfter(originalEndDate);
+        assertThat(updatedExam.endDate()).isAfter(originalEndDate);
 
         awaitIndexing(() -> {
-            var properties = queryExamProperties(weaviateService, updatedExam.getId());
+            var properties = queryExamProperties(weaviateService, updatedExam.id());
             assertThat(properties).isNotNull();
-            assertThat(properties.get(SearchableEntitySchema.Properties.TITLE)).isEqualTo(createdExam.getTitle());
+            assertThat(properties.get(SearchableEntitySchema.Properties.TITLE)).isEqualTo(createdExam.title());
         });
     }
 
@@ -156,8 +162,9 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
 
         int workingTimeChange = 600; // extend by 10 minutes
 
-        Exam updatedExam = request.patchWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/working-time", workingTimeChange, Exam.class,
+        ExamDTO response = request.patchWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/working-time", workingTimeChange, ExamDTO.class,
                 HttpStatus.OK);
+        Exam updatedExam = examRepository.findByIdElseThrow(response.id());
 
         // Verify exercises now reflect the updated exam end date
         awaitIndexing(() -> {
@@ -193,7 +200,8 @@ class ExamWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCIL
         exam.setEndDate(newStartDate.plusHours(3));
         exam.setWorkingTime(exam.getDuration());
 
-        Exam updatedExam = request.putWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.OK);
+        ExamDTO response = request.putWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.OK);
+        Exam updatedExam = examRepository.findByIdElseThrow(response.id());
 
         // Verify exercises now reflect the updated exam dates
         awaitIndexing(() -> {

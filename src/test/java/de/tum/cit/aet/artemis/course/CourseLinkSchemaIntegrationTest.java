@@ -27,7 +27,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
     /**
      * The check constraint exists on PostgreSQL only, because MySQL refuses it. {@code CourseLinkService} enforces the same rules for every database.
      */
-    @Value("${zonky.test.database.type:POSTGRES}")
+    @Value("${artemis.test.database.type}")
     private String databaseType;
 
     @Autowired

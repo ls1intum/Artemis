@@ -15,6 +15,9 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpStatus.CREATED;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -37,7 +40,6 @@ import java.util.stream.Stream;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -59,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
@@ -81,12 +83,14 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionReason;
 import de.tum.cit.aet.artemis.exam.domain.event.WorkingTimeUpdateEvent;
+import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForQuestionPoolDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamImportDTO;
@@ -349,10 +353,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // add additional exam not active
         var exam4 = examUtilService.addExam(course10, now.minusDays(10), now.plusDays(2), now.plusDays(3));
 
-        List<Exam> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, Exam.class, getPageParams());
+        List<ActiveExamDTO> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, ActiveExamDTO.class, getPageParams());
         // only exam3 should be returned
-        assertThat(activeExams).contains(exam3);
-        assertThat(activeExams).doesNotContain(exam4);
+        assertThat(activeExams).extracting(ActiveExamDTO::id).contains(exam3.getId());
+        assertThat(activeExams).extracting(ActiveExamDTO::id).doesNotContain(exam4.getId());
     }
 
     /**
@@ -391,11 +395,11 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // add additional exam not active (visibleDate more than 7 days in the past)
         var exam5 = examUtilService.addExam(course1, now.minusDays(10), now.plusDays(2), now.plusDays(3));
 
-        List<Exam> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, Exam.class, getPageParams());
+        List<ActiveExamDTO> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, ActiveExamDTO.class, getPageParams());
         // exam3 should be returned (visible and active), exam4 and exam5 should not
-        assertThat(activeExams).contains(exam3);
-        assertThat(activeExams).doesNotContain(exam4);
-        assertThat(activeExams).doesNotContain(exam5);
+        assertThat(activeExams).extracting(ActiveExamDTO::id).contains(exam3.getId());
+        assertThat(activeExams).extracting(ActiveExamDTO::id).doesNotContain(exam4.getId());
+        assertThat(activeExams).extracting(ActiveExamDTO::id).doesNotContain(exam5.getId());
     }
 
     @Test
@@ -529,13 +533,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         verifyStudentExamsExercises(studentExams.stream().map(StudentExamDTO::id).toList(), exam.getNumberOfExercisesInExam());
     }
 
-    private void verifyStudentExams(List<StudentExam> studentExams, int expectedNumberOfStudentExams) {
-        assertThat(studentExams).hasSize(expectedNumberOfStudentExams);
-        for (StudentExam studentExam : studentExams) {
-            assertThat(studentExam.getWorkingTime()).as("Working time is set correctly").isEqualTo(120 * 60);
-        }
-    }
-
     private void verifyStudentExamsExercises(List<Long> ids, int expected) {
         List<StudentExam> studentExamsWithExercises = studentExamRepository.findAllWithEagerExercisesById(ids);
         // Without this completeness check the loop below passes vacuously when the lookup returns nothing, so a
@@ -554,7 +551,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         Exam exam = examUtilService.addExam(course1, now().minusMinutes(5), now(), now().plusHours(2));
 
         // invoke generate student exams
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -566,7 +563,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examRepository.save(exam);
 
         // invoke generate student exams
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -578,7 +575,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examRepository.save(exam);
 
         // invoke generate student exams
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -590,7 +587,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examRepository.save(exam);
 
         // invoke generate student exams
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -598,22 +595,16 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGenerateStudentExams_asTutor_forbiddenBeforeTheExamIsLoaded() throws Exception {
         // a missing exam would answer 404, so the 403 shows that the course role is checked before the exam is loaded
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-student-exams", Optional.empty(), StudentExam.class, HttpStatus.FORBIDDEN);
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-missing-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-student-exams", Optional.empty(), StudentExamDTO.class, HttpStatus.FORBIDDEN);
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/-1/generate-missing-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    void testSaveExamWithExerciseGroupWithExerciseToDatabase() {
-        examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
     }
 
     private void testAllPreAuthorize(Course course, Exam exam) throws Exception {
         Exam newExam = ExamFactory.generateExam(course1);
         request.post("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(newExam), HttpStatus.FORBIDDEN);
         request.put("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.FORBIDDEN);
-        request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.FORBIDDEN, ExamDTO.class);
         request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.FORBIDDEN);
         request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/reset", HttpStatus.FORBIDDEN);
         request.post("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/students", List.of(new StudentDTO(null, null, null, null, null)), HttpStatus.FORBIDDEN);
@@ -629,7 +620,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         testAllPreAuthorize(course, exam);
         ExamFactory.generateExam(course1);
 
-        request.getList("/api/exam/courses/" + course1.getId() + "/exams", HttpStatus.FORBIDDEN, Exam.class);
+        request.getList("/api/exam/courses/" + course1.getId() + "/exams", HttpStatus.FORBIDDEN, ExamWithExerciseGroupsDTO.class);
     }
 
     @Test
@@ -652,13 +643,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_asInstructor_returnsLocationHeader() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examE");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setTitle("          Exam 123              ");
 
         URI savedExamUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
-        Exam savedExam = request.get(String.valueOf(savedExamUri), HttpStatus.OK, Exam.class);
+        ExamDTO savedExam = request.get(String.valueOf(savedExamUri), HttpStatus.OK, ExamDTO.class);
 
-        assertThat(savedExam.getTitle()).isEqualTo("Exam 123");
+        assertThat(savedExam.title()).isEqualTo("Exam 123");
     }
 
     @Test
@@ -666,7 +657,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testCreateExam_asInstructor_returnsBody() throws Exception {
         final Exam exam = validExamWithCustomFieldValues();
 
-        final Exam savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        final ExamDTO savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamFactory.createRequest(exam, CUSTOM_CHANNEL_NAME),
+                ExamDTO.class, HttpStatus.CREATED);
 
         checkCustomFieldValuesExamsAreEffectivelyEqual(savedExam, exam);
         // quizExamMaxPoints is a computed field not included in the DTO, so we don't assert it here
@@ -679,11 +671,11 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // In the UCR-based authorization model, instructor1 must be explicitly enrolled in the
         // new course as INSTRUCTOR; otherwise the course-access check returns 403.
         userUtilService.enrollUserInCourse(instructor, course, CourseRole.INSTRUCTOR);
-        Exam exam = ExamFactory.generateExam(course, "examG");
+        Exam exam = ExamFactory.generateExam(course);
 
-        Exam savedExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        ExamDTO savedExam = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
 
-        Channel channelFromDB = channelRepository.findChannelByExamId(savedExam.getId());
+        Channel channelFromDB = channelRepository.findChannelByExamId(savedExam.id());
         assertThat(channelFromDB).isNotNull();
     }
 
@@ -691,7 +683,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithId() throws Exception {
         // Test for bad request when exam id is already set.
-        Exam examA = ExamFactory.generateExam(course1, "examA");
+        Exam examA = ExamFactory.generateExam(course1);
 
         examA.setId(55L);
 
@@ -704,10 +696,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // With the DTO approach, the course is always taken from the path, not from the exam.
         // So creating an exam with a different course in the DTO should work,
         // and the exam should be associated with the course from the path.
-        Exam examC = ExamFactory.generateExam(course1, "examC");
+        Exam examC = ExamFactory.generateExam(course1);
 
-        Exam savedExam = request.postWithResponseBody("/api/exam/courses/" + course2.getId() + "/exams", ExamUpdateDTO.of(examC), Exam.class, HttpStatus.CREATED);
-        assertThat(savedExam.getCourse().getId()).isEqualTo(course2.getId());
+        ExamDTO savedExam = request.postWithResponseBody("/api/exam/courses/" + course2.getId() + "/exams", ExamUpdateDTO.of(examC), ExamDTO.class, HttpStatus.CREATED);
+        assertThat(savedExam.course().id()).isEqualTo(course2.getId());
     }
 
     private List<Exam> provideExamsWithInvalidDates() {
@@ -760,7 +752,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWhenTheExamEndsAfterTheCourseEnd() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examAfterCourseEnd");
+        Exam exam = ExamFactory.generateExam(course1);
         ZonedDateTime originalCourseEnd = course1.getEndDate();
         setCourseEndDate(exam.getEndDate().minusMinutes(1));
         try {
@@ -810,8 +802,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         try {
             // an exam that already ends after its course stays editable, so that old exams do not get stuck
             exam.setTitle("Title edited after the course end");
-            var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.OK);
-            assertThat(returnedExam.getTitle()).isEqualTo("Title edited after the course end");
+            var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.OK);
+            assertThat(returnedExam.title()).isEqualTo("Title edited after the course end");
 
             // moving the end date of the exam keeps it beyond the course end and is refused
             exam.setEndDate(exam.getEndDate().plusMinutes(10));
@@ -826,20 +818,21 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_withValidExamSummaryPublicationDate() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examSummaryDate");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setPublishResultsDate(exam.getEndDate().plusHours(2));
         // summary publication date after the end date and no later than the publish results date is valid
         exam.setExamSummaryPublicationDate(exam.getEndDate().plusHours(1));
 
-        Exam savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        ExamDTO savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
 
-        assertThat(savedExam.getExamSummaryPublicationDate()).isNotNull();
-        assertThat(savedExam.getExamSummaryPublicationDate()).isCloseTo(exam.getExamSummaryPublicationDate(), within(1, ChronoUnit.SECONDS));
+        assertThat(savedExam.examSummaryPublicationDate()).isNotNull();
+        assertThat(savedExam.examSummaryPublicationDate()).isCloseTo(exam.getExamSummaryPublicationDate(), within(1, ChronoUnit.SECONDS));
 
         // update path (applyTo): changing the date persists
-        savedExam.setExamSummaryPublicationDate(savedExam.getEndDate().plusMinutes(90));
-        Exam updatedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(savedExam), Exam.class, HttpStatus.OK);
-        assertThat(updatedExam.getExamSummaryPublicationDate()).isCloseTo(savedExam.getExamSummaryPublicationDate(), within(1, ChronoUnit.SECONDS));
+        exam.setId(savedExam.id());
+        exam.setExamSummaryPublicationDate(exam.getEndDate().plusMinutes(90));
+        ExamDTO updatedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.OK);
+        assertThat(updatedExam.examSummaryPublicationDate()).isCloseTo(exam.getExamSummaryPublicationDate(), within(1, ChronoUnit.SECONDS));
     }
 
     private static Stream<Arguments> invalidWorkingTimeChanges() {
@@ -982,18 +975,18 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_failsIfExtendedPastSummaryPublicationDate() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examSummaryWorkingTime");
+        Exam exam = ExamFactory.generateExam(course1);
         // the submission overview becomes visible shortly after the end date
         exam.setExamSummaryPublicationDate(exam.getEndDate().plusMinutes(30));
-        Exam createdExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        ExamDTO createdExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
 
         // extending the working time so the new end date would reach/pass the publication date must be rejected (it would let the summary publish while the exam still runs)
-        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + createdExam.getId() + "/working-time", 3600, HttpStatus.BAD_REQUEST);
+        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + createdExam.id() + "/working-time", 3600, HttpStatus.BAD_REQUEST);
 
         // a smaller extension that keeps the end date before the publication date is allowed
-        Exam updatedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + createdExam.getId() + "/working-time", 600, Exam.class,
+        ExamDTO updatedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + createdExam.id() + "/working-time", 600, ExamDTO.class,
                 HttpStatus.OK);
-        assertThat(updatedExam.getEndDate()).isBefore(updatedExam.getExamSummaryPublicationDate());
+        assertThat(updatedExam.endDate()).isBefore(updatedExam.examSummaryPublicationDate());
     }
 
     @Test
@@ -1001,7 +994,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testCreateExam_failsWithExerciseGroups() throws Exception {
         // Note: With DTO approach, exercise groups are not passed, so this test now expects CREATED
         // since the conflict check happens after the exam is created from DTO
-        Exam examD = ExamFactory.generateExam(course1, "examD");
+        Exam examD = ExamFactory.generateExam(course1);
 
         examD.addExerciseGroup(ExamFactory.generateExerciseGroup(true, exam1));
 
@@ -1013,7 +1006,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithoutCourse() throws Exception {
-        Exam examB = ExamFactory.generateExam(course1, "examB");
+        Exam examB = ExamFactory.generateExam(course1);
 
         examB.setCourse(null);
 
@@ -1025,7 +1018,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithExamMaxPointsTooHigh() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examMaxPointsTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setExamMaxPoints(10000); // Max allowed is 9999
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1034,7 +1027,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithMissingExamMode() throws Exception {
-        ObjectNode examJson = request.getObjectMapper().valueToTree(ExamUpdateDTO.of(ExamFactory.generateExam(course1, "examModeValidationTest")));
+        ObjectNode examJson = request.getObjectMapper().valueToTree(ExamUpdateDTO.of(ExamFactory.generateExam(course1)));
         examJson.remove("examMode");
 
         request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", examJson, HttpStatus.BAD_REQUEST, "validation");
@@ -1055,7 +1048,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithMissingOrBlankTitle(String title) throws Exception {
         // A missing (null), empty or whitespace-only title has to be rejected with a clean 400, not persisted and not failing while mapping the null title to the entity
-        ObjectNode examJson = examBodyWithTitle(ExamUpdateDTO.of(ExamFactory.generateExam(course1, "examTitleValidationTest")), title);
+        ObjectNode examJson = examBodyWithTitle(ExamUpdateDTO.of(ExamFactory.generateExam(course1)), title);
 
         request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", examJson, HttpStatus.BAD_REQUEST, title == null ? "validation" : "examTitleEmpty");
     }
@@ -1109,7 +1102,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithGracePeriodTooHigh() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examGracePeriodTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setGracePeriod(3601); // Max allowed is 3600 seconds
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1118,7 +1111,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithNumberOfExercisesTooHigh() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examNumberOfExercisesTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setNumberOfExercisesInExam(101); // Max allowed is 100
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1128,7 +1121,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithWorkingTimeTooHigh() throws Exception {
         // Test with a test exam where workingTime is directly validated
-        Exam exam = ExamFactory.generateExam(course1, "examWorkingTimeTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setExamMode(ExamMode.PRACTICE);
         exam.setNumberOfCorrectionRoundsInExam(0);
         exam.setWorkingTime(2592001); // Max allowed is 2592000 seconds (30 days)
@@ -1139,7 +1132,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithTitleTooLong() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examTitleTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setTitle("a".repeat(256)); // Max allowed is 255 characters
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1148,19 +1141,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_succeedsWithTitleAtMaxLength() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examTitleTest");
+        Exam exam = ExamFactory.generateExam(course1);
         String maxLengthTitle = "a".repeat(255); // Exactly the maximum allowed
         exam.setTitle(maxLengthTitle);
 
-        Exam savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.CREATED);
+        ExamDTO savedExam = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.CREATED);
 
-        assertThat(savedExam.getTitle()).isEqualTo(maxLengthTitle);
+        assertThat(savedExam.title()).isEqualTo(maxLengthTitle);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithStartTextTooLong() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examStartTextTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setStartText("a".repeat(10001)); // Max allowed is 10000 characters
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1169,7 +1162,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithConfirmationEndTextTooLong() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examConfirmationTextTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setConfirmationEndText("a".repeat(10001)); // Max allowed is 10000 characters
 
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1178,7 +1171,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_succeedsWithTextAtMaxLength() throws Exception {
-        Exam exam = ExamFactory.generateExam(course1, "examMaxTextTest");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setStartText("a".repeat(10000)); // Exactly the maximum allowed
         exam.setConfirmationEndText("b".repeat(10000));
 
@@ -1284,7 +1277,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExam_failsWithoutId() throws Exception {
         // Update requires an ID - use entity without ID to simulate missing ID case
-        Exam exam = ExamFactory.generateExam(course1, "exam1");
+        Exam exam = ExamFactory.generateExam(course1);
         exam.setTitle("Over 9000!");
         // Exam without ID should fail
         request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
@@ -1329,8 +1322,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testUpdateExam_updatesExamTitle() throws Exception {
         // Update the exam -> ok
         exam1.setTitle("Best exam ever");
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam1), Exam.class, HttpStatus.OK);
-        assertThat(returnedExam.getTitle()).isEqualTo(exam1.getTitle());
+        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam1), ExamDTO.class, HttpStatus.OK);
+        assertThat(returnedExam.title()).isEqualTo(exam1.getTitle());
     }
 
     @Test
@@ -1380,10 +1373,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ZonedDateTime originalEndDate = practiceExam.getEndDate();
 
         practiceExam.setWorkingTime(newWorkingTime);
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(practiceExam), Exam.class, HttpStatus.OK);
+        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(practiceExam), ExamDTO.class, HttpStatus.OK);
 
-        assertThat(returnedExam.getWorkingTime()).isEqualTo(newWorkingTime);
-        assertThat(returnedExam.getEndDate()).isCloseTo(originalEndDate, within(1, ChronoUnit.SECONDS));
+        assertThat(returnedExam.workingTime()).isEqualTo(newWorkingTime);
+        assertThat(returnedExam.endDate()).isCloseTo(originalEndDate, within(1, ChronoUnit.SECONDS));
 
         StudentExam updatedStudentExam = studentExamRepository.findByIdElseThrow(studentExam.getId());
         assertThat(updatedStudentExam.getWorkingTime()).isEqualTo(newWorkingTime);
@@ -1402,11 +1395,11 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ZonedDateTime originalEndDate = practiceExam.getEndDate();
         int expectedWorkingTime = practiceExam.getWorkingTime() + workingTimeChange;
 
-        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/working-time", workingTimeChange, Exam.class,
-                HttpStatus.OK);
+        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/working-time", workingTimeChange,
+                ExamDTO.class, HttpStatus.OK);
 
-        assertThat(returnedExam.getWorkingTime()).isEqualTo(expectedWorkingTime);
-        assertThat(returnedExam.getEndDate()).isCloseTo(originalEndDate.plusSeconds(workingTimeChange), within(1, ChronoUnit.SECONDS));
+        assertThat(returnedExam.workingTime()).isEqualTo(expectedWorkingTime);
+        assertThat(returnedExam.endDate()).isCloseTo(originalEndDate.plusSeconds(workingTimeChange), within(1, ChronoUnit.SECONDS));
 
         StudentExam updatedStudentExam = studentExamRepository.findByIdElseThrow(studentExam.getId());
         assertThat(updatedStudentExam.getWorkingTime()).isEqualTo(expectedWorkingTime);
@@ -1480,8 +1473,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setWorkingTime(exam.getWorkingTime() - 1200);
         ZonedDateTime newEndDate = exam.getEndDate().plusDays(1);
         exam.setEndDate(newEndDate);
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.OK);
-        assertThat(returnedExam.getEndDate()).isCloseTo(newEndDate, within(1, ChronoUnit.SECONDS));
+        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), ExamDTO.class, HttpStatus.OK);
+        assertThat(returnedExam.endDate()).isCloseTo(newEndDate, within(1, ChronoUnit.SECONDS));
     }
 
     @Test
@@ -1496,8 +1489,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(examRepository.findByIdElseThrow(exam.getId()).getWorkingTime()).isEqualTo(exam.getWorkingTime());
 
         // Extending the running session is still possible
-        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/working-time", 600, Exam.class, HttpStatus.OK);
-        assertThat(returnedExam.getWorkingTime()).isEqualTo(exam.getWorkingTime() + 600);
+        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/working-time", 600, ExamDTO.class, HttpStatus.OK);
+        assertThat(returnedExam.workingTime()).isEqualTo(exam.getWorkingTime() + 600);
     }
 
     @Test
@@ -1523,8 +1516,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ZonedDateTime newStart = futureExam.getStartDate().plusMinutes(30);
         futureExam.setVisibleDate(newStart.minusMinutes(5));
         futureExam.setStartDate(newStart);
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(futureExam), Exam.class, HttpStatus.OK);
-        assertThat(returnedExam.getStartDate()).isCloseTo(newStart, within(1, ChronoUnit.SECONDS));
+        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(futureExam), ExamDTO.class, HttpStatus.OK);
+        assertThat(returnedExam.startDate()).isCloseTo(newStart, within(1, ChronoUnit.SECONDS));
     }
 
     @Test
@@ -1538,11 +1531,11 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         int expectedWorkingTime = realExam.getWorkingTime() + workingTimeChange;
         ZonedDateTime expectedEndDate = originalEndDate.plusSeconds(workingTimeChange);
 
-        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + realExam.getId() + "/working-time", workingTimeChange, Exam.class,
+        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + realExam.getId() + "/working-time", workingTimeChange, ExamDTO.class,
                 HttpStatus.OK);
 
-        assertThat(returnedExam.getWorkingTime()).isEqualTo(expectedWorkingTime);
-        assertThat(returnedExam.getEndDate()).isCloseTo(expectedEndDate, within(1, ChronoUnit.SECONDS));
+        assertThat(returnedExam.workingTime()).isEqualTo(expectedWorkingTime);
+        assertThat(returnedExam.endDate()).isCloseTo(expectedEndDate, within(1, ChronoUnit.SECONDS));
 
         StudentExam updatedStudentExam = studentExamRepository.findByIdElseThrow(studentExam.getId());
         assertThat(updatedStudentExam.getWorkingTime()).isEqualTo(studentExam.getWorkingTime() + workingTimeChange);
@@ -1694,10 +1687,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // The plain GET is the edit round-trip source: the client loads it, reads only the ExamDTO fields, rebuilds the
         // request via toExamUpdateDTO and PUTs it back. This test drives exactly that path and asserts nothing is lost.
         Exam exam = validExamWithCustomFieldValues();
-        URI createdExamUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
+        URI createdExamUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamFactory.createRequest(exam, CUSTOM_CHANNEL_NAME), HttpStatus.CREATED);
 
         ExamDTO loaded = request.get(String.valueOf(createdExamUri), HttpStatus.OK, ExamDTO.class);
-        assertThat(loaded.channelName()).isEqualTo("scientific-channel-name");
+        assertThat(loaded.channelName()).isEqualTo(CUSTOM_CHANNEL_NAME);
         assertThat(loaded.examSummaryPublicationDate()).isNotNull();
 
         // Build the request the way the client's toExamUpdateDTO does: from the loaded response fields only.
@@ -1710,7 +1703,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
         // Re-load through the plain path and assert the round-tripped fields survived, channel name in particular.
         ExamDTO reloaded = request.get(String.valueOf(createdExamUri), HttpStatus.OK, ExamDTO.class);
-        assertThat(reloaded.channelName()).isEqualTo("scientific-channel-name");
+        assertThat(reloaded.channelName()).isEqualTo(CUSTOM_CHANNEL_NAME);
         assertThat(reloaded.examMode()).isEqualTo(ExamMode.REAL);
         assertThat(reloaded.title()).isEqualTo(loaded.title());
         assertThat(reloaded.examiner()).isEqualTo(loaded.examiner());
@@ -1835,7 +1828,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(persistedIds).containsExactlyElementsOf(reorderedIds);
         JsonNode reloadedQuizQuestions = findQuizQuestions(reloadedGroups);
         assertThat(reloadedQuizQuestions).isNotNull();
-        assertThat(reloadedQuizQuestions.size()).isEqualTo(expectedQuestionCount);
+        assertThat(reloadedQuizQuestions).hasSize(expectedQuestionCount);
     }
 
     /**
@@ -1890,12 +1883,12 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamsForCourse_asInstructor() throws Exception {
-        var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams", HttpStatus.OK, Exam.class);
+        var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams", HttpStatus.OK, ExamWithExerciseGroupsDTO.class);
 
         for (int i = 0; i < exams.size(); i++) {
-            Exam exam = exams.get(i);
-            assertThat(exam.getCourse().getId()).as("for exam with index %d and id %d", i, exam.getId()).isEqualTo(course1.getId());
-            assertThat(exam.getNumberOfExamUsers()).as("for exam with index %d and id %d", i, exam.getId()).isNotNull();
+            ExamWithExerciseGroupsDTO exam = exams.get(i);
+            assertThat(exam.exam().course().id()).as("for exam with index %d and id %d", i, exam.exam().id()).isEqualTo(course1.getId());
+            assertThat(exam.numberOfExamUsers()).as("for exam with index %d and id %d", i, exam.exam().id()).isNotNull();
         }
     }
 
@@ -1968,15 +1961,23 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        var exams = request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
+        var assigned = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 5400);
+        examUtilService.addStudentExamWithUserAndWorkingTime(practiceExam, student1, 8100);
+        var exams = assertThatDb(() -> request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class))
+                .hasBeenCalledAtMostTimes(2);
+        var sidebar = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
 
         assertThat(exams).hasSize(3);
 
         ExamForOverviewDTO returnedExam = exams.stream().filter(e -> e.id() == exam.getId()).findFirst().orElseThrow();
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
+        assertThat(returnedExam.workingTime()).isEqualTo(exam.getWorkingTime());
+        assertThat(returnedExam.personalWorkingTime()).isEqualTo(assigned.getWorkingTime());
+        assertThat(sidebar).extracting(ExamSidebarDataDTO::workingTime).containsExactly(returnedExam.personalWorkingTime());
 
         ExamForOverviewDTO returnedPracticeExam = exams.stream().filter(e -> e.id() == practiceExam.getId()).findFirst().orElseThrow();
         assertThat(returnedPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        assertThat(returnedPracticeExam.personalWorkingTime()).isNull();
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
         assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
@@ -2178,13 +2179,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamForTestRunDashboard_forbidden() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exam-for-test-run-assessment-dashboard", HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exam-for-test-run-assessment-dashboard", HttpStatus.FORBIDDEN,
+                ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamForTestRunDashboard_badRequest() throws Exception {
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/exam-for-test-run-assessment-dashboard", HttpStatus.BAD_REQUEST, Exam.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/exam-for-test-run-assessment-dashboard", HttpStatus.BAD_REQUEST,
+                ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
@@ -2259,8 +2262,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGetStudentExamForStart() throws Exception {
         Exam exam = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
         exam.setVisibleDate(ZonedDateTime.now().minusHours(1).minusMinutes(5));
-        StudentExam response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK, StudentExam.class);
-        assertThat(response.getExam()).isEqualTo(exam);
+        StudentExamForConductionDTO response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK,
+                StudentExamForConductionDTO.class);
+        assertThat(response.exam().id()).isEqualTo(exam.getId());
         verify(examAccessService).getOrCreateStudentExamElseThrow(course1.getId(), exam.getId());
     }
 
@@ -2353,7 +2357,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
                 ExamForAssessmentDashboardDTO.class);
 
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from example_submission ")).hasSize(1);
+        // the query for the training of the tutor also joins the examples, but it does not load them
+        assertThat(queryInterceptor.getStatements())
+                .filteredOn(sql -> sql.contains(" from participation ") && sql.contains("discriminator='EP'") && !sql.contains(" from tutor_participation ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
 
@@ -2398,14 +2404,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
 
         // Example #1: the tutor has already trained on (and assessed) this one.
-        ExampleSubmission trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, false, true);
+        ExampleParticipation trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, false, true);
         trainedExample = exampleSubmissionService.save(trainedExample);
         var trainedResult = submissionService.saveNewEmptyResult(trainedExample.getSubmission(), textExercise.getId());
         trainedResult.setExampleResult(true);
         resultRepository.save(trainedResult);
 
         // Example #2: a newly-added example the tutor has NOT trained on yet -- the "unreviewed" example from the finding.
-        ExampleSubmission untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, false, true);
+        ExampleParticipation untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, false, true);
         untrainedExample = exampleSubmissionService.save(untrainedExample);
         var untrainedResult = submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
         untrainedResult.setExampleResult(true);
@@ -2417,7 +2423,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // The tutor's status is TRAINED, but they have only trained on example #1.
         TutorParticipation tutorParticipation = tutorParticipationService.createNewParticipation(textExercise, tutor);
         tutorParticipation.setStatus(TutorParticipationStatus.TRAINED);
-        tutorParticipation.addTrainedExampleSubmissions(trainedExample);
+        tutorParticipation.addTrainedExampleParticipation(trainedExample);
         tutorParticipationRepository.save(tutorParticipation);
 
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
@@ -2443,32 +2449,35 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setEndDate(now().plusWeeks(1));
         examRepository.save(exam);
 
-        request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN,
+                ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExamForExamAssessmentDashboard_asStudent_forbidden() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, Course.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN,
+                ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamForExamAssessmentDashboard_courseIdDoesNotMatch_badRequest() throws Exception {
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/exam-for-assessment-dashboard", HttpStatus.BAD_REQUEST, Course.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/exam-for-assessment-dashboard", HttpStatus.BAD_REQUEST,
+                ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamForExamAssessmentDashboard_notFound() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/-1/exam-for-assessment-dashboard", HttpStatus.NOT_FOUND, Course.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/-1/exam-for-assessment-dashboard", HttpStatus.NOT_FOUND, ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExamForExamAssessmentDashboard_asStudent_forbiddenBeforeTheExamIsLoaded() throws Exception {
         // a missing exam would answer 404, so the 403 shows that the course role is checked before the exam is loaded
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/-1/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, Course.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/-1/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, ExamForAssessmentDashboardDTO.class);
     }
 
     @Test
@@ -2477,7 +2486,16 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         Exam exam = ExamFactory.generateExam(course10);
         examRepository.save(exam);
 
-        request.get("/api/exam/courses/" + course10.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN, Course.class);
+        request.get("/api/exam/courses/" + course10.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.FORBIDDEN,
+                ExamForAssessmentDashboardDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamScore_wrongCourseAndMissingExam() throws Exception {
+        var page = Map.of("page", 0, "size", 50, "sort", "name", "ascending", true);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -2502,7 +2520,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), true);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
-        assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
         assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
         assertThat(returnedStatistics.numberOfAllComplaints()).isEqualTo(actualStatistics.numberOfAllComplaints());
         assertThat(returnedStatistics.numberOfAllComplaintsDone()).isEqualTo(actualStatistics.numberOfAllComplaintsDone());
@@ -2719,13 +2736,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // Update exam
         request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam1), HttpStatus.FORBIDDEN);
         // Get exam
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId(), HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId(), HttpStatus.FORBIDDEN, ExamDTO.class);
         // Generate student exams
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.FORBIDDEN);
         // Generate missing exams
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/generate-missing-student-exams", Optional.empty(),
-                StudentExam.class, HttpStatus.FORBIDDEN);
+                StudentExamDTO.class, HttpStatus.FORBIDDEN);
         // Start exercises
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/start-exercises", null, HttpStatus.FORBIDDEN, null);
         // Add students to exam
@@ -2733,7 +2750,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // Delete student from exam
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.FORBIDDEN);
         // Update order of exerciseGroups
-        request.put("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exercise-groups-order", new ArrayList<ExerciseGroup>(), HttpStatus.FORBIDDEN);
+        request.put("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exercise-groups-order", new ArrayList<Long>(), HttpStatus.FORBIDDEN);
         // Get the latest individual end date
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/latest-end-date", HttpStatus.FORBIDDEN, ExamInformationDTO.class);
     }
@@ -2994,6 +3011,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     /// Creates a new Exam - this is outside the ExamFactory because I'm relying on the fact that
     /// exactly the fields set in this method are being set, which could be subject to change in the Factory.
+    private static final String CUSTOM_CHANNEL_NAME = "scientific-channel-name";
+
     private Exam validExamWithCustomFieldValues() {
         Exam exam = ExamFactory.generateExam(course1);
         exam.setTitle("Exam Title");
@@ -3016,39 +3035,38 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setNumberOfExercisesInExam(4);
         exam.setRandomizeExerciseOrder(true);
         exam.setNumberOfCorrectionRoundsInExam(1);
-        exam.setChannelName("scientific-channel-name");
         exam.setCourseName("Course Name");
 
         return exam;
     }
 
-    /// Compares two exams on all fields that {@link ExamIntegrationTest#validExamWithCustomFieldValues()} sets
-    private void checkCustomFieldValuesExamsAreEffectivelyEqual(Exam actualExam, Exam expectedExam) {
-        assertThat(actualExam.getTitle()).isEqualTo(expectedExam.getTitle());
-        assertThat(actualExam.getWorkingTime()).isEqualTo(expectedExam.getWorkingTime());
-        assertThat(actualExam.getExaminer()).isEqualTo(expectedExam.getExaminer());
-        assertThat(actualExam.getStartText()).isEqualTo(expectedExam.getStartText());
-        assertThat(actualExam.getEndText()).isEqualTo(expectedExam.getEndText());
-        assertThat(actualExam.getConfirmationStartText()).isEqualTo(expectedExam.getConfirmationStartText());
-        assertThat(actualExam.getConfirmationEndText()).isEqualTo(expectedExam.getConfirmationEndText());
-        assertThat(actualExam.getExamMaxPoints()).isEqualTo(expectedExam.getExamMaxPoints());
-        assertThat(actualExam.getNumberOfExercisesInExam()).isEqualTo(expectedExam.getNumberOfExercisesInExam());
-        assertThat(actualExam.getNumberOfCorrectionRoundsInExam()).isEqualTo(expectedExam.getNumberOfCorrectionRoundsInExam());
-        assertThat(actualExam.getChannelName()).isEqualTo(expectedExam.getChannelName());
-        assertThat(actualExam.getCourseName()).isEqualTo(expectedExam.getCourseName());
+    /// Compares two exams on all fields that {@link ExamIntegrationTest#validExamWithCustomFieldValues()} sets, and the channel name of the request
+    private void checkCustomFieldValuesExamsAreEffectivelyEqual(ExamDTO actualExam, Exam expectedExam) {
+        assertThat(actualExam.title()).isEqualTo(expectedExam.getTitle());
+        assertThat(actualExam.workingTime()).isEqualTo(expectedExam.getWorkingTime());
+        assertThat(actualExam.examiner()).isEqualTo(expectedExam.getExaminer());
+        assertThat(actualExam.startText()).isEqualTo(expectedExam.getStartText());
+        assertThat(actualExam.endText()).isEqualTo(expectedExam.getEndText());
+        assertThat(actualExam.confirmationStartText()).isEqualTo(expectedExam.getConfirmationStartText());
+        assertThat(actualExam.confirmationEndText()).isEqualTo(expectedExam.getConfirmationEndText());
+        assertThat(actualExam.examMaxPoints()).isEqualTo(expectedExam.getExamMaxPoints());
+        assertThat(actualExam.numberOfExercisesInExam()).isEqualTo(expectedExam.getNumberOfExercisesInExam());
+        assertThat(actualExam.numberOfCorrectionRoundsInExam()).isEqualTo(expectedExam.getNumberOfCorrectionRoundsInExam());
+        assertThat(actualExam.channelName()).isEqualTo(CUSTOM_CHANNEL_NAME);
+        assertThat(actualExam.courseName()).isEqualTo(expectedExam.getCourseName());
 
-        assertThat(!actualExam.getExamMode().isReal()).isFalse();
-        assertThat(actualExam.getRandomizeExerciseOrder()).isTrue();
+        assertThat(!actualExam.examMode().isReal()).isFalse();
+        assertThat(actualExam.randomizeExerciseOrder()).isTrue();
 
         /// For the times we need to give a slight tolerance because Artemis truncates the times to 6 sub-second digits
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getVisibleDate(), expectedExam.getVisibleDate())).isLessThan(1);
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getStartDate(), expectedExam.getStartDate())).isLessThan(1);
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getEndDate(), expectedExam.getEndDate())).isLessThan(1);
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getExamStudentReviewStart(), expectedExam.getExamStudentReviewStart())).isLessThan(1);
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getExamStudentReviewEnd(), expectedExam.getExamStudentReviewEnd())).isLessThan(1);
-        assertThat(ChronoUnit.MILLIS.between(actualExam.getExamSummaryPublicationDate(), expectedExam.getExamSummaryPublicationDate())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.visibleDate(), expectedExam.getVisibleDate())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.startDate(), expectedExam.getStartDate())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.endDate(), expectedExam.getEndDate())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.examStudentReviewStart(), expectedExam.getExamStudentReviewStart())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.examStudentReviewEnd(), expectedExam.getExamStudentReviewEnd())).isLessThan(1);
+        assertThat(ChronoUnit.MILLIS.between(actualExam.examSummaryPublicationDate(), expectedExam.getExamSummaryPublicationDate())).isLessThan(1);
 
-        assertThat(actualExam.getId()).isNotNull();
+        assertThat(actualExam.id()).isPositive();
     }
 
     @Test
@@ -3056,10 +3074,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testCreateAndGetExam_asInstructor_returnsBody() throws Exception {
         Exam exam = validExamWithCustomFieldValues();
 
-        final URI createdExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
+        final URI createdExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamFactory.createRequest(exam, CUSTOM_CHANNEL_NAME), HttpStatus.CREATED);
 
         /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        final Exam receivedExam = request.get(String.valueOf(createdExamURI), HttpStatus.OK, Exam.class);
+        final ExamDTO receivedExam = request.get(String.valueOf(createdExamURI), HttpStatus.OK, ExamDTO.class);
 
         checkCustomFieldValuesExamsAreEffectivelyEqual(receivedExam, exam);
     }
@@ -3073,8 +3091,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
 
         /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        final Exam requestedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-        assertThat(requestedExam.getExaminer()).isEqualTo(examinerName);
+        final ExamDTO requestedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, ExamDTO.class);
+        assertThat(requestedExam.examiner()).isEqualTo(examinerName);
     }
 
     @Test
@@ -3122,8 +3140,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
         if (expectedStatus == HttpStatus.CREATED) {
             /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-            final Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-            assertThat(receivedExam.getNumberOfCorrectionRoundsInExam()).isEqualTo(actualCorrectionRounds);
+            final ExamDTO receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, ExamDTO.class);
+            assertThat(receivedExam.numberOfCorrectionRoundsInExam()).isEqualTo(actualCorrectionRounds);
         }
     }
 
@@ -3135,8 +3153,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
 
         /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-        assertThat(receivedExam.getCourseName()).isNull();
+        ExamDTO receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, ExamDTO.class);
+        assertThat(receivedExam.courseName()).isNull();
     }
 
     @ParameterizedTest
@@ -3149,8 +3167,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
 
         /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        final Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-        assertThat(receivedExam.isVisibleToStudents()).isTrue();
+        final ExamDTO receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, ExamDTO.class);
+        assertThat(examRepository.findByIdElseThrow(receivedExam.id()).isVisibleToStudents()).isTrue();
     }
 
     @ParameterizedTest
@@ -3170,8 +3188,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
 
         /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        final Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-        assertThat(receivedExam.isVisibleToStudents()).isFalse();
+        final ExamDTO receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, ExamDTO.class);
+        assertThat(examRepository.findByIdElseThrow(receivedExam.id()).isVisibleToStudents()).isFalse();
     }
 
     @Nested
@@ -3310,11 +3328,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         studentExam.setUser(student1);
         studentExamRepository.save(studentExam);
 
-        StudentExam receivedStudentExam = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK, StudentExam.class);
-        assertThat(receivedStudentExam.getExercises()).isEmpty();
-        assertThat(receivedStudentExam.getExam().getStudentExams()).isEmpty();
-        assertThat(receivedStudentExam.getExam().getExamUsers()).isEmpty();
-        assertThat(receivedStudentExam.getExam().getExerciseGroups()).isEmpty();
+        request.performMvcRequest(get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(studentExam.getId())).andExpect(jsonPath("$.exercises").doesNotExist()).andExpect(jsonPath("$.exam.id").value(exam.getId()))
+                .andExpect(jsonPath("$.exam.studentExams").doesNotExist()).andExpect(jsonPath("$.exam.examUsers").doesNotExist())
+                .andExpect(jsonPath("$.exam.exerciseGroups").doesNotExist());
     }
 
     @Test
@@ -3328,13 +3345,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examUser1 = examUserRepository.save(examUser1);
         exam.addExamUser(examUser1);
         examRepository.save(exam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRetrieveOwnStudentExam_instructor() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
     }
 
     @Test
@@ -3382,11 +3399,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         Exam sourceExam = examUtilService.addExamWithExerciseGroup(course1, true);
         ExerciseGroup quizGroup = sourceExam.getExerciseGroups().getFirst();
         QuizExercise quiz = QuizExerciseFactory.generateQuizExerciseForExam(quizGroup);
-        // Deliberately NON-DEFAULT quiz config (factory defaults are randomizeQuestionOrder=true,
-        // allowedNumberOfAttempts=1, duration=10, quizMode=SYNCHRONIZED) so a fallback to the defaults cannot pass by
-        // coincidence.
+        // Deliberately NON-DEFAULT quiz config (factory defaults are randomizeQuestionOrder=true, duration=10,
+        // quizMode=SYNCHRONIZED) so a fallback to the defaults cannot pass by coincidence.
         quiz.setRandomizeQuestionOrder(false);
-        quiz.setAllowedNumberOfAttempts(5);
         quiz.setDuration(999);
         quiz.setQuizMode(QuizMode.BATCHED);
         // The caller-owned settings are copied off the quiz branch's own eager fetch, not off a generic lookup, so pin them here too.
@@ -3401,7 +3416,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         JsonNode fetchedQuiz = examJson.get("exerciseGroups").get(0).get("exercises").get(0);
         // Sanity: the source response still carries the non-default scalars the import is asserted on below.
         assertThat(fetchedQuiz.get("randomizeQuestionOrder").asBoolean()).isFalse();
-        assertThat(fetchedQuiz.get("allowedNumberOfAttempts").asInt()).isEqualTo(5);
         assertThat(fetchedQuiz.get("duration").asInt()).isEqualTo(999);
         assertThat(fetchedQuiz.get("quizMode").asString()).isEqualTo("BATCHED");
 
@@ -3413,7 +3427,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         long importedQuizId = importResult.exerciseGroups().getFirst().exercises().getFirst().id();
         QuizExercise importedQuiz = quizExerciseRepository.findByIdElseThrow(importedQuizId);
         assertThat(importedQuiz.isRandomizeQuestionOrder()).isFalse();
-        assertThat(importedQuiz.getAllowedNumberOfAttempts()).isEqualTo(5);
         assertThat(importedQuiz.getDuration()).isEqualTo(999);
         assertThat(importedQuiz.getQuizMode()).isEqualTo(QuizMode.BATCHED);
         assertThat(importedQuiz.getIncludedInOverallScore()).isEqualTo(IncludedInOverallScore.INCLUDED_AS_BONUS);
@@ -3511,19 +3524,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor10", roles = "USER")
     void testGetExamForImportWithExercises_noInstructorAccess() throws Exception {
-        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, ExamWithExerciseGroupsDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamForImportWithExercises_noTutorAccess() throws Exception {
-        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, ExamWithExerciseGroupsDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetExamForImportWithExercises_noEditorAccess() throws Exception {
-        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, Exam.class);
+        request.get("/api/exam/exams/" + exam2.getId(), HttpStatus.FORBIDDEN, ExamWithExerciseGroupsDTO.class);
     }
 
     // <editor-fold desc="Get All On Page">
@@ -3549,14 +3562,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setTitle(title);
         examRepository.save(exam);
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch(title);
-        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
-        assertThat(result.getResultsOnPage()).hasSize(1).containsExactly(exam);
+        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
+        assertThat(result.getResultsOnPage()).extracting(ExamForImportListDTO::id).containsExactly(exam.getId());
         // Pin the exact fields the exam-import table renders off each paged row: id, title, course.title and practiceExam.
-        Exam foundExam = result.getResultsOnPage().getFirst();
-        assertThat(foundExam.getTitle()).isEqualTo(title);
-        assertThat(foundExam.getExamMode()).isEqualTo(exam.getExamMode());
-        assertThat(foundExam.getCourse()).isNotNull();
-        assertThat(foundExam.getCourse().getTitle()).isEqualTo(course1.getTitle());
+        ExamForImportListDTO foundExam = result.getResultsOnPage().getFirst();
+        assertThat(foundExam.title()).isEqualTo(title);
+        assertThat(foundExam.examMode()).isEqualTo(exam.getExamMode());
+        assertThat(foundExam.course()).isNotNull();
+        assertThat(foundExam.course().title()).isEqualTo(course1.getTitle());
     }
 
     @Test
@@ -3567,9 +3580,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         newExam.setTitle(searchTerm);
         examRepository.save(newExam);
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch(searchTerm);
-        final var result = request.getSearchResult("/api/exam/exams?withExercises=true", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
-        List<Exam> foundExams = result.getResultsOnPage();
-        assertThat(foundExams).hasSize(1).containsExactly(newExam);
+        final var result = request.getSearchResult("/api/exam/exams?withExercises=true", HttpStatus.OK, ExamForImportListDTO.class,
+                pageableSearchUtilService.searchMapping(search));
+        assertThat(result.getResultsOnPage()).extracting(ExamForImportListDTO::id).containsExactly(newExam.getId());
     }
 
     @Test
@@ -3581,7 +3594,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setTitle(title);
         examRepository.save(exam);
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch(title);
-        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
+        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).hasSize(0);
     }
 
@@ -3594,8 +3607,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setTitle(title);
         examRepository.save(exam);
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch(title);
-        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
-        assertThat(result.getResultsOnPage()).hasSize(1).contains(exam);
+        final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
+        assertThat(result.getResultsOnPage()).extracting(ExamForImportListDTO::id).containsExactly(exam.getId());
     }
 
     @Test
@@ -3603,7 +3616,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGetAllExamsOnPage_asEditor_returnsNoExams() throws Exception {
         // Import sources are filtered to courses in which the caller is an instructor.
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch("");
-        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
+        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).isEmpty();
         assertThat(result.getNumberOfPages()).isZero();
     }
@@ -3612,7 +3625,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetAllExamsOnPage_asTutor_returnsNoExams() throws Exception {
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch("");
-        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
+        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).isEmpty();
         assertThat(result.getNumberOfPages()).isZero();
     }
@@ -3621,7 +3634,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetAllExamsOnPage_asStudent_returnsNoExams() throws Exception {
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch("");
-        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
+        var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, ExamForImportListDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).isEmpty();
         assertThat(result.getNumberOfPages()).isZero();
     }
@@ -3773,8 +3786,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testImportExamWithExercises_successfulWithoutExercises() throws Exception {
         Exam exam = examUtilService.addExam(course1);
 
-        exam.setChannelName("channelname-imported");
-        ExamImportDTO importDTO = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(exam, course1, "channelname-imported");
         // The import response carries only the imported exam's id/title; re-fetch the persisted exam to assert its state.
         Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exam-import", importDTO, ExamImportResultDTO.class, HttpStatus.CREATED).exam()
                 .id();
@@ -3808,8 +3820,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithExercises_successfulWithExercises() throws Exception {
         Exam exam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndEmptyGroup(course1);
-        exam.setChannelName("testchannelname-imported");
-        ExamImportDTO importDTO2 = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO importDTO2 = ExamFactory.createImportRequest(exam, course1, "testchannelname-imported");
         Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exam-import", importDTO2, ExamImportResultDTO.class, CREATED).exam().id();
         final Exam received = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(importedExamId);
         assertThat(received.getId()).isNotNull();
@@ -3852,7 +3863,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
                     }
                     case QuizExercise quiz -> {
                         assertThat(quiz.isRandomizeQuestionOrder()).as("randomizeQuestionOrder must be preserved").isTrue();
-                        assertThat(quiz.getAllowedNumberOfAttempts()).as("allowedNumberOfAttempts must be preserved").isEqualTo(1);
                         assertThat(quiz.getDuration()).as("duration must be preserved").isEqualTo(10);
                         // Quiz batches should NOT be imported for exam exercises (exam controls timing).
                         // Re-fetch with quizBatches eagerly loaded: the exam re-fetch above does not join them, so accessing
@@ -3925,7 +3935,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // We make the quiz import fail; the other three exercises are imported. The import must still succeed overall
         // (no 5xx) and only skip the quiz, reporting it via the "skipped" list in the response body.
         Exam exam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndEmptyGroup(course1);
-        exam.setChannelName("partial-import-channel");
 
         // Make the quiz import fail by removing its source exercise after building the import payload: the quiz import
         // then cannot resolve the source exercise and yields Optional.empty (a real "source exercise no longer available"
@@ -3934,7 +3943,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         QuizExercise sourceQuiz = (QuizExercise) exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).filter(QuizExercise.class::isInstance)
                 .findFirst().orElseThrow();
         String quizTitle = sourceQuiz.getTitle();
-        ExamImportDTO importDTO = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(exam, course1, "partial-import-channel");
         exerciseRepository.deleteById(sourceQuiz.getId());
 
         ExamImportResultDTO result = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exam-import", importDTO, ExamImportResultDTO.class,
@@ -3970,14 +3979,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // with no null element. (Deleting the emptied middle group used to leave a gap in the @OrderColumn
         // 'exercise_group_order' that Hibernate reloaded as a null element, corrupting the exam.)
         Exam exam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndEmptyGroup(course1);
-        exam.setChannelName("order-column-channel");
 
         // Fail the TEXT exercise (a middle group: modelling, text, file upload, quiz) by deleting its source exercise, so
         // its group is emptied in the middle of the ordered exercise-group list.
         TextExercise sourceText = (TextExercise) exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).filter(TextExercise.class::isInstance)
                 .findFirst().orElseThrow();
         String textTitle = sourceText.getTitle();
-        ExamImportDTO importDTO = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(exam, course1, "order-column-channel");
         exerciseRepository.deleteById(sourceText.getId());
 
         ExamImportResultDTO result = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exam-import", importDTO, ExamImportResultDTO.class,
@@ -3995,8 +4003,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithExercises_reportsProgressOverWebsocket() throws Exception {
         Exam exam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndEmptyGroup(course1);
-        exam.setChannelName("ws-progress-channel");
-        ExamImportDTO importDTO = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(exam, course1, "ws-progress-channel");
         String importId = "test-import-id";
 
         // When a client supplies an importId, the importing user receives live progress on an import-specific websocket channel.
@@ -4033,14 +4040,12 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     @Test
-    @Disabled("Test requires actual LocalCI implementation since we converted LocalVC from mock to a real service.")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithExercises_successfulWithImportToOtherCourse() throws Exception {
         setupMocks();
         Exam exam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndProgramming(course2);
-        exam.setChannelName("testchannelname");
 
-        ExamImportDTO otherCourseImportDTO = ExamImportDTO.of(exam, course1.getId());
+        ExamImportDTO otherCourseImportDTO = ExamFactory.createImportRequest(exam, course1, "testchannelname");
         Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exam-import", otherCourseImportDTO, ExamImportResultDTO.class, CREATED).exam()
                 .id();
         final Exam received = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(importedExamId);

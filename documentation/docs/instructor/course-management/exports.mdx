@@ -145,8 +145,10 @@ below, because that is what decides if the extracted folder is a usable reposito
 ### Export programming exercise material
 
 **Download Exercise**, on the exercise detail page, exports the material of a programming exercise: the template,
-solution, test and auxiliary repositories, the problem statement, and the exercise configuration. This is the format
-the exercise import reads, so it is the way to move an exercise to another course or another Artemis instance.
+solution, test and auxiliary repositories, the problem statement, and the exercise configuration, including the build
+configuration and the submission policy. This is the format the exercise import reads, so it is the way to move an
+exercise to another course or another Artemis instance. An imported submission policy is always active, even if it was
+deactivated in the exported exercise.
 
 <Image src={exerciseExportButtons} alt="The More actions menu of a programming exercise detail page, with Download Exercise" size={ImageSize.large} caption="The export actions on a programming exercise" />
 

@@ -3,11 +3,10 @@ import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
 import { getExercise } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
-import { ProgrammingLanguage } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * How a student may work on a programming exercise of an exam is configured per exercise: in the online editor only, in the online editor
@@ -16,10 +15,7 @@ const course = { id: SEED_COURSES.examParticipation.id } as any;
 test.describe('Exam programming exercise modes', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The exam offers the online editor and the repository to clone as the exercise allows', async ({
         page,
@@ -42,7 +38,6 @@ test.describe('Exam programming exercise modes', { tag: '@slow' }, () => {
             const group = await examAPIRequests.addExerciseGroupForExam(exam, `Group ${mode.name}`);
             const exercise = await exerciseAPIRequests.createProgrammingExercise({
                 exerciseGroup: group,
-                programmingLanguage: ProgrammingLanguage.C,
                 allowOnlineEditor: mode.allowOnlineEditor,
                 allowOfflineIde: mode.allowOfflineIde,
             });

@@ -82,16 +82,14 @@ class DeduplicatedEnvironmentInfoContributorTest {
 
     @Test
     void shouldPreserveEveryPropertyTheBuiltInEnvironmentContributorExposes() {
-        // Mirror the production setup: four info.* properties overridden by INFO_* env vars, the rest defined only in YAML.
+        // Mirror the production setup: three info.* properties overridden by INFO_* env vars, the rest defined only in YAML.
         Map<String, Object> envVars = new HashMap<>();
         envVars.put("INFO_TESTSERVER", "true");
         envVars.put("INFO_OPERATORNAME", "TUM");
-        envVars.put("INFO_TEXTASSESSMENTANALYTICSENABLED", "true");
         envVars.put("INFO_STUDENTEXAMSTORESESSIONDATA", "true");
 
         Map<String, Object> yaml = new HashMap<>();
         yaml.put("info.testServer", false);
-        yaml.put("info.textAssessmentAnalyticsEnabled", false);
         yaml.put("info.studentExamStoreSessionData", true);
         yaml.put("info.localLLMDeploymentEnabled", false);
         yaml.put("info.operatorName", "");
@@ -121,7 +119,7 @@ class DeduplicatedEnvironmentInfoContributorTest {
         // Nothing new is invented, and the only keys dropped are exactly the all-lowercase case-variants.
         assertThat(deduped.keySet()).isSubsetOf(builtIn.keySet());
         Set<String> droppedKeys = builtIn.keySet().stream().filter(key -> !deduped.containsKey(key)).collect(Collectors.toSet());
-        assertThat(droppedKeys).containsExactlyInAnyOrder("testserver", "operatorname", "textassessmentanalyticsenabled", "studentexamstoresessiondata");
+        assertThat(droppedKeys).containsExactlyInAnyOrder("testserver", "operatorname", "studentexamstoresessiondata");
 
         // Every surviving key keeps the exact value the built-in contributor produced (including the nested map).
         deduped.forEach((key, value) -> assertThat(value).isEqualTo(builtIn.get(key)));

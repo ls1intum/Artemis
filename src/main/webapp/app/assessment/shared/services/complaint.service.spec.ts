@@ -15,7 +15,6 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
-import { Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
@@ -39,16 +38,14 @@ describe('ComplaintService', () => {
         maxComplaintTimeDays: 7,
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AccountService, useClass: MockAccountService }],
-        })
-            .compileComponents()
-            .then(() => {
-                complaintService = TestBed.inject(ComplaintService);
-                accountService = TestBed.inject(AccountService);
-                httpMock = TestBed.inject(HttpTestingController);
-            });
+        }).compileComponents();
+
+        complaintService = TestBed.inject(ComplaintService);
+        accountService = TestBed.inject(AccountService);
+        httpMock = TestBed.inject(HttpTestingController);
 
         exercise = {
             numberOfAssessmentsOfCorrectionRounds: [],
@@ -575,7 +572,7 @@ describe('ComplaintService', () => {
             expect(complaint.result?.assessor).toBeUndefined();
         });
 
-        it('should keep the test case a feedback of the complained result names', () => {
+        it('should recognize the automatic feedback of the complained result as test feedback', () => {
             let received: Complaint[] | undefined;
             complaintService.findAll({ exerciseId: 7, complaintType: 'COMPLAINT' }).subscribe((complaints) => (received = complaints));
 
@@ -584,7 +581,7 @@ describe('ComplaintService', () => {
                     id: 14,
                     result: {
                         id: 57,
-                        feedbacks: [{ id: 2, type: 'AUTOMATIC', credits: 1, positive: false, visibility: 'AFTER_DUE_DATE', testCaseName: 'testSort()', text: 'failed' }],
+                        feedbacks: [{ id: 2, type: 'AUTOMATIC', credits: 1, positive: false, visibility: 'AFTER_DUE_DATE', text: 'failed' }],
                     },
                 } satisfies ComplaintDTO,
             ]);
@@ -592,7 +589,6 @@ describe('ComplaintService', () => {
             const feedback = received?.[0].result?.feedbacks?.[0];
             expect(feedback).toBeInstanceOf(Feedback);
             expect(feedback?.type).toBe(FeedbackType.AUTOMATIC);
-            expect(feedback?.testCase).toEqual({ testName: 'testSort()', visibility: Visibility.AfterDueDate });
             expect(Feedback.isTestCaseFeedback(feedback!)).toBe(true);
         });
     });

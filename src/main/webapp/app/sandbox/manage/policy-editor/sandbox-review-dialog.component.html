@@ -1,0 +1,181 @@
+@let prefix = 'artemisApp.sandbox.editor.review.';
+<tumaet-ui-dialog [(visible)]="visible" size="large" data-testid="sandbox-review-dialog">
+    <ng-template #header>
+        <div class="flex flex-col">
+            <span [jhiTranslate]="prefix + 'title'"></span>
+            <span class="text-muted-color text-sm font-normal" data-testid="sandbox-review-summary">{{ summary() }}</span>
+        </div>
+    </ng-template>
+    <div class="flex flex-col gap-3">
+        <p class="text-muted-color m-0 text-sm" [jhiTranslate]="prefix + 'explanation'"></p>
+        @if (!preview()) {
+            <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-review-loading">
+                <tumaet-ui-progress-spinner />
+                <span [jhiTranslate]="prefix + 'rendering'"></span>
+            </div>
+        } @else {
+            @for (diff of diffs(); track diff.path; let first = $first) {
+                <details
+                    class="overflow-hidden rounded-md border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
+                    [open]="first"
+                    (toggle)="onToggle(diff.path, $event)"
+                    data-testid="sandbox-review-file"
+                >
+                    <summary
+                        class="flex cursor-pointer list-none flex-wrap items-center gap-2 bg-(--tumaet-ui-hover-background) px-4 py-2 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color)"
+                    >
+                        <fa-icon class="transition-transform motion-reduce:transition-none" [icon]="faChevronRight" />
+                        <span class="font-mono font-semibold">{{ diff.path }}</span>
+                        <span class="text-muted-color text-xs">{{ diff.description }}</span>
+                    </summary>
+                    @if (opened().has(diff.path)) {
+                        <jhi-git-diff-file [diffInformation]="diff.diffInformation" />
+                    }
+                </details>
+            }
+            @if (assignments().length) {
+                <details
+                    class="overflow-hidden rounded-md border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
+                    open
+                    data-testid="sandbox-review-assignments"
+                >
+                    <summary
+                        class="flex cursor-pointer list-none flex-wrap items-center gap-2 bg-(--tumaet-ui-hover-background) px-4 py-2 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color)"
+                    >
+                        <fa-icon class="transition-transform motion-reduce:transition-none" [icon]="faChevronRight" />
+                        <span class="font-semibold" [jhiTranslate]="prefix + 'assignments'"></span>
+                        <span class="text-muted-color text-xs" [jhiTranslate]="prefix + 'assignmentsWhere'"></span>
+                        <span class="ms-auto flex flex-wrap items-center gap-2">
+                            <tumaet-ui-tag severity="success" size="sm" [value]="'+' + assignmentsAdded()" />
+                            <tumaet-ui-tag severity="danger" size="sm" [value]="'−' + assignmentsRemoved()" />
+                        </span>
+                    </summary>
+                    <ul class="m-0 flex list-none flex-col gap-1 px-3 py-2 text-sm">
+                        @for (shown of shownAssignments(); track shown.assignment.sign + shown.assignment.entry + shown.assignment.file) {
+                            @let assignment = shown.assignment;
+                            <li class="flex flex-wrap gap-2 wrap-anywhere">
+                                <span
+                                    class="font-mono"
+                                    [class.text-state-success]="assignment.sign === '+'"
+                                    [class.text-state-danger]="assignment.sign === '−'"
+                                    aria-hidden="true"
+                                    >{{ assignment.sign }}</span
+                                >
+                                <span class="sr-only" [jhiTranslate]="assignment.sign === '+' ? prefix + 'assigned' : prefix + 'released'"></span>
+                                <span class="font-mono">{{ shown.label }}</span>
+                                <span class="text-muted-color">{{
+                                    (assignment.sign === '+' ? prefix + 'to' : prefix + 'from') | artemisTranslate: { file: assignment.file }
+                                }}</span>
+                                @if (assignment.released; as released) {
+                                    <span class="text-muted-color basis-full ps-4 text-xs" data-testid="sandbox-review-released">
+                                        @if (released.length) {
+                                            {{
+                                                prefix + (released.length === 1 ? 'releasedCases.one' : 'releasedCases.other') | artemisTranslate: { testCases: shown.releasedText }
+                                            }}
+                                        } @else {
+                                            {{ prefix + 'splitCases' | artemisTranslate }}
+                                        }
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </details>
+            }
+            @switch (assignmentsState()) {
+                @case ('loading') {
+                    <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-review-assignments-loading">
+                        <tumaet-ui-progress-spinner />
+                        <span [jhiTranslate]="prefix + 'loadingTestCases'"></span>
+                    </div>
+                }
+                @case ('failed') {
+                    <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-review-assignments-failed">
+                        <span class="flex flex-wrap items-center gap-2 text-sm">
+                            <span [jhiTranslate]="prefix + 'testCasesFailed'"></span>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                (click)="assignmentsRetry.emit()"
+                                data-testid="sandbox-review-assignments-retry"
+                            >
+                                {{ prefix + 'retry' | artemisTranslate }}
+                            </button>
+                        </span>
+                    </tumaet-ui-message>
+                }
+                @default {}
+            }
+            @if (problems().length || verdict() === Verdict.Incompatible || assignmentProblem()) {
+                <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-review-problems">
+                    <span class="text-sm">
+                        <strong [jhiTranslate]="prefix + 'fixFirst'"></strong>
+                        <ul class="m-0 mt-1 ps-4 wrap-anywhere">
+                            @for (problem of problems(); track problem) {
+                                <li>{{ problem }}</li>
+                            }
+                            @if (assignmentProblem(); as assignmentProblem) {
+                                <li data-testid="sandbox-review-assignment-problem">{{ assignmentProblem }}</li>
+                            }
+                            @if (verdict() === Verdict.Incompatible) {
+                                <li>{{ prefix + 'incompatible' | artemisTranslate: { version: preview()?.frameworkVersion ?? '' } }}</li>
+                                @for (problem of preview()?.problems ?? []; track problem) {
+                                    <li class="font-mono">{{ problem }}</li>
+                                }
+                            }
+                        </ul>
+                    </span>
+                </tumaet-ui-message>
+            }
+        }
+        <div class="flex flex-col gap-2">
+            <label class="text-sm font-semibold" for="sandboxCommitMessage">{{ prefix + 'commitMessage' | artemisTranslate }}</label>
+            <input
+                id="sandboxCommitMessage"
+                tumAetUiInput
+                [ngModel]="message()"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="message.set($event)"
+                data-testid="sandbox-review-message"
+            />
+        </div>
+        <div class="flex items-start gap-2 text-sm text-muted-color">
+            <fa-icon [icon]="faCircleInfo" />
+            <span [jhiTranslate]="prefix + 'createsCommit'"></span>
+        </div>
+        @if (preview(); as rendered) {
+            @if (!rendered.verdict) {
+                <div class="flex items-start gap-2 text-sm text-muted-color" data-testid="sandbox-review-version-unchecked">
+                    <fa-icon [icon]="faCircleInfo" />
+                    <span>{{ prefix + 'versionUnchecked' | artemisTranslate: { version: rendered.frameworkVersion ?? '' } }}</span>
+                </div>
+            } @else {
+                <div class="flex items-start gap-2 text-sm text-muted-color" data-testid="sandbox-review-verdict">
+                    @switch (rendered.verdict) {
+                        @case (Verdict.Compatible) {
+                            <fa-icon [icon]="faCheck" />
+                            <span>{{ prefix + 'compatible' | artemisTranslate: { version: rendered.frameworkVersion ?? '' } }}</span>
+                        }
+                        @case (Verdict.Incompatible) {
+                            <fa-icon [icon]="faTriangleExclamation" />
+                            <span>{{ prefix + 'incompatibleShort' | artemisTranslate: { version: rendered.frameworkVersion ?? '' } }}</span>
+                        }
+                        @default {
+                            <fa-icon [icon]="faTriangleExclamation" />
+                            <span>{{ prefix + 'unverified' | artemisTranslate: { version: rendered.frameworkVersion ?? '' } }}</span>
+                        }
+                    }
+                </div>
+            }
+        }
+    </div>
+    <ng-template #footer>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" [jhiTranslate]="prefix + 'back'"></button>
+        <button type="button" tumAetUiButton [disabled]="!canSave()" (click)="save()" data-testid="sandbox-review-save">
+            {{ prefix + 'save' | artemisTranslate }}
+        </button>
+    </ng-template>
+</tumaet-ui-dialog>

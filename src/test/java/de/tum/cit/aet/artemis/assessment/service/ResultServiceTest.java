@@ -2,8 +2,10 @@ package de.tum.cit.aet.artemis.assessment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +25,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
@@ -120,7 +123,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         var latest = participationUtilService.addResultToSubmission(assessmentType, ZonedDateTime.now().minusDays(1), submission);
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission);
 
-        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).containsExactly(latest);
+        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).extracting(row -> row.id()).containsExactly(latest.getId());
     }
 
     @Test
@@ -130,7 +133,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         // a multi-container build creates its result before the last container finishes, without a completion date
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission);
 
-        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).containsExactly(assessment);
+        assertThat(resultRepository.findLatestResultsWithAssessmentNoteBySubmissionIds(Set.of(submission.getId()))).extracting(row -> row.id()).containsExactly(assessment.getId());
     }
 
     @Test
@@ -156,11 +159,16 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         this.testFilterFeedbacksForClientAsCurrentUser();
     }
 
+    private void assertLoadsFeedbackForClient(Result result, Collection<Feedback> expectedFeedbacks) {
+        assertThat(resultService.loadFeedbackForClient(result)).extracting(FeedbackItemDTO::id, FeedbackItemDTO::type)
+                .containsExactlyInAnyOrderElementsOf(expectedFeedbacks.stream().map(feedback -> tuple(feedback.getId(), feedback.getType())).toList());
+    }
+
     private void testFilterFeedbacksForClientAsCurrentUser() {
         Result result = participationUtilService.addResultToSubmission(null, null, programmingExerciseStudentParticipation.findLatestSubmission().orElseThrow());
         result = participationUtilService.addVariousVisibilityFeedbackToResult(result);
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(result.getFeedbacks());
+        assertLoadsFeedbackForClient(result, result.getFeedbacks());
     }
 
     @Test
@@ -169,9 +177,9 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         Result result = participationUtilService.addResultToSubmission(null, null, programmingExerciseStudentParticipation.findLatestSubmission().orElseThrow());
         result = participationUtilService.addVariousFeedbackTypeFeedbacksToResult(result);
 
-        // filterFeedbackForClient must order feedbacks by FeedbackType (manual first, then manual_unreferenced,
+        // loadFeedbackForClient must order feedbacks by FeedbackType (manual first, then manual_unreferenced,
         // automatic_adapted, automatic). Assert the exact order so a future regression in the comparator fails here.
-        assertThat(resultService.filterFeedbackForClient(result)).extracting(Feedback::getType).containsExactly(FeedbackType.MANUAL, FeedbackType.MANUAL_UNREFERENCED,
+        assertThat(resultService.loadFeedbackForClient(result)).extracting(FeedbackItemDTO::type).containsExactly(FeedbackType.MANUAL, FeedbackType.MANUAL_UNREFERENCED,
                 FeedbackType.AUTOMATIC_ADAPTED, FeedbackType.AUTOMATIC);
     }
 
@@ -186,7 +194,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !feedback.isAfterDueDate()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -200,7 +208,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -213,7 +221,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !feedback.isAfterDueDate()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -226,7 +234,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         result = resultRepository.save(result);
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -243,7 +251,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream()
                 .filter(feedback -> !feedback.isInvisible() && feedback.getType() != null && feedback.getType().equals(FeedbackType.AUTOMATIC)).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -259,7 +267,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test
@@ -275,7 +283,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         List<Feedback> expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
 
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -303,7 +311,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
             expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
             assertThat(expectedFeedbacks).hasSize(3);
         }
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -325,7 +333,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         List<Feedback> expectedFeedbacks;
         expectedFeedbacks = result.getFeedbacks().stream().filter(feedback -> !feedback.isInvisible()).toList();
         assertThat(expectedFeedbacks).hasSize(3);
-        assertThat(resultService.filterFeedbackForClient(result)).containsExactlyInAnyOrderElementsOf(expectedFeedbacks);
+        assertLoadsFeedbackForClient(result, expectedFeedbacks);
     }
 
     @Test

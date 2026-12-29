@@ -6,11 +6,9 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SETUP_COMMIT_MESSAGE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -33,9 +31,11 @@ import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationReposito
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.PendingProgrammingSubmissionDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForAssessmentDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionInfoDTO;
 import de.tum.cit.aet.artemis.programming.exception.BuildOutsideTimeWindowException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
@@ -185,7 +186,6 @@ public class ProgrammingSubmissionService extends SubmissionService {
     public ProgrammingSubmission processNewProgrammingSubmission(ProgrammingExerciseParticipation participation, Commit commit, User user, RepositoryType triggeredByPushTo)
             throws EntityNotFoundException, IllegalStateException, IllegalArgumentException {
         // Note: the following line is intentionally at the top of the method to get the most accurate submission date
-        var existingSubmissionCount = participation.getSubmissions().size();
         ZonedDateTime submissionDate = ZonedDateTime.now();
 
         log.info("processNewProgrammingSubmission invoked due to the commit {} by {} with {} in branch {}", commit.commitHash(), commit.authorName(), commit.authorEmail(),
@@ -246,9 +246,6 @@ public class ProgrammingSubmissionService extends SubmissionService {
         participation.addSubmission(programmingSubmission);
         programmingSubmission = programmingSubmissionRepository.save(programmingSubmission);
 
-        // NOTE: this might an important information if a lock submission policy of the corresponding programming exercise is active
-        programmingSubmission.getParticipation().setSubmissionCount(existingSubmissionCount + 1);
-
         // NOTE: we don't need to save the participation here, this might lead to concurrency problems when doing the empty commit during resume exercise!
         return programmingSubmission;
     }
@@ -273,6 +270,32 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
+     * Checks ownership or staff access and reads the pending build without materializing the participation graph.
+     *
+     * @param participationId the requested participation
+     * @param graded          restrict the search to graded submissions
+     * @return the latest build if still pending
+     */
+    public Optional<ProgrammingSubmissionRepository.BuildStatus> getPendingBuild(long participationId, boolean graded) {
+        String login = SecurityUtils.getCurrentUserLogin().orElseThrow(AccessForbiddenException::new);
+        var access = programmingExerciseStudentParticipationRepository.findBuildAccess(participationId, login);
+        if (access.isPresent()) {
+            var row = access.get();
+            if (!row.owner() && (row.courseId() == null || !authCheckService.isAtLeastTeachingAssistantInCourse(row.courseId()))) {
+                throw new AccessForbiddenException("participation", participationId);
+            }
+        }
+        else {
+            // The query above only finds the participations of students, so this is a template or a solution, or it does not exist.
+            if (!(participationRepository.findByIdElseThrow(participationId) instanceof ProgrammingExerciseParticipation participation)) {
+                throw new EntityNotFoundException("participation", participationId);
+            }
+            participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
+        }
+        return programmingSubmissionRepository.findLatestBuildStatus(participationId, graded).filter(ProgrammingSubmissionRepository.BuildStatus::pending);
+    }
+
+    /**
      * For every student participation of a programming exercise, find its latest pending submission (if any).
      *
      * @param programmingExerciseId for which to search pending submissions
@@ -280,25 +303,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *         submission is populated if the participation's latest submission is still pending, and {@code null} otherwise.
      */
     public List<PendingProgrammingSubmissionDTO> getLatestPendingSubmissionsForProgrammingExercise(Long programmingExerciseId) {
-        // Only the latest submission per participation is fetched (with its results), instead of the exercise's entire
-        // submission and result history. For large exercises the previous approach transferred tens of thousands of
-        // rows from the database just to inspect one submission per participation.
-        List<Long> participationIds = programmingExerciseStudentParticipationRepository.findStudentParticipationIdsByExerciseId(programmingExerciseId);
-        List<Long> latestSubmissionIds = programmingSubmissionRepository.findLatestSubmissionIdsByExerciseId(programmingExerciseId);
-        // findLatestSubmissionIdsByExerciseId returns exactly one (latest) submission per participation.
-        Map<Long, ProgrammingSubmission> latestSubmissionByParticipationId = programmingSubmissionRepository.findSubmissionsWithResultsByIdIn(latestSubmissionIds).stream()
-                .collect(Collectors.toMap(submission -> submission.getParticipation().getId(), Function.identity()));
-
-        List<PendingProgrammingSubmissionDTO> pendingSubmissions = new ArrayList<>();
-        for (Long participationId : participationIds) {
-            ProgrammingSubmission latestSubmission = latestSubmissionByParticipationId.get(participationId);
-            // A pending submission is the latest submission of a participation whose build has not finished yet. There is
-            // one entry per participation; a participation without a pending submission has a null submission (which the
-            // client uses to prime its per-participation build-state cache), and is not an error case.
-            boolean isPending = latestSubmission != null && isPending(latestSubmission);
-            pendingSubmissions.add(new PendingProgrammingSubmissionDTO(participationId, isPending ? ProgrammingSubmissionInfoDTO.of(latestSubmission) : null));
-        }
-        return pendingSubmissions;
+        return programmingSubmissionRepository.findLatestBuildsByExerciseId(programmingExerciseId).stream().map(row -> new PendingProgrammingSubmissionDTO(row.participationId(),
+                row.pending() ? new ProgrammingSubmissionInfoDTO(row.submissionId(), row.commitHash(), row.submissionDate()) : null)).toList();
     }
 
     private Optional<ProgrammingSubmission> findLatestPendingSubmissionForParticipation(final long participationId, final boolean isGraded) {
@@ -452,33 +458,24 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param examMode        - flag should be set to ignore the test run submissions
      * @return an unmodifiable list of programming submissions
      */
-    public List<ProgrammingSubmission> getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(long exerciseId, User tutor, boolean examMode,
+    public List<ProgrammingSubmissionForAssessmentDTO> getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(long exerciseId, User tutor, boolean examMode,
             int correctionRound) {
-        List<Submission> submissions;
         if (examMode) {
             var participations = studentParticipationRepository.findAllByParticipationExerciseIdAndResultAssessorAndCorrectionRoundIgnoreTestRuns(exerciseId, tutor);
             // Latest submission might be illegal
-            submissions = participations.stream().map(StudentParticipation::findLatestSubmission).filter(Optional::isPresent).map(Optional::get)
+            return participations.stream().flatMap(participation -> participation.findLatestSubmission().stream()
                     // filter out the submissions that don't have a result (but a null value) for the correctionRound
-                    .filter(submission -> submission.hasResultForCorrectionRound(correctionRound)).toList();
+                    .filter(submission -> submission.hasResultForCorrectionRound(correctionRound))
+                    .map(submission -> withoutAutomaticResults(submission, participation.getSubmissions().size()))).toList();
         }
-        else {
-            submissions = submissionRepository.findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(exerciseId, tutor);
-            // automatic results are null in the received results list. We need to filter them out for the client to display the dashboard correctly
-            submissions.forEach(Submission::removeNullResults);
-        }
-        // strip away all automatic results from the submissions list
-        submissions.forEach(Submission::removeAutomaticResults);
-        submissions.forEach(submission -> {
-            var latestResult = submission.getLatestResult();
-            if (latestResult != null) {
-                latestResult.setSubmission(null);
-            }
-        });
-        List<ProgrammingSubmission> programmingSubmissions = submissions.stream().map(submission -> (ProgrammingSubmission) submission).toList();
-        // In Exam-Mode, the Submissions are retrieved from the studentParticipationRepository, for which the Set<Submission> is appended
-        // In non-Exam Mode, the Submissions are retrieved from the submissionRepository, for which no Set<submission> is appended
-        return removeExerciseAndSubmissionSet(programmingSubmissions, examMode);
+        // These submissions are loaded without the other submissions of their participation, so their number is not known here.
+        List<Submission> submissions = submissionRepository.findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(exerciseId, tutor);
+        return submissions.stream().map(submission -> withoutAutomaticResults(submission, null)).toList();
+    }
+
+    private static ProgrammingSubmissionForAssessmentDTO withoutAutomaticResults(Submission submission, @Nullable Integer submissionCount) {
+        submission.removeAutomaticResults();
+        return ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults((ProgrammingSubmission) submission, submissionCount);
     }
 
     /**
@@ -489,39 +486,12 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param submittedOnly - if true, it returns only submission with submitted flag set to true
      * @return a list of programming submissions for the given exercise id
      */
-    public List<ProgrammingSubmission> getProgrammingSubmissions(long exerciseId, boolean submittedOnly) {
+    public List<ProgrammingSubmissionForAssessmentDTO> getProgrammingSubmissions(long exerciseId, boolean submittedOnly) {
         Set<StudentParticipation> participations = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseIdIgnoreTestRuns(exerciseId);
-        List<ProgrammingSubmission> programmingSubmissions = new ArrayList<>();
-        participations.stream().peek(participation -> participation.getExercise().setStudentParticipations(null)).map(StudentParticipation::findLatestSubmission)
+        return participations.stream().flatMap(participation -> participation.findLatestSubmission().stream()
                 // filter out non submitted submissions if the flag is set to true
-                .filter(optionalSubmission -> optionalSubmission.isPresent() && (!submittedOnly || optionalSubmission.get().isSubmitted()))
-                .forEach(optionalSubmission -> programmingSubmissions.add((ProgrammingSubmission) optionalSubmission.get()));
-        return removeExerciseAndSubmissionSet(programmingSubmissions, true);
-    }
-
-    /**
-     * Given a List of ProgrammingSubmissions, this method will remove the attribute participation.exercise.
-     * If removeSubmissionSet = true, also the Set participation.submissions is removed. The number of submissions will be
-     * stored in the attribute participation.submissionCount instead of being determined by the size of the set of all submissions.
-     * This method is intended to reduce the amount of data transferred to the client.
-     *
-     * @param programmingSubmissionList - a List with all ProgrammingSubmissions to be modified
-     * @param removeSubmissionSet       - option to also remove the SubmissionSet from the ProgrammingSubmission
-     * @return a List with ProgrammingSubmissions and removed attributes
-     */
-    private List<ProgrammingSubmission> removeExerciseAndSubmissionSet(List<ProgrammingSubmission> programmingSubmissionList, boolean removeSubmissionSet) {
-        programmingSubmissionList.forEach(programmingSubmission -> {
-            if (programmingSubmission.getParticipation() != null) {
-                Participation participation = programmingSubmission.getParticipation();
-                participation.setExercise(null);
-                if (removeSubmissionSet && participation.getSubmissions() != null) {
-                    // Only remove the Submissions and store them in submissionsCount, if the Set<Submissions> is present.
-                    participation.setSubmissionCount(participation.getSubmissions().size());
-                    participation.setSubmissions(null);
-                }
-            }
-        });
-        return programmingSubmissionList;
+                .filter(submission -> !submittedOnly || submission.isSubmitted())
+                .map(submission -> ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults((ProgrammingSubmission) submission, participation.getSubmissions().size()))).toList();
     }
 
     /**
@@ -530,13 +500,15 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * For exam exercises we should also remove the test run participations as these should not be graded by the tutors.
      *
      * @param programmingExercise the exercise for which we want to retrieve a submission without manual result
+     * @param athenaConfig        the Athena settings of the course the exercise belongs to
      * @param skipAssessmentQueue flag to determine if the submission should be retrieved from the assessment queue
      * @param correctionRound     - the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
      * @return the id of a programming submission eligible for assessment or an empty Optional if no submission without manual result could be found
      */
-    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
-        return getAthenaSubmissionToAssess(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
+    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, CourseAthenaConfigDTO athenaConfig, boolean skipAssessmentQueue, boolean examMode,
+            int correctionRound) {
+        return getAthenaSubmissionToAssess(programmingExercise, athenaConfig, skipAssessmentQueue, examMode, correctionRound,
                 programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById).map(ProgrammingSubmission::getId)
                 .or(() -> getRandomAssessableSubmissionId(programmingExercise, examMode, correctionRound));
     }
@@ -629,7 +601,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
 
         // Deliberately keep (and return) the original object instead of the merge result: the merge would
         // replace the assessor and the eagerly fetched test-case/message associations of the typed copies
-        // with uninitialized proxies, which would break the synthesized serialization of the locked result.
+        // with uninitialized proxies, which would break the response with the feedback of the locked result.
         resultRepository.saveAssessmentWithFeedback(newResult);
         log.debug("Assessment locked with result id: {} for assessor: {}", newResult.getId(), newResult.getAssessor().getName());
 

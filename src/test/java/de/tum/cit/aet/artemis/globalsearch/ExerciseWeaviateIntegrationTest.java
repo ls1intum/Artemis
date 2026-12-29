@@ -28,10 +28,12 @@ import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.Searchabl
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for {@link SearchableEntityWeaviateService} using a real Weaviate Testcontainer.
@@ -42,7 +44,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class ExerciseWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class ExerciseWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "exweaviateint";
 
@@ -189,7 +191,7 @@ class ExerciseWeaviateIntegrationTest extends AbstractProgrammingIntegrationLoca
             // Update problem statement via endpoint
             final var newProblem = "updated problem statement for weaviate test";
             final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-            request.patchWithResponseBody(endpoint, newProblem, ProgrammingExercise.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
+            request.patchWithResponseBody(endpoint, newProblem, ProgrammingExerciseResponseDTO.class, HttpStatus.OK, MediaType.TEXT_PLAIN);
 
             // Wait for async update from the endpoint to complete and verify Weaviate has the updated problem statement
             awaitIndexing(() -> {
@@ -212,7 +214,7 @@ class ExerciseWeaviateIntegrationTest extends AbstractProgrammingIntegrationLoca
             exerciseForUpdate.setDueDate(newDueDate);
 
             final var endpoint = "/api/programming/programming-exercises/timeline";
-            request.putWithResponseBody(endpoint, exerciseForUpdate, ProgrammingExercise.class, HttpStatus.OK);
+            request.putWithResponseBody(endpoint, ProgrammingRequests.timeline(exerciseForUpdate), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
             // Wait for async update from the endpoint to complete and verify Weaviate has the updated due date
             awaitIndexing(() -> {

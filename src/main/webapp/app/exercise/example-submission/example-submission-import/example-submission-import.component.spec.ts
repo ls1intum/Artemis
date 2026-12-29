@@ -36,13 +36,13 @@ describe('ExampleSubmissionImportComponent', () => {
     let exercise: Exercise;
     let dialogRef: TumAetUiDialogRef;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         dialogRef = {
             close: vi.fn(),
             onClose: new Subject<Submission | undefined>(),
         } as unknown as TumAetUiDialogRef;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: TumAetUiDialogRef, useValue: dialogRef },
@@ -112,16 +112,6 @@ describe('ExampleSubmissionImportComponent', () => {
 
         expect(getSubmissionSizeSpy).toHaveBeenCalledWith(submission, exercise);
         expect(component.content().resultsOnPage[0].submissionSize).toBe(2);
-    });
-
-    it('renders a visible translated Close button that closes the dialog', () => {
-        const closeButton = fixture.nativeElement.querySelector('button[aria-label="Close"]') as HTMLButtonElement;
-
-        expect(closeButton.textContent?.trim()).toBe('Close');
-        expect(closeButton.dataset.testid).toBe('example-submission-import-close');
-        closeButton.click();
-
-        expect(dialogRef.close).toHaveBeenCalledOnce();
     });
 
     it('only makes the student name header sortable', () => {

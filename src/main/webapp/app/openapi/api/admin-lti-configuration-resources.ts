@@ -42,8 +42,9 @@ export function getAllConfiguredLtiPlatformsResource(params?: Signal<GetAllConfi
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/lti/admin/lti-platforms${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/lti/admin/lti-platforms${query}`;
     });
 }
 

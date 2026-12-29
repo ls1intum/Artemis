@@ -16,6 +16,7 @@ import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
@@ -74,12 +75,14 @@ final class ExamSummaryFeedbackBuilder {
      * @param answerText the printed text answer, null for other exercises
      * @return the feedback in a stable order
      */
-    static PrintedFeedback build(List<Feedback> feedbacks, References references, @Nullable String answerText) {
+    static PrintedFeedback build(List<FeedbackItemDTO> feedbacks, References references, @Nullable String answerText) {
         // the database gives no order, and the same state has to give the same document
-        List<Feedback> sorted = feedbacks.stream().sorted(Comparator.comparing((Feedback feedback) -> Objects.requireNonNullElse(feedback.getType(), FeedbackType.AUTOMATIC))
-                .thenComparing(ExamSummaryFeedbackBuilder::kindOf).thenComparing(feedback -> feedback.getId() == null ? 0L : Math.abs(feedback.getId()))).toList();
+        List<FeedbackItemDTO> sorted = feedbacks.stream()
+                .sorted(Comparator.comparing((FeedbackItemDTO feedback) -> Objects.requireNonNullElse(feedback.type(), FeedbackType.AUTOMATIC))
+                        .thenComparing(ExamSummaryFeedbackBuilder::kindOf).thenComparing(feedback -> feedback.id() == null ? 0L : Math.abs(feedback.id())))
+                .toList();
 
-        var numbers = new HashMap<Feedback, Integer>();
+        var numbers = new HashMap<FeedbackItemDTO, Integer>();
         List<TextSegmentDTO> segments = answerText == null ? List.of() : segmentsOf(sorted, references, answerText, numbers);
 
         List<FeedbackSummaryDTO> items = sorted.stream().map(feedback -> toSummary(feedback, references, numbers.get(feedback))).toList();
@@ -95,46 +98,45 @@ final class ExamSummaryFeedbackBuilder {
         return new PrintedFeedback(printed, omitted, segments);
     }
 
-    private static ExamSummaryFeedbackKind kindOf(Feedback feedback) {
+    private static ExamSummaryFeedbackKind kindOf(FeedbackItemDTO feedback) {
         if (feedback.isStaticCodeAnalysisFeedback()) {
             return ExamSummaryFeedbackKind.CODE_ISSUE;
         }
         if (feedback.isSubmissionPolicyFeedback()) {
             return ExamSummaryFeedbackKind.SUBMISSION_POLICY;
         }
-        return feedback.getTestCase() != null ? ExamSummaryFeedbackKind.TEST : ExamSummaryFeedbackKind.REVIEW;
+        return feedback.testCase() != null ? ExamSummaryFeedbackKind.TEST : ExamSummaryFeedbackKind.REVIEW;
     }
 
-    private static FeedbackSummaryDTO toSummary(Feedback feedback, References references, @Nullable Integer number) {
+    private static FeedbackSummaryDTO toSummary(FeedbackItemDTO feedback, References references, @Nullable Integer number) {
         ExamSummaryFeedbackKind kind = kindOf(feedback);
-        String detailText = references.longTexts().getOrDefault(feedback.getId(), feedback.getDetailText());
+        String detailText = references.longTexts().getOrDefault(feedback.id(), feedback.detailText());
         return switch (kind) {
             case CODE_ISSUE -> codeIssue(feedback, references.showTestDetails());
-            case SUBMISSION_POLICY -> summary(kind, withoutPrefix(feedback.getText(), Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER), detailText, feedback, null, null, null);
-            case TEST ->
-                summary(kind, references.showTestDetails() ? feedback.getTestCase().getTestName() : null, detailText, feedback, null, null, feedback.getTestCase().getId());
+            case SUBMISSION_POLICY -> summary(kind, withoutPrefix(feedback.text(), Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER), detailText, feedback, null, null, null);
+            case TEST -> summary(kind, references.showTestDetails() ? feedback.testCase().testName() : null, detailText, feedback, null, null, feedback.testCase().id());
             case REVIEW -> {
-                String instruction = feedback.getGradingInstruction() == null ? null : feedback.getGradingInstruction().getFeedback();
-                yield summary(kind, withoutSuggestionPrefix(feedback.getText()), joinLines(instruction, detailText), feedback, referenceOf(feedback, references), number, null);
+                String instruction = feedback.gradingInstruction() == null ? null : feedback.gradingInstruction().feedback();
+                yield summary(kind, withoutSuggestionPrefix(feedback.text()), joinLines(instruction, detailText), feedback, referenceOf(feedback, references), number, null);
             }
         };
     }
 
-    private static FeedbackSummaryDTO summary(ExamSummaryFeedbackKind kind, @Nullable String text, @Nullable String detailText, Feedback feedback, @Nullable String reference,
-            @Nullable Integer number, @Nullable Long testCaseId) {
+    private static FeedbackSummaryDTO summary(ExamSummaryFeedbackKind kind, @Nullable String text, @Nullable String detailText, FeedbackItemDTO feedback,
+            @Nullable String reference, @Nullable Integer number, @Nullable Long testCaseId) {
         var limited = ExamSummaryTextLimiter.limit(blankToNull(detailText), ExamSummaryTextLimiter.MAX_FEEDBACK_LENGTH);
-        return new FeedbackSummaryDTO(kind, blankToNull(text), limited.text(), feedback.getCredits(), reference, feedback.isPositive(), number, testCaseId, limited.truncation());
+        return new FeedbackSummaryDTO(kind, blankToNull(text), limited.text(), feedback.credits(), reference, feedback.positive(), number, testCaseId, limited.truncation());
     }
 
     /** The detail text of a code issue is the JSON of the issue. */
-    private static FeedbackSummaryDTO codeIssue(Feedback feedback, boolean showRule) {
-        String category = withoutPrefix(feedback.getText(), Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER);
+    private static FeedbackSummaryDTO codeIssue(FeedbackItemDTO feedback, boolean showRule) {
+        String category = withoutPrefix(feedback.text(), Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER);
         StaticCodeAnalysisIssue issue;
         try {
-            issue = JsonObjectMapper.get().readValue(feedback.getDetailText(), StaticCodeAnalysisIssue.class);
+            issue = JsonObjectMapper.get().readValue(feedback.detailText(), StaticCodeAnalysisIssue.class);
         }
         catch (JacksonException | IllegalArgumentException notAnIssue) {
-            return summary(ExamSummaryFeedbackKind.CODE_ISSUE, category, feedback.getDetailText(), feedback, null, null, null);
+            return summary(ExamSummaryFeedbackKind.CODE_ISSUE, category, feedback.detailText(), feedback, null, null, null);
         }
         String message = showRule && issue.rule() != null ? issue.rule() + ": " + Objects.requireNonNullElse(issue.message(), "") : issue.message();
         return summary(ExamSummaryFeedbackKind.CODE_ISSUE, category, message, feedback, locationOf(issue), null, null);
@@ -153,8 +155,8 @@ final class ExamSummaryFeedbackBuilder {
     }
 
     @Nullable
-    private static String referenceOf(Feedback feedback, References references) {
-        String reference = feedback.getReference();
+    private static String referenceOf(FeedbackItemDTO feedback, References references) {
+        String reference = feedback.reference();
         if (reference == null || reference.isBlank()) {
             return null;
         }
@@ -172,11 +174,11 @@ final class ExamSummaryFeedbackBuilder {
     }
 
     /** Cuts the text at the blocks that feedback refers to and numbers them in the order of the text. A block that overlaps the one before it is only quoted. */
-    private static List<TextSegmentDTO> segmentsOf(List<Feedback> feedbacks, References references, String text, Map<Feedback, Integer> numbers) {
-        record Mark(Feedback feedback, int start, int end) {
+    private static List<TextSegmentDTO> segmentsOf(List<FeedbackItemDTO> feedbacks, References references, String text, Map<FeedbackItemDTO, Integer> numbers) {
+        record Mark(FeedbackItemDTO feedback, int start, int end) {
         }
         var marks = feedbacks.stream().flatMap(feedback -> {
-            TextBlock block = feedback.getReference() == null ? null : references.textBlocks().get(feedback.getReference());
+            TextBlock block = feedback.reference() == null ? null : references.textBlocks().get(feedback.reference());
             return block == null ? Stream.<Mark>empty() : Stream.of(new Mark(feedback, block.getStartIndex(), block.getEndIndex()));
         }).filter(mark -> mark.start() >= 0 && mark.start() < mark.end() && mark.end() <= text.length()).sorted(Comparator.comparingInt(Mark::start).thenComparingInt(Mark::end))
                 .toList();

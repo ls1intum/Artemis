@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.text.web;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -153,7 +155,7 @@ public class TextExerciseCreationUpdateResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a text exercise", description = """
-            Creates a text exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
+            Creates a text exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an \
             agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, maxPoints, includedInOverallScore and courseId are required.""")
@@ -165,17 +167,18 @@ public class TextExerciseCreationUpdateResource {
         }
         TextExercise textExercise = new TextExercise();
         applyDtoToNewExercise(createTextExerciseDTO, textExercise);
-        return createTextExerciseInternal(textExercise);
+        return createTextExerciseInternal(textExercise, createTextExerciseDTO.settings());
     }
 
     /**
      * Creates the given transient {@link TextExercise}, applying all ordered side effects.
      *
      * @param textExercise the transient exercise to persist
+     * @param settings     the requested settings that are stored outside the exercise
      * @return the ResponseEntity with status 201 (Created) and the created exercise as DTO
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
-    private ResponseEntity<TextExerciseResponseDTO> createTextExerciseInternal(TextExercise textExercise) throws URISyntaxException {
+    private ResponseEntity<TextExerciseResponseDTO> createTextExerciseInternal(TextExercise textExercise, ExerciseSettingsDTO settings) throws URISyntaxException {
         if (textExercise.getTitle() == null) {
             throw new BadRequestAlertException("A new textExercise needs a title", ENTITY_NAME, "missingtitle");
         }
@@ -193,29 +196,28 @@ public class TextExerciseCreationUpdateResource {
         AgentDraftRules.requireDraftDatesForCreate(textExercise.getReleaseDate(), textExercise.getStartDate());
 
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(textExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(settings.plagiarismDetectionConfig(), ENTITY_NAME);
 
         var competencyLinks = competencyExerciseLinkService.extractCompetencyLinksForCreation(textExercise);
         TextExercise savedExercise = textExerciseRepository.save(textExercise);
         // The configurations hold the key to their exercise, so their permanent rows are created right after the exercise
         // exists: nothing that can fail in between may leave an exercise without them.
-        exerciseConfigurationService.initialize(savedExercise, textExercise.getTeamAssignmentConfig(), textExercise.getPlagiarismDetectionConfig());
+        exerciseConfigurationService.initialize(savedExercise, settings);
         if (!competencyLinks.isEmpty()) {
-            TextExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
             savedExercise = textExerciseRepository.save(savedExercise);
-            exerciseConfigurationService.carryOver(firstSave, savedExercise);
         }
         final TextExercise result = savedExercise;
 
-        channelService.createExerciseChannel(result, Optional.ofNullable(textExercise.getChannelName()));
+        channelService.createExerciseChannel(result, Optional.ofNullable(settings.channelName()));
         instanceMessageSendService.sendTextExerciseSchedule(result.getId());
         groupNotificationScheduleService.checkNotificationsForNewExerciseAsync(textExercise);
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(result));
 
         exerciseVersionService.createExerciseVersion(result);
 
-        return ResponseEntity.created(new URI("/api/text/text-exercises/" + result.getId())).body(TextExerciseResponseDTO.of(result));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(result).withChannelName(settings.channelName());
+        return ResponseEntity.created(new URI("/api/text/text-exercises/" + result.getId())).body(TextExerciseResponseDTO.of(result, storedSettings));
     }
 
     /**
@@ -225,7 +227,8 @@ public class TextExerciseCreationUpdateResource {
      * @param notificationText      about the text exercise update that should be
      *                                  displayed for the students
      * @return the ResponseEntity with status 200 (OK) and with body the updated
-     *         textExercise, or with status 400 (Bad Request) if the textExercise is not valid, or
+     *         textExercise, or with status 201 (Created) and with body the new textExercise if the request has no id,
+     *         or with status 400 (Bad Request) if the textExercise is not valid, or
      *         with status 500 (Internal Server Error) if the textExercise couldn't be updated
      */
     @PutMapping("text-exercises")
@@ -235,6 +238,8 @@ public class TextExerciseCreationUpdateResource {
     @Operation(summary = "Update a text exercise", description = """
             Replaces the editable fields of an existing text exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
             keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.""")
+    @ApiResponse(responseCode = "200", description = "The exercise was updated.")
+    @ApiResponse(responseCode = "201", description = "The request had no exercise id, so a new exercise was created.")
     public ResponseEntity<TextExerciseResponseDTO> updateTextExercise(@RequestBody UpdateTextExerciseDTO updateTextExerciseDTO,
             @RequestParam(value = "notificationText", required = false) String notificationText) {
         log.debug("REST request to update TextExercise : {}", updateTextExerciseDTO);
@@ -244,7 +249,7 @@ public class TextExerciseCreationUpdateResource {
             TextExercise textExercise = new TextExercise();
             applyDtoToNewExercise(updateTextExerciseDTO, textExercise);
             try {
-                return createTextExerciseInternal(textExercise);
+                return createTextExerciseInternal(textExercise, updateTextExerciseDTO.settings());
             }
             catch (URISyntaxException e) {
                 throw new BadRequestAlertException("Invalid URI syntax", ENTITY_NAME, "uriSyntaxError");
@@ -294,15 +299,15 @@ public class TextExerciseCreationUpdateResource {
         exerciseService.checkForConversionBetweenExamAndCourseExercise(updatedExercise, originalExercise, ENTITY_NAME);
 
         // Validate plagiarism detection config
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updatedExercise, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateTextExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        channelService.updateExerciseChannel(originalExercise, updatedExercise);
+        channelService.updateExerciseChannel(originalExercise.getId(), updateTextExerciseDTO.channelName());
 
         TextExercise persistedExercise = textExerciseRepository.save(updatedExercise);
-        // Team mode and its configuration are fixed at creation, so an update only reports the stored configuration and
-        // adds the default row an incomplete creation left out. The plagiarism detection configuration is stored when the update carried one and read otherwise.
-        teamAssignmentConfigRepository.applyTo(persistedExercise, null);
-        plagiarismDetectionConfigRepository.applyTo(persistedExercise, updatedExercise.getPlagiarismDetectionConfig());
+        // Team mode and its configuration are fixed at creation, so an update only adds the default row an incomplete creation
+        // left out. The plagiarism detection configuration is stored when the update carried one and kept otherwise.
+        teamAssignmentConfigRepository.ensureExistsFor(persistedExercise.getId());
+        plagiarismDetectionConfigRepository.applyTo(persistedExercise.getId(), updateTextExerciseDTO.plagiarismDetectionConfig());
 
         exerciseService.logUpdate(persistedExercise, persistedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(persistedExercise, oldDueDate);
@@ -315,7 +320,7 @@ public class TextExerciseCreationUpdateResource {
 
         exerciseVersionService.createExerciseVersion(persistedExercise);
 
-        return ResponseEntity.ok(TextExerciseResponseDTO.of(persistedExercise));
+        return ResponseEntity.ok(TextExerciseResponseDTO.of(persistedExercise, exerciseConfigurationService.loadConfigurations(persistedExercise)));
     }
 
     /**
@@ -354,25 +359,27 @@ public class TextExerciseCreationUpdateResource {
         TextExercise exerciseForReevaluation = update(updateTextExerciseDTO, existingExercise);
         // Loads the course (or the exercise group with its exam) of the exercise for the logging and notifications below
         courseService.retrieveCourseOverExerciseGroupOrCourseId(exerciseForReevaluation);
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exerciseForReevaluation, ENTITY_NAME);
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(updateTextExerciseDTO.plagiarismDetectionConfig(), ENTITY_NAME);
 
-        exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
+        List<Result> failedResults = exerciseService.reEvaluateExercise(exerciseForReevaluation, deleteFeedbackAfterGradingInstructionUpdate);
 
         // Save directly instead of delegating to updateTextExercise() to avoid double side effects.
         TextExercise savedExercise = textExerciseRepository.save(exerciseForReevaluation);
-        teamAssignmentConfigRepository.applyTo(savedExercise, null);
-        plagiarismDetectionConfigRepository.applyTo(savedExercise, exerciseForReevaluation.getPlagiarismDetectionConfig());
+        teamAssignmentConfigRepository.ensureExistsFor(savedExercise.getId());
+        plagiarismDetectionConfigRepository.applyTo(savedExercise.getId(), updateTextExerciseDTO.plagiarismDetectionConfig());
 
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
+        exerciseService.checkExampleSubmissions(savedExercise);
         instanceMessageSendService.sendTextExerciseSchedule(savedExercise.getId());
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, savedExercise, null);
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
-        return ResponseEntity.ok(TextExerciseResponseDTO.of(savedExercise));
+        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+        return ResponseEntity.ok(TextExerciseResponseDTO.of(savedExercise, exerciseConfigurationService.loadConfigurations(savedExercise)));
     }
 
     /**
@@ -408,9 +415,6 @@ public class TextExerciseCreationUpdateResource {
 
         // TextExercise specific fields
         exercise.setExampleSolution(dto.exampleSolution());
-
-        // Apply the submitted plagiarism config
-        PlagiarismDetectionConfigHelper.applyToExercise(exercise, dto.plagiarismDetectionConfig());
 
         updateGradingCriteria(dto, exercise);
         competencyExerciseLinkService.updateCompetencyLinks(dto, exercise);
@@ -452,21 +456,7 @@ public class TextExerciseCreationUpdateResource {
         exercise.setExampleSolutionPublicationDate(dto.exampleSolutionPublicationDate());
         exercise.setGradingInstructions(dto.gradingInstructions());
         exercise.setExampleSolution(dto.exampleSolution());
-        // The create DTO does not carry the assessment type; text exercises were always created as MANUAL (the client
-        // model default). Set it explicitly so a new exercise is not persisted with a null assessment type.
-        exercise.setAssessmentType(AssessmentType.MANUAL);
-        // Mode and team configuration are only set at creation time (immutable afterwards). Guard against null so the
-        // entity keeps its INDIVIDUAL default when the (client) DTO omits the mode.
-        if (dto.mode() != null) {
-            exercise.setMode(dto.mode());
-        }
-        if (dto.teamAssignmentConfig() != null) {
-            exercise.setTeamAssignmentConfig(dto.teamAssignmentConfig().toEntity());
-        }
-        dto.applyAssessmentFlagsTo(exercise);
-
-        // Attach the submitted plagiarism config (if any) so it is validated on create and stored once the exercise exists.
-        PlagiarismDetectionConfigHelper.applyToExercise(exercise, dto.plagiarismDetectionConfig());
+        dto.applyCreationSettingsTo(exercise);
 
         // Transfer grading criteria from the DTO
         exercise.getGradingCriteria().addAll(GradingCriteriaMapper.create(dto.gradingCriteria(), exercise));

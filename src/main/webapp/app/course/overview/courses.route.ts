@@ -1,4 +1,4 @@
-import { CanMatchFn, Route, Routes, UrlSegment } from '@angular/router';
+import { CanMatchFn, Route, Routes, UrlMatchResult, UrlSegment } from '@angular/router';
 
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
 import { IS_AT_LEAST_STUDENT } from 'app/foundation/constants/authority.constants';
@@ -10,6 +10,20 @@ import { LectureGuard } from 'app/lecture/shared/lecture-guard.service';
 import { CourseOverviewRoutePath } from 'app/course/overview/course-overview-route-path';
 import { featureToggleGuard } from 'app/foundation/feature-toggle/feature-toggle.guard';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
+
+/**
+ * The bare exercise link and the quiz it opens share a route so Angular keeps the details and
+ * discussion panel mounted during the redirect. Other exercise types have their own editor routes.
+ */
+export function matchExerciseDetails(segments: UrlSegment[]): UrlMatchResult | null {
+    if (segments.length === 1) {
+        return { consumed: segments, posParams: { exerciseId: segments[0] } };
+    }
+    if (segments.length >= 2 && segments[0].path === 'quiz-exercises') {
+        return { consumed: segments.slice(0, 2), posParams: { exerciseId: segments[1] } };
+    }
+    return null;
+}
 
 /**
  * The child route paths of /courses/:courseId that carry the {@link CourseOverviewGuard} in their
@@ -128,17 +142,6 @@ export const courseRoutes: Routes = [
                             import('app/course/overview/course-exercises/group-detail/course-exercise-group-detail.component').then((m) => m.CourseExerciseGroupDetailComponent),
                     },
                     {
-                        path: ':exerciseId',
-                        data: {
-                            authorities: IS_AT_LEAST_STUDENT,
-                            pageTitle: 'overview.exercises',
-                            hasSidebar: true,
-                        },
-                        canActivate: [UserRouteAccessService],
-                        loadComponent: () => import('app/course/overview/exercise-details/course-exercise-details.component').then((m) => m.CourseExerciseDetailsComponent),
-                        pathMatch: 'full',
-                    },
-                    {
                         path: 'text-exercises/:exerciseId',
                         data: {
                             authorities: IS_AT_LEAST_STUDENT,
@@ -183,8 +186,10 @@ export const courseRoutes: Routes = [
                         loadChildren: () => import('app/fileupload/overview/file-upload-participation.route').then((m) => m.fileUploadParticipationRoute),
                     },
                     {
-                        path: 'quiz-exercises/:exerciseId',
+                        matcher: matchExerciseDetails,
                         data: {
+                            // Keep the panel across the quiz redirect, but never carry the previous exercise into a new one.
+                            dontReuseOnParamChange: true,
                             authorities: IS_AT_LEAST_STUDENT,
                             pageTitle: 'overview.exercises',
                             hasSidebar: true,

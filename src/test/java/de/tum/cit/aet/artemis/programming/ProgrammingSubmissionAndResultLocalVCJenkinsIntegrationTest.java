@@ -42,7 +42,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
@@ -96,10 +96,10 @@ class ProgrammingSubmissionAndResultLocalVCJenkinsIntegrationTest extends Abstra
         postResult(notification, HttpStatus.OK);
 
         // The build logs of a failed build are stored on disk, keyed by submission, so the service is what reads them back
-        List<BuildLogEntry> buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission);
+        List<BuildLogLine> buildLogEntries = buildLogEntryService.getLatestBuildLogs(submission);
         assertThat(buildLogEntries).hasSize(2);
-        assertThat(buildLogEntries.getFirst().getLog()).isEqualTo("[ERROR] BubbleSort.java:[15,9] not a statement");
-        assertThat(buildLogEntries.get(1).getLog()).isEqualTo("[ERROR] BubbleSort.java:[15,10] ';' expected");
+        assertThat(buildLogEntries.getFirst().log()).isEqualTo("[ERROR] BubbleSort.java:[15,9] not a statement");
+        assertThat(buildLogEntries.get(1).log()).isEqualTo("[ERROR] BubbleSort.java:[15,10] ';' expected");
     }
 
     @Test
@@ -120,8 +120,7 @@ class ProgrammingSubmissionAndResultLocalVCJenkinsIntegrationTest extends Abstra
 
         var results = resultRepository.findAllBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
         assertThat(results).singleElement().extracting(Result::getId).isEqualTo(existingResultId);
-        assertThat(buildLogEntryService.getBuildLogs(submission, existingResultId)).extracting(BuildLogEntry::getLog).containsExactly("[ERROR] Log1", "[ERROR] Log2",
-                "[ERROR] Log3");
+        assertThat(buildLogEntryService.getBuildLogs(submission, existingResultId)).extracting(BuildLogLine::log).containsExactly("[ERROR] Log1", "[ERROR] Log2", "[ERROR] Log3");
     }
 
     @Test
@@ -141,7 +140,7 @@ class ProgrammingSubmissionAndResultLocalVCJenkinsIntegrationTest extends Abstra
         Result existingResult = submission.getLatestResult();
         long existingResultId = existingResult.getId();
 
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(ZonedDateTime.now(), "[ERROR] the earlier failure")), submission, existingResult);
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogLine(ZonedDateTime.now(), "[ERROR] the earlier failure")), submission, existingResult);
         assertThat(buildLogEntryService.getBuildLogs(submission, existingResultId)).as("the failed build's logs are stored to begin with").isNotEmpty();
 
         var notification = createJenkinsNewResultNotification(exercise.getProjectKey(), userLogin, JAVA, List.of("test1"), List.of(), new ArrayList<>(), new ArrayList<>());

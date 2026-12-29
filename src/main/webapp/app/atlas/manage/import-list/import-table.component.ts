@@ -6,15 +6,14 @@ import { lastValueFrom } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { FormsModule } from '@angular/forms';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 /**
@@ -35,10 +34,9 @@ export type Column<T extends BaseEntity> = {
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
         TumAetUiButtonDirective,
-        TumAetUiInputDirective,
-        ArtemisTranslatePipe,
+        TumAetUiSearchFieldComponent,
         TranslateDirective,
-        FormsModule,
+        ImportRowDetailsComponent,
         SearchHighlightComponent,
     ],
     templateUrl: './import-table.component.html',
@@ -143,6 +141,13 @@ export class ImportTableComponent<T extends BaseEntity> {
 
     protected search(): void {
         this.debouncedDataLoad();
+    }
+
+    /** The values of all columns but the first, which are hidden on small screens. */
+    protected rowDetails(entity: T): (string | undefined)[] {
+        return this.columns()
+            .slice(1)
+            .map((column) => column.getProperty(entity));
     }
 
     protected selectRow(item: T): void {

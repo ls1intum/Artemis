@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
@@ -84,6 +85,8 @@ public class RatingResource {
      */
     @GetMapping("results/{resultId}/rating")
     @EnforceAtLeastStudent
+    @ApiResponse(responseCode = "200", description = "The rating, or null if the result has none.", content = @Content(schema = @Schema(types = { "integer",
+            "null" }, format = "int32")))
     public ResponseEntity<Optional<Integer>> getRatingForResult(@PathVariable Long resultId) {
         if (!authCheckService.isCurrentUserAdminAccessEnabled()) {
             checkIfUserIsOwnerOfSubmissionElseThrow(resultId);

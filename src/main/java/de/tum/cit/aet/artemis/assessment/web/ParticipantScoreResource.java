@@ -34,7 +34,9 @@ import de.tum.cit.aet.artemis.assessment.service.AssessmentScoreService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreTable;
 import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -173,10 +175,14 @@ public class ParticipantScoreResource {
      */
     @PostMapping("courses/{courseId}/grade-scores/page")
     @UsageInteraction(FeatureInteraction.VIEW)
-    @EnforceAtLeastInstructorInCourse
+    @EnforceAtLeastStudent
+    @ManualConfig
     public ResponseEntity<ScorePageDTO<CourseScoreRowDTO, CourseScoreSummaryDTO>> getCourseScorePage(@PathVariable long courseId, @Valid @RequestBody ScorePageRequestDTO request) {
-        return ResponseEntity.ok(scorePageService.page("course:" + courseId, request, CourseScoreRowDTO.class, () -> CourseScoreTable.table(loadCourseGrades(courseId).rows()),
-                row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
+        var viewer = userRepository.findCourseAccessByLogin(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.INSTRUCTOR))
+                .filter(user -> user.hasRequiredRole() || authorizationCheckService.isCurrentUserAdminAccessEnabled()).orElseThrow(AccessForbiddenException::new);
+        return ResponseEntity
+                .ok(scorePageService.page(viewer.id(), "course:" + courseId, request, CourseScoreRowDTO.class, () -> CourseScoreTable.table(loadCourseGrades(courseId).rows()),
+                        row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
     }
 
     private record CourseGrades(Set<CourseGradeScoreDTO> grades, List<CourseScoreRowDTO> rows, Map<Long, Double> featureBonusPoints) {

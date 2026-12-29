@@ -139,8 +139,6 @@ interface QuizCourseManagementExerciseDTO extends CourseManagementExerciseCommon
     visibleToStudents?: boolean;
     duration?: number;
     randomizeQuestionOrder?: boolean;
-    allowedNumberOfAttempts?: number;
-    remainingNumberOfAttempts?: number;
 }
 
 /** The polymorphic exercise payload of the course-management content endpoints, discriminated by `type`. */
@@ -324,7 +322,6 @@ export interface CourseDashboardDTO {
     athenaGradingFeedbackEnabled: boolean;
     athenaFormativeFeedbackEnabled: boolean;
     learningPathsEnabled: boolean;
-    trainingEnabled: boolean;
     exercises?: CourseDashboardExerciseResponseDTO[];
     lectures?: LectureForCourseManagementDTO[];
     competencies?: CourseCompetencyDashboardDTO[];
@@ -472,7 +469,7 @@ function newExerciseModel(type: ExerciseType, diagramType?: UMLDiagramType): Exe
             return new TextExercise(undefined, undefined);
         case ExerciseType.MODELING:
             // The constructor takes the diagram type positionally, and the projections that have none pass undefined.
-            return new ModelingExercise(diagramType as UMLDiagramType, undefined, undefined);
+            return new ModelingExercise(diagramType, undefined, undefined);
         case ExerciseType.FILE_UPLOAD:
             return new FileUploadExercise(undefined, undefined);
         case ExerciseType.QUIZ:

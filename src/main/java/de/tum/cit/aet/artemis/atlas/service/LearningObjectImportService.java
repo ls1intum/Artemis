@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadImportApi;
@@ -56,8 +57,10 @@ import de.tum.cit.aet.artemis.modeling.api.ModelingExerciseImportApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingApiNotPresentException;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
@@ -112,6 +115,8 @@ public class LearningObjectImportService {
 
     private final CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     public LearningObjectImportService(ExerciseRepository exerciseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseImportService programmingExerciseImportService, Optional<FileUploadImportApi> fileUploadImportApi,
             Optional<ModelingExerciseImportApi> modelingExerciseImportApi, Optional<TextExerciseImportApi> textExerciseImportApi, QuizExerciseRepository quizExerciseRepository,
@@ -119,7 +124,7 @@ public class LearningObjectImportService {
             Optional<LectureUnitApi> lectureUnitApi, Optional<LectureImportApi> lectureImportApi, CourseCompetencyRepository courseCompetencyRepository,
             ProgrammingExerciseTaskRepository programmingExerciseTaskRepository, GradingCriterionRepository gradingCriterionRepository,
             CompetencyExerciseLinkRepository competencyExerciseLinkRepository, CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository,
-            ExerciseConfigurationService exerciseConfigurationService) {
+            ExerciseConfigurationService exerciseConfigurationService, SubmissionPolicyRepository submissionPolicyRepository) {
         this.exerciseRepository = exerciseRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
         this.programmingExerciseRepository = programmingExerciseRepository;
@@ -138,6 +143,7 @@ public class LearningObjectImportService {
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;
         this.competencyLectureUnitLinkRepository = competencyLectureUnitLinkRepository;
+        this.submissionPolicyRepository = submissionPolicyRepository;
     }
 
     /**
@@ -253,16 +259,16 @@ public class LearningObjectImportService {
 
             ProgrammingExercise newExercise = programmingExerciseRepository
                     .findByIdWithTemplateAndSolutionParticipationCategoriesAndCompetenciesElseThrow(programmingExercise.getId());
-            // The team assignment and plagiarism detection settings are not part of the exercise, so they are read here for the
-            // import to copy; without them the copy would silently get the defaults.
-            exerciseConfigurationService.attachTeamAssignmentConfig(newExercise);
-            exerciseConfigurationService.attachPlagiarismDetectionConfig(newExercise);
+            // The team assignment and plagiarism detection settings and the submission policy are not part of the exercise, so they
+            // are read here for the import to copy; without them the copy would silently get the defaults and no policy.
+            SubmissionPolicy submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
+            ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(newExercise);
             newExercise.setCourse(course);
             newExercise.forceNewProjectKey();
 
             clearProgrammingExerciseAttributes(newExercise);
 
-            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, false, false);
+            return programmingExerciseImportService.importProgrammingExercise(programmingExercise, newExercise, submissionPolicy, settings, false, false);
         }
     }
 
@@ -274,7 +280,7 @@ public class LearningObjectImportService {
         programmingExercise.setGradingCriteria(new HashSet<>());
         programmingExercise.setStudentParticipations(new HashSet<>());
         programmingExercise.setTutorParticipations(new HashSet<>());
-        programmingExercise.setExampleSubmissions(new HashSet<>());
+        programmingExercise.setExampleParticipations(new HashSet<>());
         programmingExercise.setPlagiarismCases(new HashSet<>());
         programmingExercise.setCompetencyLinks(new HashSet<>());
     }

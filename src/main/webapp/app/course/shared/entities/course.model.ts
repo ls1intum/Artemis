@@ -71,7 +71,6 @@ export class Course implements BaseEntity {
     public courseIcon?: string;
     public courseIconPath?: string;
     public onlineCourse?: boolean;
-    public trainingEnabled?: boolean;
     public enrollmentEnabled?: boolean;
     public enrollmentConfirmationMessage?: string;
     public unenrollmentEnabled?: boolean;

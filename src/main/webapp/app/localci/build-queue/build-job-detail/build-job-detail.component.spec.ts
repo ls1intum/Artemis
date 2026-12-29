@@ -326,13 +326,22 @@ describe('BuildJobDetailComponent', () => {
         globalThis.URL.revokeObjectURL = revokeObjectURLSpy;
 
         component.downloadBuildLogs();
-        // No assertion needed - just verify it doesn't throw
+
+        expect(createObjectURLSpy).toHaveBeenCalledExactlyOnceWith(expect.any(Blob));
+        expect(revokeObjectURLSpy).toHaveBeenCalledExactlyOnceWith('blob:test');
     });
 
     it('should unsubscribe and clear interval on destroy', () => {
+        const updates = new Subject<BuildJobDetail>();
+        vi.mocked(websocketService.subscribe).mockReturnValue(updates.asObservable());
+        const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
         fixture.detectChanges();
-        component.ngOnDestroy();
-        // Verify no errors on destroy
+        expect(updates.observed).toBe(true);
+
+        fixture.destroy();
+
+        expect(updates.observed).toBe(false);
+        expect(clearIntervalSpy).toHaveBeenCalledWith(component['durationInterval']);
     });
 
     it('should handle error when loading build logs', () => {

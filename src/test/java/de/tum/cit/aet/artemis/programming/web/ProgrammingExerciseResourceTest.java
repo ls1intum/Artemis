@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -55,6 +56,7 @@ import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -444,8 +446,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         buildConfig.setBuildPlanConfiguration(validPhases.toBuildPlanConfiguration());
         newExercise.setProblemStatement("a".repeat(100_001));
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -462,8 +464,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(phase), "ghcr.io/example-image").toBuildPlanConfiguration());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         assertThat(programmingExerciseRepository.count()).isEqualTo(exerciseCountBeforeRequest);
     }
@@ -474,7 +476,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise.setProblemStatement("a".repeat(100_001));
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -483,7 +485,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExercise_withTooLongBuildPlanConfiguration_shouldReturnBadRequest() throws Exception {
         addInstructorToCourse();
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         // A structurally valid phases configuration whose script pushes the serialized configuration past the maximum allowed length.
         // This ensures the request passes the build phase name parsing and is rejected specifically by the size validation.
@@ -500,7 +502,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExercise_withTooLongDockerFlags_shouldReturnBadRequest() throws Exception {
         addInstructorToCourse();
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         // Structurally valid docker flags (parse successfully, each env variable below the per-variable limit) whose raw JSON
         // exceeds the maximum allowed length, so the request is rejected specifically by the size validation.
@@ -517,7 +519,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_mapsAndValidatesBuildTimeWindow(boolean validWindow) throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         ZonedDateTime now = ZonedDateTime.now().withNano(0);
         programmingExercise.setReleaseDate(now.minusDays(1));
         programmingExercise.setStartDate(null);
@@ -532,8 +534,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         buildConfig.setBuildTimeWindow(window);
 
         if (validWindow) {
-            request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                    HttpStatus.OK);
+            request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                    ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
             var stored = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId()).getBuildTimeWindow();
             assertThat(stored).isNotNull();
             assertThat(stored.start().toInstant()).isEqualTo(window.start().toInstant());
@@ -556,15 +558,14 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(oversizedPhase), "ubuntu:latest").toBuildPlanConfiguration());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateProgrammingExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
-        // The create DTO maps the submitted plagiarism config onto the transient exercise; the validation must still
-        // reject invalid values before anything is persisted.
+        // The validation must reject invalid values of the submitted plagiarism config before anything is persisted.
         addInstructorToCourse();
 
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(PAYLOAD_RELEASE_DATE, PAYLOAD_DUE_DATE, course);
@@ -578,52 +579,50 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         config.setMinimumScore(50);
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        newExercise.setPlagiarismDetectionConfig(config);
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig, null, settingsWith(config)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_validPlagiarismDetectionConfig_updatesExistingConfigInPlace() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         setValidBuildPlanConfiguration();
 
-        PlagiarismDetectionConfig config = ensurePlagiarismDetectionConfig(programmingExercise);
+        PlagiarismDetectionConfig config = new PlagiarismDetectionConfig();
         config.setSimilarityThreshold(30);
         config.setMinimumScore(5);
         config.setMinimumSize(10);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(10);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, config);
-        Long configId = programmingExercise.getPlagiarismDetectionConfig().getId();
+        PlagiarismDetectionConfig submitted = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
+        Long configId = submitted.getId();
         assertThat(configId).isNotNull();
 
-        programmingExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(66);
-        programmingExercise.getPlagiarismDetectionConfig().setMinimumScore(9);
-        var updated = request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
-                HttpStatus.OK);
+        submitted.setSimilarityThreshold(66);
+        submitted.setMinimumScore(9);
+        var updated = request.putWithResponseBody("/api/programming/programming-exercises", updateRequestWith(submitted), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var fromDb = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(updated.id()).orElseThrow();
+        PlagiarismDetectionConfig stored = exerciseUtilService.plagiarismDetectionConfigOf(updated.id());
         // Same config row is mutated in place (no duplicate row), and the new values are persisted.
-        assertThat(fromDb.getPlagiarismDetectionConfig().getId()).isEqualTo(configId);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(66);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getMinimumScore()).isEqualTo(9);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getMinimumSize()).isEqualTo(10);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(10);
+        assertThat(stored.getId()).isEqualTo(configId);
+        assertThat(stored.getSimilarityThreshold()).isEqualTo(66);
+        assertThat(stored.getMinimumScore()).isEqualTo(9);
+        assertThat(stored.getMinimumSize()).isEqualTo(10);
+        assertThat(stored.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(10);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         setValidBuildPlanConfiguration();
 
-        PlagiarismDetectionConfig config = ensurePlagiarismDetectionConfig(programmingExercise);
+        PlagiarismDetectionConfig config = new PlagiarismDetectionConfig();
         // Persist a valid baseline first, so a 400 can only stem from the submitted (invalid) config, not the stored one.
         config.setContinuousPlagiarismControlEnabled(true);
         config.setContinuousPlagiarismControlPostDueDateChecksEnabled(false);
@@ -633,17 +632,14 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         config.setMinimumSize(12);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, config);
-        Long configId = programmingExercise.getPlagiarismDetectionConfig().getId();
+        PlagiarismDetectionConfig submitted = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
+        Long configId = submitted.getId();
         assertThat(configId).isNotNull();
 
-        programmingExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
-        request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        submitted.setSimilarityThreshold(101); // invalid: above 100
+        request.putWithResponseBody("/api/programming/programming-exercises", updateRequestWith(submitted), ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
-        ProgrammingExercise reloaded = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
-        PlagiarismDetectionConfig reloadedConfig = reloaded.getPlagiarismDetectionConfig();
-        assertThat(reloadedConfig).isNotNull();
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
         assertThat(reloadedConfig.getId()).isEqualTo(configId);
         assertThat(reloadedConfig.isContinuousPlagiarismControlEnabled()).isTrue();
         assertThat(reloadedConfig.isContinuousPlagiarismControlPostDueDateChecksEnabled()).isFalse();
@@ -657,10 +653,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testReEvaluateAndUpdateProgrammingExercise_invalidPlagiarismDetectionConfig_badRequestAndPreservesExistingConfig() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         setValidBuildPlanConfiguration();
 
-        PlagiarismDetectionConfig config = ensurePlagiarismDetectionConfig(programmingExercise);
+        PlagiarismDetectionConfig config = new PlagiarismDetectionConfig();
         config.setContinuousPlagiarismControlEnabled(true);
         config.setContinuousPlagiarismControlPostDueDateChecksEnabled(false);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(11);
@@ -669,17 +665,15 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         config.setMinimumSize(14);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, config);
-        Long configId = programmingExercise.getPlagiarismDetectionConfig().getId();
+        PlagiarismDetectionConfig submitted = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
+        Long configId = submitted.getId();
         assertThat(configId).isNotNull();
 
-        programmingExercise.getPlagiarismDetectionConfig().setSimilarityThreshold(101); // invalid: above 100
-        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        submitted.setSimilarityThreshold(101); // invalid: above 100
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false", updateRequestWith(submitted),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
-        ProgrammingExercise reloaded = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
-        PlagiarismDetectionConfig reloadedConfig = reloaded.getPlagiarismDetectionConfig();
-        assertThat(reloadedConfig).isNotNull();
+        PlagiarismDetectionConfig reloadedConfig = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
         assertThat(reloadedConfig.getId()).isEqualTo(configId);
         assertThat(reloadedConfig.isContinuousPlagiarismControlEnabled()).isTrue();
         assertThat(reloadedConfig.isContinuousPlagiarismControlPostDueDateChecksEnabled()).isFalse();
@@ -693,38 +687,30 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_omittedPlagiarismDetectionConfig_preservesExisting() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         setValidBuildPlanConfiguration();
 
-        PlagiarismDetectionConfig config = ensurePlagiarismDetectionConfig(programmingExercise);
+        PlagiarismDetectionConfig config = new PlagiarismDetectionConfig();
         config.setSimilarityThreshold(37);
         config.setMinimumScore(4);
         config.setMinimumSize(9);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(12);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, config);
-        Long configId = programmingExercise.getPlagiarismDetectionConfig().getId();
+        Long configId = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getId();
 
-        // Simulate a caller that does not send the field: rebuild the same DTO but with a null plagiarism config.
-        UpdateProgrammingExerciseDTO base = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
-        UpdateProgrammingExerciseDTO withoutConfig = new UpdateProgrammingExerciseDTO(base.id(), base.title(), base.channelName(), base.shortName(), base.problemStatement(),
-                base.categories(), base.difficulty(), base.maxPoints(), base.bonusPoints(), null, base.includedInOverallScore(), base.allowComplaintsForAutomaticAssessments(),
-                base.presentationScoreEnabled(), base.secondCorrectionEnabled(), base.gradingInstructions(), base.releaseDate(), base.startDate(), base.dueDate(),
-                base.assessmentDueDate(), base.exampleSolutionPublicationDate(), base.courseId(), base.exerciseGroupId(), base.gradingCriteria(), base.competencyLinks(),
-                base.testRepositoryUri(), base.solutionRepositoryUri(), base.auxiliaryRepositories(), base.allowOnlineEditor(), base.allowOfflineIde(), base.allowOnlineIde(),
-                base.staticCodeAnalysisEnabled(), base.maxStaticCodeAnalysisPenalty(), base.programmingLanguage(), base.packageName(), base.showTestNamesToStudents(),
-                base.buildAndTestStudentSubmissionsAfterDueDate(), base.testCasesChanged(), base.projectKey(), base.submissionPolicy(), base.projectType(),
-                base.releaseTestsWithExampleSolution(), base.assessmentType(), base.buildConfig(), null);
+        // A caller that does not send the field.
+        UpdateProgrammingExerciseDTO withoutConfig = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
+        assertThat(withoutConfig.plagiarismDetectionConfig()).isNull();
         var updated = request.putWithResponseBody("/api/programming/programming-exercises", withoutConfig, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var fromDb = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(updated.id()).orElseThrow();
+        PlagiarismDetectionConfig stored = exerciseUtilService.plagiarismDetectionConfigOf(updated.id());
         // The existing config is preserved unchanged when the DTO omits it.
-        assertThat(fromDb.getPlagiarismDetectionConfig()).isNotNull();
-        assertThat(fromDb.getPlagiarismDetectionConfig().getId()).isEqualTo(configId);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(37);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getMinimumScore()).isEqualTo(4);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getMinimumSize()).isEqualTo(9);
-        assertThat(fromDb.getPlagiarismDetectionConfig().getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(12);
+        assertThat(stored.getId()).isEqualTo(configId);
+        assertThat(stored.getSimilarityThreshold()).isEqualTo(37);
+        assertThat(stored.getMinimumScore()).isEqualTo(4);
+        assertThat(stored.getMinimumSize()).isEqualTo(9);
+        assertThat(stored.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(12);
     }
 
     /**
@@ -735,11 +721,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_submittedPlagiarismDetectionConfig_updatesThePermanentRowInPlace() throws Exception {
         long configId = prepareExerciseWithPlagiarismDetectionConfig();
-        programmingExercise.setPlagiarismDetectionConfig(submittedPlagiarismDetectionConfig());
 
-        var updated = request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
-                HttpStatus.OK);
+        var updated = request.putWithResponseBody("/api/programming/programming-exercises", updateRequestWith(submittedPlagiarismDetectionConfig()),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
         assertUpdatedPlagiarismDetectionConfig(updated.id(), configId);
     }
@@ -751,11 +735,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testReEvaluateProgrammingExercise_submittedPlagiarismDetectionConfig_updatesThePermanentRowInPlace() throws Exception {
         long configId = prepareExerciseWithPlagiarismDetectionConfig();
-        programmingExercise.setPlagiarismDetectionConfig(submittedPlagiarismDetectionConfig());
 
         var updated = request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
-                HttpStatus.OK);
+                updateRequestWith(submittedPlagiarismDetectionConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
         assertUpdatedPlagiarismDetectionConfig(updated.id(), configId);
     }
@@ -768,11 +750,11 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
      */
     private long prepareExerciseWithPlagiarismDetectionConfig() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         setValidBuildPlanConfiguration();
 
         exerciseUtilService.initializeConfigurations(programmingExercise);
-        return programmingExercise.getPlagiarismDetectionConfig().getId();
+        return exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getId();
     }
 
     /** The (valid) values the request submits. */
@@ -789,9 +771,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
 
     /** Asserts that the exercise still owns the same row, now carrying exactly the submitted values. */
     private void assertUpdatedPlagiarismDetectionConfig(long exerciseId, long expectedConfigId) {
-        var fromDb = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(exerciseId).orElseThrow();
-        PlagiarismDetectionConfig stored = fromDb.getPlagiarismDetectionConfig();
-        assertThat(stored).as("the exercise keeps its plagiarism detection config").isNotNull();
+        PlagiarismDetectionConfig stored = exerciseUtilService.plagiarismDetectionConfigOf(exerciseId);
         assertThat(stored.getId()).as("the row is updated in place, never replaced").isEqualTo(expectedConfigId);
         assertThat(stored.isContinuousPlagiarismControlEnabled()).isTrue();
         assertThat(stored.isContinuousPlagiarismControlPostDueDateChecksEnabled()).isTrue();
@@ -801,17 +781,13 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         assertThat(stored.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(13);
     }
 
-    /**
-     * Ensures the given exercise carries a plagiarism detection config on its slot, creating one when absent. The caller
-     * applies it after saving the exercise, because the configuration is not part of the exercise.
-     */
-    private PlagiarismDetectionConfig ensurePlagiarismDetectionConfig(ProgrammingExercise exercise) {
-        PlagiarismDetectionConfig config = exercise.getPlagiarismDetectionConfig();
-        if (config == null) {
-            config = new PlagiarismDetectionConfig();
-            exercise.setPlagiarismDetectionConfig(config);
-        }
-        return config;
+    /** The update request of {@link #programmingExercise} that submits the given plagiarism detection settings. */
+    private UpdateProgrammingExerciseDTO updateRequestWith(PlagiarismDetectionConfig config) {
+        return UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise), settingsWith(config));
+    }
+
+    private static ExerciseSettingsDTO settingsWith(PlagiarismDetectionConfig config) {
+        return new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(config), null);
     }
 
     /**
@@ -828,7 +804,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_preservesBuildAndTestDateOffset() throws Exception {
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         // Setup exercise with an AFTER_DUE_DATE phase
         var phase = new BuildPhaseDTO("test", "echo test", BuildPhaseCondition.AFTER_DUE_DATE, false, List.of("build/test-results/*.xml"));
@@ -852,9 +828,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         ZonedDateTime expectedBuildAndTestDate = originalBuildAndTestDate.plusHours(2);
 
         var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant()).as("buildAndTestStudentSubmissionsAfterDueDate should be shifted by the same offset")
@@ -864,7 +840,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_rejectsInvalidAutomaticallyComputedBuildAndTestDateBeforeAuxiliaryRepositoryChanges() throws Exception {
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         var phase = new BuildPhaseDTO("test", "echo test", BuildPhaseCondition.AFTER_DUE_DATE, false, List.of("build/test-results/*.xml"));
         var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
@@ -892,8 +868,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         Path auxiliaryRepositoryPath = auxiliaryRepositoryUri.getLocalRepositoryPath(localVCBasePath);
         assertThat(auxiliaryRepositoryPath).doesNotExist();
 
-        request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
         assertThat(auxiliaryRepositoryPath).doesNotExist();
@@ -904,7 +880,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExercise_preservesExamBuildAndTestDateOffset() throws Exception {
         programmingExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         var phase = new BuildPhaseDTO("test", "echo test", BuildPhaseCondition.AFTER_DUE_DATE, false, List.of("build/test-results/*.xml"));
         var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
@@ -930,9 +906,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
 
         var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant())
@@ -945,7 +921,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExerciseTimeline_preservesExamBuildAndTestDateOffset() throws Exception {
         programmingExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         var phase = new BuildPhaseDTO("test", "echo test", BuildPhaseCondition.AFTER_DUE_DATE, false, List.of("build/test-results/*.xml"));
         var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
@@ -972,9 +948,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
                 programmingExercise.getDueDate(), programmingExercise.getAssessmentType(), programmingExercise.getAssessmentDueDate(),
                 programmingExercise.getExampleSolutionPublicationDate(), null);
 
-        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises/timeline", updateDTO, ProgrammingExercise.class, HttpStatus.OK);
+        var updatedExercise = request.putWithResponseBody("/api/programming/programming-exercises/timeline", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.getId());
+        var exerciseFromDb = programmingExerciseRepository.findByIdElseThrow(updatedExercise.id());
 
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate()).isNotNull();
         assertThat(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant())
@@ -1025,7 +1001,6 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setShortName("compLinks");
         newExercise.setTitle("Exercise with competencies");
-        newExercise.setChannelName("testchannel-competency");
         var validPhases = new BuildPlanPhasesDTO(List.of(new BuildPhaseDTO("Compile", "./gradlew testClasses", BuildPhaseCondition.ALWAYS, false, List.of()),
                 new BuildPhaseDTO("Test", "./gradlew test", BuildPhaseCondition.ALWAYS, false, List.of("build/test-results/test/*.xml"))), "ubuntu:latest");
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
@@ -1034,8 +1009,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         competencies.forEach(competency -> links.add(new CompetencyExerciseLink(competency, newExercise, 1)));
         newExercise.setCompetencyLinks(links);
 
-        var created = assertThatDb(() -> request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
-                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(115);
+        var requestBody = CreateProgrammingExerciseDTO.of(newExercise, buildConfig, null, ExerciseSettingsDTO.NONE.withChannelName("testchannel-competency"));
+        var created = assertThatDb(
+                () -> request.postWithResponseBody("/api/programming/programming-exercises/setup", requestBody, ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED))
+                .hasBeenCalledAtMostTimes(115);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency ")).hasSizeLessThanOrEqualTo(4);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from competency_exercise ") && sql.contains(".competency_id=?"));
 
@@ -1066,7 +1043,6 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
         newExercise.setShortName("hyperionLink");
         newExercise.setTitle("Exercise with Hyperion competency");
-        newExercise.setChannelName("testchannel-hyperion");
         var validPhases = new BuildPlanPhasesDTO(List.of(new BuildPhaseDTO("Compile", "./gradlew testClasses", BuildPhaseCondition.ALWAYS, false, List.of()),
                 new BuildPhaseDTO("Test", "./gradlew test", BuildPhaseCondition.ALWAYS, false, List.of("build/test-results/test/*.xml"))), "ubuntu:latest");
         var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
@@ -1074,7 +1050,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         newExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, newExercise, 1)));
 
         String path = "/api/programming/programming-exercises/setup?hyperionCompetencyId=" + competency.getId();
-        var created = request.postWithResponseBody(path, CreateProgrammingExerciseDTO.of(newExercise, buildConfig), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var requestBody = CreateProgrammingExerciseDTO.of(newExercise, buildConfig, null, ExerciseSettingsDTO.NONE.withChannelName("testchannel-hyperion"));
+        var created = request.postWithResponseBody(path, requestBody, ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(created.id())).singleElement()
                 .satisfies(link -> assertThat(link.isGeneratedByAi()).isTrue());
@@ -1088,7 +1065,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_responseCarriesClientReadContract_courseExercise() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         var response = request.putWithResponseBody("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
@@ -1123,7 +1100,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         course = programmingExercise.getExerciseGroup().getExam().getCourse();
         addInstructorToCourse();
         var exerciseGroup = programmingExercise.getExerciseGroup();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         clearDatesOfExamExercise();
 
         var response = request.putWithResponseBody("/api/programming/programming-exercises",
@@ -1150,7 +1127,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_clientShapedBodyRebuiltFromResponse_courseExercise() throws Exception {
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
 
         var firstResponse = request.putWithResponseBody("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
@@ -1170,7 +1147,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise = programmingExerciseUtilService.addCourseExamExerciseGroupWithOneProgrammingExercise();
         course = programmingExercise.getExerciseGroup().getExam().getCourse();
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         clearDatesOfExamExercise();
 
         var firstResponse = request.putWithResponseBody("/api/programming/programming-exercises",
@@ -1195,7 +1172,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         exerciseUtilService.addGradingInstructionsToExercise(programmingExercise);
         programmingExerciseRepository.save(programmingExercise);
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         var criteriaBefore = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         assertThat(criteriaBefore).hasSize(3);
         var criterionIdsBefore = criteriaBefore.stream().map(criterion -> criterion.getId()).collect(java.util.stream.Collectors.toSet());
@@ -1297,7 +1274,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     }
 
     private UpdateProgrammingExerciseDTO updateDtoOfLoadedExercise() {
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         return UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
     }
 
@@ -1315,10 +1292,10 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     private void assertStoredPolicy(long policyId, int submissionLimit) {
         // scope the row count to this exercise: the submission_policy table is shared with every other test in the run
         assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(programmingExercise.getId()))).extracting(entry -> entry.getId()).containsExactly(policyId);
-        var exerciseFromDb = programmingExerciseRepository.findWithSubmissionPolicyById(programmingExercise.getId()).orElseThrow();
-        assertThat(exerciseFromDb.getSubmissionPolicy().getId()).isEqualTo(policyId);
-        assertThat(exerciseFromDb.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(submissionLimit);
-        assertThat(exerciseFromDb.getSubmissionPolicy().isActive()).isTrue();
+        var policyFromDb = submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId());
+        assertThat(policyFromDb.getId()).isEqualTo(policyId);
+        assertThat(policyFromDb.getSubmissionLimit()).isEqualTo(submissionLimit);
+        assertThat(policyFromDb.isActive()).isTrue();
     }
 
     /**
@@ -1332,7 +1309,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         var auxRepository = programmingExerciseUtilService.addAuxiliaryRepositoryToExercise(programmingExercise);
         long auxRepositoryId = auxRepository.getId();
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         // re-attach the loaded auxiliary repositories the way the client re-sends the ones it received
         programmingExercise.setAuxiliaryRepositories(new LinkedHashSet<>(auxiliaryRepositoryRepository.findByExerciseId(programmingExercise.getId())));
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
@@ -1356,7 +1333,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         exerciseUtilService.addGradingInstructionsToExercise(programmingExercise);
         programmingExerciseRepository.save(programmingExercise);
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         var criterionIdsBefore = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId()).stream().map(criterion -> criterion.getId())
                 .collect(java.util.stream.Collectors.toSet());
         var instructionIdsBefore = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId()).stream()
@@ -1497,7 +1474,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         assertStoredAssessmentOptions(true);
 
         storeAssessmentOptions(false);
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         assertThat(programmingExercise.getDueDate()).isNull();
         assertThat(programmingExercise.getAssessmentType()).isEqualTo(assessmentType);
         programmingExercise.setAllowComplaintsForAutomaticAssessments(true);
@@ -1545,12 +1522,13 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExercise_doesNotFanOutQueries() throws Exception {
         assertThat(exerciseGenerationEnabled).isFalse();
         addInstructorToCourse();
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
 
         assertThatDb(() -> request.putWithResponseBody("/api/programming/programming-exercises", updateDTO, ProgrammingExerciseResponseDTO.class, HttpStatus.OK))
-                // 49 plus the query that loads the stored submission policy for the response
-                .hasBeenCalledAtMostTimes(50);
+                // 49 plus the queries that load the stored submission policy, one for the response and one for the exercise version, and the two that load the template
+                // and the solution when the exercise is saved
+                .hasBeenCalledAtMostTimes(53);
     }
 
     /**
@@ -1650,7 +1628,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         requestTimelineShiftAlongsideUnownedChange();
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertTimelinePinnedToGroup();
     }
@@ -1666,7 +1645,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         requestTimelineShiftAlongsideUnownedChange();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertTimelinePinnedToGroup();
     }
@@ -1677,7 +1657,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testReEvaluateProgrammingExerciseRefusesANewAuxiliaryRepository() throws Exception {
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         var addedAuxiliaryRepository = new AuxiliaryRepository();
         addedAuxiliaryRepository.setName("additional");
         addedAuxiliaryRepository.setDescription("Must not be created for a re-evaluation");
@@ -1688,7 +1668,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         assertThat(auxiliaryRepositoryPath).doesNotExist();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
@@ -1705,7 +1685,8 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         programmingExercise = programmingExerciseRepository.findWithAuxiliaryRepositoriesById(programmingExercise.getId()).orElseThrow();
 
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
 
         assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).extracting(AuxiliaryRepository::getName).containsExactly("auxrepo");
     }
@@ -1723,7 +1704,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         group.setDueDate(GROUP_DUE_DATE);
         group.setAssessmentDueDate(GROUP_ASSESSMENT_DUE_DATE);
 
-        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.findWithGradingCriteriaById(programmingExercise.getId()).orElseThrow();
         // Without an AFTER_DUE_DATE phase the automatic service clears the build-and-test date on every update, which
         // would hide whether the group guard leaves that exercise-owned date alone.
         var phase = new BuildPhaseDTO("test", "echo test", BuildPhaseCondition.AFTER_DUE_DATE, false, List.of("build/test-results/*.xml"));

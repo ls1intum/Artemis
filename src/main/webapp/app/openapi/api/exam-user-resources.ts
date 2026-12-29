@@ -73,8 +73,9 @@ export function getAllWhoDidNotSignResource(courseId: Signal<number | undefined>
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'includeAll', queryParams.includeAll);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/verify-exam-users${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/verify-exam-users${query}`;
     });
 }
 
@@ -116,8 +117,9 @@ export function getExamStudentsPagedResource(courseId: Signal<number | undefined
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
         appendQueryParam(searchParams, 'filterProp', queryParams.filterProp);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/exam-students/paged${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/exam-students/paged${query}`;
     });
 }
 
@@ -174,7 +176,8 @@ export function searchStudentsForExamRegistrationResource(courseId: Signal<numbe
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/students/search${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/students/search${query}`;
     });
 }

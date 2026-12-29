@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
@@ -73,13 +74,12 @@ public class SshSettingsTestService {
     public void getUserSshPublicKeys() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.TEXT_PLAIN);
-        User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
+        var validKey = createKeyRequest(sshKey1);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
 
         List<GetUserSshPublicKeyDTO> response = request.getList(requestPrefix + "public-keys", HttpStatus.OK, GetUserSshPublicKeyDTO.class);
-        assertThat(response.size()).isEqualTo(1);
+        assertThat(response).hasSize(1);
         GetUserSshPublicKeyDTO userKey = response.getFirst();
 
         request.get(requestPrefix + "public-keys/" + userKey.id(), HttpStatus.OK, GetUserSshPublicKeyDTO.class);
@@ -91,12 +91,12 @@ public class SshSettingsTestService {
         headers.setContentType(MediaType.TEXT_PLAIN);
         User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
+        var validKey = createKeyRequest(sshKey1);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
 
         var storedUserKey = userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst();
         assertThat(storedUserKey).isNotNull();
-        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.getPublicKey());
+        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.publicKey());
     }
 
     // Test
@@ -105,28 +105,25 @@ public class SshSettingsTestService {
         headers.setContentType(MediaType.TEXT_PLAIN);
         User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
-        validKey.setLabel(null);
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
+        var validKey = new CreateUserSshPublicKeyDTO(null, sshKey1, null);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
 
-        var validKey2 = createNewValidSSHKey(user, sshKey2);
-        validKey.setLabel("");
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey2, String.class, HttpStatus.OK);
+        var validKey2 = new CreateUserSshPublicKeyDTO(" ", sshKey2, null);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey2, Void.class, HttpStatus.OK);
 
         var storedUserKeys = userSshPublicKeyRepository.findAllByUserId(user.getId());
-        assertThat(storedUserKeys.size()).isEqualTo(2);
+        assertThat(storedUserKeys).hasSize(2);
     }
 
     // Test
     public void failToAddPublicSSHkeyTwice() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.TEXT_PLAIN);
-        User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
+        var validKey = createKeyRequest(sshKey1);
 
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.BAD_REQUEST);
     }
 
     // Test
@@ -138,9 +135,9 @@ public class SshSettingsTestService {
         keyOfOtherUser.setCreationDate(ZonedDateTime.now());
         userSshPublicKeyRepository.save(keyOfOtherUser);
 
-        var answerForKeyOfOtherUser = request.postWithoutResponseBody(requestPrefix + "public-keys", createNewValidSSHKey(user, sshKey1), HttpStatus.BAD_REQUEST, null);
-        request.postWithResponseBody(requestPrefix + "public-keys", createNewValidSSHKey(user, sshKey2), String.class, HttpStatus.OK);
-        var answerForOwnKey = request.postWithoutResponseBody(requestPrefix + "public-keys", createNewValidSSHKey(user, sshKey2), HttpStatus.BAD_REQUEST, null);
+        var answerForKeyOfOtherUser = request.postWithoutResponseBody(requestPrefix + "public-keys", createKeyRequest(sshKey1), HttpStatus.BAD_REQUEST, null);
+        request.postWithResponseBody(requestPrefix + "public-keys", createKeyRequest(sshKey2), Void.class, HttpStatus.OK);
+        var answerForOwnKey = request.postWithoutResponseBody(requestPrefix + "public-keys", createKeyRequest(sshKey2), HttpStatus.BAD_REQUEST, null);
 
         assertThat(answerForKeyOfOtherUser.getContentAsString()).contains("keyNotAccepted").doesNotContain("already");
         assertThat(answerForOwnKey.getContentAsString()).contains("keyNotAccepted").doesNotContain("already");
@@ -150,16 +147,15 @@ public class SshSettingsTestService {
     // Test
     public void failToAddKeyWithExpiryDateInThePast() throws Exception {
         User user = userTestRepository.getUser();
-        var expiredKey = createNewValidSSHKey(user, sshKey1);
-        expiredKey.setExpiryDate(ZonedDateTime.now().minusDays(1));
+        var expiredKey = new CreateUserSshPublicKeyDTO("Key 1", sshKey1, ZonedDateTime.now().minusDays(1));
 
         var answer = request.postWithoutResponseBody(requestPrefix + "public-keys", expiredKey, HttpStatus.BAD_REQUEST, null);
 
         assertThat(answer.getContentAsString()).contains("fieldErrors", "expiryDate", "Future");
         assertThat(userSshPublicKeyRepository.findAllByUserId(user.getId())).isEmpty();
 
-        expiredKey.setExpiryDate(ZonedDateTime.now().plusDays(1));
-        request.postWithResponseBody(requestPrefix + "public-keys", expiredKey, String.class, HttpStatus.OK);
+        var validKey = new CreateUserSshPublicKeyDTO("Key 1", sshKey1, ZonedDateTime.now().plusDays(1));
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
     }
 
     // Test
@@ -172,7 +168,7 @@ public class SshSettingsTestService {
             userSshPublicKeyRepository.save(key);
         }
 
-        var answer = request.postWithoutResponseBody(requestPrefix + "public-keys", createNewValidSSHKey(user, sshKey1), HttpStatus.BAD_REQUEST, null);
+        var answer = request.postWithoutResponseBody(requestPrefix + "public-keys", createKeyRequest(sshKey1), HttpStatus.BAD_REQUEST, null);
 
         assertThat(answer.getContentAsString()).contains("tooManyKeys");
         assertThat(userSshPublicKeyRepository.countByUserId(user.getId())).isEqualTo(UserSshPublicKeyService.MAX_KEYS_PER_USER);
@@ -182,10 +178,9 @@ public class SshSettingsTestService {
     public void failToAddOrDeleteWithInvalidKeyId() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.TEXT_PLAIN);
-        User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
+        var validKey = createKeyRequest(sshKey1);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
 
         request.delete(requestPrefix + "public-keys/3443", HttpStatus.FORBIDDEN);
         request.get(requestPrefix + "public-keys/43443", HttpStatus.FORBIDDEN, GetUserSshPublicKeyDTO.class);
@@ -196,11 +191,9 @@ public class SshSettingsTestService {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.TEXT_PLAIN);
 
-        User user = userTestRepository.getUser();
-        var userKey = createNewValidSSHKey(user, sshKey1);
-        userKey.setPublicKey("Invalid Key");
+        var invalidKey = createKeyRequest("Invalid Key");
 
-        request.postWithResponseBody(requestPrefix + "public-keys", userKey, String.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody(requestPrefix + "public-keys", invalidKey, Void.class, HttpStatus.BAD_REQUEST);
     }
 
     // Test
@@ -209,20 +202,24 @@ public class SshSettingsTestService {
         headers.setContentType(MediaType.TEXT_PLAIN);
         User user = userTestRepository.getUser();
 
-        var validKey = createNewValidSSHKey(user, sshKey1);
+        var validKey = createKeyRequest(sshKey1);
 
-        request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
+        request.postWithResponseBody(requestPrefix + "public-keys", validKey, Void.class, HttpStatus.OK);
 
         var storedUserKey = userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst();
         assertThat(storedUserKey).isNotNull();
-        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.getPublicKey());
+        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.publicKey());
 
         // deleting the key should work correctly
         request.delete(requestPrefix + "public-keys/" + storedUserKey.getId(), HttpStatus.OK);
         assertThat(userSshPublicKeyRepository.findAllByUserId(user.getId())).isEmpty();
     }
 
-    public static UserSshPublicKey createNewValidSSHKey(User user, String keyString) {
+    public static CreateUserSshPublicKeyDTO createKeyRequest(String keyString) {
+        return new CreateUserSshPublicKeyDTO("Key 1", keyString, null);
+    }
+
+    private static UserSshPublicKey createNewValidSSHKey(User user, String keyString) {
         UserSshPublicKey userSshPublicKey = new UserSshPublicKey();
         userSshPublicKey.setPublicKey(keyString);
         userSshPublicKey.setLabel("Key 1");

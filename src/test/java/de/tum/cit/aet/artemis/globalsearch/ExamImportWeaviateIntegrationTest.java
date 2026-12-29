@@ -24,12 +24,13 @@ import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportResultDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests verifying that exam imports correctly index exams and exercises in Weaviate.
@@ -41,7 +42,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class ExamImportWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class ExamImportWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "eximweaviateint";
 
@@ -73,8 +74,7 @@ class ExamImportWeaviateIntegrationTest extends AbstractProgrammingIntegrationLo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithExercises_indexesExamAndExercisesInWeaviate() throws Exception {
         Exam sourceExam = examUtilService.addExamWithModellingAndTextAndFileUploadAndQuizAndEmptyGroup(course);
-        sourceExam.setChannelName("weaviate-import-test");
-        ExamImportDTO importDTO = ExamImportDTO.of(sourceExam, course.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(sourceExam, course, "weaviate-import-test");
 
         // The import response carries only the imported exam's id/title; re-fetch the persisted exam graph to assert it.
         Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import", importDTO, ExamImportResultDTO.class, CREATED).exam().id();
@@ -107,8 +107,7 @@ class ExamImportWeaviateIntegrationTest extends AbstractProgrammingIntegrationLo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testImportExamWithoutExercises_indexesExamInWeaviate() throws Exception {
         Exam sourceExam = examUtilService.addExam(course);
-        sourceExam.setChannelName("weaviate-empty-import");
-        ExamImportDTO importDTO = ExamImportDTO.of(sourceExam, course.getId());
+        ExamImportDTO importDTO = ExamFactory.createImportRequest(sourceExam, course, "weaviate-empty-import");
 
         Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import", importDTO, ExamImportResultDTO.class, CREATED).exam().id();
 
