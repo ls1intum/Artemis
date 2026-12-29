@@ -9,12 +9,17 @@ import de.tum.cit.aet.artemis.communication.domain.ForwardedMessage;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Data Transfer Object for ForwardedMessage.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ForwardedMessageDTO(Long id, Long sourceId, PostingType sourceType, Long destinationPostId, Long destinationAnswerPostId) {
+public record ForwardedMessageDTO(@Schema(description = "Set only in responses. The server refuses a new forwarded message with an ID.") Long id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "ID of the message or answer that is forwarded") Long sourceId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PostingType sourceType,
+        @Schema(description = "ID of the message that forwards the source. Exactly one of destinationPostId and destinationAnswerPostId is set.") Long destinationPostId,
+        @Schema(description = "ID of the answer that forwards the source") Long destinationAnswerPostId) {
 
     /**
      * Constructs a ForwardedMessageDTO from a ForwardedMessage entity.

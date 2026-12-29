@@ -35,6 +35,13 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing ForwardedMessages.
@@ -77,6 +84,10 @@ public class ForwardedMessageResource {
      *         or with status 400 (Bad Request) if the forwarded message already has an ID.
      * @throws BadRequestAlertException if the forwarded message already has an ID.
      */
+    @Operation(summary = "Attach an existing message or answer to a new one", description = "Forwards the source in a message or answer that the caller wrote before.")
+    @ApiResponse(responseCode = "201", description = "The created link between the source and the destination")
+    @ApiResponse(responseCode = "400", description = "The request has an ID, does not name exactly one destination, or the source and the destination belong to different courses.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The source or the destination does not exist, the caller may not read the source, did not write the destination, or may not write in its conversation.", content = @Content)
     @PostMapping("forwarded-messages")
     @EnforceAtLeastStudent
     public ResponseEntity<ForwardedMessageDTO> createForwardedMessage(@RequestBody ForwardedMessageDTO forwardedMessageDTO) throws URISyntaxException {
@@ -106,9 +117,15 @@ public class ForwardedMessageResource {
      *         where each object contains a destination ID and the associated forwarded messages.
      * @throws BadRequestAlertException if the type parameter is invalid or unsupported.
      */
+    @Operation(summary = "List what messages or answers forward", description = "Leaves out the messages and answers that forward nothing.")
+    @ApiResponse(responseCode = "200", description = "One group for each message or answer that forwards something")
+    @ApiResponse(responseCode = "400", description = "The request names no message or answer.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "A message or answer does not exist, or the caller may not read it.", content = @Content)
     @GetMapping("forwarded-messages")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ForwardedMessagesGroupDTO>> getForwardedMessages(@RequestParam Set<Long> postingIds, @RequestParam String type) {
+    public ResponseEntity<List<ForwardedMessagesGroupDTO>> getForwardedMessages(
+            @Parameter(description = "IDs of the messages or answers, separated by commas", array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) @RequestParam Set<Long> postingIds,
+            @Parameter(description = "Whether the IDs belong to messages or answers", schema = @Schema(implementation = PostingType.class)) @RequestParam String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("GET getForwardedMessages invoked with postingIds {} and type {}", postingIds, type);
         long start = System.nanoTime();
