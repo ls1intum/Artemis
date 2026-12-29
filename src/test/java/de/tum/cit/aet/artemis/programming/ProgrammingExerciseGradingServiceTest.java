@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -693,6 +695,39 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
                 ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+    }
+
+    /**
+     * The action on the participations page repeats the calculation of the re-evaluation, so it has to reach the same results: also those without test case feedback, because the
+     * build failed, and those of earlier correction rounds.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void repeatedReEvaluationRepairsManualResultsOfAllCorrectionRoundsAfterAFailedBuild() throws Exception {
+        programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseService
+                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        createTestCases(false);
+        final Map<Long, Double> scoresBefore = scoresOfLatestResults(createTestParticipations());
+        var participation = participationUtilService.createAndSaveParticipationForExercise(programmingExercise, TEST_PREFIX + "instructor1");
+        var submission = ParticipationFactory.generateProgrammingSubmission(true);
+        submission.setBuildFailed(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        List<Result> outdated = Stream.of(2, 1).map(daysAgo -> {
+            var manualResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusDays(daysAgo), savedSubmission, false, true,
+                    0D);
+            participationUtilService.addFeedbackToResult(new Feedback().credits(programmingExercise.getMaxPoints() / 2), manualResult);
+            return manualResult;
+        }).toList();
+
+        request.put("/api/exercise/exercises/" + programmingExercise.getId() + "/re-evaluate", null, HttpStatus.OK);
+        SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+
+        assertThat(outdated).allSatisfy(manualResult -> assertThat(resultRepository.findByIdElseThrow(manualResult.getId()).getScore()).isEqualTo(50));
+        scoresBefore
+                .forEach((participationId, score) -> assertThat(resultRepository.findBySubmissionParticipationIdOrderByCompletionDateDesc(participationId).getFirst().getScore())
+                        .as("automatic scores are still correct").isEqualTo(score));
     }
 
     private Map<Long, Double> scoresOfLatestResults(Participation[] participations) {

@@ -557,7 +557,7 @@ export class ExerciseService {
         return this.http.put<boolean>(`${this.resourceUrl}/${exerciseId}/toggle-second-correction`, { observe: 'response' });
     }
 
-    /** Calculates all scores of a text, modeling or file upload exercise again from the stored feedback. */
+    /** Calculates all scores of an exercise again from the stored feedback. */
     reEvaluate(exerciseId: number): Observable<void> {
         return this.http.put<void>(`${this.resourceUrl}/${exerciseId}/re-evaluate`, {});
     }

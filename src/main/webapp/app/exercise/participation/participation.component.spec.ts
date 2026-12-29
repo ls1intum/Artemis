@@ -19,7 +19,6 @@ import { Subject, of, throwError } from 'rxjs';
 import { ParticipationManagementDTO } from 'app/exercise/participation/participation-management-dto.model';
 import dayjs from 'dayjs/esm';
 import { ProgrammingSubmissionService } from 'app/programming/shared/services/programming-submission.service';
-import { ProgrammingExerciseGradingService } from 'app/programming/manage/services/programming-exercise-grading.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { MockProgrammingSubmissionService } from 'test/helpers/mocks/service/mock-programming-submission.service';
@@ -796,7 +795,7 @@ describe('ParticipationComponent', () => {
             ['an editor of a text exercise', ExerciseType.TEXT, { isAtLeastEditor: true }, true],
             ['a tutor of a text exercise', ExerciseType.TEXT, { isAtLeastTutor: true }, false],
             ['an instructor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastInstructor: true }, true],
-            ['an editor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastEditor: true }, false],
+            ['an editor of a programming exercise', ExerciseType.PROGRAMMING, { isAtLeastEditor: true }, true],
             ['an instructor of a quiz exercise', ExerciseType.QUIZ, { isAtLeastInstructor: true }, false],
         ])('should be offered as the server allows it to %s', (_, type, access: Partial<Exercise>, expected) => {
             component.exercise.set({ ...exercise, ...access, type });
@@ -829,15 +828,6 @@ describe('ParticipationComponent', () => {
             expect(search).toHaveBeenCalledOnce();
             expect(success).not.toHaveBeenCalled();
             expect(component.isReEvaluating()).toBe(false);
-        });
-
-        it('should use the re-evaluation of programming exercises for them', () => {
-            const reEvaluate = vi.spyOn(TestBed.inject(ProgrammingExerciseGradingService), 'reEvaluate').mockReturnValue(of(3));
-            component.exercise.set({ ...exercise, type: ExerciseType.PROGRAMMING });
-
-            component.reEvaluate();
-
-            expect(reEvaluate).toHaveBeenCalledWith(1);
         });
     });
 
