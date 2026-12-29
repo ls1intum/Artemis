@@ -212,9 +212,9 @@ public class ExerciseVariantGroupResource {
      * @param courseId      the id of the course the exercise (and the target group) belongs to
      * @return the ResponseEntity with status 200 (OK)
      */
-    @Operation(summary = "Put an exercise into a variant group or take it out", description = "The exercise takes over the dates of the group. Without a group ID it leaves its group and keeps its dates.")
+    @Operation(summary = "Put an exercise into a variant group or take it out", description = "The exercise takes over the dates of the group and loses those that the group does not have. A group without exercises first fills its missing dates from the exercise, as far as they are in order with its own. Without a group ID the exercise leaves its group and keeps its dates, even if it is a quiz that has started or has ended.")
     @ApiResponse(responseCode = "200", description = "The exercise belongs to the group, or to none.")
-    @ApiResponse(responseCode = "400", description = "The exercise belongs to an exam or to another course, it is a quiz that has started, has ended or is not in individual mode, or the dates of the group do not suit it.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The exercise belongs to an exam or to another course, or it cannot join the group: it is a quiz that has started, has ended or is not in individual mode, or the dates of the group do not suit it.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The exercise does not exist, or the course has no group with this ID.", content = @Content)
     @ApiResponse(responseCode = "409", description = "The programming exercise is being saved or copied right now.", content = @Content)

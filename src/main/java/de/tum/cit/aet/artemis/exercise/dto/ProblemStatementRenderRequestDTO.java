@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ProblemStatementRenderRequestDTO(@NotNull @Size(max = 100_000) @Pattern(regexp = "^[^\u0000]*$", message = "markdown must not contain null bytes") String markdown,
+public record ProblemStatementRenderRequestDTO(@NotNull @Size(max = 100_000) @Pattern(regexp = "^[^\\x00]*$", message = "markdown must not contain null bytes") String markdown,
         @Nullable @Size(max = 100) List<@NotNull @Valid TestFeedbackInputDTO> testResults, @Nullable @Valid ResultSummaryInputDTO resultSummary,
         @Nullable @Size(max = 10) String locale, boolean darkMode, @Nullable Boolean includeJs, @Nullable Boolean includeCss, @Nullable Boolean inlineImages,
         @Nullable MathMode mathMode) {
