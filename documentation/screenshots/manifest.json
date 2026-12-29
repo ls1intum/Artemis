@@ -271,7 +271,7 @@
             "route": "/course-management/{courseId}/text-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1180
+                "height": 1230
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
