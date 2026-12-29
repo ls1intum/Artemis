@@ -23,6 +23,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// exampleJob returns a valid job that the tests change.
 func exampleJob() model.Job {
 	return model.Job{
 		ID: "sample-42", BuildAgent: model.NewAgent("agent", "member", "agent"), CloneToken: new("synthetic"),
@@ -31,6 +32,7 @@ func exampleJob() model.Job {
 	}
 }
 
+// The language decides where the tests go if the exercise does not name a directory.
 func TestCheckoutLayout(t *testing.T) {
 	origin, _ := url.Parse("https://core")
 	job := exampleJob()
@@ -61,6 +63,7 @@ func TestCheckoutLayout(t *testing.T) {
 	}
 }
 
+// The slug of a repository starts with its project key, but its case can differ.
 func TestLocalVCProjectKey(t *testing.T) {
 	origin, _ := url.Parse("https://core/artemis")
 	for _, repo := range []struct {
@@ -96,6 +99,7 @@ func TestCloneFromConfiguredOrigin(t *testing.T) {
 	}
 }
 
+// Each function makes one value of a valid job unsafe.
 func TestRejectUnsafePathsBeforeClone(t *testing.T) {
 	origin, _ := url.Parse("https://core")
 	for _, change := range []func(*model.Job){
@@ -122,6 +126,8 @@ func TestRejectUnsafePathsBeforeClone(t *testing.T) {
 	}
 }
 
+// An exercise must not get the network of the host, more rights or more resources than the
+// administrator allows.
 func TestDockerRestrictions(t *testing.T) {
 	settings := config.Docker{Prefix: "test-", AllowedNetworks: []string{"custom", "host", "container:x"}, MaxCPU: 4, MaxMemory: 4000, MaxSwap: 4500, StorageLimit: "1024"}
 	job := exampleJob()
@@ -154,6 +160,7 @@ func TestDockerRestrictions(t *testing.T) {
 	}
 }
 
+// Docker refuses a container whose total of memory and swap is below its memory.
 func TestSwapBelowMemory(t *testing.T) {
 	for _, test := range []struct {
 		name                     string
@@ -179,6 +186,8 @@ func TestSwapBelowMemory(t *testing.T) {
 	}
 }
 
+// The directory of a job contains secrets next to the repositories. Neither the archive nor
+// a link in a repository may expose them.
 func TestArchiveDoesNotIncludeParentOrLinks(t *testing.T) {
 	dir := t.TempDir()
 	stage := filepath.Join(dir, "repo")
@@ -217,6 +226,7 @@ func TestArchiveDoesNotIncludeParentOrLinks(t *testing.T) {
 	}
 }
 
+// The fingerprints are set in the test. The time of the last failure prevents a request.
 func TestSSHHostVerification(t *testing.T) {
 	origin, _ := url.Parse("https://core")
 	key := []byte("fixture")
@@ -244,6 +254,7 @@ func TestSSHHostVerification(t *testing.T) {
 	}
 }
 
+// A small HTTP server plays the Docker daemon.
 func TestOperatingSystemOfDockerHost(t *testing.T) {
 	status, answer := http.StatusOK, ""
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {

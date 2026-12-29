@@ -11,11 +11,17 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file reads reports in the SARIF format, a JSON format that many tools share. The
+// JSON decoder finds the keys by the names of the fields and ignores their case. So do not
+// rename a field of the structs in this file.
+
+// sarifMessage is a text, or the ID of a text that the rule or the tool defines.
 type sarifMessage struct {
 	ID   string
 	Text *string
 }
 
+// sarifRule describes a check of a tool.
 type sarifRule struct {
 	ID                   string
 	MessageStrings       map[string]sarifMessage
@@ -23,6 +29,8 @@ type sarifRule struct {
 	Properties           struct{ Category, Kind, Type string }
 }
 
+// sarifFinding is one entry of the results. It names its rule by ID, by the index in the
+// list of rules, or both.
 type sarifFinding struct {
 	RuleID    string
 	RuleIndex *int
@@ -40,6 +48,9 @@ type sarifFinding struct {
 	}
 }
 
+// sarif converts a SARIF report into the findings for the core. cmp.Or returns the first
+// of its arguments that is not the zero value, which is nil for a pointer.
+//
 // Use the first run and physical location, as in Artemis SarifParser.
 // Invalid individual findings do not invalidate their siblings.
 func sarif(tool model.Tool, data []byte) (model.Report, error) {
@@ -63,6 +74,7 @@ func sarif(tool model.Tool, data []byte) (model.Report, error) {
 	}
 	run := doc.Runs[0]
 	driver := run.Tool.Driver
+	// If an ID occurs twice, the first rule counts.
 	rules := map[string]sarifRule{}
 	for _, rule := range driver.Rules {
 		if _, ok := rules[rule.ID]; !ok {
@@ -81,6 +93,8 @@ func sarif(tool model.Tool, data []byte) (model.Report, error) {
 			continue
 		}
 		index := cmp.Or(finding.RuleIndex, finding.Rule.Index)
+		// Prefer the index of the rule to its ID. An ID can also have a suffix after the
+		// last slash that the list of rules does not contain.
 		rule, ok := rules[ruleID]
 		if index != nil && *index >= 0 && *index < len(driver.Rules) {
 			rule, ok = driver.Rules[*index], true
@@ -108,6 +122,8 @@ func sarif(tool model.Tool, data []byte) (model.Report, error) {
 	return report, nil
 }
 
+// category returns the category of a finding. Every tool names it in another place or not
+// at all. Each case does the same as the categorizer of the tool in Java.
 func category(tool model.Tool, rule sarifRule) string {
 	switch tool {
 	case "CLIPPY":

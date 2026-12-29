@@ -16,61 +16,97 @@ import (
 	"time"
 )
 
+// Config holds all settings of the agent. The README describes the settings that an
+// operator usually needs, and the function parse shows the names of all of them.
 type Config struct {
-	Name, DisplayName, Member, Revision string
-	Port, Slots, FailureLimit           int
-	PauseGrace, Timeout                 time.Duration
-	LogLines, LogChars, FeedbackChars   int
-	Redis                               Redis
-	Git                                 Git
-	Docker                              Docker
+	Name        string // the unique short name
+	DisplayName string
+	Member      string // the Redis client name, which is unique for every start of the agent
+	Revision    string // the Git commit of the agent
+	Port        int    // of the health endpoint
+	Slots       int    // how many builds run at the same time
+	// FailureLimit is the number of failures in a row after which the agent pauses itself.
+	FailureLimit  int
+	PauseGrace    time.Duration // how long running builds may continue after a pause
+	Timeout       time.Duration // the longest time for a build, whatever its exercise allows
+	LogLines      int           // the most log lines of a job
+	LogChars      int           // the most characters of a log line
+	FeedbackChars int           // the most characters of a test message
+	Redis         Redis
+	Git           Git
+	Docker        Docker
 }
 
+// Redis tells how to connect to the data store of the core.
 type Redis struct {
-	Address, Username, Password string
-	Database                    int
-	TLS                         bool
+	Address            string // host and port
+	Username, Password string
+	Database           int
+	TLS                bool
 }
 
+// Git tells how to clone from LocalVC.
 type Git struct {
-	URL                                                 *url.URL
-	CheckoutPath, Username, Password                    string
-	Timeout                                             time.Duration
-	SSH                                                 bool
-	KeyDirectory, CloneURLTemplate, HostKeyVerification string
+	URL                *url.URL
+	CheckoutPath       string // the directory for the checkouts of running jobs
+	Username, Password string // only used for a job without a clone token
+	// Timeout is the longest time without any progress of a clone. It also limits the
+	// scan of the SSH host keys.
+	Timeout             time.Duration
+	SSH                 bool
+	KeyDirectory        string // where the generated SSH key is stored
+	CloneURLTemplate    string // the SSH address of LocalVC without the path of a repository
+	HostKeyVerification string // "if-available" or "required"
 }
 
+// Docker holds the settings of the build containers, the network check and the
+// cleanup.
 type Docker struct {
-	Defaults                          Limits
-	URI, Prefix, Architecture         string
-	AllowedNetworks                   []string
-	AllowEscalation                   bool
-	MaxCPU, MaxMemory, MaxSwap        int
-	StorageLimit                      string
-	Proxy                             []string
-	PullTimeout, StallTimeout         time.Duration
-	Probe                             bool
-	ProbeImage, DefaultNetwork        string
-	ProbeTargets                      []string
+	Defaults        Limits        // for jobs that do not set their own limits
+	URI             string        // the address of the Docker daemon
+	Prefix          string        // the start of the name of every build container
+	Architecture    string        // of the images, for example amd64
+	AllowedNetworks []string      // empty for no check, but see sharedNetwork in the package runner
+	AllowEscalation bool          // false sets no-new-privileges
+	MaxCPU          int           // the number of CPUs, 0 means no maximum
+	MaxMemory       int           // in MB, 0 means no maximum
+	MaxSwap         int           // memory and swap together in MB, 0 means no maximum
+	StorageLimit    string        // in bytes, or empty for no limit
+	Proxy           []string      // entries of the form NAME=value for the build containers
+	PullTimeout     time.Duration // the longest time to pull an image
+	StallTimeout    time.Duration // the longest time without any progress of a pull
+	Probe           bool          // check that the build networks cannot reach protected services
+	ProbeImage      string
+	DefaultNetwork  string   // only for this check, the core has already applied it to the jobs
+	ProbeTargets    []string // protected services as host:port, in addition to Redis
+	// ContainerExpiry is the age from which a container without a job is removed.
+	// ContainerCleanup is the time between two checks.
 	ContainerExpiry, ContainerCleanup time.Duration
 	ImageCleanup                      bool
-	ImageExpiry, DiskCheck            time.Duration
-	DiskThreshold                     int
-	CleanupSchedule                   string
+	ImageExpiry                       time.Duration // since the last use of an image
+	DiskCheck                         time.Duration // the time between two checks of the free disk space
+	DiskThreshold                     int           // images are removed if less space is free, in MB
+	CleanupSchedule                   string        // a cron expression with seconds
 }
 
+// The prefixes of the settings that belong to the agent. fromEnv refuses a setting
+// with one of these prefixes that the agent does not know.
 const (
 	ciPrefix             = "ARTEMIS_CONTINUOUSINTEGRATION_"
 	versionControlPrefix = "ARTEMIS_VERSIONCONTROL_"
 	redisPrefix          = "SPRING_DATA_REDIS_"
 )
 
+// The allowed names and sizes. MustCompile stops the program at the start if a
+// pattern is wrong, so its result needs no check.
 var (
 	shortNamePattern       = regexp.MustCompile("^[a-z0-9-]+$")
 	containerPrefixPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 	sizePattern            = regexp.MustCompile("(?i)^([0-9]{1,12})([kmg]?)b?$")
 )
 
+// Read reads the settings from the environment of the process. It returns an error for a
+// wrong value and for a setting that the agent would otherwise silently ignore.
 func Read(revision string) (Config, error) {
 	// A mounted profile or Spring configuration override can contain
 	// resource limits. Refuse it instead of silently running without them.
@@ -90,9 +126,12 @@ func Read(revision string) (Config, error) {
 	return fromEnv(environment, revision)
 }
 
+// fromEnv parses the settings and then refuses the names that parse did not ask for.
+// An operator could believe that such a setting works.
 func fromEnv(environment map[string]string, revision string) (Config, error) {
-	// Shared with Java. Git itself checks out the remote HEAD and the
-	// result always reports the branch supplied by the job.
+	// The default branch is a setting of the Java agent that this agent accepts but
+	// does not need. Git itself checks out the remote HEAD and the result always
+	// reports the branch supplied by the job.
 	used := map[string]bool{versionControlPrefix + "DEFAULTBRANCH": true}
 	config, err := parse(func(key string) (string, bool) {
 		used[key] = true
@@ -125,6 +164,12 @@ func fromEnv(environment map[string]string, revision string) (Config, error) {
 	return config, nil
 }
 
+// parse converts the settings and fills in the defaults of the Java agent. The
+// function lookup returns the value of a setting and whether it is set.
+//
+// The first part defines a helper for each kind of value. A helper records a wrong
+// value in invalid instead of returning an error. This keeps the long list of
+// settings below readable, and parse returns the error at its end.
 func parse(lookup func(string) (string, bool), revision string) (Config, error) {
 	var invalid error
 	text := func(name, fallback string) string {
@@ -156,6 +201,8 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 		}
 		return parsed
 	}
+	// list reads either one value with commas or one variable per entry, which ends
+	// with _0, _1 and so on. Both together are an error.
 	list := func(key string) []string {
 		var values []string
 		value, ok := lookup(key)
@@ -189,12 +236,14 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 		return time.Duration(number(key, fallback, 1)) * time.Minute
 	}
 
+	// Refuse a setup that this agent does not support.
 	if !strings.EqualFold(text("ARTEMIS_DISTRIBUTEDDATA_PROVIDER", "Redis"), "Redis") || text(redisPrefix+"CLUSTER_NODES", "") != "" || text(redisPrefix+"SENTINEL_MASTER", "") != "" || text(redisPrefix+"SENTINEL_NODES", "") != "" || text(redisPrefix+"URL", "") != "" {
 		return Config{}, fmt.Errorf("use a standalone Redis or Valkey endpoint via SPRING_DATA_REDIS_HOST and PORT")
 	}
 	if !strings.EqualFold(text(ciPrefix+"BUILDRUNNER", "docker"), "docker") {
 		return Config{}, fmt.Errorf("this agent supports the Docker build runner only")
 	}
+	// The core recognizes the processes of Artemis by the start of the client name.
 	name := text(ciPrefix+"BUILDAGENT_SHORTNAME", "artemis-build-agent-1")
 	displayName := text(ciPrefix+"BUILDAGENT_DISPLAYNAME", "Artemis Build Agent 1")
 	if strings.TrimSpace(displayName) == "" {
@@ -204,11 +253,14 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 	if !shortNamePattern.MatchString(name) || !strings.HasPrefix(strings.ToLower(clientName), "artemis") || strings.ContainsAny(clientName, " \r\n\t") {
 		return Config{}, fmt.Errorf("invalid build agent short name or Redis client name")
 	}
+	// Append a random UUID to the client name. The masks set the bits that mark a
+	// UUID of version 4, as java.util.UUID.randomUUID does.
 	var uuid [16]byte
 	rand.Read(uuid[:])
 	uuid[6] = uuid[6]&0x0f | 0x40
 	uuid[8] = uuid[8]&0x3f | 0x80
 	member := fmt.Sprintf("%s-%x-%x-%x-%x-%x", clientName, uuid[:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:])
+	// By default use half of the processors after leaving two of them for other work.
 	slots := max(1, (runtime.GOMAXPROCS(0)-2)/2)
 	concurrentBuilds := number(ciPrefix+"CONCURRENTBUILDSIZE", 1, 1)
 	if flag(ciPrefix+"SPECIFYCONCURRENTBUILDS", false) {
@@ -286,14 +338,22 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 	return config, invalid
 }
 
+// Limits are the resources that a build container gets by default.
 type Limits struct {
-	CPUs, Memory, Swap, Pids int64
+	CPUs   int64
+	Memory int64 // in bytes
+	Swap   int64 // memory and swap together, in bytes
+	Pids   int64 // the most processes and threads
 }
 
+// DefaultLimits returns the limits of the Java profile. 2 << 30 bytes are 2 GB.
 func DefaultLimits() Limits {
 	return Limits{CPUs: 2, Memory: 2 << 30, Swap: 2 << 30, Pids: 1000}
 }
 
+// dockerLimits reads the indexed list of default Docker flags. Every entry consists
+// of a FLAG and a VALUE variable, and the first missing index ends the list. A limit
+// without an entry keeps its default.
 func dockerLimits(lookup func(string) (string, bool)) (Limits, error) {
 	limits := DefaultLimits()
 	for i := 0; ; i++ {
@@ -333,6 +393,8 @@ func dockerLimits(lookup func(string) (string, bool)) (Limits, error) {
 	}
 }
 
+// parseSize converts a size such as 512m or 2GB to bytes. The suffixes are powers of
+// 1024, so a shift by 10, 20 or 30 bits multiplies the number.
 func parseSize(size string) (int64, error) {
 	match := sizePattern.FindStringSubmatch(strings.ToLower(size))
 	if match == nil {

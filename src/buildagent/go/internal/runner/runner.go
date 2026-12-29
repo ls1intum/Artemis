@@ -24,33 +24,43 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// Runner executes jobs with Docker and cleans up old containers and images. Several
+// builds use the same Runner at the same time.
 type Runner struct {
 	config        config.Config
-	jobsDirectory string // Directory with one folder per running job.
-	firstJob      sync.Once
+	jobsDirectory string    // Directory with one folder per running job.
+	firstJob      sync.Once // removes the folders of an earlier process
 	docker        *client.Client
-	ssh           *sshIdentity
-	pullSlot      chan struct{}
-	usage         Usage
-	cleanupMutex  sync.Mutex
+	ssh           *sshIdentity  // nil if the agent clones over HTTP
+	pullSlot      chan struct{} // holds one value while an image is pulled, see ensureImage
+	usage         Usage         // set by StartMaintenance
+	cleanupMutex  sync.Mutex    // only one cleanup of the images at a time
 }
 
+// These errors do not count as failures of the agent, because an exercise with a wrong
+// setting usually causes them.
 var (
 	ErrNetwork = errors.New("container network is not allowed")
 	ErrImage   = errors.New("could not pull Docker image")
 )
 
+// Progress tells the agent what a build does. The build writes it while the agent
+// reads it, so the values are atomic.
 type Progress struct {
-	Fetching  atomic.Bool
-	Container atomic.Pointer[string]
+	Fetching  atomic.Bool            // the image is being checked or pulled
+	Container atomic.Pointer[string] // the ID of the running container, or nil
 }
 
+// Outcome is the end of a build. Err is nil if the build script ran and its reports
+// were read. Failed tests and a script with an error code are no error.
 type Outcome struct {
 	Result model.BuildResult
 	Logs   []model.Log
 	Err    error
 }
 
+// New creates the directory for the jobs, the SSH key if it is needed, and the client
+// for Docker. It does not check whether Docker answers.
 func New(ctx context.Context, settings config.Config) (*Runner, error) {
 	runner := &Runner{config: settings, jobsDirectory: filepath.Join(settings.Git.CheckoutPath, settings.Name), pullSlot: make(chan struct{}, 1)}
 	if err := os.MkdirAll(runner.jobsDirectory, 0700); err != nil {
@@ -71,8 +81,10 @@ func New(ctx context.Context, settings config.Config) (*Runner, error) {
 	return runner, nil
 }
 
+// Close ends the connection to Docker.
 func (runner *Runner) Close() error { return runner.docker.Close() }
 
+// PublicKey returns the SSH key that LocalVC has to accept, or nil without SSH.
 func (runner *Runner) PublicKey() *string {
 	if runner.ssh == nil {
 		return nil
@@ -80,6 +92,7 @@ func (runner *Runner) PublicKey() *string {
 	return &runner.ssh.publicKey
 }
 
+// Version returns the version of the Docker daemon, or an error if it does not answer.
 func (runner *Runner) Version(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -100,6 +113,8 @@ func (runner *Runner) OperatingSystem(ctx context.Context) (string, error) {
 	return info.Info.OperatingSystem + " (Linux " + info.Info.KernelVersion + ")", nil
 }
 
+// ObservedAddress asks the core for the address from which this agent reaches it. That
+// can be the address of a proxy or gateway, which the agent does not know.
 func (runner *Runner) ObservedAddress(ctx context.Context) (string, error) {
 	var reply struct{ Address string }
 	uri := runner.config.Git.URL.ResolveReference(&url.URL{Path: "/api/localvc/public/observed-client-address"})
@@ -112,6 +127,8 @@ func (runner *Runner) ObservedAddress(ctx context.Context) (string, error) {
 	return reply.Address, nil
 }
 
+// Active tells whether a build still makes progress: it is fetching its image, or its
+// container is running.
 func (runner *Runner) Active(ctx context.Context, progress *Progress) bool {
 	if progress.Fetching.Load() {
 		return true
@@ -130,6 +147,8 @@ func (runner *Runner) Active(ctx context.Context, progress *Progress) bool {
 	return info.Container.State != nil && info.Container.State.Running
 }
 
+// Run executes a job and adds the build log to its result. The outcome is a named
+// result, so the function fills it and returns it at the end.
 func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress) (outcome Outcome) {
 	logs := &buildLogs{limit: runner.config.LogLines, width: runner.config.LogChars}
 	start := time.Now()
@@ -147,6 +166,9 @@ func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress
 	return outcome
 }
 
+// run checks the job, clones its repositories, starts a container, runs the build
+// script in it and reads the reports. The deferred functions remove the checkouts and
+// the container however the build ends.
 func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress, logs *buildLogs) (model.BuildResult, error) {
 	var result model.BuildResult
 	repos, err := repositories(runner.config.Git.URL, job)
@@ -234,17 +256,26 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 	return result, nil
 }
 
+// buildLogs collects the build log that users see. It is an io.Writer, so the output of
+// a container can be copied to it.
 type buildLogs struct {
-	entries      []model.Log
-	limit, width int
+	entries []model.Log
+	limit   int // the most entries, later ones are dropped
+	width   int // the most characters of an entry
 }
 
+// stage adds a line that marks a step of the build. The format of the marks is the one
+// of the Java agent.
 func (logs *buildLogs) stage(format string, args ...any) {
 	logs.line("~~~~~~~~~~~~~~~~~~~~ "+format+" ~~~~~~~~~~~~~~~~~~~~", args...)
 }
+
+// line adds a formatted line. The placeholders are the ones of fmt.Printf.
 func (logs *buildLogs) line(format string, args ...any) {
 	logs.append(time.Now().UTC(), fmt.Sprintf(format, args...)+"\n")
 }
+
+// append adds an entry and shortens it if it is too long.
 func (logs *buildLogs) append(now time.Time, text string) {
 	if len(logs.entries) >= logs.limit {
 		return
@@ -255,6 +286,9 @@ func (logs *buildLogs) append(now time.Time, text string) {
 	logs.entries = append(logs.entries, model.Log{Time: now, Log: text})
 }
 
+// Write adds the output of the build script, one entry per line. It reports the whole
+// frame as written even if lines are dropped, because the copy would stop otherwise.
+//
 // Docker frames may hold multiple lines or just a fraction of a line.
 // Match BuildJobContainerService.splitBehindNewLines and retain delimiters.
 func (logs *buildLogs) Write(frame []byte) (int, error) {
@@ -277,7 +311,11 @@ func (logs *buildLogs) Write(frame []byte) (int, error) {
 	return len(frame), nil
 }
 
-// Java limits are expressed in UTF-16 code units.
+// truncate returns the start of a text that has at most limit characters.
+//
+// Java limits are expressed in UTF-16 code units. A character above 0xffff takes two of
+// them. The first check is enough for most texts: a text never has more code units than
+// bytes, which len counts.
 func truncate(text string, limit int) string {
 	if len(text) <= limit {
 		return text

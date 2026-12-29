@@ -19,11 +19,20 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file runs the regular work besides the builds: the removal of old containers and
+// images, and the network check.
+
+// Usage tells which containers and images are still needed.
 type Usage interface {
+	// Processing returns the claimed jobs of all agents by their ID.
 	Processing(context.Context) (map[string]model.Job, error)
+	// ImageUsage returns when each image was last used.
 	ImageUsage(context.Context) (map[string]time.Time, error)
 }
 
+// StartMaintenance starts a goroutine for the maintenance and returns a function that
+// stops it and waits for its end.
+//
 // StartMaintenance schedules only agent-owned work. Container cleanup must
 // not stop a sibling agent's job when two agents share one Docker daemon.
 func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (func(), error) {
@@ -41,6 +50,8 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 	runner.usage = usage
 	var running sync.WaitGroup
 	running.Go(func() {
+		// Each channel fires when its work is due. The ones that stay nil never fire,
+		// which switches off work that is not configured.
 		var scheduled, disk, probe <-chan time.Time
 		if schedule != nil {
 			scheduled = time.After(time.Until(schedule.Next(time.Now())))
@@ -81,6 +92,9 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (fun
 	return func() { cancel(); running.Wait() }, nil
 }
 
+// cleanupContainers removes the containers of this agent that belong to no running job.
+// The first run ignores their age, so that the containers of an earlier process are gone
+// soon after a restart.
 func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 	containers, err := runner.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", agentLabel+"="+runner.config.Name)})
 	if err != nil || len(containers.Items) == 0 {
@@ -106,6 +120,10 @@ func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 	return nil
 }
 
+// cleanupImages removes images that no running container uses. With lowSpace it removes up
+// to five images, the least recently used first, until enough space is free. Otherwise it
+// removes all images that have not been used for the configured time. An image that is not
+// in the usage map of the core is never removed.
 func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
 	settings := runner.config.Docker
 	if !settings.ImageCleanup || runner.usage == nil {
@@ -121,6 +139,8 @@ func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
 		}
 		root = info.Info.DockerRootDir
 	}
+	// spaceOK tells whether enough disk space is free. Without lowSpace the answer is always
+	// no, so that the cleanup goes on.
 	spaceOK := func() (bool, error) {
 		if !lowSpace {
 			return false, nil

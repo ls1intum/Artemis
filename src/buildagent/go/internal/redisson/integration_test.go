@@ -2,6 +2,9 @@
 
 package redisson
 
+// These tests use a real Valkey in a container. One of them also talks to a Java process that
+// uses Redisson, see testdata/RedissonPeer.java.
+
 import (
 	"bufio"
 	"context"
@@ -23,6 +26,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/redisson/wire"
 )
 
+// testStore starts an empty Valkey, prepares it like the core and returns a provider for it.
 func testStore(t *testing.T) *Provider {
 	t.Helper()
 	ctx := t.Context()
@@ -67,6 +71,7 @@ func testStore(t *testing.T) *Provider {
 	return provider
 }
 
+// sample returns the job of the fixtures, encoded as hexadecimal text and decoded.
 func sample(t *testing.T) (string, model.Job) {
 	data, err := os.ReadFile("wire/testdata/messages.txt")
 	if err != nil {
@@ -84,6 +89,9 @@ func sample(t *testing.T) (string, model.Job) {
 	return encoded, job
 }
 
+// The Java process and the test take turns: it prints when a phase is ready, and it waits for
+// one byte before it goes on. It holds the locks of Redisson, adds a job, and waits for the
+// result.
 func TestRedissonPeer(t *testing.T) {
 	provider := testStore(t)
 	ctx, cancelCtx := context.WithTimeout(t.Context(), 45*time.Second)
@@ -158,6 +166,8 @@ func TestRedissonPeer(t *testing.T) {
 	}
 }
 
+// A requeued job keeps its place in the order. The attempt that was interrupted can no longer
+// publish a result, and a job that cannot be read stays in the queue.
 func TestRequeueAndLateResult(t *testing.T) {
 	provider := testStore(t)
 	ctx := t.Context()
@@ -213,16 +223,22 @@ func TestRequeueAndLateResult(t *testing.T) {
 	}
 }
 
-// removeOnWrite removes all attempts right before the first script runs.
+// removeOnWrite removes all attempts right before the first script runs. It is a hook of the
+// Redis client, which can add its own work to every command.
 type removeOnWrite struct {
 	once   sync.Once
 	remove func()
 }
 
+// DialHook changes nothing, but the interface needs it.
 func (hook *removeOnWrite) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+// ProcessPipelineHook changes nothing, but the interface needs it.
 func (hook *removeOnWrite) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return next
 }
+
+// ProcessHook watches for the command that runs a script.
 func (hook *removeOnWrite) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, command redis.Cmder) error {
 		if command.Name() == "evalsha" {
@@ -232,6 +248,8 @@ func (hook *removeOnWrite) ProcessHook(next redis.ProcessHook) redis.ProcessHook
 	}
 }
 
+// The core removes an attempt when it cancels the job. The result is only accepted after the
+// cancellation has arrived, no matter when the attempt was removed.
 func TestResultOfRemovedAttempt(t *testing.T) {
 	provider := testStore(t)
 	ctx := t.Context()
@@ -261,6 +279,8 @@ func TestResultOfRemovedAttempt(t *testing.T) {
 	}
 }
 
+// Sweep only removes the registration of a process that is gone. The second part sends one
+// command of each kind.
 func TestSweepAndCommandSubscription(t *testing.T) {
 	provider := testStore(t)
 	ctx, cancelCtx := context.WithTimeout(t.Context(), 20*time.Second)

@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// Only the liveness endpoint answers with success while the agent is not ready.
 func TestHealthEndpoints(t *testing.T) {
 	ready := false
 	handler := health(func() bool { return ready })

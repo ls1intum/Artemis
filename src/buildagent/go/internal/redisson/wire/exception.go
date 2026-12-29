@@ -7,11 +7,22 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file writes the exception of a result in the Java serialization format. The names
+// that start with tc are the tokens of the format, see java.go.
+
+// writeFailure writes a RuntimeException. Its cause is a CancellationException, a
+// TimeoutException or missing, and the core reads the status of the job from it.
+//
 // Kryo5Codec delegates Throwable to JavaSerializer. This writer emits just
 // the three stackless RuntimeException shapes consumed by
 // LocalCIResultProcessingService. The UIDs and handle order are checked
 // against the real ObjectOutputStream in testdata/Oracle.java.
+//
+// A Java stream numbers its classes and objects in the order in which they appear. A
+// repeated one is only written as a reference to this number, which is called handle.
+// All numbers in this function depend on the order of the calls.
 func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
+	// writeText writes a text with its length in two bytes.
 	writeText := func(text string) {
 		// All descriptor strings and generated error messages are ASCII.
 		if len(text) > 65535 {
@@ -27,6 +38,9 @@ func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
 		encoder.data = binary.BigEndian.AppendUint16(encoder.data, uint16(len(text)))
 		encoder.data = append(encoder.data, text...)
 	}
+	// writeClassDescription writes the name and the version of a class. The bytes 2, 0
+	// and 0 mean that the class is serializable and has no fields. Throwable is the
+	// only class here with fields, and they are written below.
 	writeClassDescription := func(name string, serialVersionUID uint64) {
 		encoder.writeByte(tcClassDesc)
 		writeText(name)
@@ -36,6 +50,8 @@ func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
 		}
 	}
 	writeReference := func(handle byte) { encoder.data = append(encoder.data, tcReference, 0, 0x7e, 0, handle) }
+	// writeEmptyTrace writes the last two fields of Throwable, an empty stack trace and
+	// an empty list of suppressed exceptions.
 	writeEmptyTrace := func() {
 		encoder.writeByte(tcArray)
 		writeClassDescription("[Ljava.lang.StackTraceElement;", 0x02462a3c3cfd2239)
@@ -45,10 +61,12 @@ func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
 		encoder.writeByte(tcEnd)
 	}
 
+	// The stream starts with the magic number 0xaced and the version 5.
 	encoder.data = append(encoder.data, 0xac, 0xed, 0, 5, tcObject)
 	writeClassDescription("java.lang.RuntimeException", 0x9e5f06470a3483e5)
 	writeClassDescription("java.lang.Exception", 0xd0fd1f3e1a3b1cc4)
 	writeClassDescription("java.lang.Throwable", 0xd5c635273977b8cb)
+	// Throwable has a writeObject method (3) and four fields.
 	encoder.data = append(encoder.data, 3, 0, 4)
 	for _, field := range [][2]string{{"cause", "Ljava/lang/Throwable;"}, {"detailMessage", "Ljava/lang/String;"}, {"stackTrace", "[Ljava/lang/StackTraceElement;"}, {"suppressedExceptions", "Ljava/util/List;"}} {
 		encoder.writeByte(field[1][0])
@@ -59,6 +77,7 @@ func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
 	encoder.writeByte(tcEnd)
 	encoder.writeByte(tcNull)
 
+	// The first field is the cause. cause becomes the handle of its object.
 	var cause byte
 	switch failure.Status {
 	case model.Cancelled:
@@ -76,15 +95,18 @@ func (encoder *kryoEncoder) writeFailure(failure model.Failure) {
 		encoder.writeByte(tcNull)
 	}
 	if cause != 0 {
+		// In Java an exception without a cause refers to itself. It has no message.
 		writeReference(cause)
 		encoder.writeByte(tcNull)
 		writeEmptyTrace()
 	}
+	// The message, the stack trace and the suppressed exceptions of the outer exception.
 	encoder.writeByte(tcString)
 	writeText(failure.Message)
 	if cause == 0 {
 		writeEmptyTrace()
 	} else {
+		// The classes and the empty list were already written for the cause.
 		encoder.writeByte(tcArray)
 		writeReference(cause + 1)
 		encoder.data = append(encoder.data, 0, 0, 0, 0)

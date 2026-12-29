@@ -8,6 +8,7 @@ import (
 	"github.com/moby/moby/api/pkg/authconfig"
 )
 
+// The credentials must only go to the registry of the image.
 func TestRegistryAuth(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)

@@ -15,6 +15,11 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file reads the reports of a build. They were written by student code, so nothing in
+// them can be trusted.
+
+// The limits for the reports of a build. The sizes are in bytes, and maxTotalSize also
+// limits the text of the result.
 const (
 	maxFileSize  = 16 << 20
 	maxTotalSize = 64 << 20
@@ -23,6 +28,11 @@ const (
 	maxIssues    = 100000
 )
 
+// readReports reads all report files of the archive and adds their content to the result.
+// It skips a broken XML or SARIF report and a test report that is too large, and tells so in
+// the log. It skips an invalid JSON test result without a message. An error means that the
+// result would be incomplete, which fails the build.
+//
 // Read the untrusted archive as a stream. No entry, link or path is ever
 // extracted on the agent. Match BuildResultLimits, retaining failures first.
 func readReports(source io.Reader, result *model.BuildResult, logs *buildLogs, maxFeedback int) error {
@@ -92,6 +102,8 @@ func readReports(source io.Reader, result *model.BuildResult, logs *buildLogs, m
 	}
 }
 
+// textLength returns how many bytes the texts of the findings take.
+//
 // Findings can share a text, such as the message of a rule. The result repeats
 // it for each of them, so a small report could exhaust the memory of the agent.
 func textLength(issues []model.Issue) int {
@@ -104,6 +116,8 @@ func textLength(issues []model.Issue) int {
 	return total
 }
 
+// addTest adds a test result. If there are too many, failed tests replace successful ones,
+// as in BuildResultLimits.
 func addTest(tests *model.Tests, passed bool, test model.Test) {
 	if passed {
 		if len(tests.SuccessfulTests)+len(tests.FailedTests) < maxTests {
@@ -115,6 +129,10 @@ func addTest(tests *model.Tests, passed bool, test model.Test) {
 	}
 }
 
+// parseCustom reads a test result in the JSON format of Artemis, see CustomFeedback. A
+// script can write it without a test framework. A failed test needs a message. The names of
+// the fields are the keys of the JSON object. left is the text that the result may still
+// get, and all reports reduce the same number.
 func parseCustom(data []byte, tests *model.Tests, limit int, left *int) {
 	var feedback struct {
 		Name, Message string
@@ -129,11 +147,14 @@ func parseCustom(data []byte, tests *model.Tests, limit int, left *int) {
 	addTest(tests, feedback.Successful, model.Test{Name: feedback.Name, TestMessages: []string{truncate(feedback.Message, limit)}})
 }
 
+// testFailure is a failure or an error of a JUnit test.
 type testFailure struct {
 	Message *string `xml:"message,attr"`
-	Detail  string  `xml:",chardata"`
+	Detail  string  `xml:",chardata"` // used if there is no message
 }
 
+// testSuite is the element testsuite or testsuites of a JUnit report. Suites can contain
+// other suites.
 type testSuite struct {
 	XMLName xml.Name
 	Name    *string     `xml:"name,attr"`
@@ -147,8 +168,11 @@ type testSuite struct {
 	} `xml:"testcase"`
 }
 
+// xmlDeclaration matches the first line of an XML file, which names its encoding.
 var xmlDeclaration = regexp.MustCompile(`^\s*<\?xml\s[^>]*\?>`)
 
+// xmlText prepares a report for the XML decoder.
+//
 // The Java parsers read a report as a UTF-8 string, whatever its declaration
 // says. Go would refuse other encodings, XML 1.1 and invalid bytes.
 func xmlText(data []byte) []byte {
@@ -156,6 +180,9 @@ func xmlText(data []byte) []byte {
 	return xmlDeclaration.ReplaceAll(data, nil)
 }
 
+// parseJUnit reads a JUnit report. It first removes the characters that XML does not allow,
+// because the output of a program can contain them. For bytes.Map the result -1 means to
+// drop a character.
 func parseJUnit(data []byte, tests *model.Tests, limit int, left *int) error {
 	data = bytes.Map(func(character rune) rune {
 		if character < 32 && character != '\t' && character != '\n' && character != '\r' || character == 0xfffe || character == 0xffff {
@@ -177,6 +204,9 @@ func parseJUnit(data []byte, tests *model.Tests, limit int, left *int) error {
 	return nil
 }
 
+// collect adds the tests of this suite and of the suites in it. The prefix consists of the
+// names of the outer suites.
+//
 // As in JUnitXmlParser, omit the outer suite name for a single suite and
 // qualify nested test names. A skipped case is neither a success nor a failure.
 // Every nested name repeats the names of its suites, so all of them count
@@ -209,6 +239,7 @@ func (suite *testSuite) collect(prefix string, tests *model.Tests, limit int, le
 		addTest(tests, failure == nil, test)
 	}
 	for i := range suite.Suites {
+		// Use a pointer, because a loop over the values would copy every suite.
 		child := &suite.Suites[i]
 		next := prefix
 		if child.Name != nil {

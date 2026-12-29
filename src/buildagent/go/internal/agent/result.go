@@ -10,11 +10,18 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
+// This file turns the outcome of a build into the result for the core and
+// counts it in the statistics of the agent.
+
+// result builds the message that the core receives for a finished attempt. The
+// cause tells why the build was stopped, or is nil if it ended by itself. The log
+// lines are the ones of the Java agent.
 func (agent *Agent) result(attempt *buildAttempt, outcome runner.Outcome, cause error) model.Result {
 	now := time.Now().UTC()
 	job := attempt.job
 	status := model.Successful
 	result := model.Result{BuildLogs: outcome.Logs, BuildResult: outcome.Result}
+	// appendLog adds a line only as long as the log limit of a job allows it.
 	appendLog := func(text string) {
 		if len(result.BuildLogs) < agent.config.LogLines {
 			result.BuildLogs = append(result.BuildLogs, model.Log{Time: now, Log: text + "\n"})
@@ -24,6 +31,7 @@ func (agent *Agent) result(attempt *buildAttempt, outcome runner.Outcome, cause 
 	switch {
 	case errors.Is(cause, context.Canceled):
 		status = model.Cancelled
+		// The core recognizes a cancellation by exactly this text.
 		message = "Build job with id " + job.ID + " was cancelled."
 		appendLog(message)
 	case errors.Is(cause, context.DeadlineExceeded):
@@ -37,6 +45,8 @@ func (agent *Agent) result(attempt *buildAttempt, outcome runner.Outcome, cause 
 		message = "Build failed"
 	}
 	if status != model.Successful {
+		// The core gets no reports of a build that was stopped or failed, but it
+		// still has to know which commits were meant.
 		result.Exception = &model.Failure{Status: status, Message: message}
 		result.BuildResult = model.BuildResult{
 			AssignmentRepoBranchName: job.BuildConfig.Branch, AssignmentRepoCommitHash: job.BuildConfig.AssignmentCommitHash,
@@ -48,8 +58,9 @@ func (agent *Agent) result(attempt *buildAttempt, outcome runner.Outcome, cause 
 	return result
 }
 
-// Agent statistics measure infrastructure outcomes. A compile error or a
-// failed assignment test is a valid, successfully processed submission.
+// record counts a published result. The statistics measure how the agent works,
+// not how students do. A compile error or a failed assignment test is a valid,
+// successfully processed submission.
 func (agent *Agent) record(job model.Job, err error) {
 	details := &agent.details
 	timing := job.JobTimingInfo
@@ -70,6 +81,8 @@ func (agent *Agent) record(job model.Job, err error) {
 		details.ConsecutiveBuildFailures++
 	case model.Failed:
 		details.FailedBuilds++
+		// A wrong image or network is a mistake in the exercise. It says nothing
+		// about the agent, so it does not bring the agent closer to a pause.
 		if !errors.Is(err, runner.ErrImage) && !errors.Is(err, runner.ErrNetwork) {
 			details.ConsecutiveBuildFailures++
 		}

@@ -17,6 +17,12 @@ import (
 	"github.com/moby/moby/client"
 )
 
+// This file checks that build containers cannot reach the data store and other protected
+// services. It only writes the result to the log. An administrator has to react.
+
+// checkIsolation starts small containers in each configured build network and tries to
+// connect to each protected service.
+//
 // Check only the configured protected services from the configured build
 // networks. The agent and the build container may use different DNS servers.
 func (runner *Runner) checkIsolation(ctx context.Context) error {
@@ -46,6 +52,7 @@ func (runner *Runner) checkIsolation(ctx context.Context) error {
 		if network == "none" || sharedNetwork(network) {
 			continue
 		}
+		// First check that nc works in this network at all.
 		if code := runner.probe(ctx, network, "nc -l -p 18080 -e true & sleep 1; nc -w 3 -z 127.0.0.1 18080"); code != 0 {
 			slog.Warn("inconclusive network self-test", "network", network, "exit", code)
 			continue
@@ -65,6 +72,7 @@ func (runner *Runner) checkIsolation(ctx context.Context) error {
 	return nil
 }
 
+// containerName allows only names that are safe as a part of a shell script.
 var containerName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // checkTarget tries every address of a target like BuildContainerIsolationProbe.
@@ -108,8 +116,11 @@ func (runner *Runner) checkTarget(ctx context.Context, network, host, port strin
 	return false, refused
 }
 
+// hostName is the name of the Docker host inside of a container.
 const hostName = "host.docker.internal"
 
+// inContainer tells whether the agent itself runs in a container. Docker and Podman create
+// these files in every container.
 func inContainer() bool {
 	for _, marker := range []string{"/.dockerenv", "/run/.containerenv"} {
 		if _, err := os.Stat(marker); err == nil {

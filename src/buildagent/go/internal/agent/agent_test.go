@@ -14,6 +14,8 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
+// testLab replaces both the data store and the runner of an agent. A test sends jobs, commands
+// and build results into its channels and receives what the agent does from the others.
 type testLab struct {
 	commands      chan model.Command
 	pending       chan model.Job
@@ -26,9 +28,13 @@ type testLab struct {
 	reported      bool
 }
 
+// Subscribe returns the channel that submit and the tests send commands to.
 func (lab *testLab) Subscribe(context.Context) (<-chan model.Command, error) {
 	return lab.commands, nil
 }
+
+// Claim takes a submitted job. It fails if the agent has not reported its address before,
+// because LocalVC could refuse the clone then.
 func (lab *testLab) Claim(_ context.Context, agent model.Agent) (*model.Job, error) {
 	select {
 	case queued := <-lab.pending:
@@ -41,6 +47,8 @@ func (lab *testLab) Claim(_ context.Context, agent model.Agent) (*model.Job, err
 		return nil, nil
 	}
 }
+
+// Complete accepts every result.
 func (lab *testLab) Complete(_ context.Context, result model.Result, _ bool) (bool, error) {
 	lab.completed <- result
 	return true, nil
@@ -49,6 +57,8 @@ func (lab *testLab) Requeue(_ context.Context, job model.Job) (bool, error) {
 	lab.retried <- job
 	return true, nil
 }
+
+// Register copies the details, because the agent changes them later.
 func (lab *testLab) Register(_ context.Context, registration model.Registration) error {
 	details := *registration.BuildAgentDetails
 	registration.BuildAgentDetails = &details
@@ -56,10 +66,15 @@ func (lab *testLab) Register(_ context.Context, registration model.Registration)
 	return nil
 }
 func (lab *testLab) Withdraw(_ context.Context, name string) error { lab.withdrawn <- name; return nil }
+
+// Report remembers whether the agent has published the right address.
 func (lab *testLab) Report(_ context.Context, name string, report *model.AddressReport) error {
 	lab.reported = name == "local" && len(report.Addresses) == 1 && report.Addresses[0] == "127.0.0.1"
 	return nil
 }
+
+// The remaining methods have fixed answers.
+
 func (*testLab) Sweep(context.Context) error                              { return nil }
 func (*testLab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
 func (*testLab) RemoveAttempt(context.Context, model.Job) error           { return nil }
@@ -68,6 +83,8 @@ func (*testLab) OperatingSystem(context.Context) (string, error)          { retu
 func (*testLab) PublicKey() *string                                       { return nil }
 func (*testLab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
 func (*testLab) Active(context.Context, *runner.Progress) bool            { return true }
+
+// Run plays a build that lasts until a test sends its outcome or the agent stops it.
 func (lab *testLab) Run(ctx context.Context, job model.Job, _ *runner.Progress) runner.Outcome {
 	lab.started <- job.ID
 	select {
@@ -78,6 +95,7 @@ func (lab *testLab) Run(ctx context.Context, job model.Job, _ *runner.Progress) 
 	}
 }
 
+// receive returns the next value of a channel and fails the test if there is none in time.
 func receive[T any](t *testing.T, channel <-chan T) T {
 	t.Helper()
 	select {
@@ -90,11 +108,15 @@ func receive[T any](t *testing.T, channel <-chan T) T {
 	return zero
 }
 
+// newLab creates the channels. They have room for several values, so the agent does not have
+// to wait for the test.
 func newLab() *testLab {
 	return &testLab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
 		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1)}
 }
 
+// startLab runs an agent for the test and checks at the end that it stops and withdraws. The
+// returned function sends the shutdown signal earlier.
 func startLab(t *testing.T, slots int, timeout time.Duration) (*testLab, context.CancelFunc) {
 	t.Helper()
 	lab := newLab()
@@ -117,11 +139,13 @@ func startLab(t *testing.T, slots int, timeout time.Duration) (*testLab, context
 	return lab, cancel
 }
 
+// submit adds a job to the queue and wakes up the agent.
 func (lab *testLab) submit(id string) {
 	lab.pending <- model.Job{ID: id, CloneToken: new("synthetic")}
 	lab.commands <- model.Command{Action: model.JobAvailable}
 }
 
+// status waits until the agent publishes the given status and returns that registration.
 func (lab *testLab) status(t *testing.T, status model.AgentStatus) model.Registration {
 	t.Helper()
 	for {
@@ -132,6 +156,7 @@ func (lab *testLab) status(t *testing.T, status model.AgentStatus) model.Registr
 	}
 }
 
+// The third job has to wait until the canceled one has freed its slot.
 func TestSlotsAndExternalCancellation(t *testing.T) {
 	lab, _ := startLab(t, 2, time.Minute)
 	for _, id := range []string{"1", "2", "3"} {
@@ -165,6 +190,7 @@ type slowRunner struct {
 	cleanup chan struct{}
 }
 
+// Run returns after the test has allowed the end of the cleanup.
 func (slow *slowRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
 	outcome := slow.testLab.Run(ctx, job, progress)
 	<-slow.cleanup
@@ -212,6 +238,7 @@ func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
 	}
 }
 
+// A pause returns the running job to the queue. After it the agent claims jobs again.
 func TestPauseRequeuesWithoutPublishing(t *testing.T) {
 	lab, _ := startLab(t, 1, time.Minute)
 	lab.submit("first")
@@ -230,6 +257,7 @@ func TestPauseRequeuesWithoutPublishing(t *testing.T) {
 	receive(t, lab.completed)
 }
 
+// A wrong network or image does not count, but two other failures in a row pause the agent.
 func TestFailureThresholdAndRecovery(t *testing.T) {
 	lab, _ := startLab(t, 1, time.Minute)
 	for i, err := range []error{runner.ErrNetwork, runner.ErrImage, errors.New("failure"), errors.New("failure")} {
@@ -252,6 +280,7 @@ func TestFailureThresholdAndRecovery(t *testing.T) {
 	}
 }
 
+// A build that takes too long gets a result, but one that a shutdown stops is queued again.
 func TestTimeoutAndShutdown(t *testing.T) {
 	lab, cancel := startLab(t, 1, 100*time.Millisecond)
 	lab.submit("timeout")
@@ -268,6 +297,8 @@ func TestTimeoutAndShutdown(t *testing.T) {
 	}
 }
 
+// lockedStore answers each call of Complete with the next of its responses and records the
+// results. With missing it behaves as if the jobs were no longer registered.
 type lockedStore struct {
 	*testLab
 	responses []error
@@ -275,6 +306,7 @@ type lockedStore struct {
 	missing   bool
 }
 
+// Complete returns the next response.
 func (store *lockedStore) Complete(_ context.Context, item model.Result, canceled bool) (bool, error) {
 	err := store.responses[0]
 	store.responses = store.responses[1:]
@@ -285,16 +317,19 @@ func (store *lockedStore) Complete(_ context.Context, item model.Result, cancele
 	return err == nil, err
 }
 
+// Requeue works only for a registered job.
 func (store *lockedStore) Requeue(context.Context, model.Job) (bool, error) {
 	return !store.missing, nil
 }
 
+// The store can refuse a result for a while. Trying again must send the same result.
 func TestDelayedCompletionKeepsSlotAndOriginalResult(t *testing.T) {
 	for _, reason := range []error{model.ErrContended, fmt.Errorf("%w: connection refused", model.ErrUnavailable)} {
 		testDelayedCompletion(t, reason)
 	}
 }
 
+// testDelayedCompletion refuses the result once for the given reason.
 func testDelayedCompletion(t *testing.T, reason error) {
 	store := &lockedStore{responses: []error{reason, nil}}
 	agent := New(config.Config{FailureLimit: 2}, store, nil)
@@ -357,8 +392,10 @@ func TestCompletionOfMissingJob(t *testing.T) {
 	}
 }
 
+// missingStore has no registered job, so it only accepts the results of canceled ones.
 type missingStore struct{ *testLab }
 
+// Complete passes the result of a canceled job to the lab.
 func (store *missingStore) Complete(ctx context.Context, item model.Result, canceled bool) (bool, error) {
 	if !canceled {
 		return false, model.ErrMissing
@@ -415,6 +452,7 @@ func TestCancellationDuringShutdown(t *testing.T) {
 	})
 }
 
+// After an unknown error the result may have arrived. Sending it again could grade it twice.
 func TestAmbiguousCompletionIsNotReplayed(t *testing.T) {
 	store := &lockedStore{responses: []error{errors.New("connection lost")}}
 	agent := New(config.Config{FailureLimit: 2}, store, nil)
@@ -426,23 +464,33 @@ func TestAmbiguousCompletionIsNotReplayed(t *testing.T) {
 	}
 }
 
+// staleLab has claimed jobs, but none of their containers runs.
 type staleLab struct {
 	*testLab
 	processing map[string]model.Job
 	removed    []string
 }
 
+// Processing returns the claimed jobs of the test.
 func (stale *staleLab) Processing(context.Context) (map[string]model.Job, error) {
 	return stale.processing, nil
 }
+
+// RemoveAttempt records which jobs the agent has removed.
 func (stale *staleLab) RemoveAttempt(_ context.Context, job model.Job) error {
 	stale.removed = append(stale.removed, job.ID)
 	delete(stale.processing, job.ID)
 	return nil
 }
-func (stale *staleLab) Active(context.Context, *runner.Progress) bool    { return false }
+
+// Active never finds a container.
+func (stale *staleLab) Active(context.Context, *runner.Progress) bool { return false }
+
+// Requeue fails as if the core had canceled the job at the same time.
 func (stale *staleLab) Requeue(context.Context, model.Job) (bool, error) { return false, nil }
 
+// Four claimed jobs: one that the agent does not know, one whose container is gone, one of
+// another process, and one that has just started. Only the first two are touched.
 func TestStaleDetectionAndConcurrentCancellation(t *testing.T) {
 	old := time.Now().UTC().Add(-3 * time.Minute)
 	self := model.NewAgent("agent", "artemis-test", "")

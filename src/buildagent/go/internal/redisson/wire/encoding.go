@@ -12,18 +12,27 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file writes the Kryo format of Redisson. Kryo is a compact format: small
+// numbers take one byte, and there are no names of fields.
+
+// kryoEncoder collects the bytes of one message. A problem is recorded in err, so that
+// not every call needs its own error check.
 type kryoEncoder struct {
 	data     []byte
-	classIDs map[string]uint64
+	classIDs map[string]uint64 // the classes that the message has already named
 	err      error
 }
 
+// Encode returns a value as Redisson stores it in a queue or a map, or uses it as a
+// key. A Java node accepts Kryo for map values too, although it writes another format.
 func Encode(value any) ([]byte, error) {
 	var encoder kryoEncoder
 	encoder.writeObject(value)
 	return encoder.data, encoder.err
 }
 
+// QueueEvent returns the message for the listeners of a queue after an item was added
+// or removed. The numbers are the ones of the Java enum in the event.
 func QueueEvent(added bool, item any) ([]byte, error) {
 	var encoder kryoEncoder
 	encoder.writeClass(eventPackage + "QueueItemEvent")
@@ -36,6 +45,9 @@ func QueueEvent(added bool, item any) ([]byte, error) {
 	return encoder.data, encoder.err
 }
 
+// MapEvent returns the message for the listeners of a map. An entry without an old
+// value was added (1), one without a next value was removed (3), and any other was
+// updated (2).
 func MapEvent(key string, old, next any) ([]byte, error) {
 	var encoder kryoEncoder
 	encoder.writeClass(eventPackage + "MapItemEvent")
@@ -53,8 +65,11 @@ func MapEvent(key string, old, next any) ([]byte, error) {
 	return encoder.data, encoder.err
 }
 
+// writeByte appends one byte. All other methods use it, or append to data themselves.
 func (encoder *kryoEncoder) writeByte(value byte) { encoder.data = append(encoder.data, value) }
 
+// writeVarLong writes a number in groups of seven bits, the lowest group first. The
+// highest bit of a byte tells that another one follows.
 func (encoder *kryoEncoder) writeVarLong(number uint64) {
 	// Kryo uses at most nine bytes for a long. Byte nine carries eight bits.
 	for i := 0; number >= 128 && i < 8; i++ {
@@ -64,6 +79,8 @@ func (encoder *kryoEncoder) writeVarLong(number uint64) {
 	encoder.writeByte(byte(number))
 }
 
+// writeFlaggedLength writes a length together with a flag, which is always set here.
+// The first byte holds the flag, the bit for another byte, and six bits of the length.
 func (encoder *kryoEncoder) writeFlaggedLength(length int) {
 	if length < 64 {
 		encoder.writeByte(0x80 | byte(length))
@@ -73,6 +90,8 @@ func (encoder *kryoEncoder) writeFlaggedLength(length int) {
 	encoder.writeVarLong(uint64(length >> 6))
 }
 
+// writeClass writes which class follows. A String has the number 3. The other classes
+// are written by name (1) with an ID, and only the ID is repeated later in a message.
 func (encoder *kryoEncoder) writeClass(name string) {
 	switch name {
 	case "":
@@ -98,6 +117,8 @@ func (encoder *kryoEncoder) writeClass(name string) {
 	encoder.data[len(encoder.data)-1] |= 0x80
 }
 
+// writeString writes a text that is not null.
+//
 // Kryo writes short ASCII strings with the high bit on the last byte.
 // Other strings use a flagged UTF-16 length and encode surrogate pairs as
 // two three-byte sequences (the same code units as a Java String).
@@ -136,6 +157,9 @@ func (encoder *kryoEncoder) writeString(text string) {
 	}
 }
 
+// writeDateTime writes a ZonedDateTime. The parts of the time that are zero at the end
+// are left out. In this case all bits of the last written part are inverted, which is
+// what ^ does here.
 func (encoder *kryoEncoder) writeDateTime(dateTime time.Time) {
 	encoder.writeVarLong(uint64(dateTime.Year()))
 	encoder.writeByte(byte(dateTime.Month()))
@@ -160,6 +184,8 @@ func (encoder *kryoEncoder) writeDateTime(dateTime time.Time) {
 	encoder.writeString(dateTime.Location().String())
 }
 
+// writeObject writes a value with its class, or 0 for nil. Java does this where the
+// declared type does not determine the class.
 func (encoder *kryoEncoder) writeObject(item any) {
 	value := reflect.ValueOf(item)
 	if !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
@@ -173,6 +199,11 @@ func (encoder *kryoEncoder) writeObject(item any) {
 	encoder.writeValue(value)
 }
 
+// writeField writes a component of a record. Its class is known from the record. A pointer
+// or a struct starts with a byte that tells whether it is null (0) or not (1). A text needs
+// no such byte, because null is a length of its own (0x80). Numbers and booleans are never
+// null, and writeValue handles null for enums and lists. An exception is written with its
+// class, because the record only declares a Throwable.
 func (encoder *kryoEncoder) writeField(value reflect.Value) {
 	valueType := value.Type()
 	if valueType.Kind() == reflect.Pointer {
@@ -198,6 +229,9 @@ func (encoder *kryoEncoder) writeField(value reflect.Value) {
 	encoder.writeValue(value)
 }
 
+// writeValue writes a value that is not null without its class. It uses reflection to
+// treat all structs of the model alike: Kind is the basic kind of a Go type, for
+// example a struct or a slice.
 func (encoder *kryoEncoder) writeValue(value reflect.Value) {
 	if encoder.err != nil {
 		return
@@ -223,6 +257,7 @@ func (encoder *kryoEncoder) writeValue(value reflect.Value) {
 	}
 	switch value.Kind() {
 	case reflect.Int, reflect.Int64:
+		// Move the sign to the lowest bit, so that small negative numbers stay short.
 		number := value.Int()
 		encoder.writeVarLong(uint64(number<<1) ^ uint64(number>>63))
 	case reflect.Bool:
@@ -284,7 +319,8 @@ func (encoder *kryoEncoder) writeValue(value reflect.Value) {
 	}
 }
 
-// IsQueueAdd checks only the envelope. The job itself must be read from
+// IsQueueAdd tells whether a message of the queue reports an added item. It checks only
+// the envelope. The job itself must be read from
 // the queue under a fresh attempt guard.
 func IsQueueAdd(data []byte) bool {
 	var expected kryoEncoder

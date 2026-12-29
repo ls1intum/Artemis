@@ -10,6 +10,8 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// The name of a test contains the names of the suites around it. The limit of four
+// characters counts an emoji as two, as in Java.
 func TestNestedJUnit(t *testing.T) {
 	var tests model.Tests
 	err := parseJUnit([]byte(`<?xml version="1.0"?><!-- leading comment --><testsuites>
@@ -25,6 +27,7 @@ func TestNestedJUnit(t *testing.T) {
 	}
 }
 
+// Go refuses reports with another encoding, but the Java agent reads them.
 func TestEncodings(t *testing.T) {
 	for _, prefix := range []string{"\uFEFF", `<?xml version="1.0" encoding="ISO-8859-1"?>`, "\n<?xml version='1.1' encoding='UTF-16'?>\n"} {
 		var tests model.Tests
@@ -41,6 +44,7 @@ func TestEncodings(t *testing.T) {
 	}
 }
 
+// A report must not be able to read files of the agent.
 func TestInvalidXMLDoesNotResolveEntities(t *testing.T) {
 	var tests model.Tests
 	if parseJUnit([]byte(`<!DOCTYPE x [<!ENTITY x SYSTEM "file:///unreadable">]><testsuite><testcase name="x"><failure>&x;</failure></testcase></testsuite>`), &tests, 100, new(maxTotalSize)) == nil || len(tests.FailedTests) > 0 {
@@ -48,6 +52,8 @@ func TestInvalidXMLDoesNotResolveEntities(t *testing.T) {
 	}
 }
 
+// One archive with every kind of file: one that is ignored, a broken one, test reports in
+// both formats, an analysis report and a link.
 func TestMixedArchive(t *testing.T) {
 	var archive bytes.Buffer
 	writer := tar.NewWriter(&archive)
@@ -83,6 +89,7 @@ func TestMixedArchive(t *testing.T) {
 	}
 }
 
+// The limits for the size of a report, the lines of the log and the number of tests.
 func TestLimits(t *testing.T) {
 	var archive bytes.Buffer
 	writer := tar.NewWriter(&archive)
@@ -105,6 +112,7 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+// Whitespace in a failure message is kept, and Java knows more line breaks than Go.
 func TestWhitespaceAndLineBreaks(t *testing.T) {
 	var tests model.Tests
 	if err := parseJUnit([]byte("<testsuites><testcase name='bad'/><testsuite><testcase name='x'><failure>    </failure></testcase></testsuite><testsuite name='t'><testcase name='y'><failure message='   '>oops</failure></testcase></testsuite></testsuites>"), &tests, 100, new(maxTotalSize)); err != nil {
@@ -126,6 +134,8 @@ func TestWhitespaceAndLineBreaks(t *testing.T) {
 	}
 }
 
+// A small report can refer to the same long text many times. The result contains it each
+// time, so all of them count towards the limit.
 func TestRepeatedText(t *testing.T) {
 	long := strings.Repeat("x", 1<<20)
 	sarif := func(issues int) string {
@@ -184,6 +194,7 @@ func TestRepeatedPaths(t *testing.T) {
 	}
 }
 
+// The limit covers both formats of test reports.
 func TestTextLimitIncludesCustomTests(t *testing.T) {
 	var tests model.Tests
 	left := 5

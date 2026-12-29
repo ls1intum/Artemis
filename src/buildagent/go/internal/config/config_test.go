@@ -6,10 +6,13 @@ import (
 	"time"
 )
 
+// readTest parses the given settings like an environment, but it does not refuse
+// unknown names.
 func readTest(environment map[string]string) (Config, error) {
 	return parse(func(key string) (string, bool) { value, ok := environment[key]; return value, ok }, "abcdef1")
 }
 
+// Without any setting the agent behaves like the Java profile.
 func TestProfileDefaults(t *testing.T) {
 	config, err := readTest(nil)
 	if err != nil {
@@ -20,6 +23,8 @@ func TestProfileDefaults(t *testing.T) {
 	}
 }
 
+// The settings of a usual deployment. Two starts with the same settings must not
+// share a client name.
 func TestDeploymentEnvironment(t *testing.T) {
 	environment := map[string]string{
 		"ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_SHORTNAME":                      "agent-2",
@@ -46,6 +51,7 @@ func TestDeploymentEnvironment(t *testing.T) {
 	}
 }
 
+// A wrong value must stop the agent instead of being replaced by a default.
 func TestRejectInvalidConfig(t *testing.T) {
 	for key, value := range map[string]string{
 		ciPrefix + "BUILDAGENT_SHORTNAME": "Bad/name", ciPrefix + "BUILDRUNNER": "kubernetes", ciPrefix + "CONTAINERSTORAGELIMIT": "-2g", ciPrefix + "CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS": " , ",
@@ -58,6 +64,8 @@ func TestRejectInvalidConfig(t *testing.T) {
 	}
 }
 
+// Lists can be given as numbered variables. The second part checks that a setting
+// that the agent would ignore is refused.
 func TestIndexedSettings(t *testing.T) {
 	environment := map[string]string{
 		ciPrefix + "CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS_0": "none",

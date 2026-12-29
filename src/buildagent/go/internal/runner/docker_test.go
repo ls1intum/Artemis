@@ -2,6 +2,8 @@
 
 package runner
 
+// These tests need Docker. They check whole builds, the network check and the clone.
+
 import (
 	"context"
 	"fmt"
@@ -60,6 +62,7 @@ func TestDockerBuild(t *testing.T) {
 	}
 	run("git", "init", "--bare", "-b", "main", "git/P/p-empty.git")
 
+	// Serve the repositories with the HTTP server of Git behind a password.
 	handler := &cgi.Handler{Path: filepath.Join(run("git", "--exec-path"), "git-http-backend"), Root: "/git",
 		Env: []string{"GIT_PROJECT_ROOT=" + filepath.Join(root, "git"), "GIT_HTTP_EXPORT_ALL=1"}}
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -160,7 +163,7 @@ echo '<testsuite><testcase classname="Fixture" name="student"/></testsuite>' > r
 	}
 }
 
-// The SSH port is closed while the core restarts. The job has to wait for it.
+// The check must neither miss an open service nor call a failed check a refusal.
 func TestIsolationCheck(t *testing.T) {
 	ctx := t.Context()
 	docker := func(args ...string) string {
@@ -209,6 +212,7 @@ func TestIsolationCheck(t *testing.T) {
 	}
 }
 
+// The SSH port is closed while the core restarts. The job has to wait for it.
 func TestSSHPreparationIsRetried(t *testing.T) {
 	delays := cloneDelays
 	cloneDelays = []time.Duration{0, time.Millisecond, time.Millisecond}

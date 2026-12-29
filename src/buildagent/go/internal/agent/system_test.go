@@ -16,6 +16,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// The file os-release allows the quotes and escapes of a shell.
 func TestReadOperatingSystem(t *testing.T) {
 	out, err := exec.Command("uname", "-sr").Output()
 	if err != nil {
@@ -52,22 +53,28 @@ func TestReadOperatingSystem(t *testing.T) {
 	}
 }
 
-// host is a Docker daemon whose answers change while the agent runs.
+// dockerHost is a Docker daemon whose answers change while the agent runs.
 type dockerHost struct {
 	*testLab
 	atomic.Pointer[answers]
 }
 
+// answers holds what the daemon returns, and the system that the agent should publish then.
 type answers struct {
 	down, infoErr error
 	system, want  string
 }
 
+// Version fails while the daemon is down.
 func (host *dockerHost) Version(context.Context) (string, error) { return "29", host.Load().down }
+
+// OperatingSystem can also fail while the daemon answers other requests.
 func (host *dockerHost) OperatingSystem(context.Context) (string, error) {
 	return host.Load().system, host.Load().infoErr
 }
 
+// The agent asks Docker every minute and keeps the last known system. In a synctest the time
+// jumps ahead as soon as all goroutines wait, so the minutes pass at once.
 func TestPublishedOperatingSystem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		host := &dockerHost{testLab: newLab()}

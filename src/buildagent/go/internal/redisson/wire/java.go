@@ -10,25 +10,38 @@ import (
 	"time"
 )
 
+// This file reads the Java serialization format, which is described in the Java Object
+// Serialization Specification.
+
+// javaReader reads one object of an ObjectOutputStream.
+//
 // The Java nodes write map values with ObjectOutputStream. Parse only the
 // types reachable from the agent's typed maps. Never instantiate classes
 // named by the input, invoke readObject, or accept arbitrary object graphs.
+//
+// The field *kryoDecoder has no name, so it is embedded: its fields and methods, such as
+// readByte and fail, can be used as if they belonged to javaReader. This looks like
+// inheritance, but a javaReader is not a kryoDecoder.
 type javaReader struct {
 	*kryoDecoder
-	references []any
-	depth      int
+	references []any // the classes and objects by their handle, nil while one is being read
+	depth      int   // how many objects contain the current one
 }
 
+// classDescriptor is what the stream tells about a class.
 type classDescriptor struct {
 	name   string
-	fields []javaField
+	fields []javaField // also the ones of the superclasses, which come first
 }
 
+// javaField is a field of a class. The code tells its type, for example I for an int,
+// L for an object and [ for an array.
 type javaField struct {
 	code byte
 	name string
 }
 
+// The tokens that start an element of the stream, see java.io.ObjectStreamConstants.
 const (
 	tcNull       = 0x70
 	tcReference  = 0x71
@@ -42,20 +55,30 @@ const (
 	tcEnum       = 0x7e
 )
 
+// expect fails unless the next byte is the given one.
 func (reader *javaReader) expect(expected byte) {
 	if reader.readByte() != expected {
 		reader.fail("unexpected serialization token")
 	}
 }
+
+// readShort reads an unsigned number of two bytes.
 func (reader *javaReader) readShort() int { return int(binary.BigEndian.Uint16(reader.readBytes(2))) }
+
+// readInt reads a Java int. The conversion to int32 restores the sign.
 func (reader *javaReader) readInt() int {
 	return int(int32(binary.BigEndian.Uint32(reader.readBytes(4))))
 }
+
+// readText reads a text that takes the given number of bytes.
 func (reader *javaReader) readText(size int) string {
 	content := kryoDecoder{data: reader.readBytes(size)}
 	return content.readUTF(-1)
 }
 
+// addReference gives an element the next handle and returns it. An object gets its
+// handle before its content is read. It is added as nil until then, so that
+// readReference refuses an object that contains itself.
 func (reader *javaReader) addReference(reference any) int {
 	if len(reader.references) >= 200000 {
 		reader.fail("too many stream references")
@@ -64,6 +87,7 @@ func (reader *javaReader) addReference(reference any) int {
 	return len(reader.references) - 1
 }
 
+// readReference returns the element that a handle refers to. Handles start at 0x7e0000.
 func (reader *javaReader) readReference() any {
 	index := reader.readInt() - 0x7e0000
 	if index < 0 || index >= len(reader.references) || reader.references[index] == nil {
@@ -72,6 +96,8 @@ func (reader *javaReader) readReference() any {
 	return reader.references[index]
 }
 
+// readDescriptor reads a class with its superclasses, or returns nil for null. It calls
+// itself for the superclass, and depth counts these calls.
 func (reader *javaReader) readDescriptor(depth int) *classDescriptor {
 	if depth > 6 {
 		reader.fail("excessive superclass nesting")
@@ -112,6 +138,8 @@ func (reader *javaReader) readDescriptor(depth int) *classDescriptor {
 	return class
 }
 
+// readObject reads the next object into target. It fails if the class in the stream is
+// not the one that belongs to the type of target.
 func (reader *javaReader) readObject(target reflect.Value) {
 	reader.depth++
 	if reader.depth > 32 {
@@ -183,6 +211,7 @@ func (reader *javaReader) readObject(target reflect.Value) {
 		if len(fields) != len(class.fields) {
 			reader.fail("record shape mismatch")
 		}
+		// Every component must occur once. seen has one bit for each of them.
 		seen := uint64(0)
 		for _, streamField := range class.fields {
 			index, ok := slices.BinarySearchFunc(fields, streamField.name, func(candidate component, name string) int { return strings.Compare(candidate.name, name) })
@@ -205,6 +234,7 @@ func (reader *javaReader) readObject(target reflect.Value) {
 	reader.references[handle] = target
 }
 
+// readPrimitive reads a boolean (Z), long (J), int (I) or double (D).
 func (reader *javaReader) readPrimitive(target reflect.Value, code byte) {
 	switch {
 	case code == 'Z' && target.Kind() == reflect.Bool:
@@ -220,6 +250,7 @@ func (reader *javaReader) readPrimitive(target reflect.Value, code byte) {
 	}
 }
 
+// readElements reads the given number of objects into a new list.
 func (reader *javaReader) readElements(target reflect.Value, size int) {
 	reader.allocate(target, size)
 	for i := range size {
@@ -227,6 +258,8 @@ func (reader *javaReader) readElements(target reflect.Value, size int) {
 	}
 }
 
+// readCollection reads a list or set. The Java collections have different formats. Most
+// of them write their size in a block of 4 or 12 bytes and then their elements.
 func (reader *javaReader) readCollection(target reflect.Value, class *classDescriptor) {
 	switch class.name {
 	case "java.util.CollSer", arrayList:
@@ -239,6 +272,7 @@ func (reader *javaReader) readCollection(target reflect.Value, class *classDescr
 		reader.readElements(target, 1)
 		return
 	case "java.util.Collections$UnmodifiableList", "java.util.Collections$UnmodifiableSet", "java.util.Arrays$ArrayList":
+		// These wrap another collection. Some have two fields that hold the same one.
 		for range class.fields {
 			reader.readObject(target)
 		}
@@ -257,12 +291,15 @@ func (reader *javaReader) readCollection(target reflect.Value, class *classDescr
 	reader.expect(tcEnd)
 }
 
+// readJavaDateTime reads a ZonedDateTime as the class java.time.Ser writes it: the local
+// date and time, the offset, and the zone.
 func (reader *javaReader) readJavaDateTime() time.Time {
 	reader.expect(tcBlock)
 	end := int(reader.readByte()) + reader.position
 	reader.expect(6) // ZonedDateTime
 	year, month, day := reader.readInt(), time.Month(reader.readByte()), int(reader.readByte())
 	hour, minute, second, nanosecond := reader.readClock(true)
+	// An offset is a number of quarter hours, or 127 followed by the seconds.
 	readOffset := func() int {
 		quarterHours := int8(reader.readByte())
 		if quarterHours == 127 {
@@ -273,14 +310,14 @@ func (reader *javaReader) readJavaDateTime() time.Time {
 	offset := readOffset()
 	var location *time.Location
 	switch reader.readByte() {
-	case 7:
+	case 7: // a region such as Europe/Berlin
 		name := reader.readText(reader.readShort())
 		var err error
 		location, err = time.LoadLocation(name)
 		if err != nil || name == "" || name == "Local" {
 			reader.fail("unknown zone")
 		}
-	case 8:
+	case 8: // a fixed offset, for which Java uses the name +01:00, or Z for zero
 		if readOffset() != offset || offset > 18*3600 || offset < -18*3600 {
 			reader.fail("unexpected time offset")
 		}

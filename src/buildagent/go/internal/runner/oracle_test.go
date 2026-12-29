@@ -2,6 +2,8 @@
 
 package runner
 
+// These tests compare the Go parsers with the ones of the Java agent.
+
 import (
 	"archive/tar"
 	"bytes"
@@ -18,6 +20,8 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// ReportOracle.java parses the same report files with the Java classes and prints the
+// result as JSON. Both have to find the same tests and issues.
 func TestJavaReports(t *testing.T) {
 	classpath := os.Getenv("ARTEMIS_TEST_CLASSPATH")
 	if classpath == "" {

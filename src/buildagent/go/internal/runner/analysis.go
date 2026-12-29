@@ -12,6 +12,11 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file reads the reports of the static code analysis tools that write XML. The file
+// sarif.go reads the others. The Java package scaparser has a parser class for each format,
+// and the findings have to be the same.
+
+// tools maps the name of a report file to its tool.
 var tools = map[string]model.Tool{
 	"checkstyle-result.xml": "CHECKSTYLE", "pmd.xml": "PMD", "cpd.xml": "PMD_CPD", "spotbugsXml.xml": "SPOTBUGS", "gcc.xml": "GCC", "swiftlint-result.xml": "SWIFTLINT",
 	"clang-tidy.sarif": "CLANG_TIDY", "clippy.sarif": "CLIPPY", "dart_analyze.sarif": "DART_ANALYZE", "eslint.sarif": "ESLINT", "lintr_results.sarif": "LINTR",
@@ -19,11 +24,14 @@ var tools = map[string]model.Tool{
 }
 
 // Rule groups from SwiftLintRuleKinds and ClippyCategorizer. Neither
-// tool includes a category with each finding.
+// tool includes a category with each finding. The line with go:embed is an instruction for
+// the compiler, which puts the content of the file into the variable.
 //
 //go:embed lint-categories.txt
 var lintCategories string
 
+// categories maps a language and a rule, for example swift/line_length, to the category
+// of the rule. The function runs once when the program starts.
 var categories = func() map[string]string {
 	result := map[string]string{}
 	for line := range strings.Lines(lintCategories) {
@@ -35,9 +43,14 @@ var categories = func() map[string]string {
 	return result
 }()
 
+// analysisXML fits the reports of all XML tools. Each tool fills only some of the fields.
+// The texts behind the fields tell the XML decoder which element or attribute belongs to
+// a field, like the annotations of Jackson. A pointer stays nil if it is missing.
 type analysisXML struct {
+	// GCC: the output of the compiler as a text.
 	Content string `xml:",chardata"`
-	Files   []struct {
+	// Checkstyle and SwiftLint list errors for each file, and PMD lists violations.
+	Files []struct {
 		Name   string `xml:"name,attr"`
 		Errors []struct {
 			Line     *int    `xml:"line,attr"`
@@ -57,6 +70,7 @@ type analysisXML struct {
 			Message     string  `xml:",chardata"`
 		} `xml:"violation"`
 	} `xml:"file"`
+	// The copy/paste detection of PMD.
 	Duplications []struct {
 		Lines int `xml:"lines,attr"`
 		Files []struct {
@@ -67,6 +81,7 @@ type analysisXML struct {
 			EndColumn   int    `xml:"endcolumn,attr"`
 		} `xml:"file"`
 	} `xml:"duplication"`
+	// SpotBugs. The paths of the findings are relative to the first source directory.
 	Sources []string `xml:"Project>SrcDir"`
 	Bugs    []struct {
 		Rule     *string `xml:"type,attr"`
@@ -81,8 +96,12 @@ type analysisXML struct {
 	} `xml:"BugInstance"`
 }
 
+// unixPath replaces the separators of a Windows path.
 func unixPath(filePath string) string { return strings.ReplaceAll(filePath, "\\", "/") }
 
+// analysisReport converts the report of a tool into the findings for the core. Every case
+// below handles one format. The findings point to the values of the parsed document instead
+// of copying them, which is safe because nothing changes the document later.
 func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 	report := model.Report{Tool: tool, Issues: []model.Issue{}}
 	var doc analysisXML
@@ -149,6 +168,8 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 	case "CHECKSTYLE", "SWIFTLINT":
 		for _, sourceFile := range doc.Files {
 			for _, violation := range sourceFile.Errors {
+				// The source is the class of the check. Its package is the category, for
+				// example com.puppycrawl.tools.checkstyle.checks.naming.MemberNameCheck.
 				parts := strings.Split(violation.Source, ".")
 				rule, category := parts[len(parts)-1], "Unknown"
 				if len(parts) > 1 {
@@ -174,8 +195,12 @@ func analysisReport(tool model.Tool, data []byte) (model.Report, error) {
 	return report, nil
 }
 
+// gccPattern matches a line such as "src/a.c:31:12: warning: unused field [-Wunused-field]".
 var gccPattern = regexp.MustCompile(`^(.+?):(\d+):(\d+):\s*(warning|error|note):\s*(.+?)(?:\s+\[(-W[^\]]+)\])?$`)
 
+// gccWarning converts one line of the output of GCC, or returns false if the line is not a
+// message with a position. GCC has no categories, so they are derived from the names of the
+// options.
 func gccWarning(line string) (model.Issue, bool) {
 	match := gccPattern.FindStringSubmatch(line)
 	if match == nil {

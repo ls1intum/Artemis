@@ -18,62 +18,96 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
+// DistributedDataProvider is the data store that the agent shares with the core
+// and the other agents. A Go type implements an interface by having its methods,
+// without naming it: redisson.Provider is the implementation, and the tests use
+// their own.
 type DistributedDataProvider interface {
+	// Subscribe returns a channel with the commands of the core and with wakeups for
+	// new jobs. The channel is closed when the subscription is lost.
 	Subscribe(context.Context) (<-chan model.Command, error)
+	// Claim moves the first queued job to the processing jobs of the given agent.
+	// It returns nil without an error if the queue is empty.
 	Claim(context.Context, model.Agent) (*model.Job, error)
+	// Complete hands over a result and ends the attempt that produced it. It
+	// returns false if another attempt has replaced this one.
 	Complete(ctx context.Context, result model.Result, canceled bool) (bool, error)
+	// Requeue puts an interrupted job back into the queue. It returns false if
+	// this attempt no longer owns the job.
 	Requeue(context.Context, model.Job) (bool, error)
+	// Register publishes the state of this agent.
 	Register(context.Context, model.Registration) error
+	// Withdraw removes the agent with the given name when it shuts down.
 	Withdraw(context.Context, string) error
+	// Report publishes the address under which the core sees the named agent.
 	Report(context.Context, string, *model.AddressReport) error
+	// Sweep removes the registrations of agents whose process has vanished.
 	Sweep(context.Context) error
+	// Processing returns the claimed jobs of all agents by their ID.
 	Processing(context.Context) (map[string]model.Job, error)
+	// RemoveAttempt removes a claimed job that no process works on.
 	RemoveAttempt(context.Context, model.Job) error
 }
 
+// Runner executes builds. runner.Runner is the implementation for Docker.
 type Runner interface {
+	// Version returns the version of Docker, or an error if it is unavailable.
 	Version(context.Context) (string, error)
+	// OperatingSystem returns the system of the Docker host, or an empty text.
 	OperatingSystem(context.Context) (string, error)
+	// PublicKey returns the SSH key for LocalVC, or nil if the agent uses HTTP.
 	PublicKey() *string
+	// ObservedAddress asks the core which address it sees for this agent.
 	ObservedAddress(context.Context) (string, error)
+	// Run executes a build until it ends or the context is canceled.
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
+	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
 }
 
+// Agent holds the state of the build agent. Only the event loop in Run changes the
+// fields, so they need no lock. The exception is ready, which the health endpoint
+// reads at any time.
 type Agent struct {
 	config   config.Config
 	store    DistributedDataProvider
 	runner   Runner
 	identity model.Agent
-	details  model.Details
-	ready    atomic.Bool
-	active   map[string]*buildAttempt
-	finished chan completion
-	paused   model.AgentStatus
-	grace    <-chan time.Time
+	details  model.Details            // statistics and versions for the overview of the agents
+	ready    atomic.Bool              // registered and Docker is available
+	active   map[string]*buildAttempt // the used build slots by job ID
+	finished chan completion          // the builds report here that they have ended
+	paused   model.AgentStatus        // the kind of pause, or empty if the agent is not paused
+	grace    <-chan time.Time         // fires when a pause interrupts the builds that still run
 }
 
+// buildAttempt is one execution of a job. The same job gets a new attempt when it
+// is queued again.
 type buildAttempt struct {
 	job         model.Job
-	ctx         context.Context
-	cancel      context.CancelCauseFunc
+	ctx         context.Context         // canceled when the build has to stop
+	cancel      context.CancelCauseFunc // stops the build and records why
 	progress    runner.Progress
-	staleChecks int
-	timeout     time.Duration
-	pending     *completion
+	staleChecks int           // successive checks that found no trace of the build
+	timeout     time.Duration // time for the build without fetching the image
+	pending     *completion   // the end of the build, if the store has not accepted it yet
 	ended       chan struct{} // closed when the runner has returned
 	canceled    bool          // Core has canceled the job
 }
 
+// completion is the end of an attempt on its way to the core.
 type completion struct {
 	attempt *buildAttempt
 	outcome runner.Outcome
-	item    *model.Result
-	missing time.Time // since when the job is not registered
+	item    *model.Result // the finished message, kept so that a retry sends the same one
+	missing time.Time     // since when the job is not registered
 }
 
+// errRequeue is the reason for stopping a build whose job goes back to the queue.
+// A build that is stopped with context.Canceled counts as canceled instead.
 var errRequeue = errors.New("internal requeue")
 
+// New creates an agent that works after a call of Run.
 func New(settings config.Config, provider DistributedDataProvider, buildRunner Runner) *Agent {
 	return &Agent{
 		config: settings, store: provider, runner: buildRunner, identity: model.NewAgent(settings.Name, settings.Member, settings.DisplayName),
@@ -83,8 +117,12 @@ func New(settings config.Config, provider DistributedDataProvider, buildRunner R
 	}
 }
 
+// Ready tells the health endpoint whether the agent can take jobs.
 func (agent *Agent) Ready() bool { return agent.ready.Load() }
 
+// register publishes the status, the running jobs and the statistics, which the
+// core shows to administrators. The agent is ready once this has worked and Docker
+// is available.
 func (agent *Agent) register(ctx context.Context) error {
 	jobs := make([]model.Job, 0, len(agent.active))
 	for _, attempt := range agent.active {
@@ -106,6 +144,8 @@ func (agent *Agent) register(ctx context.Context) error {
 	return err
 }
 
+// refreshDocker reads the version and the host system of Docker. An agent without
+// a Docker version is not ready.
 func (agent *Agent) refreshDocker(ctx context.Context) {
 	version, err := agent.runner.Version(ctx)
 	if err != nil {
@@ -124,6 +164,8 @@ func (agent *Agent) refreshDocker(ctx context.Context) {
 	}
 }
 
+// report publishes the address that the core sees for this agent. The core uses it
+// to check where Git requests come from.
 func (agent *Agent) report(ctx context.Context) {
 	address, err := agent.runner.ObservedAddress(ctx)
 	if err == nil {
@@ -134,6 +176,13 @@ func (agent *Agent) report(ctx context.Context) {
 	}
 }
 
+// Run registers the agent and works until parent is canceled and all builds have
+// ended. It returns an error if the agent cannot start, if it no longer gets the
+// commands of the core, or if it does not know whether a result has arrived.
+//
+// The loop at the end handles one event at a time. A select waits for several
+// channels and runs the case of one that has a value. A channel that is nil never has
+// one, so setting it to nil switches its case off.
 func (agent *Agent) Run(parent context.Context) error {
 	// Keep the store available while SIGTERM drains or requeues workers.
 	ctx, stop := context.WithCancel(context.WithoutCancel(parent))
@@ -159,6 +208,9 @@ func (agent *Agent) Run(parent context.Context) error {
 		}
 	}()
 	slog.Info("registered build agent", "name", agent.config.Name, "slots", agent.config.Slots, "docker", model.Value(agent.details.DockerVersion))
+	// The heartbeat repeats the registration and poll looks for stale jobs. Every pass
+	// of the loop also claims jobs if a slot is free, so poll finds a queued job even
+	// without a wakeup.
 	heartbeat := time.NewTicker(10 * time.Second)
 	poll := time.NewTicker(5 * time.Second)
 	refresh := time.NewTicker(time.Minute)
@@ -169,7 +221,10 @@ func (agent *Agent) Run(parent context.Context) error {
 	defer report.Stop()
 	quit := parent.Done()
 	shuttingDown := false
+	// retry fires when results that the store has not accepted are due again.
 	var retry <-chan time.Time
+	// handoff finishes an attempt. After an error it lets the other builds end, and the
+	// loop then returns this error.
 	handoff := func(done *completion) {
 		if finishErr := agent.finish(ctx, done); finishErr != nil {
 			// Stop claiming work on an uncertain handoff. Withdrawing
@@ -219,6 +274,7 @@ func (agent *Agent) Run(parent context.Context) error {
 			update = true
 		case <-retry:
 			retry = nil
+			// finish removes entries of the map during the loop, which Go allows.
 			for _, attempt := range agent.active {
 				if attempt.pending != nil {
 					handoff(attempt.pending)
@@ -249,6 +305,9 @@ func (agent *Agent) Run(parent context.Context) error {
 	}
 }
 
+// fill claims jobs until all slots are used or the queue is empty, and starts a
+// goroutine for each of them. A goroutine is a cheap thread. It must not change
+// the agent, so it only reports the end of the build through a channel.
 func (agent *Agent) fill(ctx context.Context) {
 	for len(agent.active) < agent.config.Slots {
 		job, err := agent.store.Claim(ctx, agent.identity)
@@ -297,6 +356,8 @@ func (agent *Agent) fill(ctx context.Context) {
 	}
 }
 
+// control handles a command of the core. It returns true if the status of the
+// agent has changed and has to be published.
 func (agent *Agent) control(command model.Command) bool {
 	if command.Action == model.Cancel {
 		if attempt := agent.active[command.Target]; attempt != nil {
@@ -327,6 +388,8 @@ func (agent *Agent) control(command model.Command) bool {
 	return true
 }
 
+// pause stops claiming jobs. Running builds may still end within the grace period,
+// after which Run interrupts them. An earlier pause keeps its status and its time.
 func (agent *Agent) pause(status model.AgentStatus) {
 	if agent.paused != "" {
 		return
@@ -337,6 +400,8 @@ func (agent *Agent) pause(status model.AgentStatus) {
 	}
 }
 
+// interrupt stops a build so that its job is queued again. A job that has already
+// been retried five times is canceled instead, as in the Java agent.
 func (attempt *buildAttempt) interrupt() {
 	if attempt.job.RetryCount < 5 {
 		attempt.cancel(errRequeue)
@@ -345,6 +410,8 @@ func (attempt *buildAttempt) interrupt() {
 	}
 }
 
+// enforceTimeout stops the build when its time is over. A context with a deadline
+// is not enough, because the clock stands still while the image is fetched.
 func (attempt *buildAttempt) enforceTimeout(done <-chan struct{}) {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -369,6 +436,11 @@ func (attempt *buildAttempt) enforceTimeout(done <-chan struct{}) {
 	}
 }
 
+// checkStale compares the jobs that the store assigns to this process with the
+// builds that really run. It interrupts a build that neither had a running container
+// nor fetched its image in six checks in a row, and it removes a job that the agent
+// does not know. It leaves jobs alone for their first two minutes, and it does nothing
+// in the first two minutes of the agent.
 func (agent *Agent) checkStale(ctx context.Context) {
 	if time.Since(agent.details.StartDate) < 120*time.Second {
 		return
@@ -402,6 +474,9 @@ func (agent *Agent) checkStale(ctx context.Context) {
 	}
 }
 
+// finish hands over the end of an attempt and frees its slot. If the store cannot
+// accept it yet, the slot stays occupied and Run calls finish again. After any other
+// error it is not certain that the result has arrived, so Run stops the agent.
 func (agent *Agent) finish(ctx context.Context, done *completion) error {
 	id := done.attempt.job.ID
 	if agent.active[id] != done.attempt {
@@ -409,6 +484,8 @@ func (agent *Agent) finish(ctx context.Context, done *completion) error {
 		return nil
 	}
 	err := agent.publish(ctx, done)
+	// A job that is not registered was either canceled, and the command is still
+	// on its way, or given to another agent. Wait one second for the command.
 	if !errors.Is(err, model.ErrMissing) {
 		done.missing = time.Time{}
 	} else if done.missing.IsZero() {
@@ -431,6 +508,8 @@ func (agent *Agent) finish(ctx context.Context, done *completion) error {
 	return err
 }
 
+// publish requeues an interrupted job or sends its result, and then counts the
+// result. It also returns nil if another attempt has replaced this one.
 func (agent *Agent) publish(ctx context.Context, done *completion) error {
 	attempt := done.attempt
 	job := attempt.job

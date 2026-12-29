@@ -15,6 +15,8 @@ import (
 	"github.com/moby/moby/api/types/registry"
 )
 
+// This file finds the credentials for private image registries.
+
 // registryAuth returns the credentials that docker login stored for the
 // registry of an image. As in the Java agent they come from the auths of the
 // Docker configuration. Credential helpers are not supported.

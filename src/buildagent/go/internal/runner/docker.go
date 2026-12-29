@@ -21,17 +21,25 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file creates, starts and removes the build containers and pulls their images.
+
 const (
 	testingDirectory = "/var/tmp/testing-dir"
 	agentLabel       = "de.tum.cit.aet.artemis.build-agent"
 	waitScript       = "while [ ! -f /var/tmp/stop_container.txt ]; do sleep 0.5; done"
 )
 
+// sharedNetwork tells whether a container would use the network of the host or of
+// another container. No setting can allow this. See
+// DockerRunConfig.sharesNetworkNamespace.
 func sharedNetwork(network string) bool {
 	name := strings.ToLower(strings.TrimSpace(network))
 	return name == "host" || strings.HasPrefix(name, "container:")
 }
 
+// containerOptions translates the settings of the exercise into the options of the
+// build container and applies the maximums of the administrator. It never mounts a
+// directory of the host.
 func containerOptions(settings config.Docker, job model.Job) (client.ContainerCreateOptions, error) {
 	runConfig := model.Value(job.BuildConfig.DockerRunConfig)
 	network := strings.TrimSpace(model.Value(runConfig.Network))
@@ -45,6 +53,8 @@ func containerOptions(settings config.Docker, job model.Job) (client.ContainerCr
 	if defaults == (config.Limits{}) {
 		defaults = config.DefaultLimits()
 	}
+	// size returns the requested value in its unit, but at most the limit, or the
+	// fallback if the exercise requests nothing.
 	size := func(requested, limit int, unit, fallback int64) int64 {
 		if requested <= 0 {
 			return fallback
@@ -82,6 +92,8 @@ func containerOptions(settings config.Docker, job model.Job) (client.ContainerCr
 	if settings.StorageLimit != "" {
 		hostConfig.StorageOpt = map[string]string{"size": settings.StorageLimit}
 	}
+	// Clone the list first. append can write into the memory of its first argument,
+	// which all jobs share.
 	environment := append(slices.Clone(settings.Proxy), "SCRIPT="+job.BuildConfig.BuildScript)
 	return client.ContainerCreateOptions{
 		Name: settings.Prefix + job.ID,
@@ -92,6 +104,7 @@ func containerOptions(settings config.Docker, job model.Job) (client.ContainerCr
 	}, nil
 }
 
+// ensureImage pulls the image if it is missing and checks its architecture.
 func (runner *Runner) ensureImage(ctx context.Context, image string, logs *buildLogs) error {
 	settings := runner.config.Docker
 	logs.stage("Inspecting docker image %s", image)
@@ -104,7 +117,8 @@ func (runner *Runner) ensureImage(ctx context.Context, image string, logs *build
 	info, err := inspect()
 	if errdefs.IsNotFound(err) || errdefs.IsInvalidArgument(err) {
 		// Avoid pulling the same missing image concurrently. Jobs waiting for
-		// this slot are cancellable, including during graceful pause.
+		// this slot are cancellable, including during graceful pause. The channel
+		// has room for one value: sending takes the slot and receiving frees it.
 		select {
 		case runner.pullSlot <- struct{}{}:
 		case <-ctx.Done():
@@ -140,6 +154,8 @@ func (runner *Runner) ensureImage(ctx context.Context, image string, logs *build
 	return nil
 }
 
+// pullImage downloads an image. Two limits stop it: one for the whole time, and one for
+// the time without any progress, which starts again with every message of Docker.
 func (runner *Runner) pullImage(ctx context.Context, image, architecture string) error {
 	ctx, stop := context.WithTimeout(ctx, runner.config.Docker.PullTimeout)
 	defer stop()
@@ -167,6 +183,7 @@ func (runner *Runner) pullImage(ctx context.Context, image, architecture string)
 	return context.Cause(ctx)
 }
 
+// create creates the container of a job without starting it.
 func (runner *Runner) create(ctx context.Context, options client.ContainerCreateOptions, job model.Job) (client.ContainerCreateResult, error) {
 	created, err := runner.docker.ContainerCreate(ctx, options)
 	if errdefs.IsConflict(err) && job.RetryCount > 0 {
@@ -181,6 +198,8 @@ func (runner *Runner) create(ctx context.Context, options client.ContainerCreate
 	return created, err
 }
 
+// remove kills and deletes a container. It uses its own context, because the one of the
+// build is often canceled already.
 func (runner *Runner) remove(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -190,6 +209,8 @@ func (runner *Runner) remove(id string) {
 	}
 }
 
+// stop ends the container of a finished build.
+//
 // The happy path tells the container's entrypoint to exit, leaving deletion
 // to Docker AutoRemove as in DockerBuildJobRunner. Failed attempts are killed.
 func (runner *Runner) stop(id string) {
@@ -204,6 +225,9 @@ func (runner *Runner) stop(id string) {
 	}
 }
 
+// exec runs a command in a container and returns its exit code. With logs it runs as the
+// user of the image and its output goes there. Without logs it runs as root and its
+// output is dropped.
 func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, command ...string) (int, error) {
 	options := client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command}
 	var output io.Writer = io.Discard
@@ -227,6 +251,7 @@ func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, comm
 	if _, err = stdcopy.StdCopy(output, output, stream.Reader); err != nil {
 		return -1, err
 	}
+	// The output can end shortly before Docker knows the exit code.
 	for {
 		status, err := runner.docker.ExecInspect(ctx, execution.ID, client.ExecInspectOptions{})
 		if err != nil {
@@ -241,6 +266,7 @@ func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, comm
 	}
 }
 
+// setup runs a command of the agent, not of the exercise, which has to succeed.
 func (runner *Runner) setup(ctx context.Context, id string, args ...string) error {
 	exitCode, err := runner.exec(ctx, id, nil, args...)
 	if err != nil {

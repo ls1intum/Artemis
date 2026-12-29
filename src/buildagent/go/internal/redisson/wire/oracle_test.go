@@ -2,6 +2,8 @@
 
 package wire
 
+// This test compares the Go format with the Java classes that the core uses.
+
 import (
 	"bytes"
 	"errors"
@@ -16,6 +18,9 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// Oracle.java prints messages that Java has written, and it reads the files with messages that
+// this test has written. The bytes have to be the same in both directions.
+//
 // The classpath must point to WEB-INF/classes and WEB-INF/lib/* from
 // bootBuildAgentWar. The JVM only participates in the compatibility test.
 func TestJavaCodec(t *testing.T) {

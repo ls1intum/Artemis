@@ -22,6 +22,10 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/redisson/wire"
 )
 
+// The Redis keys and channels of the schema that the core creates. Redisson derives
+// some of them from the name of a collection: the locks, the notifications and the
+// expiry times. The braces only matter for a Redis Cluster, where they decide which
+// node holds a key.
 const (
 	schemaKey       = "artemis:distributed-data-schema"
 	schemaVersion   = "3"
@@ -42,11 +46,14 @@ const (
 	cancelTopic     = prefix + "{canceledBuildJobsTopic}"
 )
 
+// Provider implements agent.DistributedDataProvider. Every change of shared data is
+// one Lua script, which Redis runs without any other command in between.
 type Provider struct {
 	client *redis.Client
-	member string
+	member string // the client name of this process, by which others recognize it
 }
 
+// New creates a provider. It connects with the first command.
 func New(settings config.Redis, member string) *Provider {
 	options := &redis.Options{
 		Addr: settings.Address, Username: settings.Username, Password: settings.Password, DB: settings.Database, ClientName: member,
@@ -62,10 +69,16 @@ func New(settings config.Redis, member string) *Provider {
 	return &Provider{client: redis.NewClient(options), member: member}
 }
 
+// Close ends the connections. Redis then no longer lists this process, so other
+// members can remove its registration.
 func (provider *Provider) Close() error { return provider.client.Close() }
 
+// ErrIncompatible means that this agent can never work with the data store.
 var ErrIncompatible = errors.New("incompatible distributed data configuration")
 
+// Check returns nil if the core has prepared the store for this agent. All errors
+// except ErrIncompatible can go away, so the caller tries again.
+//
 // The atomic claim spans two different hash tags. A Redis Cluster would
 // reject it. The core owns migrations and the natural-order priority queue.
 func (provider *Provider) Check(ctx context.Context) error {
@@ -96,6 +109,9 @@ func (provider *Provider) Check(ctx context.Context) error {
 	return nil
 }
 
+// mapLock returns the name of the lock that a Java node holds while it changes the
+// entry with this encoded key. The name has to be exactly the one of Redisson.
+//
 // RedissonObject.getLockByMapKey uses Hash.hash128toBase64. The four key
 // words are little endian in HighwayHash, the two result words big endian
 // in Netty's Unpooled.copyLong. The hash input includes Kryo's class byte.
@@ -108,9 +124,13 @@ func mapLock(name string, key []byte) string {
 	for i := 0; i < 16; i += 8 {
 		binary.LittleEndian.PutUint64(hash[i:], bits.ReverseBytes64(binary.LittleEndian.Uint64(hash[i:])))
 	}
+	// RawStdEncoding is Base64 without padding.
 	return name + ":" + base64.RawStdEncoding.EncodeToString(hash[:]) + ":lock"
 }
 
+// retry repeats an operation up to eight times while others change the same data.
+// The waits double from 2 to 64 milliseconds.
+//
 // A script checks the exact Redisson lock names *inside* the atomic write.
 // We never acquire a lease or need to wake Java lock waiters. Bounded waits
 // let the event loop return to cancellation and pause even under contention.
@@ -129,6 +149,8 @@ func retry(ctx context.Context, operation func() error) error {
 	return model.ErrContended
 }
 
+// commit runs a script. All scripts here return 1 for success, 0 if somebody else
+// holds a lock or has changed the data, and -1 if the store does not fit this agent.
 func (provider *Provider) commit(ctx context.Context, script *redis.Script, keys []string, args ...any) error {
 	status, err := script.Run(ctx, provider.client, keys, args...).Int()
 	if err != nil {
@@ -144,6 +166,9 @@ func (provider *Provider) commit(ctx context.Context, script *redis.Script, keys
 	}
 }
 
+// Subscribe returns a channel with the commands of the core and a wakeup when a job is
+// added to the queue. A goroutine fills it until ctx is canceled or the subscription ends,
+// and then closes it.
 func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, error) {
 	subscription := provider.client.Subscribe(ctx, pauseTopic, resumeTopic, cancelTopic, queue+queueEvents)
 	if _, err := subscription.Receive(ctx); err != nil {
@@ -155,6 +180,8 @@ func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, 
 		defer close(commands)
 		defer subscription.Close()
 		messages := subscription.Channel()
+		// The queue channel is missing here. A map returns the zero value for a
+		// missing key, which is JobAvailable.
 		actions := map[string]model.Action{pauseTopic: model.Pause, resumeTopic: model.Resume, cancelTopic: model.Cancel}
 		for {
 			select {
@@ -171,6 +198,8 @@ func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, 
 					if !wire.IsQueueAdd([]byte(message.Payload)) {
 						continue
 					}
+					// Drop the wakeup if the channel is full. The agent has
+					// enough others waiting, and default avoids a wait here.
 					select {
 					case commands <- command:
 					default:

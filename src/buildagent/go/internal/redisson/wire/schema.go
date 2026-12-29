@@ -1,6 +1,10 @@
 // Package wire implements the closed subset of Redisson's Kryo5Codec used by
 // Artemis distributed data schema 3. Java map values use ObjectOutputStream.
 // See BackwardCompatibleSerializationCodec and the executable Java oracle.
+//
+// Both formats are read, but only Kryo is written. The files encoding.go and
+// decoding.go handle Kryo, java.go reads the Java format, and exception.go writes a
+// Java exception inside of a Kryo message. This file lists the types that can occur.
 package wire
 
 import (
@@ -12,6 +16,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// The Java packages and classes whose names are part of the messages.
 const (
 	artemisPackage       = "de.tum.cit.aet.artemis."
 	agentPackage         = artemisPackage + "buildagent.dto."
@@ -23,6 +28,8 @@ const (
 	arrayList            = "java.util.ArrayList"
 )
 
+// The Go types that are not written like the other values of their kind. A
+// reflect.Type is what a Class object is in Java.
 var (
 	timeType        = reflect.TypeFor[time.Time]()
 	stringArrayType = reflect.TypeFor[model.StringArray]()
@@ -30,6 +37,8 @@ var (
 	failureType     = reflect.TypeFor[model.Failure]()
 )
 
+// classes maps a Go type to the Java class that it stands for. The enums are listed
+// separately, and the class of a list depends on the message.
 var classes = map[reflect.Type]string{
 	reflect.TypeFor[string]():                stringClass,
 	timeType:                                 "java.time.ZonedDateTime",
@@ -60,7 +69,9 @@ var classes = map[reflect.Type]string{
 	reflect.TypeFor[model.Course]():          exercisePackage + "ParticipationDTO$CourseDTO",
 }
 
-// Kryo's enum serializer uses ordinal + 1 and reserves zero for null.
+// enums lists the constants of the Java enums in the order of their declaration.
+// Kryo's enum serializer uses ordinal + 1 and reserves zero for null, so a changed
+// order here would silently produce another constant.
 var enums = map[reflect.Type][]string{
 	reflect.TypeFor[model.RepositoryType]():      strings.Fields("TEMPLATE SOLUTION TESTS AUXILIARY USER"),
 	reflect.TypeFor[model.Language]():            strings.Fields("EMPTY JAVA PYTHON C HASKELL KOTLIN VHDL ASSEMBLER SWIFT OCAML JAVASCRIPT C_SHARP C_PLUS_PLUS SQL R TYPESCRIPT RUST GO MATLAB BASH RUBY POWERSHELL ADA DART PHP"),
@@ -76,15 +87,20 @@ var enums = map[reflect.Type][]string{
 	reflect.TypeFor[model.ExerciseType]():        strings.Fields("TEXT PROGRAMMING MODELING FILE_UPLOAD QUIZ"),
 }
 
+// component is one component of a Java record.
 type component struct {
-	index int
-	name  string
+	index int    // the position of the field in the Go struct
+	name  string // the name in Java
 }
 
+// records lists the components of every record in the order in which Kryo writes them.
+//
 // RecordSerializer sorts by Java component name, independently of the
-// declaration/constructor order. Resolve Go's initialisms once at startup.
+// declaration/constructor order. Resolve Go's initialisms once at startup: the
+// parentheses at the end call the function, and records holds its result.
 var records = func() map[reflect.Type][]component {
 	result := map[reflect.Type][]component{}
+	// Go writes abbreviations in capitals, so the field ID is the component id.
 	javaSpelling := strings.NewReplacer("ID", "Id", "URI", "Uri", "CPU", "Cpu", "SSH", "Ssh")
 	for recordType := range classes {
 		if recordType.Kind() != reflect.Struct || recordType == timeType || recordType == failureType {

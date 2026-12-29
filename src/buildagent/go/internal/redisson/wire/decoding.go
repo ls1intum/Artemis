@@ -10,21 +10,33 @@ import (
 	"unicode/utf16"
 )
 
+// This file reads the Kryo format of Redisson. See encoding.go for the format itself.
+
+// kryoDecoder reads one message from the front to the back.
+//
 // Decoding is type-directed. Untrusted class names never select a Go type.
 // Abort the entire operation on a malformed field, before the queue is touched.
 type kryoDecoder struct {
 	data       []byte
-	position   int
-	classNames []string
+	position   int      // the index of the next byte
+	classNames []string // the classes that the message has already named
 }
 
+// invalidPayload marks the panics of fail, so that Decode can tell them from a bug.
 type invalidPayload struct{ error }
 
+// fail stops the decoding at once. A panic works like an unchecked exception in Java,
+// and Decode catches it. This spares an error check after every byte.
 func (decoder *kryoDecoder) fail(reason string) {
 	panic(invalidPayload{fmt.Errorf("invalid Artemis payload at byte %d: %s", decoder.position, reason)})
 }
 
+// Decode reads a message into the variable that target points to. It accepts Kryo and
+// Java serialization, which starts with its own magic number. If it returns an error,
+// the variable is unchanged.
 func Decode(data []byte, target any) (err error) {
+	// This function runs when Decode ends, also after a panic. It turns a panic of fail
+	// into the returned error and passes on every other panic.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			if failure, ok := recovered.(invalidPayload); ok {
@@ -56,6 +68,7 @@ func Decode(data []byte, target any) (err error) {
 	return nil
 }
 
+// readBytes returns the next bytes and moves behind them.
 func (decoder *kryoDecoder) readBytes(size int) []byte {
 	if size < 0 || size > len(decoder.data)-decoder.position {
 		decoder.fail("truncated field")
@@ -64,8 +77,10 @@ func (decoder *kryoDecoder) readBytes(size int) []byte {
 	return decoder.data[decoder.position-size : decoder.position]
 }
 
+// readByte returns the next byte.
 func (decoder *kryoDecoder) readByte() byte { return decoder.readBytes(1)[0] }
 
+// readBoolean reads a byte that is 0 or 1. It also marks a value that is present.
 func (decoder *kryoDecoder) readBoolean() bool {
 	flag := decoder.readByte()
 	if flag > 1 {
@@ -74,6 +89,7 @@ func (decoder *kryoDecoder) readBoolean() bool {
 	return flag == 1
 }
 
+// readVarLong reads the number that writeVarLong writes.
 func (decoder *kryoDecoder) readVarLong() uint64 {
 	var number uint64
 	for shift := 0; shift < 56; shift += 7 {
@@ -86,6 +102,8 @@ func (decoder *kryoDecoder) readVarLong() uint64 {
 	return number | uint64(decoder.readByte())<<56
 }
 
+// readFlaggedLength reads the length that writeFlaggedLength writes. The caller has read
+// the first byte to look at its flag.
 func (decoder *kryoDecoder) readFlaggedLength(first byte) int {
 	length := uint64(first & 63)
 	if first&64 != 0 {
@@ -98,6 +116,7 @@ func (decoder *kryoDecoder) readFlaggedLength(first byte) int {
 	return int(length)
 }
 
+// readClass returns the name of the class that follows, or an empty text for null.
 func (decoder *kryoDecoder) readClass() string {
 	switch decoder.readByte() {
 	case 0:
@@ -124,12 +143,15 @@ func (decoder *kryoDecoder) readClass() string {
 	}
 }
 
+// expectClass fails unless the class that follows is the one of the given type.
 func (decoder *kryoDecoder) expectClass(expected reflect.Type) {
 	if name := decoder.readClass(); name == "" || name != classes[expected] {
 		decoder.fail("expected " + expected.String())
 	}
 }
 
+// readString reads a text that is not null. A first byte below 128 starts a short ASCII
+// text, whose last byte has the highest bit set.
 func (decoder *kryoDecoder) readString() string {
 	next := decoder.readByte()
 	if next < 128 {
@@ -146,7 +168,10 @@ func (decoder *kryoDecoder) readString() string {
 	return decoder.readUTF(length)
 }
 
-// Number of UTF-16 code units, or a negative count for a byte-limited
+// readUTF reads the characters of a text. Java writes a character beyond the basic plane,
+// for example an emoji, as two surrogates of three bytes each. Go refuses this encoding.
+//
+// The length is the number of UTF-16 code units, or a negative count for a byte-limited
 // ObjectOutputStream string. Decode locally so surrogate pairs survive.
 func (decoder *kryoDecoder) readUTF(length int) string {
 	if length > len(decoder.data)-decoder.position {
@@ -206,6 +231,9 @@ func (decoder *kryoDecoder) readUTF(length int) string {
 	return text.String()
 }
 
+// readClock returns the hour, minute, second and nanosecond of a time. An inverted part
+// means that the rest is zero. Kryo and the JDK differ only in the format of the
+// nanoseconds.
 func (decoder *kryoDecoder) readClock(jdk bool) (int, int, int, int) {
 	hour := decoder.readByte()
 	if hour >= 128 {
@@ -225,6 +253,7 @@ func (decoder *kryoDecoder) readClock(jdk bool) (int, int, int, int) {
 	return int(hour), int(minute), int(second), int(decoder.readVarLong())
 }
 
+// readDateTime reads a ZonedDateTime. Its zone is Z, an offset or a name.
 func (decoder *kryoDecoder) readDateTime() time.Time {
 	year, month, day := int(decoder.readVarLong()), time.Month(decoder.readByte()), int(decoder.readByte())
 	hour, minute, second, nanosecond := decoder.readClock(false)
@@ -247,6 +276,7 @@ func (decoder *kryoDecoder) readDateTime() time.Time {
 			decoder.fail("unknown time zone")
 		}
 	}
+	// time.Date accepts February 30 and returns March 2, so compare the result.
 	dateTime := time.Date(year, month, day, hour, minute, second, nanosecond, location)
 	if year < 1 || year > 9999 || dateTime.Month() != month || dateTime.Day() != day || hour > 23 || minute > 59 || second > 59 || nanosecond < 0 || nanosecond >= 1e9 {
 		decoder.fail("invalid time")
@@ -254,6 +284,7 @@ func (decoder *kryoDecoder) readDateTime() time.Time {
 	return dateTime
 }
 
+// readField reads a component of a record. A component that is null stays nil.
 func (decoder *kryoDecoder) readField(target reflect.Value) {
 	if target.Kind() == reflect.Pointer {
 		if target.Type().Elem().Kind() == reflect.String {
@@ -272,6 +303,7 @@ func (decoder *kryoDecoder) readField(target reflect.Value) {
 	decoder.readValue(target)
 }
 
+// peekByte returns the next byte without moving behind it.
 func (decoder *kryoDecoder) peekByte() byte {
 	if decoder.position >= len(decoder.data) {
 		decoder.fail("unexpected end")
@@ -279,6 +311,8 @@ func (decoder *kryoDecoder) peekByte() byte {
 	return decoder.data[decoder.position]
 }
 
+// allocate creates a list of the given size. Every element takes at least one byte, so a
+// size above the rest of the message is wrong and must not reserve memory.
 func (decoder *kryoDecoder) allocate(target reflect.Value, size int) {
 	if size < 0 || size > 100000 || size > len(decoder.data)-decoder.position {
 		decoder.fail("invalid collection size")
@@ -286,6 +320,8 @@ func (decoder *kryoDecoder) allocate(target reflect.Value, size int) {
 	target.Set(reflect.MakeSlice(target.Type(), size, size))
 }
 
+// readValue reads a value that is not null into target, whose type determines what is
+// expected. It is the counterpart of writeValue.
 func (decoder *kryoDecoder) readValue(target reflect.Value) {
 	targetType := target.Type()
 	switch targetType {
@@ -339,6 +375,8 @@ func (decoder *kryoDecoder) readValue(target reflect.Value) {
 		if name == "" {
 			return
 		}
+		// The immutable lists and sets of the JDK have their own serializer in Kryo. It
+		// writes no flag for null elements, because they cannot contain any.
 		readNullFlag := true
 		switch name {
 		case arrayList, "java.util.Arrays$ArrayList", "java.util.LinkedList", "java.util.HashSet", "java.util.LinkedHashSet":

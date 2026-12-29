@@ -20,17 +20,26 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 )
 
+// This file prepares clones over SSH: the key of the agent, and the check that the server
+// is the real LocalVC.
+
+// sshIdentity holds the SSH key of the agent and the host keys that the core publishes.
+//
 // The private key belongs to one agent process. Neither it nor the host
 // key file is under a directory copied to a build container.
 type sshIdentity struct {
-	settings                  config.Git
-	privateKeyPath, publicKey string
-	template                  *url.URL
-	mutex                     sync.Mutex
-	knownKeys                 map[string]bool
-	refreshed, failed         time.Time
+	settings       config.Git
+	privateKeyPath string
+	publicKey      string // the content of the public key file
+	template       *url.URL
+	mutex          sync.Mutex      // guards the fields below, which all builds share
+	knownKeys      map[string]bool // the published fingerprints
+	refreshed      time.Time       // when the fingerprints were read
+	failed         time.Time       // when reading them failed the last time
 }
 
+// makeIdentity checks the clone address and creates a new key pair. The key only gets its
+// final name when it is complete.
 func makeIdentity(ctx context.Context, settings config.Git) (*sshIdentity, error) {
 	template, err := url.Parse(settings.CloneURLTemplate)
 	if err != nil || template.Scheme != "ssh" || template.Hostname() == "" || strings.HasPrefix(template.Hostname(), "-") || template.RawQuery != "" || template.Fragment != "" {
@@ -66,6 +75,10 @@ func makeIdentity(ctx context.Context, settings config.Git) (*sshIdentity, error
 	return &sshIdentity{settings: settings, privateKeyPath: destination, publicKey: string(publicKey), template: template}, nil
 }
 
+// fingerprints returns the host key fingerprints that the core publishes. They are read
+// again after five minutes, or if refresh is true, but not in the 30 seconds after a failed
+// attempt. The result is empty if they were never available. Without HTTPS nobody could
+// trust them, so they are not read.
 func (identity *sshIdentity) fingerprints(ctx context.Context, refresh bool) map[string]bool {
 	identity.mutex.Lock()
 	defer identity.mutex.Unlock()
@@ -90,6 +103,9 @@ func (identity *sshIdentity) fingerprints(ctx context.Context, refresh bool) map
 	return identity.knownKeys
 }
 
+// verify returns the lines of a host key scan that may be trusted, or an error if there is
+// none. It asks for new fingerprints before it gives up, because the key can have changed.
+//
 // Only keys observed from the configured SSH endpoint and matching a
 // published fingerprint are written to this job's private known_hosts file.
 func (identity *sshIdentity) verify(ctx context.Context, scan string) (string, error) {
@@ -127,6 +143,9 @@ func (identity *sshIdentity) verify(ctx context.Context, scan string) (string, e
 	return "", errors.New("LocalVC SSH host key does not match published fingerprints")
 }
 
+// prepare writes the known_hosts file of a job and changes the addresses of its
+// repositories to SSH. It returns the environment variables that make Git use the key of
+// the agent.
 func (identity *sshIdentity) prepare(ctx context.Context, root string, repos []repository) ([]string, error) {
 	port := identity.template.Port()
 	if port == "" {
@@ -155,6 +174,8 @@ func (identity *sshIdentity) prepare(ctx context.Context, root string, repos []r
 		`GIT_SSH_COMMAND=ssh -F /dev/null -i "$AGENT_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$AGENT_HOSTS"`}, nil
 }
 
+// getPublic reads a JSON answer of a public endpoint of the core into target. An answer is
+// limited to 1 MB.
 func getPublic(ctx context.Context, address *url.URL, target any) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

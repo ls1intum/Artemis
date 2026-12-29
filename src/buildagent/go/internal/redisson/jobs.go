@@ -12,6 +12,14 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/redisson/wire"
 )
 
+// This file moves a job between the queue, the processing map and the result queue.
+// Each move is one script, so a crash in between cannot lose or duplicate a job.
+
+// claimScript takes the first job from the queue and adds it to the processing map.
+// KEYS are the schema, the comparator, the locks of the queue and of the job, the
+// queue and the map. ARGV are the raw queued job, the key, the claimed job, and the
+// events for the listeners of the queue and the map.
+//
 // In addition to the queue lock, check the exact head read before decoding.
 // A malformed or newer job must remain available to a compatible agent.
 // Register the processing attempt before LocalVC can receive the first clone.
@@ -25,6 +33,8 @@ redis.call('publish',KEYS[5]..':queue_notification',ARGV[4])
 redis.call('publish',KEYS[6]..':map_notification',ARGV[5])
 return 1`)
 
+// Claim returns the first job of the queue as this agent has claimed it, or nil if
+// the queue is empty.
 func (provider *Provider) Claim(ctx context.Context, agent model.Agent) (*model.Job, error) {
 	var claimed *model.Job
 	err := retry(ctx, func() error {
@@ -69,6 +79,10 @@ func (provider *Provider) Claim(ctx context.Context, agent model.Agent) (*model.
 	return claimed, err
 }
 
+// completeScript appends a result to the result queue and removes the job from the
+// processing map. KEYS are the schema, the lock of the job, the map and the result
+// queue. ARGV are the key, the raw processing job or an empty text, the result, and
+// the events for the listeners of the queue and the map.
 var completeScript = redis.NewScript(`
 if redis.call('get',KEYS[1]) ~= '` + schemaVersion + `' then return -1 end
 if redis.call('exists',KEYS[2]) ~= 0 then return 0 end
@@ -83,7 +97,8 @@ end
 return 1`)
 
 // Complete commits a result and removes only the processing attempt that
-// produced it. Core also removes an attempt when it cancels the job. Only then
+// produced it. It returns false without an error if another attempt has replaced
+// this one. Core also removes an attempt when it cancels the job. Only then
 // the result is wanted without its attempt. It must not be replayed after an
 // ambiguous acknowledgement.
 func (provider *Provider) Complete(ctx context.Context, result model.Result, canceled bool) (bool, error) {
@@ -126,6 +141,12 @@ func (provider *Provider) Complete(ctx context.Context, result model.Result, can
 	return published, err
 }
 
+// requeueScript inserts a job into the queue and removes it from the processing map.
+// KEYS are the schema, the comparator, the locks of the queue and of the job, the map
+// and the queue. ARGV are the key, the raw processing job, the position, the raw jobs
+// before and after it, the new queued job, and the events for the listeners of the
+// map and the queue.
+//
 // A concurrent insert or removal can invalidate the client-side binary
 // search. Check both neighbors, including the two ends of the queue.
 var requeueScript = redis.NewScript(`
@@ -146,6 +167,8 @@ redis.call('publish',KEYS[5]..':map_notification',ARGV[7])
 redis.call('publish',KEYS[6]..':queue_notification',ARGV[8])
 return 1`)
 
+// Requeue puts an interrupted job back into the queue according to its priority. It
+// returns false if the job is no longer registered for this attempt.
 func (provider *Provider) Requeue(ctx context.Context, job model.Job) (bool, error) {
 	replacement := job.Retry(time.Now().UTC())
 	key, _ := wire.Encode(job.ID)
@@ -179,6 +202,9 @@ func (provider *Provider) Requeue(ctx context.Context, job model.Job) (bool, err
 	return done, err
 }
 
+// position finds the place of a job in the sorted queue with a binary search. It
+// returns the index and the raw jobs before and after it, each of which is nil at the
+// end of the queue. The Java nodes keep the queue sorted in the same way.
 func (provider *Provider) position(ctx context.Context, job model.Job) (int64, []byte, []byte, error) {
 	high, err := provider.client.LLen(ctx, queue).Result()
 	if err != nil {

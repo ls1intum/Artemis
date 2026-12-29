@@ -19,6 +19,13 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file copies the repositories into the container and the reports out of it. Both
+// travel as tar archives through the Docker API, so the agent and the containers need no
+// common directory.
+
+// writeRepositories writes a tar archive with one directory for each repository. It
+// refuses links and special files.
+//
 // Stage only the checked-out repositories. In particular the parent job
 // directory may contain SSH metadata and must never be copied.
 func writeRepositories(ctx context.Context, output io.Writer, repos []repository) error {
@@ -29,6 +36,7 @@ func writeRepositories(ctx context.Context, output io.Writer, repos []repository
 			continue
 		}
 		seen[repo.directory] = true
+		// A root only opens files below its directory, even if a path contains links.
 		root, err := os.OpenRoot(repo.directory)
 		if err != nil {
 			return err
@@ -81,6 +89,8 @@ func writeRepositories(ctx context.Context, output io.Writer, repos []repository
 	return archive.Close()
 }
 
+// retryCopy calls the operation up to three times. It does not repeat it if the container
+// or the file does not exist, because that would not change.
 func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) error {
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
@@ -97,6 +107,8 @@ func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) err
 	return err
 }
 
+// populate copies the repositories into the container and then to their directories. It
+// also writes the build script there.
 func (runner *Runner) populate(ctx context.Context, id string, repos []repository, logs *buildLogs) error {
 	// Copy tests first so an assignment checkout nested below the test
 	// project wins collisions. Paths are arguments, never shell source.
@@ -105,6 +117,8 @@ func (runner *Runner) populate(ctx context.Context, id string, repos []repositor
 		return cmp.Compare(copyOrder(first.role), copyOrder(second.role))
 	})
 	err := retryCopy(ctx, logs, func() error {
+		// A pipe connects the goroutine that writes the archive with the request that
+		// reads it, so the archive is never in memory as a whole.
 		reader, writer := io.Pipe()
 		done := make(chan error, 1)
 		go func() {
@@ -126,6 +140,8 @@ func (runner *Runner) populate(ctx context.Context, id string, repos []repositor
 	return runner.setup(ctx, id, args...)
 }
 
+// copyOrder returns the position of a repository when they are copied. The later one wins
+// if two contain the same file.
 func copyOrder(role repositoryRole) int {
 	switch role {
 	case testRole:
@@ -137,6 +153,9 @@ func copyOrder(role repositoryRole) int {
 	}
 }
 
+// prepareScript copies every repository to its directory and writes the build script. Its
+// arguments are pairs of a source and a target.
+//
 // Match the start marker and clock-resolution probe in
 // BuildJobContainerService.buildStartMarkerCommand (also works on BusyBox).
 const prepareScript = `
@@ -160,6 +179,10 @@ until [ -n "$(find "$marker.probe" -newer "$marker" 2>/dev/null)" ]; do
 done
 rm -f "$marker.probe"`
 
+// collectScript moves the report files to one directory. Its arguments are the patterns of
+// the exercise. It deletes files that are older than the start of the build, for example
+// reports that a student has committed.
+//
 // Each argument has already passed the Java path allowlist. Expand globstar
 // in the container only. A nonmatching result path is normal on compile errors.
 const collectScript = `
@@ -173,6 +196,7 @@ if [ -e /var/tmp/.build-start ]; then
     find /var/tmp/results -mindepth 1 ! -type d ! -newer /var/tmp/.build-start -delete
 fi`
 
+// collect reads the reports from the container and adds them to the result.
 func (runner *Runner) collect(ctx context.Context, id string, patterns []string, result *model.BuildResult, logs *buildLogs) error {
 	args := append([]string{"bash", "-c", collectScript, "collect"}, patterns...)
 	if err := runner.setup(ctx, id, args...); err != nil {

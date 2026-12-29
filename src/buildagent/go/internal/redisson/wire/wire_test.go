@@ -12,6 +12,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// fixtures returns the messages that Java has written, by their name.
 func fixtures(t *testing.T) map[string][]byte {
 	t.Helper()
 	data, err := os.ReadFile("testdata/messages.txt")
@@ -21,6 +22,8 @@ func fixtures(t *testing.T) map[string][]byte {
 	return messages(t, data)
 }
 
+// messages parses lines that consist of a name and a message in hexadecimal digits. It skips
+// the other lines of the output of Oracle.java.
 func messages(t *testing.T, data []byte) map[string][]byte {
 	t.Helper()
 	payloads := map[string][]byte{}
@@ -38,6 +41,7 @@ func messages(t *testing.T, data []byte) map[string][]byte {
 	return payloads
 }
 
+// Both formats lead to the same values, and a value survives encoding and decoding.
 func TestJavaMessages(t *testing.T) {
 	payloads := fixtures(t)
 	var job model.Job
@@ -89,6 +93,7 @@ func TestJavaMessages(t *testing.T) {
 	}
 }
 
+// A message that is cut anywhere, has a byte too many or names another class is refused.
 func TestCorruptInput(t *testing.T) {
 	payloads := fixtures(t)
 	for _, payload := range [][]byte{payloads["job"], payloads["jdkRegistration"]} {
@@ -107,6 +112,8 @@ func TestCorruptInput(t *testing.T) {
 	}
 }
 
+// Go changes the fixtures at random. No input may let Decode panic. In a normal test run only
+// the fixtures themselves are used.
 func FuzzDecode(fuzz *testing.F) {
 	data, err := os.ReadFile("testdata/messages.txt")
 	if err != nil {
@@ -125,6 +132,7 @@ func FuzzDecode(fuzz *testing.F) {
 	})
 }
 
+// A job that a Java node adds to the queue has to wake up the agent.
 func TestQueueWakeup(t *testing.T) {
 	// QueueItemEvent is longer than Kryo's 32-character fast path for
 	// ordinary strings. Java still uses its ASCII class-name encoding.
