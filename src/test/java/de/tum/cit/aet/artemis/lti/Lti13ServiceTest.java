@@ -717,6 +717,8 @@ class Lti13ServiceTest {
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
+        // a tutor can give points without a text
+        result.addFeedback(new Feedback().type(FeedbackType.MANUAL_UNREFERENCED).credits(1.0));
         // feedback that the learner cannot read in Artemis is not part of the comment
         result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Never shown").visibility(Visibility.NEVER));
         result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));

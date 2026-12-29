@@ -446,6 +446,25 @@ describe('CommunicationService', () => {
         const original = { id: 702, content: 'original', conversation, creationDate: dayjs() } as Post;
         const updated = { ...original, content: 'edited live' };
 
+        it('keeps the bookmarks of this user when a message is updated for everyone', () => {
+            const subscription = communicationService.posts.subscribe();
+            vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
+            const bookmarked = { ...original, isSaved: true, answers: [{ id: 720, isSaved: true } as AnswerPost, { id: 721, isSaved: false } as AnswerPost] };
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [bookmarked] })));
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [conversation.id!], page: 0 }, true, conversation);
+
+            communicationService['handleNewOrUpdatedMessage']({
+                action: CommunicationCrudAction.UPDATE,
+                post: { ...updated, isSaved: false, answers: [{ id: 720, isSaved: false } as AnswerPost, { id: 721, isSaved: true } as AnswerPost] },
+            });
+
+            const [shown] = communicationService['cachedPosts'];
+            expect(shown.content).toBe('edited live');
+            expect(shown.isSaved).toBe(true);
+            expect(shown.answers!.map((answer) => answer.isSaved)).toEqual([true, false]);
+            subscription.unsubscribe();
+        });
+
         it.each([
             { name: 'creation', snapshot: [], events: [{ action: CommunicationCrudAction.CREATE, post: original }], expected: [[702, 'original']], total: 1 },
             { name: 'update', snapshot: [original], events: [{ action: CommunicationCrudAction.UPDATE, post: updated }], expected: [[702, 'edited live']], total: 1 },

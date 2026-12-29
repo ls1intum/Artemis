@@ -840,6 +840,13 @@ export class CommunicationService implements OnDestroy {
         }
     }
 
+    /** An update reaches every user of the conversation, so it contains nobody's bookmarks: take the ones of this user from the known post. */
+    private keepOwnBookmarks(updatedPost: Post) {
+        const knownPost = [...this.cachedPosts, ...this.pinnedPosts$.getValue()].find((post) => post.id === updatedPost.id);
+        updatedPost.isSaved = knownPost?.isSaved;
+        updatedPost.answers?.forEach((answer) => (answer.isSaved = knownPost?.answers?.find((knownAnswer) => knownAnswer.id === answer.id)?.isSaved));
+    }
+
     /** Applies live changes immediately; replay after a snapshot suppresses intermediate cache emissions. */
     private handleNewOrUpdatedMessage = (postDTO: PostBroadcastDTO, publish = true): void => {
         const postConvId = postDTO.post.conversation?.id;
@@ -886,6 +893,7 @@ export class CommunicationService implements OnDestroy {
 
                 break;
             case CommunicationCrudAction.UPDATE:
+                this.keepOwnBookmarks(postDTO.post);
                 const indexToUpdate = this.cachedPosts.findIndex((post) => post.id === postDTO.post.id);
                 if (indexToUpdate > -1) {
                     // WebSocket does not currently update the author and authorRole of posts correctly, so this is implemented as a workaround
