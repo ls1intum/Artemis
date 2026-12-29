@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.programming.web.ProgrammingWebsocketTopics.EXERCISE_SUBMISSIONS;
 import static de.tum.cit.aet.artemis.programming.web.ProgrammingWebsocketTopics.NEW_SUBMISSIONS;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,18 @@ public class ProgrammingSubmissionMessagingService {
      * @param exerciseId used to build the correct topic
      */
     public void notifyUserAboutSubmission(ProgrammingSubmission submission, Long exerciseId) {
-        var submissionDTO = SubmissionMapper.of(submission, false, null, null);
+        notifyUserAboutSubmission(submission, exerciseId, null);
+    }
+
+    /**
+     * Notify user on a new programming submission.
+     *
+     * @param submission      ProgrammingSubmission
+     * @param exerciseId      used to build the correct topic
+     * @param submissionCount the number of submissions of the participation, or null if it is not known
+     */
+    public void notifyUserAboutSubmission(ProgrammingSubmission submission, Long exerciseId, @Nullable Integer submissionCount) {
+        var submissionDTO = SubmissionMapper.ofWithSubmissionCount(submission, submissionCount);
         if (submission.getParticipation() instanceof StudentParticipation studentParticipation) {
             if (studentParticipation.getParticipant() instanceof Team team) {
                 // eager load the team with students so their information can be used for the messages below

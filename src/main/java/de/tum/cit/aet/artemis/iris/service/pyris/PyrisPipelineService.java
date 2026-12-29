@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.course.service.CourseLoadService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.dto.StruggleEpisodeDTO;
@@ -126,8 +127,9 @@ public class PyrisPipelineService {
      * @param dispatch      the generated client operation for the mapped DTO
      * @param <T>           the request type of the pipeline
      * @param statusUpdater a consumer to update the status of the pipeline execution
+     * @return whether Pyris accepted the run; if not, the consumer has already received the failure
      */
-    public <T> void executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, String runId,
+    public <T> boolean executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, String runId,
             Function<PyrisPipelineExecutionDTO, T> dtoMapper, BiConsumer<PyrisHttpClient, T> dispatch, PipelineStatusUpdater statusUpdater) {
         statusUpdater.accept(runId, PyrisRunState.RUNNING, null);
 
@@ -145,6 +147,7 @@ public class PyrisPipelineService {
                 long requestStart = System.nanoTime();
                 pyrisConnectorService.executePipeline(client -> dispatch.accept(client, pipelineDto));
                 log.debug("Pyris {} pipeline run request accepted in {} ms", name, (System.nanoTime() - requestStart) / 1_000_000);
+                return true;
             }
             catch (PyrisConnectorException | IrisException e) {
                 log.error("Failed to execute {} pipeline", name, e);
@@ -155,6 +158,7 @@ public class PyrisPipelineService {
             log.error("Failed to prepare {} pipeline execution", name, e);
             statusUpdater.accept(runId, PyrisRunState.FAILED, new PyrisStatusErrorDTO("artemisApp.iris.error.internal", null));
         }
+        return false;
     }
 
     /**
@@ -221,6 +225,7 @@ public class PyrisPipelineService {
             supportLevel,
             pyrisJobService.addTutorSuggestionJob(post.getId(), course.getId(), session.getId()),
             executionDto -> new PyrisTutorSuggestionPipelineExecutionDTO(
+                IrisChatMode.COURSE_CHAT,
                 new PyrisCourseDTO(course),
                 new PyrisPostDTO(post, userAiPreferenceService.findDecisions(PyrisPostDTO.answerAuthorIds(post))),
                 pyrisDTOService.toPyrisMessageDTOList(session.getMessages()),

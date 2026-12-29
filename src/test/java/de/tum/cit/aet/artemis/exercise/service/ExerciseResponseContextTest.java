@@ -22,7 +22,7 @@ class ExerciseResponseContextTest {
         course.setPresentationScore(3);
         var exercise = new TextExercise();
         exercise.setCourse(course);
-        var context = ExerciseResponseContextDTO.of(exercise, group -> "unexpected");
+        var context = ExerciseResponseContextDTO.of(exercise, null, (group, athenaConfig) -> "unexpected");
         assertThat(context.courseId()).isEqualTo(12L);
         assertThat(context.courseAccuracyOfScores()).isEqualTo(2.0);
         assertThat(context.course().id()).isEqualTo(12L);
@@ -42,7 +42,7 @@ class ExerciseResponseContextTest {
         group.setExam(exam);
         var exercise = new TextExercise();
         exercise.setExerciseGroup(group);
-        var context = ExerciseResponseContextDTO.of(exercise, ExerciseGroup::getId);
+        var context = ExerciseResponseContextDTO.of(exercise, null, (exerciseGroup, athenaConfig) -> exerciseGroup.getId());
         assertThat(context.exerciseGroup()).isEqualTo(56L);
         assertThat(context.exerciseGroupId()).isEqualTo(56L);
         assertThat(context.examId()).isEqualTo(34L);

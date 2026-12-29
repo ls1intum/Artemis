@@ -102,7 +102,7 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
 
         gradingScaleRepository.saveAll(List.of(bonusToExamGradingScale, sourceExamGradingScale, courseGradingScale));
 
-        courseBonus = BonusFactory.generateBonus(BonusStrategy.GRADES_CONTINUOUS, 1.0, courseGradingScale.getId(), bonusToExamGradingScale.getId());
+        courseBonus = BonusFactory.generateBonus(1.0, courseGradingScale.getId(), bonusToExamGradingScale.getId());
         bonusRepository.save(courseBonus);
 
         bonusToExamGradingScale.setBonusStrategy(BonusStrategy.GRADES_CONTINUOUS);
@@ -166,7 +166,7 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
         Course otherCourse = courseUtilService.addEmptyCourse();
         GradingScale otherCourseScale = GradingScaleFactory.generateGradingScaleForCourse(otherCourse, GradeType.BONUS);
         gradingScaleRepository.save(otherCourseScale);
-        bonusRepository.save(BonusFactory.generateBonus(BonusStrategy.GRADES_CONTINUOUS, 1.0, otherCourseScale.getId(), bonusToExamGradingScale.getId()));
+        bonusRepository.save(BonusFactory.generateBonus(1.0, otherCourseScale.getId(), bonusToExamGradingScale.getId()));
         examUtilService.addStudentExamWithUser(bonusToExamGradingScale.getExam(), TEST_PREFIX + "student1");
     }
 
@@ -197,7 +197,7 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetBonusKeepsExamSourceOfSameCourseForStudent() throws Exception {
         bonusRepository.delete(courseBonus);
-        bonusRepository.save(BonusFactory.generateBonus(BonusStrategy.GRADES_CONTINUOUS, 1.0, sourceExamGradingScale.getId(), bonusToExamGradingScale.getId()));
+        bonusRepository.save(BonusFactory.generateBonus(1.0, sourceExamGradingScale.getId(), bonusToExamGradingScale.getId()));
         examUtilService.addStudentExamWithUser(bonusToExamGradingScale.getExam(), TEST_PREFIX + "student1");
 
         BonusResponseDTO foundBonus = request.get(bonusesUrl(), HttpStatus.OK, BonusResponseDTO.class);

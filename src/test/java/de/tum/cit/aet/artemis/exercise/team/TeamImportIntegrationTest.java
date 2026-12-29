@@ -374,8 +374,9 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     }
 
     private static List<TeamImportDTO> toRequest(List<Team> teams) {
-        return teams.stream().map(team -> new TeamImportDTO(team.getName(), team.getShortName(), team.getImage(),
-                team.getStudents().stream().map(student -> new StudentIdentifierDTO(student.getLogin(), student.getVisibleRegistrationNumber())).collect(Collectors.toSet())))
+        return teams.stream()
+                .map(team -> new TeamImportDTO(team.getName(), team.getShortName(), team.getImage(),
+                        team.getStudents().stream().map(student -> new StudentIdentifierDTO(student.getLogin(), student.getRegistrationNumber())).collect(Collectors.toSet())))
                 .toList();
     }
 
@@ -417,7 +418,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
                     newStudent.setLogin(student.getLogin());
                 }
                 else if ((TEST_PREFIX + "registrationNumber").equals(identifier)) {
-                    newStudent.setVisibleRegistrationNumber(student.getRegistrationNumber());
+                    newStudent.setRegistrationNumber(student.getRegistrationNumber());
                 }
                 return newStudent;
             }).toList();

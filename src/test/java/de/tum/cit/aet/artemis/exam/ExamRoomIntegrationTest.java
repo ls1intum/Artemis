@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
+import static de.tum.cit.aet.artemis.core.util.OpenApiSpecification.assertValid;
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.EXAM_ROOM_OVERVIEW_RESPONSE;
-import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.assertValid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;

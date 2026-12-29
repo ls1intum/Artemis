@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.service.pyris;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.util.Map;
 import java.util.Set;
@@ -74,7 +75,7 @@ class PyrisSubmissionMappingTest {
     }
 
     @Test
-    void programmingResultTriggersFeedbackSynthesisAndPreservesPracticeFlag() {
+    void programmingResultLoadsTheAutomaticFeedbackAndPreservesPracticeFlag() {
         var exercise = new ProgrammingExercise();
         exercise.setId(1L);
         var participation = new ProgrammingExerciseStudentParticipation();
@@ -90,6 +91,6 @@ class PyrisSubmissionMappingTest {
         var dto = service.toPyrisSubmissionDTO(submission);
         assertThat(dto.isPractice()).isTrue();
         assertThat(dto.submittedRepositoryAvailable()).isFalse();
-        org.mockito.Mockito.verify(feedback).attachSynthesizedFeedback(result, exercise, false);
+        verify(feedback).loadFeedbackItems(result, exercise, false);
     }
 }

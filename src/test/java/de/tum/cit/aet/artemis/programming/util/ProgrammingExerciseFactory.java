@@ -234,7 +234,6 @@ public class ProgrammingExerciseFactory {
      */
     public static ProgrammingExerciseBuildConfig generateBuildConfig(String buildPlanConfiguration) {
         var buildConfig = new ProgrammingExerciseBuildConfig();
-        buildConfig.setBuildScript(null);
         buildConfig.setBuildPlanConfiguration(buildPlanConfiguration);
         buildConfig.setBranch(DEFAULT_BRANCH);
         return buildConfig;
@@ -273,9 +272,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setId(template.getId());
         toBeImported.setTestCases(null);
         toBeImported.setStaticCodeAnalysisCategories(null);
-        toBeImported.setTotalNumberOfAssessments(template.getTotalNumberOfAssessments());
-        toBeImported.setNumberOfComplaints(template.getNumberOfComplaints());
-        toBeImported.setNumberOfMoreFeedbackRequests(template.getNumberOfMoreFeedbackRequests());
         toBeImported.setSolutionParticipation(null);
         toBeImported.setTemplateParticipation(null);
         toBeImported.setProblemStatement(template.getProblemStatement());
@@ -292,7 +288,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setStaticCodeAnalysisEnabled(template.isStaticCodeAnalysisEnabled());
         toBeImported.setTutorParticipations(null);
         toBeImported.setStudentParticipations(null);
-        toBeImported.setNumberOfSubmissions(template.getNumberOfSubmissions());
         toBeImported.setExampleParticipations(null);
         toBeImported.setTestRepositoryUri(template.getTestRepositoryUri());
         toBeImported.setProgrammingLanguage(template.getProgrammingLanguage());
@@ -303,7 +298,6 @@ public class ProgrammingExerciseFactory {
         toBeImported.setExampleSolutionPublicationDate(null);
         toBeImported.setBuildAndTestStudentSubmissionsAfterDueDate(template.getBuildAndTestStudentSubmissionsAfterDueDate());
         toBeImported.generateAndSetProjectKey();
-        toBeImported.setPlagiarismDetectionConfig(template.getPlagiarismDetectionConfig());
         toBeImported.setGradingCriteria(template.getGradingCriteria());
         return toBeImported;
     }

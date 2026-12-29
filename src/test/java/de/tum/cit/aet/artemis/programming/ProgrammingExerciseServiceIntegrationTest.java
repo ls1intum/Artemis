@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRe
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTaskTestRepository;
@@ -128,10 +130,6 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         assertThat(programmingExerciseUtilService.buildConfigOf(newlyImported).hasSequentialTestRuns())
                 .isEqualTo(programmingExerciseUtilService.buildConfigOf(programmingExercise).hasSequentialTestRuns());
         assertThat(newlyImported.isAllowOnlineEditor()).isEqualTo(programmingExercise.isAllowOnlineEditor());
-        assertThat(newlyImported.getTotalNumberOfAssessments()).isNull();
-        assertThat(newlyImported.getNumberOfComplaints()).isNull();
-        assertThat(newlyImported.getNumberOfMoreFeedbackRequests()).isNull();
-        assertThat(newlyImported.getNumberOfSubmissions()).isNull();
         // Student-facing data is not copied, so these collections are empty on the imported exercise.
         assertThat(newlyImported.getTutorParticipations()).isEmpty();
         assertThat(newlyImported.getExampleParticipations()).isEmpty();
@@ -228,9 +226,9 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
 
         exercise.setBonusPoints(0.25);
-        var imported = request.postWithResponseBody(url, ImportProgrammingExerciseRequestDTO.of(exercise, null), ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(imported.getMaxPoints()).isEqualTo(10.25);
-        assertThat(imported.getBonusPoints()).isEqualTo(0.25);
+        var imported = request.postWithResponseBody(url, ImportProgrammingExerciseRequestDTO.of(exercise, null), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
+        assertThat(imported.maxPoints()).isEqualTo(10.25);
+        assertThat(imported.bonusPoints()).isEqualTo(0.25);
     }
 
     @Test
@@ -383,7 +381,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testNoBuildPlanAccessSecretForImportedExercise() {
-        var importedExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null);
+        var importedExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null,
+                ExerciseSettingsDTO.NONE);
         assertThat(programmingExerciseUtilService.buildConfigOf(programmingExercise).getBuildPlanAccessSecret())
                 .isEqualTo(programmingExerciseUtilService.buildConfigOf(importedExercise).getBuildPlanAccessSecret()).isNull();
     }
@@ -395,7 +394,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         toBeImported.setTestCases(null);
         toBeImported.setTasks(null);
 
-        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, null, null);
+        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, null, null,
+                ExerciseSettingsDTO.NONE);
         var stored = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(imported);
 
         assertThat(stored.getTestCases()).hasSameSizeAs(programmingExercise.getTestCases());
@@ -407,7 +407,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     void importProgrammingExerciseBasis_keepsTheClassOfTestCases() {
         programmingExercise.getTestCases().forEach(testCase -> testCase.setTestClass("de.tum.Outer$Inner"));
 
-        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null);
+        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null,
+                ExerciseSettingsDTO.NONE);
 
         assertThat(testCaseRepository.findByExerciseId(imported.getId())).hasSameSizeAs(programmingExercise.getTestCases())
                 .allSatisfy(testCase -> assertThat(testCase.getTestClass()).isEqualTo("de.tum.Outer$Inner"));
@@ -417,7 +418,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDifferentBuildPlanAccessSecretForImportedExercise() {
         programmingExerciseUtilService.addBuildPlanAndSecretToProgrammingExercise(programmingExercise, "text");
-        var importedExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null);
+        var importedExercise = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, null,
+                ExerciseSettingsDTO.NONE);
         assertThat(programmingExerciseUtilService.buildConfigOf(programmingExercise).getBuildPlanAccessSecret()).isNotNull()
                 .isNotEqualTo(programmingExerciseUtilService.buildConfigOf(importedExercise).getBuildPlanAccessSecret());
     }
@@ -435,8 +437,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         var newBuildConfig = ProgrammingExerciseFactory.generateDefaultBuildConfig();
         newBuildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(List.of(phase), "ghcr.io/example-image").toBuildPlanConfiguration());
 
-        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(
-                () -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, newBuildConfig, null));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise,
+                sourceBuildConfig(), toBeImported, newBuildConfig, null, ExerciseSettingsDTO.NONE));
 
         assertThat(toBeImported.getId()).isNull();
         assertThat(programmingExerciseRepository.count()).isEqualTo(exerciseCountBeforeImport);
@@ -462,8 +464,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         }
         var suppliedBuildConfig = newBuildConfig;
 
-        assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, source, toBeImported, suppliedBuildConfig, null))
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, source,
+                toBeImported, suppliedBuildConfig, null, ExerciseSettingsDTO.NONE))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("duplicateBuildContainerName"));
 
         assertThat(toBeImported.getId()).isNull();
@@ -489,8 +491,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         long policiesBefore = submissionPolicyRepository.count();
         long linksBefore = competencyExerciseLinkRepository.count();
 
-        assertThatExceptionOfType(EntityNotFoundException.class)
-                .isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), destination, null, policy));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise,
+                sourceBuildConfig(), destination, null, policy, ExerciseSettingsDTO.NONE));
 
         assertThat(programmingExerciseRepository.count()).as("no incomplete exercise").isEqualTo(exercisesBefore);
         assertThat(programmingExerciseBuildConfigRepository.count()).as("no build configuration").isEqualTo(buildConfigsBefore);
@@ -515,7 +517,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         destination.setCompetencyLinks(new HashSet<>(
                 Set.of(inferredLink, new CompetencyExerciseLink(secondSelected, destination, 0.5), new CompetencyExerciseLink(otherCourseCompetency, destination, 3))));
 
-        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), destination, null, null);
+        var imported = programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), destination, null, null,
+                ExerciseSettingsDTO.NONE);
 
         var links = competencyExerciseLinkRepository.findByExerciseIdWithCompetency(imported.getId());
         assertThat(links).extracting(link -> link.getCompetency().getId()).containsExactlyInAnyOrder(selected.getId(), secondSelected.getId());
@@ -565,9 +568,8 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
                 .setupInitialSolutionParticipation(any());
 
         final var toBeImported = createToBeImported();
-        assertThatExceptionOfType(RuntimeException.class)
-                .isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, null, null))
-                .withMessageContaining("simulated failure");
+        assertThatExceptionOfType(RuntimeException.class).isThrownBy(() -> programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise,
+                sourceBuildConfig(), toBeImported, null, null, ExerciseSettingsDTO.NONE)).withMessageContaining("simulated failure");
 
         // The exercise is persisted before the participations are set up, so it survives the failure.
         assertThat(toBeImported.getId()).as("the new exercise was persisted before the failure").isNotNull();
@@ -578,11 +580,12 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
 
     private ProgrammingExercise importExerciseBase() {
         final var toBeImported = createToBeImported();
-        return programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, null, null);
+        return programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), toBeImported, null, null, ExerciseSettingsDTO.NONE);
     }
 
     private ProgrammingExercise importExerciseBaseWithSubmissionPolicy(SubmissionPolicy submissionPolicy) {
-        return programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, submissionPolicy);
+        return programmingExerciseImportBasicService.importProgrammingExerciseBasis(programmingExercise, sourceBuildConfig(), createToBeImported(), null, submissionPolicy,
+                ExerciseSettingsDTO.NONE);
     }
 
     private ProgrammingExercise createToBeImported() {

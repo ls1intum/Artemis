@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardExerciseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseComplaintCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
@@ -64,37 +66,40 @@ public class AssessmentDashboardService {
     }
 
     /**
-     * Attach transient statistics in batches. Keep the tutor's training state separate from the exercises' persistent associations.
+     * Loads the statistics of the exercises and the training state of the requesting tutor in batches.
      *
      * @param exercises            the visible exercises of one course or exam
      * @param tutorId              requesting tutor
      * @param examCorrectionRounds number of rounds for an exam (zero for a practice exam), or null for a course
-     * @return the requesting tutor's dashboard state by exercise, including placeholders for exercises they have not started
+     * @return the dashboard data by exercise, including placeholders for exercises that the tutor has not started
      */
-    public Map<Long, DashboardTutorDTO> prepareDashboard(Set<Exercise> exercises, long tutorId, @Nullable Integer examCorrectionRounds) {
+    public Map<Long, DashboardExerciseDTO> loadDashboard(Set<Exercise> exercises, long tutorId, @Nullable Integer examCorrectionRounds) {
         if (exercises.isEmpty()) {
             return Map.of();
         }
         boolean examMode = examCorrectionRounds != null;
-        var byId = exercises.stream().collect(Collectors.toMap(Exercise::getId, Function.identity()));
-        var ids = byId.keySet();
+        var ids = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
         var programming = exercises.stream().filter(ProgrammingExercise.class::isInstance).map(Exercise::getId).collect(Collectors.toSet());
         var other = exercises.stream().filter(exercise -> !(exercise instanceof ProgrammingExercise)).map(Exercise::getId).collect(Collectors.toSet());
-        setSubmissionCounts(byId, programming, other, examMode);
-        if (examCorrectionRounds != null) {
-            setExamAssessmentCounts(byId, examCorrectionRounds);
-        }
-        else {
-            setCourseAssessmentCounts(byId, programming, other);
-        }
-        setComplaintCounts(byId, examMode);
+
+        var submissions = countSubmissions(programming, other, examMode);
+        var assessmentsByRound = examMode ? countExamAssessments(ids, examCorrectionRounds) : countCourseAssessments(ids, programming, other);
+        var complaintCounts = (examMode ? complaintRepository.countForExamDashboard(ids) : complaintRepository.countForCourseDashboard(ids)).stream()
+                .collect(Collectors.groupingBy(ExerciseComplaintCountDTO::exerciseId, Collectors.toMap(ExerciseComplaintCountDTO::type, Function.identity())));
         var ratings = ratingRepository.averageRatingsByExercise(ids).stream().collect(Collectors.toMap(ExerciseRatingCountDTO::exerciseId, Function.identity()));
-        byId.forEach((id, exercise) -> {
+        var tutorStates = getTutorState(ids, tutorId, examMode);
+
+        Map<Long, DashboardExerciseDTO> dashboard = new HashMap<>();
+        for (long id : ids) {
+            var rounds = assessmentsByRound.get(id);
+            var complaints = complaintCounts.getOrDefault(id, Map.of());
             var rating = ratings.get(id);
-            exercise.setAverageRating(rating == null ? null : rating.averageRating());
-            exercise.setNumberOfRatings(rating == null ? null : rating.numberOfRatings());
-        });
-        return getTutorState(ids, tutorId, examMode);
+            var statistics = new DashboardExerciseDTO.StatisticsDTO(submissions.getOrDefault(id, new DueDateStat(0, 0)), rounds.isEmpty() ? null : rounds.getFirst(), rounds,
+                    total(complaints.get(ComplaintType.COMPLAINT)), open(complaints.get(ComplaintType.COMPLAINT)), total(complaints.get(ComplaintType.MORE_FEEDBACK)),
+                    open(complaints.get(ComplaintType.MORE_FEEDBACK)), rating == null ? null : rating.averageRating(), rating == null ? null : rating.numberOfRatings());
+            dashboard.put(id, new DashboardExerciseDTO(tutorStates.get(id), statistics));
+        }
+        return dashboard;
     }
 
     private Map<Long, DashboardTutorDTO> getTutorState(Set<Long> ids, long tutorId, boolean examMode) {
@@ -111,39 +116,24 @@ public class AssessmentDashboardService {
         return state;
     }
 
-    private void setComplaintCounts(Map<Long, Exercise> exercises, boolean examMode) {
-        for (var exercise : exercises.values()) {
-            exercise.setNumberOfComplaints(0L);
-            exercise.setNumberOfOpenComplaints(0L);
-            exercise.setNumberOfMoreFeedbackRequests(0L);
-            exercise.setNumberOfOpenMoreFeedbackRequests(0L);
-        }
-        var counts = examMode ? complaintRepository.countForExamDashboard(exercises.keySet()) : complaintRepository.countForCourseDashboard(exercises.keySet());
-        for (var count : counts) {
-            var exercise = exercises.get(count.exerciseId());
-            if (count.type() == ComplaintType.COMPLAINT) {
-                exercise.setNumberOfComplaints(count.total());
-                exercise.setNumberOfOpenComplaints(count.total() - count.answered());
-            }
-            else if (count.type() == ComplaintType.MORE_FEEDBACK) {
-                exercise.setNumberOfMoreFeedbackRequests(count.total());
-                exercise.setNumberOfOpenMoreFeedbackRequests(count.total() - count.answered());
-            }
-        }
+    private static long total(@Nullable ExerciseComplaintCountDTO count) {
+        return count == null ? 0 : count.total();
     }
 
-    private void setExamAssessmentCounts(Map<Long, Exercise> exercises, int rounds) {
-        var counts = rounds == 0 ? List.<CorrectionRoundCountDTO>of() : resultRepository.countFinishedAssessmentRoundsByExercise(exercises.keySet());
+    private static long open(@Nullable ExerciseComplaintCountDTO count) {
+        return count == null ? 0 : count.total() - count.answered();
+    }
+
+    private Map<Long, List<DueDateStat>> countExamAssessments(Set<Long> exerciseIds, int rounds) {
+        var counts = rounds == 0 ? List.<CorrectionRoundCountDTO>of() : resultRepository.countFinishedAssessmentRoundsByExercise(exerciseIds);
         var byId = counts.stream().collect(Collectors.toMap(CorrectionRoundCountDTO::exerciseId, Function.identity()));
-        exercises.forEach((id, exercise) -> {
+        return exerciseIds.stream().collect(Collectors.toMap(Function.identity(), id -> {
             var count = byId.get(id);
-            var stats = CorrectionRoundCountDTO.forRounds(rounds, count == null ? 0 : count.firstRound(), count == null ? 0 : count.secondRound());
-            exercise.setNumberOfAssessmentsOfCorrectionRounds(stats);
-            exercise.setTotalNumberOfAssessments(rounds == 0 ? null : stats[0]);
-        });
+            return List.of(CorrectionRoundCountDTO.forRounds(rounds, count == null ? 0 : count.firstRound(), count == null ? 0 : count.secondRound()));
+        }));
     }
 
-    private void setCourseAssessmentCounts(Map<Long, Exercise> exercises, Set<Long> programming, Set<Long> other) {
+    private Map<Long, List<DueDateStat>> countCourseAssessments(Set<Long> exerciseIds, Set<Long> programming, Set<Long> other) {
         Map<Long, Long> counts = new HashMap<>();
         if (!programming.isEmpty()) {
             programmingExerciseRepository.countSubmittedAssessmentsByExercise(programming).forEach(row -> counts.put(row.exerciseId(), row.value()));
@@ -151,27 +141,19 @@ public class AssessmentDashboardService {
         if (!other.isEmpty()) {
             resultRepository.countFinishedAssessmentsByExercise(other).forEach(row -> counts.put(row.exerciseId(), row.value()));
         }
-        exercises.forEach((id, exercise) -> {
-            var total = new DueDateStat(counts.getOrDefault(id, 0L), 0);
-            exercise.setTotalNumberOfAssessments(total);
-            exercise.setNumberOfAssessmentsOfCorrectionRounds(new DueDateStat[] { total });
-        });
+        return exerciseIds.stream().collect(Collectors.toMap(Function.identity(), id -> List.of(new DueDateStat(counts.getOrDefault(id, 0L), 0))));
     }
 
-    private void setSubmissionCounts(Map<Long, Exercise> exercises, Set<Long> programming, Set<Long> other, boolean examMode) {
-        Map<Long, Long> inTime = new HashMap<>();
-        Map<Long, Long> late = new HashMap<>();
+    private Map<Long, DueDateStat> countSubmissions(Set<Long> programming, Set<Long> other, boolean examMode) {
+        Map<Long, DueDateStat> submissions = new HashMap<>();
         if (!programming.isEmpty()) {
-            programmingExerciseRepository.countSubmissionsByExerciseIdsSubmittedIgnoreTestRun(programming).forEach(row -> inTime.put(row.exerciseId(), row.value()));
+            programmingExerciseRepository.countSubmissionsByExerciseIdsSubmittedIgnoreTestRun(programming)
+                    .forEach(row -> submissions.put(row.exerciseId(), new DueDateStat(row.value(), 0)));
         }
         if (!other.isEmpty()) {
-            for (var counts : submissionRepository.countSubmittedParticipationsByExercise(other)) {
-                inTime.put(counts.exerciseId(), counts.onTime());
-                if (!examMode) {
-                    late.put(counts.exerciseId(), counts.late());
-                }
-            }
+            submissionRepository.countSubmittedParticipationsByExercise(other)
+                    .forEach(counts -> submissions.put(counts.exerciseId(), new DueDateStat(counts.onTime(), examMode ? 0 : counts.late())));
         }
-        exercises.forEach((id, exercise) -> exercise.setNumberOfSubmissions(new DueDateStat(inTime.getOrDefault(id, 0L), late.getOrDefault(id, 0L))));
+        return submissions;
     }
 }

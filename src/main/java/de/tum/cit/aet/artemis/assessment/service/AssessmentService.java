@@ -112,21 +112,6 @@ public class AssessmentService {
     }
 
     /**
-     * Attaches the synthesized legacy views of a programming result's typed automatic feedback, so that a
-     * response serializing the result still carries the test-case and static code analysis feedback. The
-     * typed collections themselves are JSON-ignored, so without this the automatic feedback is dropped. The
-     * programming subclass ({@code ProgrammingAssessmentService}) overrides this with the real synthesis;
-     * the base implementation is only reached for non-programming exercises (the programming complaint flow
-     * always goes through the subclass bean).
-     *
-     * @param exercise the programming exercise the result belongs to
-     * @param result   the result about to be serialized
-     */
-    protected void attachSynthesizedAutomaticFeedback(ProgrammingExercise exercise, Result result) {
-        // no-op, see the programming subclass
-    }
-
-    /**
      * Handles an assessment update after a complaint. It first saves the corresponding complaint response and then updates the Result that was complaint about.
      *
      * @param originalResult   the original assessment that was complained about
@@ -166,12 +151,8 @@ public class AssessmentService {
             newResult.copyProgrammingExerciseBuildOutcome(originalResult);
 
             Result savedResult = resultRepository.save(newResult);
-            // Reload the complete editor response once, before attaching the transient automatic feedback.
-            Result reloadedResult = resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
-            // the copied automatic test-case and SCA feedback lives in JSON-ignored typed collections - attach
-            // the synthesized legacy views (after all persistence) so the complaint response keeps it
-            attachSynthesizedAutomaticFeedback(programmingExercise, reloadedResult);
-            return reloadedResult;
+            // Reload the complete editor response once.
+            return resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
         }
         else {
             return resultRepository.submitResult(newResult, exercise);
@@ -426,8 +407,9 @@ public class AssessmentService {
         if (feedbackList == null) {
             return;
         }
-        List<Feedback> outOfBounds = feedbackList.stream().filter(feedback -> feedback.getCredits() != null
-                && (!Double.isFinite(feedback.getCredits()) || Math.abs(feedback.getCredits()) > Feedback.MAX_MANUAL_CREDITS) && !isScoredByServer(feedback)).toList();
+        List<Feedback> outOfBounds = feedbackList.stream()
+                .filter(feedback -> feedback.getCredits() != null && (!Double.isFinite(feedback.getCredits()) || Math.abs(feedback.getCredits()) > Feedback.MAX_MANUAL_CREDITS))
+                .toList();
         if (outOfBounds.isEmpty()) {
             return;
         }
@@ -440,17 +422,6 @@ public class AssessmentService {
             throw new BadRequestAlertException("The points of a feedback must be between -" + Feedback.MAX_MANUAL_CREDITS + " and " + Feedback.MAX_MANUAL_CREDITS, "Feedback",
                     "feedbackCreditsOutOfBounds", true); // every assessment editor shows this error itself, so the global alert would repeat it
         }
-    }
-
-    /**
-     * Whether the server computes the points of this feedback itself, so that the credits the client sends for it are not counted. No feedback of a non-programming exercise
-     * is, see the programming subclass.
-     *
-     * @param feedback a feedback sent by the client
-     * @return true if its credits do not count towards the score
-     */
-    protected boolean isScoredByServer(Feedback feedback) {
-        return false;
     }
 
     private static boolean hasStoredInstructionCredits(Feedback feedback, Map<Long, Double> instructionCredits) {
@@ -477,7 +448,7 @@ public class AssessmentService {
         }
         // a result that does not exist yet owns no feedback, so any stored feedback id is foreign
         final Set<Long> ownFeedbackIds = result == null ? Set.of() : result.getFeedbacks().stream().map(Feedback::getId).filter(Objects::nonNull).collect(Collectors.toSet());
-        // a negative id belongs to a synthesized view of the typed automatic feedback of a programming exercise and not to a stored row
+        // a negative id names the automatic feedback of a programming exercise and not a row of the feedback table
         if (feedbackList.stream().map(Feedback::getId).anyMatch(id -> id != null && id > 0 && !ownFeedbackIds.contains(id))) {
             throw new BadRequestAlertException("The assessment contains feedback of another result", "Feedback", "feedbackIdMismatch");
         }

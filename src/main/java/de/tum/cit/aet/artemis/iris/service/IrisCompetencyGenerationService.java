@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
@@ -81,7 +82,7 @@ public class IrisCompetencyGenerationService {
         }
 
         // @formatter:off
-        pyrisPipelineService.executePipeline(
+        boolean started = pyrisPipelineService.executePipeline(
                 "competency-extraction",
                 userAiPreferenceService.findDecision(user.getId()),
                 settings.variant().jsonValue(),
@@ -93,6 +94,10 @@ public class IrisCompetencyGenerationService {
                         new IrisCompetencyGenerationStatusDTO(runState, error, null))
         );
         // @formatter:on
+        if (!started) {
+            // The client subscribes to the topic only after this request succeeded, so it does not receive the failure sent there
+            throw new InternalServerErrorAlertException("The competency generation could not be started", "Iris", "competencyGenerationFailed");
+        }
     }
 
     /**

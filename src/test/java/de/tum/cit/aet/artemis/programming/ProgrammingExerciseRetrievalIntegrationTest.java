@@ -22,7 +22,7 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -119,7 +119,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         assertSameInstant(response.assessmentDueDate(), exercise.getAssessmentDueDate());
         assertSameInstant(response.exampleSolutionPublicationDate(), exercise.getExampleSolutionPublicationDate());
         assertSameInstant(response.buildAndTestStudentSubmissionsAfterDueDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate());
-        // gradingInstructionFeedbackUsed is a transient the grading-instruction editor branches on.
+        // the grading instruction editor keeps criteria that feedback already uses
         assertThat(response.gradingInstructionFeedbackUsed()).isNotNull();
         assertThat(response.buildConfig()).isNotNull();
         assertThat(response.buildConfig().id()).isEqualTo(programmingExerciseUtilService.buildConfigOf(exercise).getId());
@@ -528,10 +528,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
     void getProgrammingExercise_routesEnforceKindAndCurrentDatabaseRoles() throws Exception {
         exercise.setMode(ExerciseMode.TEAM);
         exercise = programmingExerciseRepository.save(exercise);
-        var teamSettings = new TeamAssignmentConfig();
-        teamSettings.setMinTeamSize(2);
-        teamSettings.setMaxTeamSize(4);
-        teamAssignmentConfigRepository.applyTo(exercise, teamSettings);
+        teamAssignmentConfigRepository.applyTo(exercise.getId(), new TeamAssignmentConfigDTO(null, 2, 4));
         var examCourse = examExercise.getExerciseGroup().getExam().getCourse();
         String courseUrl = EXERCISE_BASE + exercise.getId();
         String examUrl = EXERCISE_BASE + examExercise.getId();

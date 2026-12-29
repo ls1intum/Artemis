@@ -1,21 +1,22 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
-import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { Observable, merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
@@ -26,9 +27,13 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { SandboxStatus } from 'app/openapi/model/sandbox-status';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxVersionCompatibility } from 'app/openapi/model/sandbox-version-compatibility';
-import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-help.component';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
 import {
     SandboxCardState,
     SandboxCardStatus,
@@ -40,39 +45,52 @@ import {
     toCardState,
 } from 'app/sandbox/shared/entities/sandbox-card-state.model';
 
+const STATUS_SEVERITIES = {
+    [SandboxCardStatus.INACTIVE]: 'secondary',
+    [SandboxCardStatus.GENERATING]: 'info',
+    [SandboxCardStatus.CONFIGURED]: 'success',
+    [SandboxCardStatus.DELETING]: 'warn',
+    [SandboxCardStatus.ERROR]: 'danger',
+    [SandboxCardStatus.MISCONFIGURED]: 'danger',
+    [SandboxCardStatus.UNSUPPORTED]: 'warn',
+} as const;
+
 const ACTIVATE_CONFIRMATION_KEY = 'sandboxActivateConfirmation';
 const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
 const UPGRADE_CONFIRMATION_KEY = 'sandboxUpgradeConfirmation';
 
 /**
- * The sandbox card of an existing Java programming exercise, shown in the advanced mode of its edit form.
+ * The state of the sandbox of an existing Java programming exercise, on its Security Policies page, with the policy editor below it.
  *
  * - The exercise-tests repository is the source of truth. The card reads its configuration, and every change (activate, deactivate, another Ares version,
- *   adding missing test classes) is committed by the server right away, independently of saving the form.
- * - A single {@link SandboxCardStatus} drives every visual (tint, pill, toggle, sync line, warning), so the card never shows two contradictory states.
- * - Creating an exercise uses the template's setup and an import keeps the setup of its source, so the card is not part of those forms.
+ *   adding missing test classes) is committed by the server right away.
+ * - A single {@link SandboxCardStatus} drives every visual (tag, text, buttons), so the card never shows two contradictory states.
+ * - While the sandbox is off, only a message and the button that activates it are shown.
  */
 @Component({
     selector: 'jhi-sandbox-configuration-card',
     templateUrl: './sandbox-configuration-card.component.html',
-    styleUrl: './sandbox-configuration-card.component.css',
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
         NgTemplateOutlet,
         TranslateDirective,
         ArtemisTranslatePipe,
-        TumAetUiToggleSwitchComponent,
         TumAetUiSelectComponent,
         TumAetUiMessageComponent,
-        TumAetUiTooltipDirective,
+        TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateActionsDirective,
+        TumAetUiTagComponent,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         FaIconComponent,
+        SandboxHelpComponent,
+        SandboxPolicyEditorComponent,
     ],
 })
 export class SandboxConfigurationCardComponent {
     private readonly sandboxApi = inject(SandboxApi);
+    private readonly accountService = inject(AccountService);
     private readonly translateService = inject(TranslateService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
@@ -83,8 +101,8 @@ export class SandboxConfigurationCardComponent {
     protected readonly ACTIVATE_CONFIRMATION_KEY = ACTIVATE_CONFIRMATION_KEY;
     protected readonly DEACTIVATE_CONFIRMATION_KEY = DEACTIVATE_CONFIRMATION_KEY;
     protected readonly UPGRADE_CONFIRMATION_KEY = UPGRADE_CONFIRMATION_KEY;
-    protected readonly faQuestionCircle = faQuestionCircle;
-    protected readonly faCircleNotch = faCircleNotch;
+    protected readonly faShieldHalved = faShieldHalved;
+    protected readonly faSpinner = faSpinner;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faRotateRight = faRotateRight;
     protected readonly faCircleXmark = faCircleXmark;
@@ -94,17 +112,8 @@ export class SandboxConfigurationCardComponent {
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
 
-    /**
-     * Whether the edit form shows the card. The simple mode hides the card instead of removing it, so a change that is still running settles in it. The
-     * tests repository can change while the card is hidden, so it loads the configuration again when it is shown again, as a new card would.
-     */
-    readonly visible = input(true);
-
     /** Only Java templates integrate Ares, and the black-box template runs its tests without it, so the card is shown for the other Java exercises only. */
-    readonly isAvailable = computed(() => {
-        const exercise = this.programmingExercise();
-        return exercise.id !== undefined && exercise.programmingLanguage === ProgrammingLanguage.JAVA && exercise.projectType !== ProjectType.MAVEN_BLACKBOX;
-    });
+    readonly isAvailable = computed(() => supportsSandbox(this.programmingExercise()));
 
     /** The versions the server offers, or undefined while they load (or if loading failed). */
     readonly versions = signal<SandboxFrameworkVersions | undefined>(undefined);
@@ -174,13 +183,14 @@ export class SandboxConfigurationCardComponent {
     readonly state = signal<SandboxCardState>({ status: SandboxCardStatus.CONFIGURED });
     readonly status = computed(() => this.state().status);
 
-    /** Whether the last settled state was active, so an ERROR (which can follow an activation or a deactivation) shows the toggle in the right position. */
-    private readonly lastSettledActive = signal(true);
-    /** Whether the tests repository was active when the card last read it, so a failed change of an active sandbox still shows what it needs. */
-    protected readonly repositoryActive = this.lastSettledActive.asReadonly();
-    /** True while the activation confirmation is open, so the toggle shows the requested position until the instructor decides. */
+    /**
+     * Whether the sandbox was active when the card last read the tests repository. It decides between Activate and Deactivate, also after a failed change,
+     * which can follow an activation or a deactivation.
+     */
+    readonly repositoryActive = signal(true);
+    /** True while the activation confirmation is open. */
     private readonly activationPending = signal(false);
-    /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
+    /** True while the deactivation confirmation is open. */
     private readonly deactivationPending = signal(false);
     /** What activating switches on, shown below the confirmation text. */
     private readonly activationDetails = viewChild('activationDetails', { read: TemplateRef });
@@ -192,7 +202,7 @@ export class SandboxConfigurationCardComponent {
     private readonly upgradePending = signal(false);
     /** True when loading the configuration failed, so the card shows a load error and Retry instead of a misleading INACTIVE state. */
     readonly loadFailed = signal(false);
-    /** True while the configuration loads. Keeps the controls disabled until it settles, so an early toggle cannot be overwritten by a late load. */
+    /** True while the configuration loads. Keeps the controls disabled until it settles, so an early change cannot be overwritten by a late load. */
     readonly loading = signal(false);
     /** True after a change failed until it or another one runs, so Retry can re-run it, also when the card fell back to MISCONFIGURED. */
     readonly hasFailedOperation = signal(false);
@@ -206,18 +216,35 @@ export class SandboxConfigurationCardComponent {
     protected readonly pendingUpgradeNotes = computed(() => this.upgradeNotesFor(this.pendingVersion() ?? this.activationVersion()));
 
     readonly isActive = computed(() => this.status() === SandboxCardStatus.CONFIGURED);
-    /** Loading or a change in flight: the spinner shows and the controls are locked, so nothing acts on a state that is not loaded or settled yet. */
-    readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()));
+    readonly isInactive = computed(() => !this.loading() && this.status() === SandboxCardStatus.INACTIVE);
+    /** The configuration the card last settled on, which the policy editor below it follows; undefined until it is loaded. */
+    readonly configuration = signal<SandboxConfiguration | undefined>(undefined);
+    /** True while the policy editor saves the policies, which change the tests repository as well, so the card changes nothing meanwhile. */
+    readonly policySaving = signal(false);
+    /**
+     * Loading, a change in flight or a save of the policy editor: the spinner shows and the controls are locked, so nothing acts on a state that is not
+     * loaded or settled yet.
+     */
+    readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()) || this.policySaving());
+    /** Whether the user may save policies, which editors and instructors of the course may, like they may change the rest of the card. */
+    readonly mayEditPolicies = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
+    /**
+     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
+     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}.
+     */
+    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && this.configuration()?.status === SandboxStatus.Configured);
+    private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
+    /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the page asks before it is left. */
+    readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
     readonly isUnsupported = computed(() => this.status() === SandboxCardStatus.UNSUPPORTED);
     readonly isMisconfigured = computed(() => this.status() === SandboxCardStatus.MISCONFIGURED);
-    /** The on/off switch is replaced by the reasons (UNSUPPORTED) or by Repair and Deactivate (MISCONFIGURED). */
-    readonly showToggle = computed(() => !this.isUnsupported() && !this.isMisconfigured());
-    readonly showVersionSelect = computed(() => !this.isUnsupported());
     /**
      * The version select is locked while a change is in flight, while the versions are unknown, in ERROR (Retry re-runs the failed change with its own
      * version, so a version picked now would not be what happens), while the sandbox is inactive (only an active sandbox pins a version), and while a
-     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. After a
-     * failed activation, it stays open: picking a version activates with that version instead, and pins it only if the activation succeeds.
+     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. It is
+     * also locked while the policy editor has unsaved changes: they are based on the policies of the pinned version, so after a change of the version the
+     * server would refuse to save them. After a failed activation, it stays open: picking a version activates with that version instead, and pins it only if
+     * the activation succeeds.
      */
     readonly isVersionSelectDisabled = computed(
         () =>
@@ -226,7 +253,8 @@ export class SandboxConfigurationCardComponent {
             (this.status() === SandboxCardStatus.ERROR && !this.failedActivation()) ||
             this.status() === SandboxCardStatus.INACTIVE ||
             this.frameworkVersions().length === 0 ||
-            this.hasVersionIndependentProblem(),
+            this.hasVersionIndependentProblem() ||
+            this.hasUnsavedPolicyChanges(),
     );
     /**
      * The version an activation or Repair pins. The pinned version is kept while it accepts the policy files and, once the versions are known, is
@@ -239,25 +267,12 @@ export class SandboxConfigurationCardComponent {
         }
         return this.defaultVersion();
     });
-    /** The switch is locked while busy, and while it is off and no version can be activated, so it never shows an activation that did not start. */
-    readonly isToggleDisabled = computed(() => this.isBusy() || (!this.isToggleOn() && !this.activationVersion()));
-    /** The toggle is on whenever the sandbox is on or being turned on, and on ERROR it shows the last settled state. */
-    readonly isToggleOn = computed(() => {
-        if (this.activationPending()) {
-            return true;
-        }
-        if (this.deactivationPending()) {
-            return false;
-        }
-        const status = this.status();
-        if (status === SandboxCardStatus.ERROR) {
-            return this.lastSettledActive();
-        }
-        return status === SandboxCardStatus.CONFIGURED || status === SandboxCardStatus.GENERATING;
-    });
+    /** Activating is locked while busy and while no version can be activated. */
+    readonly isActivateDisabled = computed(() => this.isBusy() || this.hasUnsavedPolicyChanges() || !this.activationVersion());
 
-    /** Lowercase status name, which keys the state-based CSS class (sf-card--configured, etc.) and the pill label. */
+    /** The lowercase status name, which keys the label of the tag. */
     readonly statusVariant = computed(() => (this.loading() ? 'loading' : this.status().toLowerCase()));
+    readonly statusSeverity = computed(() => (this.loading() ? 'secondary' : STATUS_SEVERITIES[this.status()]));
     /** Why the sandbox is MISCONFIGURED or UNSUPPORTED, one translatable message per broken policy file or reason. */
     readonly problemMessages = computed(() => sandboxProblemMessages(this.state()));
     /** Whether a broken policy file exists that no version resolves, see {@link VERSION_INDEPENDENT_POLICY_FILE_PROBLEMS}. */
@@ -295,8 +310,6 @@ export class SandboxConfigurationCardComponent {
      * state the change committed.
      */
     private operationCount = 0;
-    /** Whether the card was visible when {@link visible} last changed, so it reloads only when it is shown again. */
-    private wasVisible = true;
     /**
      * Whether the failed change was committed and only its processing failed, e.g. because the builds could not start. Reading the repository then shows
      * the change but does not start the builds, so a load keeps the failure and its Retry.
@@ -315,6 +328,13 @@ export class SandboxConfigurationCardComponent {
     private buildsPending = false;
 
     constructor() {
+        // An editor that is removed while it saves, e.g. because a reload found the sandbox no longer configured, never reports the end of its save, so the
+        // card no longer waits for it.
+        effect(() => {
+            if (this.policyEditor() === undefined) {
+                untracked(() => this.policySaving.set(false));
+            }
+        });
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
         // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing,
         // but it still drops the previous exercise, so a return to that one (A, B, A) starts afresh.
@@ -329,30 +349,6 @@ export class SandboxConfigurationCardComponent {
                 }
             });
         });
-        effect(() => {
-            const visible = this.visible();
-            untracked(() => {
-                if (visible && !this.wasVisible) {
-                    this.reloadWhenVisibleAgain();
-                }
-                this.wasVisible = visible;
-            });
-        });
-    }
-
-    /**
-     * Loads the configuration of the shown exercise again, and the versions if loading them failed. A change that is still running keeps the card as it
-     * is: it settles the card when it completes.
-     */
-    private reloadWhenVisibleAgain(): void {
-        const exerciseId = this.loadedExerciseId;
-        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id || this.isOperationRunning()) {
-            return;
-        }
-        this.loadConfiguration(exerciseId);
-        if (this.versionsLoadFailed()) {
-            this.loadVersions(exerciseId);
-        }
     }
 
     private switchToExercise(exerciseId: number): void {
@@ -365,7 +361,9 @@ export class SandboxConfigurationCardComponent {
         this.outcomeUnknown = false;
         this.buildsPending = false;
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
-        this.lastSettledActive.set(true);
+        this.repositoryActive.set(true);
+        // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
+        this.configuration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
     }
@@ -498,7 +496,8 @@ export class SandboxConfigurationCardComponent {
     /** CONFIGURED: adds the test classes that point to a policy file but are missing from it, so Ares does not treat them like student code. */
     onAddMissingTestClasses(): void {
         const exerciseId = this.programmingExercise().id;
-        if (exerciseId !== undefined) {
+        // Adding test classes rewrites the policy files, after which the server would refuse to save the unsaved policy changes.
+        if (exerciseId !== undefined && !this.hasUnsavedPolicyChanges()) {
             this.runOperation({ status: SandboxCardStatus.GENERATING }, () => this.sandboxApi.addMissingTestClasses(exerciseId));
         }
     }
@@ -524,7 +523,7 @@ export class SandboxConfigurationCardComponent {
         const exerciseId = this.programmingExercise().id;
         // Only selectable versions can be pinned. A version that does not accept the policy files is listed so the instructor sees why, but the select does
         // not let it be chosen and the server would refuse it; this check only guards a programmatic call.
-        if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion)) {
+        if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion) || this.hasUnsavedPolicyChanges()) {
             return;
         }
         if (this.isMisconfigured()) {
@@ -533,7 +532,7 @@ export class SandboxConfigurationCardComponent {
             this.confirmUpgrade(newVersion, () => this.runActivation(exerciseId, newVersion));
         } else if (this.status() === SandboxCardStatus.ERROR && this.failedActivation()) {
             // The failed activation left the repository unchanged, so the sandbox is still off: activating with the chosen version turns it on, which the
-            // instructor confirms like the switch. The server pins the chosen version only if the activation succeeds.
+            // instructor confirms like every activation. The server pins the chosen version only if the activation succeeds.
             this.confirmActivation(newVersion);
         } else if (this.isActive()) {
             this.confirmUpgrade(newVersion, () =>
@@ -803,13 +802,15 @@ export class SandboxConfigurationCardComponent {
 
     /**
      * A change can fail before or after its commit, e.g. when the builds cannot start, so the card shows what a read of the repository found, but keeps the
-     * failure and its Retry. The switch and the version follow the repository: a failure before the commit leaves them as they were, a committed
+     * failure and its Retry. The buttons and the version follow the repository: a failure before the commit leaves them as they were, a committed
      * activation or deactivation moves them. A policy file that is broken now shows as MISCONFIGURED, where it can be repaired; Retry stays offered there.
      */
     private reconcileAfterFailure(configuration: SandboxConfiguration): void {
+        // The policy editor follows what the repository holds, e.g. disappears after a committed deactivation, while the card keeps the failure.
+        this.configuration.set(configuration);
         const repository = toCardState(configuration);
         const errorDetail = this.state().errorDetail;
-        this.lastSettledActive.set(repository.status === SandboxCardStatus.CONFIGURED);
+        this.repositoryActive.set(repository.status === SandboxCardStatus.CONFIGURED);
         if (repository.status === SandboxCardStatus.CONFIGURED || repository.status === SandboxCardStatus.INACTIVE) {
             if (repository.status === SandboxCardStatus.CONFIGURED) {
                 // The activation was committed, so another version is no longer an alternative activation; a version change pins it.
@@ -861,11 +862,35 @@ export class SandboxConfigurationCardComponent {
         this.state.set(cloneWith(this.state(), patch));
     }
 
+    /** The policy editor saved the policies, which committed this configuration. */
+    protected onPoliciesSaved(configuration: SandboxConfiguration): void {
+        // A load that started before the save may answer after it; like after a change of the card, it must not replace what the save committed. A load that
+        // failed before is replaced by the configuration the save brought, so its error no longer applies.
+        this.operationCount++;
+        this.loadFailed.set(false);
+        // The save committed on top of a change of the card that failed, and its processing started the builds of the repository as it is now, so the
+        // failure and its Retry, which would repeat the change on top of the save, no longer apply.
+        this.pendingOperation = undefined;
+        this.hasFailedOperation.set(false);
+        this.failedActivation.set(false);
+        this.failedAfterCommit = false;
+        this.buildsPending = false;
+        this.settle(configuration);
+    }
+
+    /** The policies in the tests repository changed, so the card reads its configuration again, which the policy editor follows. */
+    protected onPolicyReloadRequested(): void {
+        if (this.loadedExerciseId !== undefined) {
+            this.loadConfiguration(this.loadedExerciseId);
+        }
+    }
+
     private settle(configuration: SandboxConfiguration): void {
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
+        this.configuration.set(configuration);
         const state = toCardState(configuration);
         this.state.set(state);
-        this.lastSettledActive.set(state.status === SandboxCardStatus.CONFIGURED);
+        this.repositoryActive.set(state.status === SandboxCardStatus.CONFIGURED);
     }
 }
 

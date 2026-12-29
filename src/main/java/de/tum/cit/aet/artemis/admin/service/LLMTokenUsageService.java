@@ -18,10 +18,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageRequestRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
 import de.tum.cit.aet.artemis.aiworker.api.LLMResponseCost;
@@ -59,7 +59,7 @@ public class LLMTokenUsageService {
      * @return usage with a known USD amount when supplied or estimable; null when token counts are missing
      */
     @Nullable
-    public LLMRequest buildLLMRequest(ChatResponse response, String pipelineId) {
+    public LLMRequestDTO buildLLMRequest(ChatResponse response, String pipelineId) {
         Usage usage = response.getMetadata().getUsage();
         if (usage instanceof org.springframework.ai.chat.metadata.EmptyUsage) {
             return null;
@@ -79,7 +79,7 @@ public class LLMTokenUsageService {
             ModelCost cost = modelCost(LlmClientService.presetOf(response.getMetadata()), model, input, output, pipelineId);
             usd = estimateUsd(cost, input, output, cached, written);
         }
-        return new LLMRequest(model, input, output, pipelineId, cached, written, usd);
+        return new LLMRequestDTO(model, input, output, pipelineId, cached, written, usd);
     }
 
     /**
@@ -154,12 +154,12 @@ public class LLMTokenUsageService {
      */
     public void trackModelCallTokenUsage(ChatResponse response, LLMServiceType serviceType, String pipelineId, UnaryOperator<LLMTokenUsageBuilder> builderFunction) {
         try {
-            LLMRequest request = buildLLMRequest(response, pipelineId);
+            LLMRequestDTO request = buildLLMRequest(response, pipelineId);
             if (request == null) {
                 TokenCounts counts = new TokenCounts(response.getMetadata().getUsage());
                 int input = counts.input() == null ? 0 : Math.max(0, counts.input());
                 int output = counts.output() == null ? 0 : Math.max(0, counts.output());
-                request = new LLMRequest(Objects.requireNonNullElse(response.getMetadata().getModel(), ""), input, output, pipelineId);
+                request = new LLMRequestDTO(Objects.requireNonNullElse(response.getMetadata().getModel(), ""), input, output, pipelineId);
             }
             saveLLMTokenUsage(List.of(request), serviceType, builderFunction);
         }
@@ -182,7 +182,7 @@ public class LLMTokenUsageService {
      * @return The saved LLMTokenUsageTrace object, which includes the details of the token usage.
      */
     // TODO: this should ideally be done Async
-    public LLMTokenUsageTrace saveLLMTokenUsage(List<LLMRequest> llmRequests, LLMServiceType serviceType, Function<LLMTokenUsageBuilder, LLMTokenUsageBuilder> builderFunction) {
+    public LLMTokenUsageTrace saveLLMTokenUsage(List<LLMRequestDTO> llmRequests, LLMServiceType serviceType, Function<LLMTokenUsageBuilder, LLMTokenUsageBuilder> builderFunction) {
         LLMTokenUsageTrace llmTokenUsageTrace = new LLMTokenUsageTrace();
         llmTokenUsageTrace.setServiceType(serviceType);
 
@@ -198,7 +198,7 @@ public class LLMTokenUsageService {
         return llmTokenUsageTraceRepository.save(llmTokenUsageTrace);
     }
 
-    private static LLMTokenUsageRequest convertLLMRequestToLLMTokenUsageRequest(LLMRequest llmRequest) {
+    private static LLMTokenUsageRequest convertLLMRequestToLLMTokenUsageRequest(LLMRequestDTO llmRequest) {
         LLMTokenUsageRequest llmTokenUsageRequest = new LLMTokenUsageRequest();
         llmTokenUsageRequest.setModel(llmRequest.model());
         llmTokenUsageRequest.setNumInputTokens(llmRequest.numInputTokens());
@@ -211,7 +211,7 @@ public class LLMTokenUsageService {
     }
 
     // TODO: this should ideally be done Async
-    public void appendRequestsToTrace(List<LLMRequest> requests, LLMTokenUsageTrace trace) {
+    public void appendRequestsToTrace(List<LLMRequestDTO> requests, LLMTokenUsageTrace trace) {
         var requestSet = requests.stream().map(LLMTokenUsageService::convertLLMRequestToLLMTokenUsageRequest).peek(llmTokenUsageRequest -> llmTokenUsageRequest.setTrace(trace))
                 .collect(Collectors.toSet());
         llmTokenUsageRequestRepository.saveAll(requestSet);
@@ -233,7 +233,7 @@ public class LLMTokenUsageService {
 
     /**
      * Convenience method to track token usage from a {@link ChatResponse}.
-     * Extracts metadata (model, prompt/completion tokens) from the response, builds an {@link LLMRequest},
+     * Extracts metadata (model, prompt/completion tokens) from the response, builds an {@link LLMRequestDTO},
      * and persists it. Catches all exceptions so that tracking failures never affect the main operation.
      *
      * @param chatResponse    the chat response containing usage metadata, may be null
@@ -248,7 +248,7 @@ public class LLMTokenUsageService {
                 log.warn("Failed to store token usage for pipeline [{}]: chat response is missing.", pipelineId);
                 return;
             }
-            LLMRequest llmRequest = buildLLMRequest(chatResponse, pipelineId);
+            LLMRequestDTO llmRequest = buildLLMRequest(chatResponse, pipelineId);
             if (llmRequest != null) {
                 saveLLMTokenUsage(List.of(llmRequest), serviceType, builderFunction);
             }

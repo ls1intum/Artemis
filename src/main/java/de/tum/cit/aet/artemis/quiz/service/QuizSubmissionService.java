@@ -390,7 +390,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         if (quizQuestion instanceof ShortAnswerQuestion shortAnswerQuestion) {
             ShortAnswerSubmittedAnswer shortAnswerSubmittedAnswer = new ShortAnswerSubmittedAnswer();
             shortAnswerSubmittedAnswer.setQuizQuestion(shortAnswerQuestion);
-            Set<ShortAnswerSubmittedText> submittedTexts = new HashSet<>();
+            // Keeps the order in which the client sent the texts: another order would count as a changed answer.
+            Set<ShortAnswerSubmittedText> submittedTexts = new LinkedHashSet<>();
             Map<Long, ShortAnswerSpot> spotMap = shortAnswerQuestion.getSpots().stream().collect(Collectors.toMap(ShortAnswerSpot::getId, Function.identity()));
             for (ShortAnswerSubmittedTextFromStudentDTO submittedText : submittedAnswer.submittedTexts()) {
                 ShortAnswerSpot spot = spotMap.get(submittedText.spotId());

@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
@@ -74,7 +75,7 @@ public class CompetencyRelationService {
         competencyRelations.add(relation);
 
         if (doesCreateCircularRelation(competencies, competencyRelations)) {
-            throw new BadRequestException("You can't define circular dependencies between competencies");
+            throw new BadRequestAlertException("You can't define circular dependencies between competencies", "competencyRelation", "competencyRelationCircular");
         }
 
         return competencyRelationRepository.save(relation);

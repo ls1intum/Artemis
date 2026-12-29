@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
@@ -38,12 +39,12 @@ public class FileUploadImportApi extends AbstractFileModuleApi {
     }
 
     public FileUploadExercise importFileUploadExercise(final FileUploadExercise newExercise, FileUploadExercise sourceExercise) {
-        return fileUploadExerciseImportService.importFileUploadExercise(newExercise, sourceExercise);
+        return fileUploadExerciseImportService.importFileUploadExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE);
     }
 
     public Optional<FileUploadExercise> importFileUploadExercise(final long sourceExerciseId, final FileUploadExercise newExercise) {
         final Optional<FileUploadExercise> optionalSourceExercise = fileUploadExerciseRepository
                 .findByIdWithExampleSubmissionsAndResultsAndCompetenciesAndGradingCriteria(sourceExerciseId);
-        return optionalSourceExercise.map(sourceExercise -> fileUploadExerciseImportService.importFileUploadExercise(newExercise, sourceExercise));
+        return optionalSourceExercise.map(sourceExercise -> fileUploadExerciseImportService.importFileUploadExercise(newExercise, sourceExercise, ExerciseSettingsDTO.NONE));
     }
 }

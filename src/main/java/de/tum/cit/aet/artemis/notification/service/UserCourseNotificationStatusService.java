@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.notification.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -11,7 +10,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatus;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
@@ -40,18 +38,7 @@ public class UserCourseNotificationStatusService {
      * @param courseId             The ID of the course, needed for cache invalidation
      */
     protected void batchCreateStatusForUserIds(Set<Long> userIds, long courseNotificationId, long courseId) {
-        var courseNotification = new CourseNotification();
-        courseNotification.setId(courseNotificationId);
-
-        var status = new ArrayList<UserCourseNotificationStatus>();
-
-        for (var userId : userIds) {
-            var user = new User();
-            user.setId(userId);
-            status.add(new UserCourseNotificationStatus(courseNotification, user, UserCourseNotificationStatusType.UNSEEN));
-        }
-
-        userCourseNotificationStatusRepository.saveAll(status);
+        userCourseNotificationStatusRepository.insertUnseenForUsers(courseNotificationId, userIds);
     }
 
     /**

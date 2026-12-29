@@ -84,12 +84,15 @@ public class CourseProblemStatementService {
         if (result.isEmpty()) {
             return null;
         }
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(result.get()), null);
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, List.of(result.get()), null).forResult(result.get());
+        if (visibleFeedback == null) {
+            return null;
+        }
         Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
-        for (var feedback : result.get().getFeedbacks()) {
-            var test = feedback.getTestCase();
-            if (test != null && test.getId() != null && feedback.isPositive() != null) {
-                tests.putIfAbsent(test.getId(), new TestFeedbackInputDTO(test.getId(), "", feedback.isPositive(), null, null));
+        for (var feedback : visibleFeedback) {
+            var test = feedback.testCase();
+            if (test != null && test.id() != null && feedback.positive() != null) {
+                tests.putIfAbsent(test.id(), new TestFeedbackInputDTO(test.id(), "", feedback.positive(), null, null));
             }
         }
         return tests.isEmpty() ? null : tests;

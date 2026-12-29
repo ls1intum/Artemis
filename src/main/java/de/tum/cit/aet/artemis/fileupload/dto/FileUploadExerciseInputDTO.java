@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.CompetencyLinksHolderDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 
@@ -64,6 +65,16 @@ public record FileUploadExerciseInputDTO(@Nullable Long id, @Nullable String tit
     private static final String ENTITY_NAME = "fileUploadExercise";
 
     /**
+     * The requested settings that are stored outside the exercise, so they are passed on next to it.
+     *
+     * @return the requested settings
+     */
+    public ExerciseSettingsDTO settings() {
+        return new ExerciseSettingsDTO(teamAssignmentConfig == null ? null : teamAssignmentConfig.toTeamAssignmentConfigDTO(),
+                plagiarismDetectionConfig == null ? null : plagiarismDetectionConfig.toPlagiarismDetectionConfigDTO(), channelName);
+    }
+
+    /**
      * Maps this request onto a new detached entity. Target identifiers are represented by id-only references and must be resolved by {@code CourseService} before authorization.
      *
      * @return a new file upload exercise containing only writable request fields
@@ -79,7 +90,6 @@ public record FileUploadExerciseInputDTO(@Nullable Long id, @Nullable String tit
 
         FileUploadExercise exercise = new FileUploadExercise();
         exercise.setTitle(title);
-        exercise.setChannelName(channelName);
         exercise.setShortName(shortName);
         exercise.setProblemStatement(problemStatement);
         if (categories != null) {
@@ -93,9 +103,6 @@ public record FileUploadExerciseInputDTO(@Nullable Long id, @Nullable String tit
         }
         if (mode != null) {
             exercise.setMode(mode);
-        }
-        if (teamAssignmentConfig != null) {
-            exercise.setTeamAssignmentConfig(teamAssignmentConfig.toNewEntity());
         }
         if (allowComplaintsForAutomaticAssessments != null) {
             exercise.setAllowComplaintsForAutomaticAssessments(allowComplaintsForAutomaticAssessments);
@@ -116,9 +123,6 @@ public record FileUploadExerciseInputDTO(@Nullable Long id, @Nullable String tit
         exercise.setFilePattern(filePattern);
         if (gradingCriteria != null) {
             exercise.setGradingCriteria(GradingCriterionDTO.toEntities(gradingCriteria));
-        }
-        if (plagiarismDetectionConfig != null) {
-            exercise.setPlagiarismDetectionConfig(plagiarismDetectionConfig.toEntity());
         }
 
         if (courseId != null) {

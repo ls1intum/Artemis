@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -94,6 +95,18 @@ public record UpdateFileUploadExerciseDTO(@Schema(requiredMode = Schema.Required
      * @throws BadRequestAlertException if exercise is null
      */
     public static UpdateFileUploadExerciseDTO of(@Nullable FileUploadExercise exercise) {
+        return of(exercise, null);
+    }
+
+    /**
+     * Creates a DTO like {@link #of(FileUploadExercise)} that also requests a new name for the channel of the exercise.
+     *
+     * @param exercise    the FileUploadExercise entity to convert
+     * @param channelName the requested name of the channel, or null to keep the current one
+     * @return a new DTO with data copied from the entity
+     * @throws BadRequestAlertException if exercise is null
+     */
+    public static UpdateFileUploadExerciseDTO of(@Nullable FileUploadExercise exercise, @Nullable String channelName) {
         if (exercise == null) {
             throw new BadRequestAlertException("No fileUpload exercise was provided.", "FileUploadExercise", "isNull");
         }
@@ -102,8 +115,9 @@ public record UpdateFileUploadExerciseDTO(@Schema(requiredMode = Schema.Required
 
         List<GradingCriterionDTO> gradingCriterionDTOs = GradingCriterionDTO.ofAllIfInitialized(exercise.getGradingCriteria());
         Set<CompetencyLinkDTO> competencyLinkDTOs = CompetencyLinkDTO.ofAllIfInitialized(exercise.getCompetencyLinks());
-        return new UpdateFileUploadExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(),
-                exercise.getCategories(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
+        Set<String> categories = Hibernate.isInitialized(exercise.getCategories()) ? exercise.getCategories() : null;
+        return new UpdateFileUploadExerciseDTO(exercise.getId(), exercise.getTitle(), channelName, exercise.getShortName(), exercise.getProblemStatement(), categories,
+                exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                 exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), exercise.getFilePattern(), courseId, exerciseGroupId, gradingCriterionDTOs,

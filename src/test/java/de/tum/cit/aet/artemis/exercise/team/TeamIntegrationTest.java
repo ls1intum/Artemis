@@ -121,11 +121,10 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
         teamAssignmentConfig.setMaxTeamSize(10);
         exercise = exerciseRepository.save(exercise);
         exerciseUtilService.saveTeamAssignmentConfig(exercise, teamAssignmentConfig);
-        exercise = exerciseRepository.findWithEagerCategoriesById(exercise.getId()).orElseThrow();
-        exerciseUtilService.attachTeamAssignmentConfig(exercise);
-        assertThat(exercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(1);
-        assertThat(exercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(10);
-        assertThat(exercise.getTeamAssignmentConfig().getId()).isNotNull();
+        var storedConfig = exerciseUtilService.teamAssignmentConfigOf(exercise.getId());
+        assertThat(storedConfig.getMinTeamSize()).isEqualTo(1);
+        assertThat(storedConfig.getMaxTeamSize()).isEqualTo(10);
+        assertThat(storedConfig.getId()).isNotNull();
     }
 
     @Test

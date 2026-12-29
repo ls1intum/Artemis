@@ -28,13 +28,15 @@ public record ExamExerciseForConductionDTO(@JsonUnwrapped ExamExerciseBaseForCon
      * Converts an Exercise into an ExamExerciseForConductionDTO, dispatching on the concrete exercise type for the
      * per-type fields.
      *
-     * @param exercise             the exercise to convert (never null; callers filter null elements before mapping)
-     * @param includeQuizSolutions whether a quiz exercise's questions should carry their full solutions ({@code true}
-     *                                 only once the student exam's results are published, decided by the summary caller)
-     * @param submissionPolicies   the submission policies of programming exercises by exercise id, empty when the response does not report them
+     * @param exercise              the exercise to convert (never null; callers filter null elements before mapping)
+     * @param includeQuizSolutions  whether a quiz exercise's questions should carry their full solutions ({@code true}
+     *                                  only once the student exam's results are published, decided by the summary caller)
+     * @param submissionPolicies    the submission policies of programming exercises by exercise id, empty when the response does not report them
+     * @param allowFeedbackRequests whether the course allows automatic feedback requests, or null if the response does not report it
      * @return the converted DTO
      */
-    public static ExamExerciseForConductionDTO of(Exercise exercise, boolean includeQuizSolutions, Map<Long, SubmissionPolicy> submissionPolicies) {
+    public static ExamExerciseForConductionDTO of(Exercise exercise, boolean includeQuizSolutions, Map<Long, SubmissionPolicy> submissionPolicies,
+            @Nullable Boolean allowFeedbackRequests) {
         QuizExerciseForConductionDTO quizExercise = null;
         ProgrammingExerciseForConductionDTO programmingExercise = null;
         ModelingExerciseForConductionDTO modelingExercise = null;
@@ -48,6 +50,7 @@ public record ExamExerciseForConductionDTO(@JsonUnwrapped ExamExerciseBaseForCon
                 // text exercises carry no additional conduction fields beyond the common base
             }
         }
-        return new ExamExerciseForConductionDTO(ExamExerciseBaseForConductionDTO.of(exercise), quizExercise, programmingExercise, modelingExercise, fileUploadExercise);
+        return new ExamExerciseForConductionDTO(ExamExerciseBaseForConductionDTO.of(exercise, allowFeedbackRequests), quizExercise, programmingExercise, modelingExercise,
+                fileUploadExercise);
     }
 }

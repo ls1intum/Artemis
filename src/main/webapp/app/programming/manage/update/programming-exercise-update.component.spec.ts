@@ -44,6 +44,7 @@ import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/
 import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -97,7 +98,6 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -862,6 +862,50 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             }
         });
 
+        it.each([
+            ['the own save', 2, true],
+            ['a later change of somebody else', 3, false],
+        ])('after an incomplete re-evaluation, the next attempt meets %s', async (_, storedCredits, isSent) => {
+            protectedSettings();
+            const withCredits = (credits: number) => [{ id: 1, title: 'Quality', structuredGradingInstructions: [{ id: 7, credits, usageCount: 0 }] }] as GradingCriterion[];
+            const stored = (credits: number) => {
+                const response = savedExercise('Original statement');
+                response.body!.gradingCriteria = withCredits(credits);
+                return of(response);
+            };
+            comp.backupExercise.gradingCriteria = withCredits(1);
+            comp.programmingExercise.gradingCriteria = withCredits(2);
+            comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
+            const reEvaluated = new Subject<void>();
+            vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
+            const popupService = comp['popupService'];
+            vi.spyOn(popupService, 'open').mockReturnValue({
+                componentInstance: { confirmed: new Subject<void>(), reEvaluated, deleteFeedback: signal(false) },
+            } as unknown as ReturnType<typeof popupService.open>);
+            const incomplete = new HttpErrorResponse({ status: 500, error: { errorKey: 'reEvaluationIncomplete' } });
+            const reevaluate = vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate').mockReturnValue(throwError(() => incomplete));
+            // the check before the first save, the settings that this save stored, and the check before the second save
+            vi.spyOn(programmingExerciseService, 'find').mockReturnValueOnce(stored(1)).mockReturnValueOnce(stored(2)).mockReturnValueOnce(stored(storedCredits));
+
+            const onSaveError = vi.spyOn(comp as any, 'onSaveError');
+
+            comp.save();
+            await Promise.resolve();
+            reEvaluated.next();
+            expect(reevaluate).toHaveBeenCalledOnce();
+            expect(onSaveError).toHaveBeenCalledExactlyOnceWith(incomplete);
+            expect(comp.isSaving()).toBe(false);
+
+            popupService.creditChanged = false;
+            comp.save();
+            await Promise.resolve();
+            expect(popupService.creditChanged).toBe(true);
+            reEvaluated.next();
+
+            expect(reevaluate).toHaveBeenCalledTimes(isSent ? 2 : 1);
+            expect(comp.generationRefreshRequired()).toBe(!isSent);
+        });
+
         it('blocks save while generation status is active or unknown', () => {
             const activity = protectedSettings();
             const find = vi.spyOn(programmingExerciseService, 'find');
@@ -875,7 +919,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
     });
 
-    describe('sandbox card', () => {
+    describe('sandbox summary', () => {
         let accountService: AccountService;
 
         beforeEach(() => {
@@ -892,69 +936,51 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
             const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
 
-            comp['updateSandboxCardAvailability']();
+            comp['updateSandboxSummaryAvailability']();
 
             expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
 
             expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
-            expect(comp.sandboxCardAvailable()).toBe(true);
+            expect(comp.sandboxSummaryAvailable()).toBe(true);
         });
 
-        const sandboxCard = (): SandboxConfigurationCardComponent =>
-            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
-
-        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+        it('is shown in the advanced mode only', () => {
             fixture.detectChanges();
-            comp.programmingExercise = new ProgrammingExercise(course, undefined);
-            comp.sandboxCardAvailable.set(true);
+            comp.sandboxSummaryAvailable.set(true);
             comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
-            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
-            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
-            expect(card).toBeDefined();
-            expect(container.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-summary')).not.toBeNull();
 
             comp.preferredSimpleMode.set(true);
             fixture.detectChanges();
-
-            expect(container.hidden).toBe(true);
-            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
-            expect(sandboxCard().visible()).toBe(false);
-
-            comp.preferredSimpleMode.set(false);
-            fixture.detectChanges();
-
-            expect(container.hidden).toBe(false);
-            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
-            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
-            expect(sandboxCard().visible()).toBe(true);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-summary')).toBeNull();
         });
 
-        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
+        it('is not available without the sandbox module, for another language, for a tutor or student, or while creating or importing an exercise', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
             const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             moduleFeature.mockReturnValue(true);
             editor.mockReturnValue(false);
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             editor.mockReturnValue(true);
             comp.isImportFromExistingExercise = true;
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             comp.isImportFromExistingExercise = false;
             comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
 
             comp['externalImport'].set(undefined);
             comp.programmingExercise.id = undefined;
-            comp['updateSandboxCardAvailability']();
-            expect(comp.sandboxCardAvailable()).toBe(false);
+            comp['updateSandboxSummaryAvailability']();
+            expect(comp.sandboxSummaryAvailable()).toBe(false);
         });
     });
 
@@ -3816,22 +3842,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.formSections().map(({ title }) => title)).toContain(formSectionKey('build'));
             expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).toBeNull();
             expect(fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled')).not.toBeNull();
-        });
-
-        it('keeps a running sandbox change mounted in the simple mode', async () => {
-            const exercise = validExercise();
-            exercise.id = 42;
-            await setUp('edit', exercise);
-            comp.sandboxCardAvailable.set(true);
-            await fixture.whenStable();
-            const card = fixture.nativeElement.querySelector('jhi-sandbox-configuration-card');
-            expect(card).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(false);
-            comp.selectMode(true);
-            await fixture.whenStable();
-            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(true);
-            expect(section('build')!.hidden).toBe(true);
-            expect(fixture.nativeElement.querySelector('jhi-sandbox-configuration-card')).toBe(card);
         });
 
         // The language section changes the exercise and its config in place, which the inputs of the Build section do not signal.

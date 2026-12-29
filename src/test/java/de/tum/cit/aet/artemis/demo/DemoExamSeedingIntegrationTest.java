@@ -41,8 +41,10 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
+import de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -246,17 +248,17 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
                 .contains(tuple(exam.getId(), ExamMode.PRACTICE));
 
         // The requests of the exam page of the client: opening the exam generates the attempt of the student, starting it sets up their participations.
-        StudentExam attempt = request.get(examUrl + "/own-student-exam", HttpStatus.OK, StudentExam.class);
-        assertThat(attempt.isSubmitted()).as("the attempt is open").isFalse();
-        StudentExam startedAttempt = request.get(examUrl + "/student-exams/" + attempt.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+        var attempt = StudentExamTestUtil.openOwnStudentExam(request, courseId, exam.getId());
+        assertThat(attempt.submitted()).as("the attempt is open").isFalse();
+        StudentExamForConductionDTO startedAttempt = request.get(examUrl + "/student-exams/" + attempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
 
-        assertThat(startedAttempt.isStarted()).as("the attempt has started").isTrue();
-        assertThat(startedAttempt.getWorkingTime()).as("the attempt has the working time of the exam").isEqualTo(exam.getWorkingTime());
-        assertThat(startedAttempt.getExercises()).as("the attempt contains the exercise of every group, in the order of the groups").extracting(DomainObject::getId)
+        assertThat(startedAttempt.started()).as("the attempt has started").isTrue();
+        assertThat(startedAttempt.workingTime()).as("the attempt has the working time of the exam").isEqualTo(exam.getWorkingTime());
+        assertThat(startedAttempt.exercises()).as("the attempt contains the exercise of every group, in the order of the groups").extracting(exercise -> exercise.base().id())
                 .containsExactlyElementsOf(exercisesOf(exam).stream().map(DomainObject::getId).toList());
-        assertThat(startedAttempt.getExercises()).as("the demo student can work on every exercise right away")
-                .allSatisfy(exercise -> assertThat(exercise.getStudentParticipations()).as("%s has a participation", exercise.getTitle()).isNotEmpty()
-                        .allSatisfy(participation -> assertThat(participation.getSubmissions()).as("%s has a submission to work in", exercise.getTitle()).isNotEmpty()));
+        assertThat(startedAttempt.exercises()).as("the demo student can work on every exercise right away")
+                .allSatisfy(exercise -> assertThat(exercise.base().studentParticipations()).as("%s has a participation", exercise.base().title()).isNotEmpty()
+                        .allSatisfy(participation -> assertThat(participation.base().submissions()).as("%s has a submission to work in", exercise.base().title()).isNotEmpty()));
     }
 
     @Test
