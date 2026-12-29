@@ -710,6 +710,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                         this.programmingExercise.mode = ExerciseMode.INDIVIDUAL;
                         this.programmingExercise.teamAssignmentConfig = undefined;
                         this.programmingExercise.allowOnlineIde = false;
+                        // Exam exercises have no Count out mode, and the server rejects a limit on them.
+                        this.programmingExercise.featureBonusPoints = undefined;
                         if (this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
                             this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
                         }
@@ -1608,7 +1610,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (featureBonusPoints === undefined && this.programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY) {
             return [];
         }
-        const bonusPoints = featureBonusPoints ?? this.programmingExercise.bonusPoints;
+        const bonusPoints = featureBonusPoints === undefined ? this.programmingExercise.bonusPoints : featureBonusPoints;
         if (typeof bonusPoints !== 'number') {
             return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.undefined')];
         }

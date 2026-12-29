@@ -124,8 +124,9 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
 
     setBonusPoints(points: number | undefined): void {
         const exercise = this.programmingExercise();
-        if (exercise.featureBonusPoints != undefined) {
-            exercise.featureBonusPoints = points ?? 0;
+        if (exercise.featureBonusPoints !== undefined) {
+            // null keeps Count out for a cleared limit, which blocks saving; undefined would mean Count in.
+            exercise.featureBonusPoints = points ?? null;
         } else {
             exercise.bonusPoints = points;
         }

@@ -19,6 +19,7 @@ import {
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_IDENTIFIER,
     Feedback,
+    MAX_FEATURE_BONUS_POINTS,
     MAX_MANUAL_CREDITS,
     NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER,
     STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER,
@@ -354,6 +355,7 @@ export class UnifiedFeedbackComponent {
 
     protected readonly CREDITS_MIN = -MAX_MANUAL_CREDITS;
     protected readonly CREDITS_MAX = MAX_MANUAL_CREDITS;
+    protected readonly MAX_FEATURE_BONUS_POINTS = MAX_FEATURE_BONUS_POINTS;
 
     /** Step of the arrow keys and buttons of the points input. Typed values are not snapped to it, see {@link onCreditsCommit}. Half a point, or a whole point when the course rounds to whole points: half steps would be rounded away again when the field is left. */
     protected readonly creditsStep = computed(() => (this.scoreAccuracy() === 0 ? 1 : 0.5));

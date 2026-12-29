@@ -84,7 +84,7 @@
                     [previousValue]="originalExercise()?.featureBonusPoints ?? originalExercise()?.bonusPoints"
                     name="bonusPoints"
                     inputId="field_bonusPoints"
-                    [ngModel]="programmingExercise().featureBonusPoints ?? programmingExercise().bonusPoints"
+                    [ngModel]="countOut ? programmingExercise().featureBonusPoints : programmingExercise().bonusPoints"
                     (ngModelChange)="setBonusPoints($event)"
                     #bonusPoints="ngModel"
                 />

@@ -336,7 +336,8 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         { text: ' ', detailText: 'Added search.', featureBonusPoints: 3, valid: false },
         { text: 'Search', detailText: undefined, featureBonusPoints: 3, valid: false },
         { text: 'Search', detailText: 'Added search.', featureBonusPoints: 0, valid: false },
-        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 101, valid: false },
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 9999, valid: true },
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 10000, valid: false },
         // the points input reports Infinity for a very long number until it loses focus
         { text: 'Search', detailText: 'Added search.', featureBonusPoints: Infinity, valid: false },
         { text: 'Search', detailText: 'Added search.', featureBonusPoints: Number.NaN, valid: false },

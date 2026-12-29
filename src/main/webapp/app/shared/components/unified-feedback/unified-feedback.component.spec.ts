@@ -727,6 +727,15 @@ describe('UnifiedFeedbackComponent', () => {
 
         expect(component.feedbackCredits()).toBe(0.3);
         expect(creditsInputElement().value).toBe('0.3');
+
+        // a feature bonus may exceed the bound of regular feedback, up to the bound of the exercise limit
+        typeIntoInputNumber(creditsInputElement(), '250');
+        await settle();
+        expect(component.feedbackCredits()).toBe(250);
+
+        typeIntoInputNumber(creditsInputElement(), '10000');
+        await settle();
+        expect(component.feedbackCredits()).toBe(9999);
     });
 
     it('should keep a typed value that is off the half-point step instead of snapping it', async () => {

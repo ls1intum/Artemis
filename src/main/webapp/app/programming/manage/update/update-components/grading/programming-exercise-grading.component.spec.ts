@@ -125,7 +125,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(exercise.featureBonusPoints).toBe(4);
         expect(exercise.bonusPoints).toBe(0);
         comp.setBonusPoints(undefined);
-        expect(exercise.featureBonusPoints).toBe(0);
+        expect(exercise.featureBonusPoints).toBeNull();
 
         // a bonus exercise has no bonus points of its own, so the limit is not carried over
         comp.setCountOut(false);
@@ -288,6 +288,27 @@ describe('ProgrammingExerciseGradingComponent', () => {
             await fixture.whenStable();
             expect(fixture.debugElement.query(By.css('jhi-points-input[name=bonusPoints]')).injector.get(NgModel).hasError('scorePrecision')).toBe(true);
             expect(fieldsValid()).toBe(false);
+        });
+
+        it('keeps the feature bonus limit empty when it is cleared', async () => {
+            exercise.bonusPoints = 0;
+            exercise.featureBonusPoints = 5;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const input = fixture.debugElement.nativeElement.querySelector('#field_bonusPoints');
+            await type(input, '');
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(input.value).toBe('');
+            expect(exercise.featureBonusPoints).toBeNull();
+            expect(fieldsValid()).toBe(false);
+
+            await type(input, '0');
+            expect(exercise.featureBonusPoints).toBe(0);
+            expect(fieldsValid()).toBe(true);
         });
 
         it('keeps a stored feature bonus limit valid after the course precision is reduced', async () => {

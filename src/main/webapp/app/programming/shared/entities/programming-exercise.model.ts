@@ -45,7 +45,8 @@ export enum ProjectType {
 }
 
 export class ProgrammingExercise extends Exercise {
-    featureBonusPoints?: number;
+    /** The limit of the feature bonus. Undefined in Count in mode, null while the limit is cleared in the form. */
+    featureBonusPoints?: number | null;
     public projectKey?: string;
     public templateParticipation?: TemplateProgrammingExerciseParticipation;
     public solutionParticipation?: SolutionProgrammingExerciseParticipation;

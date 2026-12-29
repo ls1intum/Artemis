@@ -213,7 +213,7 @@ export function toUpdateProgrammingExerciseDTO(exercise: ProgrammingExercise): U
         difficulty: exercise.difficulty,
         maxPoints: exercise.maxPoints,
         bonusPoints,
-        featureBonusPoints: exercise.featureBonusPoints,
+        featureBonusPoints: exercise.featureBonusPoints ?? undefined,
         includedInOverallScore: exercise.includedInOverallScore,
         allowComplaintsForAutomaticAssessments: exercise.allowComplaintsForAutomaticAssessments,
         presentationScoreEnabled: exercise.presentationScoreEnabled,

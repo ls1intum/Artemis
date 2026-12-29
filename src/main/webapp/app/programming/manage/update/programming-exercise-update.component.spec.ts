@@ -2201,6 +2201,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(participationSection()?.valid).toBe(false);
         });
 
+        it.each(['import', 'import-from-file'])('drops the feature bonus limit of a course exercise from an exam %s', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.bonusPoints = 0;
+            source.featureBonusPoints = 5;
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.featureBonusPoints).toBeUndefined();
+            expect(comp.programmingExercise.bonusPoints).toBe(0);
+        });
+
         it('should reset dates, id and project key', () => {
             const programmingExercise = getProgrammingExerciseForImport();
 
@@ -2683,6 +2693,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
             comp.exerciseState.patch('featureBonusPoints', 10_000);
             expect(bonusPointReasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.customMax']);
+
+            comp.exerciseState.patch('featureBonusPoints', null);
+            expect(bonusPointReasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.undefined']);
 
             comp.exerciseState.patch('featureBonusPoints', 5);
             expect(bonusPointReasonKeys()).toEqual([]);

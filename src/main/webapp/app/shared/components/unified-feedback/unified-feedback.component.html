@@ -176,7 +176,7 @@
         [decrementLabel]="'artemisApp.assessment.detail.decreasePoints' | artemisTranslate"
         [snapToStep]="!isFeatureBonus()"
         [min]="CREDITS_MIN"
-        [max]="CREDITS_MAX"
+        [max]="isFeatureBonus() ? MAX_FEATURE_BONUS_POINTS : CREDITS_MAX"
         [step]="creditsStep()"
         [maxFractionDigits]="creditsMaxFractionDigits()"
         [ngModel]="feedbackCredits()"

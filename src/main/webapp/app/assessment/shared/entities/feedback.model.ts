@@ -21,6 +21,9 @@ export type FeedbackSeverity = 'high' | 'medium' | 'low';
 /** The bound the server enforces on the points of a feedback the assessor gives. */
 export const MAX_MANUAL_CREDITS = 100;
 
+/** The bound the server enforces on the points of a feature bonus, the same as on the limit of the exercise. */
+export const MAX_FEATURE_BONUS_POINTS = 9999;
+
 export enum FeedbackType {
     AUTOMATIC = 'AUTOMATIC',
     MANUAL = 'MANUAL',
