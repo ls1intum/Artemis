@@ -18,5 +18,6 @@ export interface ExerciseVariantGroup {
     dueDate?: string;
     assessmentDueDate?: string;
     exampleSolutionPublicationDate?: string;
+    /** Left out if the group has no exercises */
     exerciseIds?: Array<number>;
 }

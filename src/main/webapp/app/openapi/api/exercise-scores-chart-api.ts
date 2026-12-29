@@ -17,6 +17,7 @@ import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExerciseScores } from '../model/exercise-scores';
 import { ExercisePeerComparison } from '../model/exercise-peer-comparison';
+import { ExerciseType } from '../model/exercise-type';
 import { appendQueryParam } from './query-params';
 
 @Service()
@@ -40,13 +41,13 @@ export class ExerciseScoresChartApi {
      * Answers with up to five exercises, the newest deadline first. To load older ones, send the deadline and the ID of the last exercise as before and beforeId.
      * @param courseId
      * @param search Part of the exercise title
-     * @param type Exercise type, for example text or file-upload
+     * @param type Exercise type, all types if it is left out. An unknown value matches no exercise.
      * @param excludedIds IDs of the exercises to leave out, separated by commas
      * @param before Deadline of the last exercise of the newer page
      * @param beforeId ID of the last exercise of the newer page
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPeerComparison(courseId: number, search?: string, type?: string, excludedIds?: Array<number>, before?: string, beforeId?: number, options?: import('./request-options').RequestOptions): Observable<ExercisePeerComparison> {
+    getPeerComparison(courseId: number, search?: string, type?: ExerciseType, excludedIds?: Array<number>, before?: string, beforeId?: number, options?: import('./request-options').RequestOptions): Observable<ExercisePeerComparison> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'search', search);
         appendQueryParam(queryParams, 'type', type);

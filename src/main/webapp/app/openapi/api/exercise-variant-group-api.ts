@@ -74,7 +74,7 @@ export class ExerciseVariantGroupApi {
 
     /**
      * Put an exercise into a variant group or take it out
-     * The exercise takes over the dates of the group. Without a group ID it leaves its group and keeps its dates.
+     * The exercise takes over the dates of the group and loses those that the group does not have. A group without exercises first fills its missing dates from the exercise, as far as they are in order with its own. Without a group ID the exercise leaves its group and keeps its dates, even if it is a quiz that has started or has ended.
      * @param exerciseId
      * @param courseId
      * @param exerciseVariantGroupAssignment

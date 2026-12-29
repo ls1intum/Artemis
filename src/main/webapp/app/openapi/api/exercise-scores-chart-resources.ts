@@ -17,6 +17,7 @@ import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { ExerciseScores } from '../model/exercise-scores';
 import { ExercisePeerComparison } from '../model/exercise-peer-comparison';
+import { ExerciseType } from '../model/exercise-type';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -42,7 +43,7 @@ export function getCourseExerciseScoresResource(courseId: Signal<number | undefi
  */
 export interface GetPeerComparisonParams {
     search?: string;
-    type?: string;
+    type?: ExerciseType;
     excludedIds?: Array<number>;
     before?: string;
     beforeId?: number;

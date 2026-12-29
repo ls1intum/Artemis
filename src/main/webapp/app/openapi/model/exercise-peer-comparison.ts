@@ -11,6 +11,7 @@
 import type { ExercisePeerScore } from './exercise-peer-score';
 
 export interface ExercisePeerComparison {
+    /** Left out if no exercise matches */
     exercises?: Array<ExercisePeerScore>;
     groupCount: number;
     peerCount: number;

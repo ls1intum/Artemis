@@ -2537,8 +2537,11 @@ paths:
     put:
       tags: [exercise-variant-group]
       summary: Put an exercise into a variant group or take it out
-      description: The exercise takes over the dates of the group. Without a group
-        ID it leaves its group and keeps its dates.
+      description: The exercise takes over the dates of the group and loses those
+        that the group does not have. A group without exercises first fills its missing
+        dates from the exercise, as far as they are in order with its own. Without
+        a group ID the exercise leaves its group and keeps its dates, even if it is
+        a quiz that has started or has ended.
       operationId: ExerciseVariantGroup_setExerciseVariantGroup
       parameters:
       - name: exerciseId
@@ -2557,8 +2560,8 @@ paths:
       responses:
         '200': {description: 'The exercise belongs to the group, or to none.'}
         '400': {description: 'The exercise belongs to an exam or to another course,
-            it is a quiz that has started, has ended or is not in individual mode,
-            or the dates of the group do not suit it.'}
+            or it cannot join the group: it is a quiz that has started, has ended
+            or is not in individual mode, or the dates of the group do not suit it.'}
         '403': {description: The caller is not at least an editor in the course.}
         '404': {description: 'The exercise does not exist, or the course has no group
             with this ID.'}
@@ -12633,9 +12636,10 @@ paths:
         schema: {type: string}
       - name: type
         in: query
-        description: Exercise type, for example text or file-upload
+        description: Exercise type, all types if it is left out. An unknown value
+          matches no exercise.
         required: false
-        schema: {type: string}
+        schema: {$ref: '#/components/schemas/ExerciseType'}
       - name: excludedIds
         in: query
         description: IDs of the exercises to leave out, separated by commas
@@ -12643,7 +12647,7 @@ paths:
         explode: false
         schema:
           type: array
-          items: {type: integer, format: int64}
+          items: {type: integer, format: int64, minimum: 1}
       - name: before
         in: query
         description: Deadline of the last exercise of the newer page
@@ -19920,6 +19924,7 @@ components:
         exampleSolutionPublicationDate: {type: string, format: date-time}
         exerciseIds:
           type: array
+          description: Left out if the group has no exercises
           items: {type: integer, format: int64}
           uniqueItems: true
       required: [id, title]
@@ -22367,12 +22372,7 @@ components:
     ProblemStatementRenderRequest:
       type: object
       properties:
-        markdown:
-          type: string
-          maxLength: 100000
-          minLength: 0
-          pattern: !!binary |-
-            XlteAF0qJA==
+        markdown: {type: string, maxLength: 100000, minLength: 0, pattern: '^[^\x00]*$'}
         testResults:
           type: array
           items: {$ref: '#/components/schemas/TestFeedbackInput'}
@@ -26394,6 +26394,7 @@ components:
       properties:
         exercises:
           type: array
+          description: Left out if no exercise matches
           items: {$ref: '#/components/schemas/ExercisePeerScore'}
         groupCount: {type: integer, format: int32}
         peerCount: {type: integer, format: int32}
