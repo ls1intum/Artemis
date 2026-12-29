@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// A started job is the same attempt until its end. A retry is another attempt.
 func TestAttemptLifecycle(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.UTC)
 	group := &BuildGroup{BuildGroupID: "group", ExpectedContainerCount: 2, ContainerName: "tests"}
@@ -30,16 +31,18 @@ func TestAttemptLifecycle(t *testing.T) {
 		}
 	}
 }
+
+// The priority counts first, then the submission date.
 func TestQueueOrder(t *testing.T) {
 	when := time.Now().UTC()
-	a := Job{Priority: 2, JobTimingInfo: Timing{SubmissionDate: when}}
-	b := a
-	b.JobTimingInfo.SubmissionDate = when.Add(time.Nanosecond)
-	if a.Compare(b) >= 0 {
+	first := Job{Priority: 2, JobTimingInfo: Timing{SubmissionDate: when}}
+	second := first
+	second.JobTimingInfo.SubmissionDate = when.Add(time.Nanosecond)
+	if first.Compare(second) >= 0 {
 		t.Fatal("time priority")
 	}
-	b.Priority = 1
-	if a.Compare(b) <= 0 {
+	second.Priority = 1
+	if first.Compare(second) <= 0 {
 		t.Fatal("explicit priority")
 	}
 }

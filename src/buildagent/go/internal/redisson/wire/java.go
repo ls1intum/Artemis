@@ -10,25 +10,38 @@ import (
 	"time"
 )
 
+// This file reads the Java serialization format, which is described in the Java Object
+// Serialization Specification.
+
+// javaReader reads one object of an ObjectOutputStream.
+//
 // The Java nodes write map values with ObjectOutputStream. Parse only the
 // types reachable from the agent's typed maps. Never instantiate classes
 // named by the input, invoke readObject, or accept arbitrary object graphs.
+//
+// The field *kryoDecoder has no name, so it is embedded: its fields and methods, such as
+// readByte and fail, can be used as if they belonged to javaReader. This looks like
+// inheritance, but a javaReader is not a kryoDecoder.
 type javaReader struct {
-	*decoder
-	refs  []any
-	depth int
+	*kryoDecoder
+	references []any // the classes and objects by their handle, nil while one is being read
+	depth      int   // how many objects contain the current one
 }
 
-type descriptor struct {
+// classDescriptor is what the stream tells about a class.
+type classDescriptor struct {
 	name   string
-	fields []javaField
+	fields []javaField // also the ones of the superclasses, which come first
 }
 
+// javaField is a field of a class. The code tells its type, for example I for an int,
+// L for an object and [ for an array.
 type javaField struct {
 	code byte
 	name string
 }
 
+// The tokens that start an element of the stream, see java.io.ObjectStreamConstants.
 const (
 	tcNull       = 0x70
 	tcReference  = 0x71
@@ -42,267 +55,293 @@ const (
 	tcEnum       = 0x7e
 )
 
-func (j *javaReader) expect(b byte) {
-	if j.get() != b {
-		j.fail("unexpected serialization token")
+// expect fails unless the next byte is the given one.
+func (reader *javaReader) expect(expected byte) {
+	if reader.readByte() != expected {
+		reader.fail("unexpected serialization token")
 	}
 }
-func (j *javaReader) short() int { return int(binary.BigEndian.Uint16(j.take(2))) }
-func (j *javaReader) int32() int { return int(int32(binary.BigEndian.Uint32(j.take(4)))) }
-func (j *javaReader) text(size int) string {
-	str := decoder{data: j.take(size)}
-	return str.utf(-1)
+
+// readShort reads an unsigned number of two bytes.
+func (reader *javaReader) readShort() int { return int(binary.BigEndian.Uint16(reader.readBytes(2))) }
+
+// readInt reads a Java int. The conversion to int32 restores the sign.
+func (reader *javaReader) readInt() int {
+	return int(int32(binary.BigEndian.Uint32(reader.readBytes(4))))
 }
 
-func (j *javaReader) add(ref any) int {
-	if len(j.refs) >= 200000 {
-		j.fail("too many stream references")
+// readText reads a text that takes the given number of bytes.
+func (reader *javaReader) readText(size int) string {
+	content := kryoDecoder{data: reader.readBytes(size)}
+	return content.readUTF(-1)
+}
+
+// addReference gives an element the next handle and returns it. An object gets its
+// handle before its content is read. It is added as nil until then, so that
+// readReference refuses an object that contains itself.
+func (reader *javaReader) addReference(reference any) int {
+	if len(reader.references) >= 200000 {
+		reader.fail("too many stream references")
 	}
-	j.refs = append(j.refs, ref)
-	return len(j.refs) - 1
+	reader.references = append(reader.references, reference)
+	return len(reader.references) - 1
 }
 
-func (j *javaReader) reference() any {
-	index := j.int32() - 0x7e0000
-	if index < 0 || index >= len(j.refs) || j.refs[index] == nil {
-		j.fail("invalid or cyclic stream reference")
+// readReference returns the element that a handle refers to. Handles start at 0x7e0000.
+func (reader *javaReader) readReference() any {
+	index := reader.readInt() - 0x7e0000
+	if index < 0 || index >= len(reader.references) || reader.references[index] == nil {
+		reader.fail("invalid or cyclic stream reference")
 	}
-	return j.refs[index]
+	return reader.references[index]
 }
 
-func (j *javaReader) descriptor(depth int) *descriptor {
+// readDescriptor reads a class with its superclasses, or returns nil for null. It calls
+// itself for the superclass, and depth counts these calls.
+func (reader *javaReader) readDescriptor(depth int) *classDescriptor {
 	if depth > 6 {
-		j.fail("excessive superclass nesting")
+		reader.fail("excessive superclass nesting")
 	}
-	switch j.get() {
+	switch reader.readByte() {
 	case tcNull:
 		return nil
 	case tcReference:
-		d, ok := j.reference().(*descriptor)
+		class, ok := reader.readReference().(*classDescriptor)
 		if !ok {
-			j.fail("expected class descriptor")
+			reader.fail("expected class descriptor")
 		}
-		return d
+		return class
 	case tcClassDesc:
 	default:
-		j.fail("unsupported class descriptor")
+		reader.fail("unsupported class descriptor")
 	}
-	d := &descriptor{name: j.text(j.short())}
-	j.take(9) // serialVersionUID and flags
-	handle := j.add(nil)
-	count := j.short()
+	class := &classDescriptor{name: reader.readText(reader.readShort())}
+	reader.readBytes(9) // serialVersionUID and flags
+	handle := reader.addReference(nil)
+	count := reader.readShort()
 	if count > 64 {
-		j.fail("too many fields")
+		reader.fail("too many fields")
 	}
 	for range count {
-		field := javaField{j.get(), j.text(j.short())}
+		field := javaField{reader.readByte(), reader.readText(reader.readShort())}
 		if field.code == 'L' || field.code == '[' {
 			var signature string
-			j.object(reflect.ValueOf(&signature).Elem())
+			reader.readObject(reflect.ValueOf(&signature).Elem())
 		}
-		d.fields = append(d.fields, field)
+		class.fields = append(class.fields, field)
 	}
-	j.expect(tcEnd)
-	if parent := j.descriptor(depth + 1); parent != nil {
-		d.fields = append(slices.Clone(parent.fields), d.fields...)
+	reader.expect(tcEnd)
+	if parent := reader.readDescriptor(depth + 1); parent != nil {
+		class.fields = append(slices.Clone(parent.fields), class.fields...)
 	}
-	j.refs[handle] = d
-	return d
+	reader.references[handle] = class
+	return class
 }
 
-func (j *javaReader) object(v reflect.Value) {
-	j.depth++
-	if j.depth > 32 {
-		j.fail("excessive nesting")
+// readObject reads the next object into target. It fails if the class in the stream is
+// not the one that belongs to the type of target.
+func (reader *javaReader) readObject(target reflect.Value) {
+	reader.depth++
+	if reader.depth > 32 {
+		reader.fail("excessive nesting")
 	}
-	defer func() { j.depth-- }()
-	token := j.get()
+	defer func() { reader.depth-- }()
+	token := reader.readByte()
 	if token == tcNull {
-		if v.Kind() != reflect.Pointer && v.Kind() != reflect.Slice && enums[v.Type()] == nil {
-			j.fail("null required field")
+		if target.Kind() != reflect.Pointer && target.Kind() != reflect.Slice && enums[target.Type()] == nil {
+			reader.fail("null required field")
 		}
 		return
 	}
-	if v.Kind() == reflect.Pointer {
-		v.Set(reflect.New(v.Type().Elem()))
-		v = v.Elem()
+	if target.Kind() == reflect.Pointer {
+		target.Set(reflect.New(target.Type().Elem()))
+		target = target.Elem()
 	}
 	if token == tcReference {
-		ref, ok := j.reference().(reflect.Value)
-		if !ok || ref.Type() != v.Type() {
-			j.fail("reference type mismatch")
+		referenced, ok := reader.readReference().(reflect.Value)
+		if !ok || referenced.Type() != target.Type() {
+			reader.fail("reference type mismatch")
 		}
-		v.Set(ref)
+		target.Set(referenced)
 		return
 	}
 	switch token {
 	case tcString, tcLongString:
-		if v.Type() != reflect.TypeFor[string]() {
-			j.fail("unexpected string")
+		if target.Type() != reflect.TypeFor[string]() {
+			reader.fail("unexpected string")
 		}
 		var size int
 		if token == tcString {
-			size = j.short()
+			size = reader.readShort()
 		} else {
-			size = int(binary.BigEndian.Uint64(j.take(8)))
+			size = int(binary.BigEndian.Uint64(reader.readBytes(8)))
 		}
-		v.SetString(j.text(size))
-		j.add(v)
+		target.SetString(reader.readText(size))
+		reader.addReference(target)
 		return
 	case tcEnum, tcArray, tcObject:
 	default:
-		j.fail("unexpected object token")
+		reader.fail("unexpected object token")
 	}
-	d := j.descriptor(0)
-	if d == nil {
-		j.fail("missing class descriptor")
+	class := reader.readDescriptor(0)
+	if class == nil {
+		reader.fail("missing class descriptor")
 	}
-	handle := j.add(nil)
-	t := v.Type()
+	handle := reader.addReference(nil)
+	targetType := target.Type()
 	switch {
 	case token == tcEnum:
 		var name string
-		j.object(reflect.ValueOf(&name).Elem())
-		if !strings.HasPrefix(d.name, base) || !slices.Contains(enums[t], name) {
-			j.fail("unrecognized enum")
+		reader.readObject(reflect.ValueOf(&name).Elem())
+		if !strings.HasPrefix(class.name, artemisPackage) || !slices.Contains(enums[targetType], name) {
+			reader.fail("unrecognized enum")
 		}
-		v.SetString(name)
+		target.SetString(name)
 	case token == tcArray:
-		if d.name != "[Ljava.lang.String;" || (t != arrayType && t != reflect.TypeFor[[]string]()) {
-			j.fail("unknown array type")
+		if class.name != "[Ljava.lang.String;" || (targetType != stringArrayType && targetType != reflect.TypeFor[[]string]()) {
+			reader.fail("unknown array type")
 		}
-		j.elements(v, j.int32())
-	case d.name == "java.time.Ser" && t == timeType:
-		v.Set(reflect.ValueOf(j.dateTime()))
-	case v.Kind() == reflect.Slice:
-		j.collection(v, d)
-	case classes[t] != "" && d.name == classes[t] && records[t] != nil:
-		fields := records[t]
-		if len(fields) != len(d.fields) {
-			j.fail("record shape mismatch")
+		reader.readElements(target, reader.readInt())
+	case class.name == "java.time.Ser" && targetType == timeType:
+		target.Set(reflect.ValueOf(reader.readJavaDateTime()))
+	case target.Kind() == reflect.Slice:
+		reader.readCollection(target, class)
+	case classes[targetType] != "" && class.name == classes[targetType] && records[targetType] != nil:
+		fields := records[targetType]
+		if len(fields) != len(class.fields) {
+			reader.fail("record shape mismatch")
 		}
+		// Every component must occur once. seen has one bit for each of them.
 		seen := uint64(0)
-		for _, f := range d.fields {
-			i, ok := slices.BinarySearchFunc(fields, f.name, func(a component, s string) int { return strings.Compare(a.name, s) })
-			if !ok || seen&(1<<i) != 0 {
-				j.fail("unexpected record field")
+		for _, streamField := range class.fields {
+			index, ok := slices.BinarySearchFunc(fields, streamField.name, func(candidate component, name string) int { return strings.Compare(candidate.name, name) })
+			if !ok || seen&(1<<index) != 0 {
+				reader.fail("unexpected record field")
 			}
-			seen |= 1 << i
-			field := v.Field(fields[i].index)
-			if f.code == 'L' || f.code == '[' {
-				j.object(field)
+			seen |= 1 << index
+			field := target.Field(fields[index].index)
+			if streamField.code == 'L' || streamField.code == '[' {
+				reader.readObject(field)
 			} else {
-				j.primitive(field, f.code)
+				reader.readPrimitive(field, streamField.code)
 			}
 		}
-	case len(d.fields) == 1 && d.fields[0].name == "value" && (d.name == "java.lang.Long" || d.name == "java.lang.Integer" || d.name == "java.lang.Boolean" || d.name == "java.lang.Double"):
-		j.primitive(v, d.fields[0].code)
+	case len(class.fields) == 1 && class.fields[0].name == "value" && (class.name == "java.lang.Long" || class.name == "java.lang.Integer" || class.name == "java.lang.Boolean" || class.name == "java.lang.Double"):
+		reader.readPrimitive(target, class.fields[0].code)
 	default:
-		j.fail("unsupported Java class for " + t.String())
+		reader.fail("unsupported Java class for " + targetType.String())
 	}
-	j.refs[handle] = v
+	reader.references[handle] = target
 }
 
-func (j *javaReader) primitive(v reflect.Value, code byte) {
+// readPrimitive reads a boolean (Z), long (J), int (I) or double (D).
+func (reader *javaReader) readPrimitive(target reflect.Value, code byte) {
 	switch {
-	case code == 'Z' && v.Kind() == reflect.Bool:
-		v.SetBool(j.present())
-	case code == 'J' && v.Kind() == reflect.Int64:
-		v.SetInt(int64(binary.BigEndian.Uint64(j.take(8))))
-	case code == 'I' && v.Kind() == reflect.Int:
-		v.SetInt(int64(j.int32()))
-	case code == 'D' && v.Kind() == reflect.Float64:
-		v.SetFloat(math.Float64frombits(binary.BigEndian.Uint64(j.take(8))))
+	case code == 'Z' && target.Kind() == reflect.Bool:
+		target.SetBool(reader.readBoolean())
+	case code == 'J' && target.Kind() == reflect.Int64:
+		target.SetInt(int64(binary.BigEndian.Uint64(reader.readBytes(8))))
+	case code == 'I' && target.Kind() == reflect.Int:
+		target.SetInt(int64(reader.readInt()))
+	case code == 'D' && target.Kind() == reflect.Float64:
+		target.SetFloat(math.Float64frombits(binary.BigEndian.Uint64(reader.readBytes(8))))
 	default:
-		j.fail("primitive type mismatch")
+		reader.fail("primitive type mismatch")
 	}
 }
 
-func (j *javaReader) elements(v reflect.Value, size int) {
-	j.allocate(v, size)
+// readElements reads the given number of objects into a new list.
+func (reader *javaReader) readElements(target reflect.Value, size int) {
+	reader.allocate(target, size)
 	for i := range size {
-		j.object(v.Index(i))
+		reader.readObject(target.Index(i))
 	}
 }
 
-func (j *javaReader) collection(v reflect.Value, d *descriptor) {
-	switch d.name {
+// readCollection reads a list or set. The Java collections have different formats. Most
+// of them write their size in a block of 4 or 12 bytes and then their elements.
+func (reader *javaReader) readCollection(target reflect.Value, class *classDescriptor) {
+	switch class.name {
 	case "java.util.CollSer", arrayList:
-		j.int32() // collection tag or ArrayList.size
+		reader.readInt() // collection tag or ArrayList.size
 	case "java.util.HashSet", "java.util.LinkedHashSet", "java.util.LinkedList":
 	case "java.util.Collections$EmptyList", "java.util.Collections$EmptySet":
-		j.allocate(v, 0)
+		reader.allocate(target, 0)
 		return
 	case "java.util.Collections$SingletonList", "java.util.Collections$SingletonSet":
-		j.elements(v, 1)
+		reader.readElements(target, 1)
 		return
 	case "java.util.Collections$UnmodifiableList", "java.util.Collections$UnmodifiableSet", "java.util.Arrays$ArrayList":
-		for range d.fields {
-			j.object(v)
+		// These wrap another collection. Some have two fields that hold the same one.
+		for range class.fields {
+			reader.readObject(target)
 		}
 		return
 	default:
-		j.fail("unsupported Java collection")
+		reader.fail("unsupported Java collection")
 	}
-	j.expect(tcBlock)
-	size := int(j.get())
+	reader.expect(tcBlock)
+	size := int(reader.readByte())
 	if size == 12 {
-		j.take(8)
+		reader.readBytes(8)
 	} else if size != 4 {
-		j.fail("bad collection header")
+		reader.fail("bad collection header")
 	}
-	j.elements(v, j.int32())
-	j.expect(tcEnd)
+	reader.readElements(target, reader.readInt())
+	reader.expect(tcEnd)
 }
 
-func (j *javaReader) dateTime() time.Time {
-	j.expect(tcBlock)
-	end := int(j.get()) + j.pos
-	j.expect(6) // ZonedDateTime
-	y, m, d := j.int32(), time.Month(j.get()), int(j.get())
-	h, min, s, n := j.clock(true)
+// readJavaDateTime reads a ZonedDateTime as the class java.time.Ser writes it: the local
+// date and time, the offset, and the zone.
+func (reader *javaReader) readJavaDateTime() time.Time {
+	reader.expect(tcBlock)
+	end := int(reader.readByte()) + reader.position
+	reader.expect(6) // ZonedDateTime
+	year, month, day := reader.readInt(), time.Month(reader.readByte()), int(reader.readByte())
+	hour, minute, second, nanosecond := reader.readClock(true)
+	// An offset is a number of quarter hours, or 127 followed by the seconds.
 	readOffset := func() int {
-		b := int8(j.get())
-		if b == 127 {
-			return j.int32()
+		quarterHours := int8(reader.readByte())
+		if quarterHours == 127 {
+			return reader.readInt()
 		}
-		return int(b) * 900
+		return int(quarterHours) * 900
 	}
 	offset := readOffset()
-	var loc *time.Location
-	switch j.get() {
-	case 7:
-		name := j.text(j.short())
+	var location *time.Location
+	switch reader.readByte() {
+	case 7: // a region such as Europe/Berlin
+		name := reader.readText(reader.readShort())
 		var err error
-		loc, err = time.LoadLocation(name)
+		location, err = time.LoadLocation(name)
 		if err != nil || name == "" || name == "Local" {
-			j.fail("unknown zone")
+			reader.fail("unknown zone")
 		}
-	case 8:
+	case 8: // a fixed offset, for which Java uses the name +01:00, or Z for zero
 		if readOffset() != offset || offset > 18*3600 || offset < -18*3600 {
-			j.fail("unexpected time offset")
+			reader.fail("unexpected time offset")
 		}
 		name := "Z"
 		if offset != 0 {
 			sign := "+"
-			abs := offset
-			if abs < 0 {
+			absolute := offset
+			if absolute < 0 {
 				sign = "-"
-				abs = -abs
+				absolute = -absolute
 			}
-			name = fmt.Sprintf("%s%02d:%02d", sign, abs/3600, abs/60%60)
-			if abs%60 != 0 {
-				name += fmt.Sprintf(":%02d", abs%60)
+			name = fmt.Sprintf("%s%02d:%02d", sign, absolute/3600, absolute/60%60)
+			if absolute%60 != 0 {
+				name += fmt.Sprintf(":%02d", absolute%60)
 			}
 		}
-		loc = time.FixedZone(name, offset)
+		location = time.FixedZone(name, offset)
 	default:
-		j.fail("unsupported time zone")
+		reader.fail("unsupported time zone")
 	}
-	if j.pos != end {
-		j.fail("invalid date block")
+	if reader.position != end {
+		reader.fail("invalid date block")
 	}
-	j.expect(tcEnd)
+	reader.expect(tcEnd)
 	// Preserve the original offset across daylight-saving overlaps.
-	return time.Date(y, m, d, h, min, s, n, time.FixedZone("", offset)).In(loc)
+	return time.Date(year, month, day, hour, minute, second, nanosecond, time.FixedZone("", offset)).In(location)
 }

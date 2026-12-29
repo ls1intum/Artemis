@@ -325,6 +325,22 @@ func TestUnexpectedStateIsNotUsed(t *testing.T) {
 	lab.expectNormalBuild()
 }
 
+// A bug in the preparation must not end the agent with all its builds. It counts as a
+// failed preparation.
+func TestPanicDuringAPreparation(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.execute = func(context.Context, string) error { panic("bug in the preparation") }
+	lab.prepare()
+	if lab.archives() != 0 || !slices.Equal(lab.removed, []string{"1"}) || len(lab.pending) != 0 {
+		t.Fatalf("the preparation left something behind, removed %v", lab.removed)
+	}
+	lab.expectNormalBuild()
+	if lab.PrepareNext(); len(lab.containers) != 3 {
+		t.Fatal("tried again without a delay")
+	}
+}
+
 // A job that arrives stops the preparation, and the exercise keeps its place.
 func TestInterruptedPreparationStartsAgain(t *testing.T) {
 	t.Parallel()

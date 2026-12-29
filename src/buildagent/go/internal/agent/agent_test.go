@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -14,7 +17,9 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
-type lab struct {
+// testLab replaces both the data store and the runner of an agent. A test sends jobs, commands
+// and build results into its channels and receives what the agent does from the others.
+type testLab struct {
 	commands      chan model.Command
 	pending       chan model.Job
 	retried       chan model.Job
@@ -26,57 +31,78 @@ type lab struct {
 	reported      bool
 }
 
-func (l *lab) Subscribe(context.Context) (<-chan model.Command, error) { return l.commands, nil }
-func (l *lab) Claim(_ context.Context, agent model.Agent) (*model.Job, error) {
+// Subscribe returns the channel that submit and the tests send commands to.
+func (lab *testLab) Subscribe(context.Context) (<-chan model.Command, error) {
+	return lab.commands, nil
+}
+
+// Claim takes a submitted job. It fails if the agent has not reported its address before,
+// because LocalVC could refuse the clone then.
+func (lab *testLab) Claim(_ context.Context, agent model.Agent) (*model.Job, error) {
 	select {
-	case j := <-l.pending:
-		if !l.reported {
+	case queued := <-lab.pending:
+		if !lab.reported {
 			return nil, errors.New("claimed before refreshing the address")
 		}
-		job := j.Start(agent, time.Now().UTC())
+		job := queued.Start(agent, time.Now().UTC())
 		return &job, nil
 	default:
 		return nil, nil
 	}
 }
-func (l *lab) Complete(_ context.Context, r model.Result, _ bool) (bool, error) {
-	l.completed <- r
+
+// Complete accepts every result.
+func (lab *testLab) Complete(_ context.Context, result model.Result, _ bool) (bool, error) {
+	lab.completed <- result
 	return true, nil
 }
-func (l *lab) Requeue(_ context.Context, j model.Job) (bool, error) { l.retried <- j; return true, nil }
-func (l *lab) Register(_ context.Context, v model.Registration) error {
-	d := *v.BuildAgentDetails
-	v.BuildAgentDetails = &d
-	l.registrations <- v
+func (lab *testLab) Requeue(_ context.Context, job model.Job) (bool, error) {
+	lab.retried <- job
+	return true, nil
+}
+
+// Register copies the details, because the agent changes them later.
+func (lab *testLab) Register(_ context.Context, registration model.Registration) error {
+	details := *registration.BuildAgentDetails
+	registration.BuildAgentDetails = &details
+	lab.registrations <- registration
 	return nil
 }
-func (l *lab) Withdraw(_ context.Context, name string) error { l.withdrawn <- name; return nil }
-func (l *lab) Report(_ context.Context, name string, report *model.AddressReport) error {
-	l.reported = name == "local" && len(report.Addresses) == 1 && report.Addresses[0] == "127.0.0.1"
+func (lab *testLab) Withdraw(_ context.Context, name string) error { lab.withdrawn <- name; return nil }
+
+// Report remembers whether the agent has published the right address.
+func (lab *testLab) Report(_ context.Context, name string, report *model.AddressReport) error {
+	lab.reported = name == "local" && len(report.Addresses) == 1 && report.Addresses[0] == "127.0.0.1"
 	return nil
 }
-func (*lab) Sweep(context.Context) error                              { return nil }
-func (*lab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
-func (*lab) RemoveAttempt(context.Context, model.Job) error           { return nil }
-func (*lab) Version(context.Context) (string, error)                  { return "1.0", nil }
-func (*lab) OperatingSystem(context.Context) (string, error)          { return "", nil }
-func (*lab) PublicKey() *string                                       { return nil }
-func (*lab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
-func (*lab) Active(context.Context, *runner.Progress) bool            { return true }
-func (l *lab) Run(ctx context.Context, j model.Job, _ *runner.Progress) runner.Outcome {
-	l.started <- j.ID
+
+// The remaining methods have fixed answers.
+
+func (*testLab) Sweep(context.Context) error                              { return nil }
+func (*testLab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
+func (*testLab) RemoveAttempt(context.Context, model.Job) error           { return nil }
+func (*testLab) Version(context.Context) (string, error)                  { return "1.0", nil }
+func (*testLab) OperatingSystem(context.Context) (string, error)          { return "", nil }
+func (*testLab) PublicKey() *string                                       { return nil }
+func (*testLab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
+func (*testLab) Active(context.Context, *runner.Progress) bool            { return true }
+
+// Run plays a build that lasts until a test sends its outcome or the agent stops it.
+func (lab *testLab) Run(ctx context.Context, job model.Job, _ *runner.Progress) runner.Outcome {
+	lab.started <- job.ID
 	select {
 	case <-ctx.Done():
 		return runner.Outcome{Err: ctx.Err()}
-	case r := <-l.returns:
-		return r
+	case outcome := <-lab.returns:
+		return outcome
 	}
 }
 
-func receive[T any](t *testing.T, ch <-chan T) T {
+// receive returns the next value of a channel and fails the test if there is none in time.
+func receive[T any](t *testing.T, channel <-chan T) T {
 	t.Helper()
 	select {
-	case result := <-ch:
+	case result := <-channel:
 		return result
 	case <-time.After(5 * time.Second):
 		t.Fatal("missing event")
@@ -85,70 +111,92 @@ func receive[T any](t *testing.T, ch <-chan T) T {
 	return zero
 }
 
-func newLab() *lab {
-	return &lab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
+// newLab creates the channels. They have room for several values, so the agent does not have
+// to wait for the test.
+func newLab() *testLab {
+	return &testLab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
 		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1)}
 }
 
-func startLab(t *testing.T, slots int, timeout time.Duration) (*lab, context.CancelFunc) {
+// startLab runs an agent for the test and checks at the end that it stops and withdraws. The
+// returned function sends the shutdown signal earlier.
+func startLab(t *testing.T, slots int, timeout time.Duration) (*testLab, context.CancelFunc) {
 	t.Helper()
-	l := newLab()
+	lab := newLab()
 	ctx, cancel := context.WithCancel(t.Context())
-	a := New(config.Config{Name: "local", Member: "artemis-1", Slots: slots, PauseGrace: 5 * time.Millisecond, Timeout: timeout, FailureLimit: 2, LogLines: 100}, l, l)
+	agent := New(config.Config{Name: "local", Member: "artemis-1", Slots: slots, PauseGrace: 5 * time.Millisecond, Timeout: timeout, FailureLimit: 2, LogLines: 100}, lab, lab)
 	stopped := make(chan error, 1)
-	go func() { stopped <- a.Run(ctx) }()
+	go func() { stopped <- agent.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := receive(t, stopped); err != nil {
 			t.Error(err)
 		}
-		if receive(t, l.withdrawn) != "local" || a.Ready() {
+		if receive(t, lab.withdrawn) != "local" || agent.Ready() {
 			t.Error("did not exit cleanly")
 		}
 	})
-	if r := receive(t, l.registrations); r.Status != model.Idle || r.MaxNumberOfConcurrentBuildJobs != slots {
+	if registration := receive(t, lab.registrations); registration.Status != model.Idle || registration.MaxNumberOfConcurrentBuildJobs != slots {
 		t.Fatal("invalid initial registration")
 	}
-	return l, cancel
+	return lab, cancel
 }
 
-func (l *lab) submit(id string) {
-	l.pending <- model.Job{ID: id, CloneToken: new("synthetic")}
-	l.commands <- model.Command{Action: model.JobAvailable}
+// submit adds a job to the queue and wakes up the agent.
+func (lab *testLab) submit(id string) {
+	lab.pending <- model.Job{ID: id, CloneToken: new("synthetic")}
+	lab.commands <- model.Command{Action: model.JobAvailable}
 }
 
-func (l *lab) status(t *testing.T, status model.AgentStatus) model.Registration {
+// status waits until the agent publishes the given status and returns that registration.
+func (lab *testLab) status(t *testing.T, status model.AgentStatus) model.Registration {
 	t.Helper()
 	for {
-		r := receive(t, l.registrations)
-		if r.Status == status {
-			return r
+		registration := receive(t, lab.registrations)
+		if registration.Status == status {
+			return registration
 		}
 	}
 }
 
+// captureLog returns a buffer that receives the log of the agent until the test ends. Read it
+// after the agent has stopped, because the agent writes to it at any time before.
+func captureLog(t *testing.T) *bytes.Buffer {
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		// SetDefault also redirects the package log, but only in one direction.
+		slog.SetDefault(logger)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
+	text := &bytes.Buffer{}
+	slog.SetDefault(slog.New(slog.NewTextHandler(text, nil)))
+	return text
+}
+
+// The third job has to wait until the canceled one has freed its slot.
 func TestSlotsAndExternalCancellation(t *testing.T) {
-	l, _ := startLab(t, 2, time.Minute)
+	lab, _ := startLab(t, 2, time.Minute)
 	for _, id := range []string{"1", "2", "3"} {
-		l.submit(id)
+		lab.submit(id)
 	}
-	first, second := receive(t, l.started), receive(t, l.started)
-	if first == second || first == "3" || second == "3" || len(l.pending) != 1 {
+	first, second := receive(t, lab.started), receive(t, lab.started)
+	if first == second || first == "3" || second == "3" || len(lab.pending) != 1 {
 		t.Fatal("claimed more jobs than slots")
 	}
-	l.commands <- model.Command{Action: model.Cancel, Target: first}
-	r := receive(t, l.completed)
-	if r.BuildJobQueueItem.ID != first || r.Exception.Status != model.Cancelled || r.Exception.Message != "Build job with id "+first+" was cancelled." || r.BuildJobQueueItem.CloneToken != nil {
+	lab.commands <- model.Command{Action: model.Cancel, Target: first}
+	result := receive(t, lab.completed)
+	if result.BuildJobQueueItem.ID != first || result.Exception.Status != model.Cancelled || result.Exception.Message != "Build job with id "+first+" was cancelled." || result.BuildJobQueueItem.CloneToken != nil {
 		t.Fatal("wrong cancellation result")
 	}
-	if receive(t, l.started) != "3" {
+	if receive(t, lab.started) != "3" {
 		t.Fatal("slot not reused")
 	}
 	for range 2 {
-		l.returns <- runner.Outcome{}
-		receive(t, l.completed)
+		lab.returns <- runner.Outcome{}
+		receive(t, lab.completed)
 	}
-	stats := l.status(t, model.Idle).BuildAgentDetails
+	stats := lab.status(t, model.Idle).BuildAgentDetails
 	if stats.TotalBuilds != 3 || stats.SuccessfulBuilds != 2 || stats.CancelledBuilds != 1 {
 		t.Fatal("incorrect statistics")
 	}
@@ -156,148 +204,266 @@ func TestSlotsAndExternalCancellation(t *testing.T) {
 
 // slowRunner needs time to remove the container of a stopped build.
 type slowRunner struct {
-	*lab
+	*testLab
 	cleanup chan struct{}
 }
 
-func (r *slowRunner) Run(ctx context.Context, j model.Job, progress *runner.Progress) runner.Outcome {
-	out := r.lab.Run(ctx, j, progress)
-	<-r.cleanup
-	return out
+// Run returns after the test has allowed the end of the cleanup.
+func (slow *slowRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	outcome := slow.testLab.Run(ctx, job, progress)
+	<-slow.cleanup
+	return outcome
 }
 
 // Core has queued the job again, and the same agent claims it a second time.
 func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
 	for _, oldFirst := range []bool{true, false} {
-		l := &lab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
-		store := &lockedStore{lab: l, responses: []error{nil, nil}}
+		lab := &testLab{pending: make(chan model.Job, 1), started: make(chan string, 2), returns: make(chan runner.Outcome), registrations: make(chan model.Registration, 2), reported: true}
+		store := &lockedStore{testLab: lab, responses: []error{nil, nil}}
 		cleanup := make(chan struct{})
-		a := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, &slowRunner{l, cleanup})
+		agent := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, &slowRunner{lab, cleanup})
 		for retry := range 2 {
-			l.pending <- model.Job{ID: "job", RetryCount: retry}
-			a.fill(t.Context())
+			lab.pending <- model.Job{ID: "job", RetryCount: retry}
+			agent.fill(t.Context())
 			if retry == 1 {
 				select {
-				case <-l.started:
+				case <-lab.started:
 					t.Fatal("started before the old attempt has cleaned up")
 				case <-time.After(20 * time.Millisecond):
 				}
 				close(cleanup)
 			}
-			receive(t, l.started)
+			receive(t, lab.started)
 		}
-		old := receive(t, a.finished)
+		old := receive(t, agent.finished)
 		if old.attempt.job.RetryCount != 0 {
 			t.Fatal("the old attempt was not stopped")
 		}
-		l.returns <- runner.Outcome{}
-		replacement := receive(t, a.finished)
+		lab.returns <- runner.Outcome{}
+		replacement := receive(t, agent.finished)
 		order := []*completion{&replacement, &old}
 		if oldFirst {
 			order = []*completion{&old, &replacement}
 		}
 		for _, done := range order {
-			if err := a.finish(t.Context(), done); err != nil {
+			if err := agent.finish(t.Context(), done); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if len(store.observed) != 1 || store.observed[0].BuildJobQueueItem.RetryCount != 1 || len(a.active) != 0 {
+		if len(store.observed) != 1 || store.observed[0].BuildJobQueueItem.RetryCount != 1 || len(agent.active) != 0 {
 			t.Fatalf("old attempt first: %v, published results: %d", oldFirst, len(store.observed))
 		}
 	}
 }
 
+// A pause returns the running job to the queue. After it the agent claims jobs again.
 func TestPauseRequeuesWithoutPublishing(t *testing.T) {
-	l, _ := startLab(t, 1, time.Minute)
-	l.submit("first")
-	receive(t, l.started)
-	l.commands <- model.Command{Action: model.Pause, Target: "local"}
-	l.status(t, model.Paused)
-	if j := receive(t, l.retried); j.ID != "first" || j.CloneToken == nil {
+	lab, _ := startLab(t, 1, time.Minute)
+	lab.submit("first")
+	receive(t, lab.started)
+	lab.commands <- model.Command{Action: model.Pause, Target: "local"}
+	lab.status(t, model.Paused)
+	if job := receive(t, lab.retried); job.ID != "first" || job.CloneToken == nil {
 		t.Fatal("incorrect retry")
 	}
-	l.submit("next")
-	l.commands <- model.Command{Action: model.Resume, Target: "local"}
-	if receive(t, l.started) != "next" || len(l.completed) != 0 {
+	lab.submit("next")
+	lab.commands <- model.Command{Action: model.Resume, Target: "local"}
+	if receive(t, lab.started) != "next" || len(lab.completed) != 0 {
 		t.Fatal("interrupted attempt published a result")
 	}
-	l.returns <- runner.Outcome{}
-	receive(t, l.completed)
+	lab.returns <- runner.Outcome{}
+	receive(t, lab.completed)
 }
 
+// A wrong network or image does not count, but two other failures in a row pause the agent.
 func TestFailureThresholdAndRecovery(t *testing.T) {
-	l, _ := startLab(t, 1, time.Minute)
+	lab, _ := startLab(t, 1, time.Minute)
 	for i, err := range []error{runner.ErrNetwork, runner.ErrImage, errors.New("failure"), errors.New("failure")} {
-		l.submit("job")
-		receive(t, l.started)
-		l.returns <- runner.Outcome{Err: err}
-		if r := receive(t, l.completed); r.Exception.Status != model.Failed {
+		lab.submit("job")
+		receive(t, lab.started)
+		lab.returns <- runner.Outcome{Err: err}
+		if result := receive(t, lab.completed); result.Exception.Status != model.Failed {
 			t.Fatal("missing exception")
 		}
 		if i < 3 {
-			l.status(t, model.Idle)
+			lab.status(t, model.Idle)
 		}
 	}
-	if l.status(t, model.SelfPaused).BuildAgentDetails.ConsecutiveBuildFailures != 2 {
+	if lab.status(t, model.SelfPaused).BuildAgentDetails.ConsecutiveBuildFailures != 2 {
 		t.Fatal("wrong failure threshold")
 	}
-	l.commands <- model.Command{Action: model.Resume, Target: "local"}
-	if l.status(t, model.Idle).BuildAgentDetails.ConsecutiveBuildFailures != 0 {
+	lab.commands <- model.Command{Action: model.Resume, Target: "local"}
+	if lab.status(t, model.Idle).BuildAgentDetails.ConsecutiveBuildFailures != 0 {
 		t.Fatal("failure counter not reset")
 	}
 }
 
+// The administrator finds the reason of a failed build in the log of the agent. The store
+// refuses the first attempt to publish, which must not repeat the reason.
+func TestReasonOfFailedBuildIsLoggedOnce(t *testing.T) {
+	text := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		store := &lockedStore{testLab: lab, responses: []error{model.ErrContended, nil, nil}}
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, FailureLimit: 2}, store, lab)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		for _, outcome := range []runner.Outcome{{Err: errors.New("no space left on device")}, {}} {
+			lab.submit("job")
+			receive(t, lab.started)
+			lab.returns <- outcome
+			time.Sleep(2 * time.Second)
+		}
+		if cancel(); receive(t, stopped) != nil || len(store.observed) != 3 {
+			t.Fatal("did not publish both results")
+		}
+	})
+	if strings.Count(text.String(), "build failed") != 1 || !strings.Contains(text.String(), `level=WARN msg="build failed" id=job error="no space left on device"`) {
+		t.Fatalf("the reason is not logged once:\n%s", text)
+	}
+}
+
+// panicRunner has a bug that only the job with the ID "broken" triggers.
+type panicRunner struct{ *testLab }
+
+// Run panics for this job and plays a normal build for all others.
+func (broken *panicRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	if job.ID == "broken" {
+		panic("bug in the runner")
+	}
+	return broken.testLab.Run(ctx, job, progress)
+}
+
+// A panic fails its own build. The other build goes on, and the slot takes the next job.
+func TestPanicFailsOnlyItsBuild(t *testing.T) {
+	text := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2, LogLines: 100}, lab, &panicRunner{lab})
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		lab.submit("other")
+		receive(t, lab.started)
+		lab.submit("broken")
+		result := receive(t, lab.completed)
+		if result.BuildJobQueueItem.ID != "broken" || result.BuildJobQueueItem.Status != model.Failed || len(result.BuildLogs) != 1 || !strings.Contains(result.BuildLogs[0].Log, "Error while executing build job broken") {
+			t.Fatalf("wrong result of the panic: %+v", result)
+		}
+		lab.submit("next")
+		if receive(t, lab.started) != "next" {
+			t.Fatal("slot not reused")
+		}
+		for range 2 {
+			lab.returns <- runner.Outcome{}
+			if result := receive(t, lab.completed); result.BuildJobQueueItem.Status != model.Successful {
+				t.Fatal("the panic has affected another build")
+			}
+		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(text.String(), `msg="build panicked" id=broken panic="bug in the runner"`) || !strings.Contains(text.String(), "(*panicRunner).Run") {
+		t.Fatalf("missing job ID or stack:\n%s", text)
+	}
+}
+
+// A build that takes too long gets a result, but one that a shutdown stops is queued again.
 func TestTimeoutAndShutdown(t *testing.T) {
-	l, cancel := startLab(t, 1, 100*time.Millisecond)
-	l.submit("timeout")
-	r := receive(t, l.completed)
-	if r.Exception.Status != model.Timeout || !strings.Contains(r.BuildLogs[0].Log, "Timed out") {
+	lab, cancel := startLab(t, 1, 100*time.Millisecond)
+	lab.submit("timeout")
+	result := receive(t, lab.completed)
+	if result.Exception.Status != model.Timeout || !strings.Contains(result.BuildLogs[0].Log, "Timed out") {
 		t.Fatal("wrong timeout")
 	}
-	receive(t, l.started)
-	l.submit("shutdown")
-	receive(t, l.started)
+	receive(t, lab.started)
+	lab.submit("shutdown")
+	receive(t, lab.started)
 	cancel()
-	if receive(t, l.retried).ID != "shutdown" {
+	if receive(t, lab.retried).ID != "shutdown" {
 		t.Fatal("shutdown lost job")
 	}
 }
 
+// pullingRunner has to download the image first, which takes two minutes.
+type pullingRunner struct{ *testLab }
+
+// Run plays the download before the build.
+func (pulling *pullingRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	progress.Fetching.Store(true)
+	time.Sleep(2 * time.Minute)
+	progress.Fetching.Store(false)
+	return pulling.testLab.Run(ctx, job, progress)
+}
+
+// The timeout is meant for the build script. The time of the download must not count, and all of
+// the time after it must.
+func TestTimeoutStartsAfterImagePull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: 30 * time.Second, FailureLimit: 2}, lab, &pullingRunner{lab})
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		start := time.Now()
+		lab.submit("job")
+		result := <-lab.completed
+		if duration := time.Since(start).Round(time.Second); duration != 150*time.Second || result.BuildJobQueueItem.Status != model.Timeout {
+			t.Errorf("the build ended after %s with status %s", duration, result.BuildJobQueueItem.Status)
+		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// lockedStore answers each call of Complete with the next of its responses and records the
+// results. With missing it behaves as if the jobs were no longer registered.
 type lockedStore struct {
-	*lab
+	*testLab
 	responses []error
 	observed  []model.Result
 	missing   bool
 }
 
-func (s *lockedStore) Complete(_ context.Context, item model.Result, canceled bool) (bool, error) {
-	err := s.responses[0]
-	s.responses = s.responses[1:]
-	if err == nil && s.missing && !canceled {
+// Complete returns the next response.
+func (store *lockedStore) Complete(_ context.Context, item model.Result, canceled bool) (bool, error) {
+	err := store.responses[0]
+	store.responses = store.responses[1:]
+	if err == nil && store.missing && !canceled {
 		return false, model.ErrMissing
 	}
-	s.observed = append(s.observed, item)
+	store.observed = append(store.observed, item)
 	return err == nil, err
 }
 
-func (s *lockedStore) Requeue(context.Context, model.Job) (bool, error) { return !s.missing, nil }
+// Requeue works only for a registered job.
+func (store *lockedStore) Requeue(context.Context, model.Job) (bool, error) {
+	return !store.missing, nil
+}
 
+// The store can refuse a result for a while. Trying again must send the same result.
 func TestDelayedCompletionKeepsSlotAndOriginalResult(t *testing.T) {
 	for _, reason := range []error{model.ErrContended, fmt.Errorf("%w: connection refused", model.ErrUnavailable)} {
 		testDelayedCompletion(t, reason)
 	}
 }
 
+// testDelayedCompletion refuses the result once for the given reason.
 func testDelayedCompletion(t *testing.T, reason error) {
 	store := &lockedStore{responses: []error{reason, nil}}
-	a := New(config.Config{FailureLimit: 2}, store, nil)
+	agent := New(config.Config{FailureLimit: 2}, store, nil)
 	ctx, cancel := context.WithCancelCause(t.Context())
-	att := &attempt{job: model.Job{ID: "first"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
-	a.active["first"] = att
-	if err := a.finish(t.Context(), &completion{attempt: att}); err != nil || len(a.active) != 1 || att.pending == nil || a.details.TotalBuilds != 0 {
+	attempt := &buildAttempt{job: model.Job{ID: "first"}.Start(agent.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+	agent.active["first"] = attempt
+	if err := agent.finish(t.Context(), &completion{attempt: attempt}); err != nil || len(agent.active) != 1 || attempt.pending == nil || agent.details.TotalBuilds != 0 {
 		t.Fatal("unwritten result released a slot")
 	}
-	if err := a.finish(t.Context(), att.pending); err != nil || len(a.active) != 0 || a.details.TotalBuilds != 1 {
+	if err := agent.finish(t.Context(), attempt.pending); err != nil || len(agent.active) != 0 || agent.details.TotalBuilds != 1 {
 		t.Fatal("delayed completion failed")
 	}
 	first, second := store.observed[0].BuildJobQueueItem, store.observed[1].BuildJobQueueItem
@@ -315,22 +481,22 @@ func TestCompletionOfMissingJob(t *testing.T) {
 		for _, canceledAt := range []int{0, 1, -1} {
 			synctest.Test(t, func(t *testing.T) {
 				store := &lockedStore{responses: []error{nil, nil}, missing: true}
-				a := New(config.Config{FailureLimit: 2}, store, nil)
+				agent := New(config.Config{FailureLimit: 2}, store, nil)
 				ctx, cancel := context.WithCancelCause(t.Context())
-				att := &attempt{job: model.Job{ID: "missing"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
-				a.active["missing"] = att
+				attempt := &buildAttempt{job: model.Job{ID: "missing"}.Start(agent.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+				agent.active["missing"] = attempt
 				if cause != nil {
 					cancel(cause)
 				}
-				done := &completion{attempt: att}
-				for try := 0; try < 2 && a.active["missing"] != nil; try++ {
+				done := &completion{attempt: attempt}
+				for try := 0; try < 2 && agent.active["missing"] != nil; try++ {
 					if try == canceledAt {
-						a.control(cancellation)
+						agent.control(cancellation)
 					}
-					if err := a.finish(t.Context(), done); err != nil {
+					if err := agent.finish(t.Context(), done); err != nil {
 						t.Fatal(err)
 					}
-					if try == 0 && canceledAt != 0 && att.pending == nil {
+					if try == 0 && canceledAt != 0 && attempt.pending == nil {
 						t.Fatal("did not wait for the cancellation")
 					}
 					time.Sleep(time.Second)
@@ -339,7 +505,7 @@ func TestCompletionOfMissingJob(t *testing.T) {
 				if canceledAt < 0 {
 					published = 0
 				}
-				if int64(len(store.observed)) != published || a.details.TotalBuilds != published || len(a.active) != 0 {
+				if int64(len(store.observed)) != published || agent.details.TotalBuilds != published || len(agent.active) != 0 {
 					t.Fatalf("cause %v, canceled at %d: %d results", cause, canceledAt, len(store.observed))
 				}
 				if published == 1 && store.observed[0].BuildJobQueueItem.Status != model.Cancelled {
@@ -350,36 +516,38 @@ func TestCompletionOfMissingJob(t *testing.T) {
 	}
 }
 
-type missingStore struct{ *lab }
+// missingStore has no registered job, so it only accepts the results of canceled ones.
+type missingStore struct{ *testLab }
 
-func (s *missingStore) Complete(ctx context.Context, item model.Result, canceled bool) (bool, error) {
+// Complete passes the result of a canceled job to the lab.
+func (store *missingStore) Complete(ctx context.Context, item model.Result, canceled bool) (bool, error) {
 	if !canceled {
 		return false, model.ErrMissing
 	}
-	return s.lab.Complete(ctx, item, canceled)
+	return store.testLab.Complete(ctx, item, canceled)
 }
 
 // The first result has already started the retry timer. The second one must
 // still wait a full second for its cancellation.
 func TestMissingJobsWaitSeparately(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLab()
-		a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2}, &missingStore{l}, l)
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2}, &missingStore{lab}, lab)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
-		go func() { stopped <- a.Run(ctx) }()
+		go func() { stopped <- agent.Run(ctx) }()
 		for _, id := range []string{"dropped", "canceled"} {
-			l.submit(id)
-			receive(t, l.started)
-			l.returns <- runner.Outcome{}
+			lab.submit(id)
+			receive(t, lab.started)
+			lab.returns <- runner.Outcome{}
 			time.Sleep(900 * time.Millisecond)
 		}
-		l.commands <- model.Command{Action: model.Cancel, Target: "canceled"}
-		if r := receive(t, l.completed); r.BuildJobQueueItem.ID != "canceled" {
+		lab.commands <- model.Command{Action: model.Cancel, Target: "canceled"}
+		if result := receive(t, lab.completed); result.BuildJobQueueItem.ID != "canceled" {
 			t.Fatal("published the result of a job without a cancellation")
 		}
 		time.Sleep(3 * time.Second)
-		if cancel(); receive(t, stopped) != nil || len(l.completed) != 0 {
+		if cancel(); receive(t, stopped) != nil || len(lab.completed) != 0 {
 			t.Fatal("did not finish cleanly")
 		}
 	})
@@ -388,83 +556,94 @@ func TestMissingJobsWaitSeparately(t *testing.T) {
 // Core removes a canceled job, so nobody else would report its end.
 func TestCancellationDuringShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLab()
-		a := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, PauseGrace: 30 * time.Second, FailureLimit: 2}, &missingStore{l}, l)
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, PauseGrace: 30 * time.Second, FailureLimit: 2}, &missingStore{lab}, lab)
 		ctx, shutdown := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
-		go func() { stopped <- a.Run(ctx) }()
-		l.submit("job")
-		receive(t, l.started)
+		go func() { stopped <- agent.Run(ctx) }()
+		lab.submit("job")
+		receive(t, lab.started)
 		shutdown()
-		l.status(t, model.Paused)
-		l.commands <- model.Command{Action: model.Resume, Target: "local"}
-		l.commands <- model.Command{Action: model.Cancel, Target: "job"}
-		if r := receive(t, l.completed); r.Exception.Status != model.Cancelled {
+		lab.status(t, model.Paused)
+		lab.commands <- model.Command{Action: model.Resume, Target: "local"}
+		lab.commands <- model.Command{Action: model.Cancel, Target: "job"}
+		if result := receive(t, lab.completed); result.Exception.Status != model.Cancelled {
 			t.Fatal("wrong cancellation result")
 		}
-		if err := receive(t, stopped); err != nil || a.paused != model.Paused {
+		if err := receive(t, stopped); err != nil || agent.paused != model.Paused {
 			t.Fatal("did not finish the shutdown")
 		}
 	})
 }
 
+// After an unknown error the result may have arrived. Sending it again could grade it twice.
 func TestAmbiguousCompletionIsNotReplayed(t *testing.T) {
 	store := &lockedStore{responses: []error{errors.New("connection lost")}}
-	a := New(config.Config{FailureLimit: 2}, store, nil)
+	agent := New(config.Config{FailureLimit: 2}, store, nil)
 	ctx, cancel := context.WithCancelCause(t.Context())
-	att := &attempt{job: model.Job{ID: "uncertain"}.Start(a.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
-	a.active["uncertain"] = att
-	if err := a.finish(t.Context(), &completion{attempt: att}); err == nil || len(a.active) != 0 || att.pending != nil || a.details.TotalBuilds != 0 {
+	attempt := &buildAttempt{job: model.Job{ID: "uncertain"}.Start(agent.identity, time.Now().UTC()), ctx: ctx, cancel: cancel}
+	agent.active["uncertain"] = attempt
+	if err := agent.finish(t.Context(), &completion{attempt: attempt}); err == nil || len(agent.active) != 0 || attempt.pending != nil || agent.details.TotalBuilds != 0 {
 		t.Fatal("ambiguous response was retried")
 	}
 }
 
+// staleLab has claimed jobs, but none of their containers runs.
 type staleLab struct {
-	*lab
+	*testLab
 	processing map[string]model.Job
 	removed    []string
 }
 
-func (s *staleLab) Processing(context.Context) (map[string]model.Job, error) {
-	return s.processing, nil
+// Processing returns the claimed jobs of the test.
+func (stale *staleLab) Processing(context.Context) (map[string]model.Job, error) {
+	return stale.processing, nil
 }
-func (s *staleLab) RemoveAttempt(_ context.Context, j model.Job) error {
-	s.removed = append(s.removed, j.ID)
-	delete(s.processing, j.ID)
+
+// RemoveAttempt records which jobs the agent has removed.
+func (stale *staleLab) RemoveAttempt(_ context.Context, job model.Job) error {
+	stale.removed = append(stale.removed, job.ID)
+	delete(stale.processing, job.ID)
 	return nil
 }
-func (s *staleLab) Active(context.Context, *runner.Progress) bool    { return false }
-func (s *staleLab) Requeue(context.Context, model.Job) (bool, error) { return false, nil }
 
+// Active never finds a container.
+func (stale *staleLab) Active(context.Context, *runner.Progress) bool { return false }
+
+// Requeue fails as if the core had canceled the job at the same time.
+func (stale *staleLab) Requeue(context.Context, model.Job) (bool, error) { return false, nil }
+
+// Four claimed jobs: one that the agent does not know, one whose container is gone, one of
+// another process, and one that has just started. Only the first two are touched.
 func TestStaleDetectionAndConcurrentCancellation(t *testing.T) {
 	old := time.Now().UTC().Add(-3 * time.Minute)
 	self := model.NewAgent("agent", "artemis-test", "")
 	other := model.NewAgent("agent", "artemis-other", "")
-	store := &staleLab{lab: &lab{completed: make(chan model.Result, 1)}, processing: map[string]model.Job{
+	store := &staleLab{testLab: &testLab{completed: make(chan model.Result, 1)}, processing: map[string]model.Job{
 		"removed": model.Job{ID: "removed"}.Start(self, old),
 		"missing": model.Job{ID: "missing"}.Start(self, old),
 		"other":   model.Job{ID: "other"}.Start(other, old),
 		"young":   model.Job{ID: "young"}.Start(self, time.Now().UTC()),
 	}}
-	a := New(config.Config{Member: "artemis-test", FailureLimit: 2}, store, store)
-	a.details.StartDate = old
+	agent := New(config.Config{Member: "artemis-test", FailureLimit: 2}, store, store)
+	agent.details.StartDate = old
 	ctx, cancel := context.WithCancelCause(t.Context())
-	att := &attempt{job: store.processing["missing"], ctx: ctx, cancel: cancel}
-	a.active["missing"] = att
+	attempt := &buildAttempt{job: store.processing["missing"], ctx: ctx, cancel: cancel}
+	agent.active["missing"] = attempt
 	for range 5 {
-		a.checkStale(t.Context())
+		agent.checkStale(t.Context())
 	}
 	if ctx.Err() != nil || len(store.removed) != 1 || store.removed[0] != "removed" {
 		t.Fatal("cleaned up another attempt or intervened too early")
 	}
-	a.checkStale(t.Context())
+	agent.checkStale(t.Context())
 	if !errors.Is(context.Cause(ctx), errRequeue) {
 		t.Fatal("expected an internal handoff")
 	}
-	if err := a.finish(t.Context(), &completion{attempt: att}); err != nil {
+	if err := agent.finish(t.Context(), &completion{attempt: attempt}); err != nil {
 		t.Fatal(err)
 	}
-	if r := receive(t, store.completed); r.BuildJobQueueItem.Status != model.Cancelled {
+	if result := receive(t, store.completed); result.BuildJobQueueItem.Status != model.Cancelled {
 		t.Fatal("lost external cancellation during requeue")
 	}
 }

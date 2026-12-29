@@ -16,7 +16,7 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | Setting | Purpose |
 | --- | --- |
 | `ARTEMIS_CONTINUOUSINTEGRATION_BUILDAGENT_SHORTNAME` | Unique lowercase name using letters, numbers and hyphens |
-| `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. The agent always clones from here, also if the core knows another address |
+| `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. Required to clone over HTTP. The agent then always clones from here, also if the core knows another address. Set it with SSH too, because the agent uses it to report its address and to read the SSH fingerprints of the core |
 | `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT` | Standalone Redis or Valkey endpoint used by the core |
 | `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED` | Store authentication and TLS |
 | `ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE` | Image architecture, `amd64` by default. Set `arm64` on native ARM systems |
@@ -57,6 +57,13 @@ The build log contains `Gradle preparation restored` and the message `Reusing co
 
 When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it. The test does not see changes in the Java code that assembles the scripts. Exercises then build normally until the agent knows the new scripts.
 
+## Moving from the Java agent
+
+1. Pause the Java agent on the Build Agents page of the administration. Wait until it has no running build jobs, and then stop it.
+2. Remove its remaining build containers. The regular cleanup of the Go agent only covers containers with its own label. When it retries a job, it also removes a container of the Java agent with the same name. The names of the Java containers start with the configured `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, which is `local-ci-` by default.
+3. Give the Go agent its own environment file. It does not start with settings that only the core uses, for example `ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE`, `ARTEMIS_VERSIONCONTROL_LOCALVCSREPOPATH` and `ARTEMIS_VERSIONCONTROL_REPOSITORYAUTHENTICATIONMECHANISMS`.
+4. Allow at least 90 seconds for stopping the agent, for example with `stop_grace_period: 90s` in Docker Compose. Running builds may continue for the pause grace period, 60 seconds by default. Removing their containers can take another 20 seconds, and the agent needs up to 8 seconds to remove its registration. If you increase `ARTEMIS_CONTINUOUSINTEGRATION_PAUSEGRACEPERIODSECONDS`, increase this time too.
+
 ## Compatibility tests
 
 The runtime targets the Docker runner and distributed data schema 3 with standalone Redis or Valkey. Atomic claims touch several keys in different hash slots, so the agent rejects Redis Cluster and Sentinel configurations. It waits for the core to initialize the schema.
@@ -69,7 +76,7 @@ Keep the Java agent for builds on Kubernetes. The Go agent also has these limits
 
 Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
 
-Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. It downloads the default Java image of Artemis for the Gradle preparation. From the repository root, run
+Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. From the repository root, run
 
 ```sh
 ./gradlew -Pprod -Pwar bootBuildAgentWar verifyBuildAgentWarResources

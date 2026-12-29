@@ -1,0 +1,331 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/containerd/errdefs"
+
+	"github.com/ls1intum/Artemis/buildagent/internal/config"
+	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
+	"github.com/ls1intum/Artemis/buildagent/internal/model"
+)
+
+// These tests check how the agent reacts to answers that a real Docker daemon rarely gives.
+
+// fakeDaemon plays the Docker daemon and LocalVC. The answers of a test have the method and
+// the path without the API version as their key. All other requests get an empty object.
+type fakeDaemon struct {
+	answers  map[string]http.HandlerFunc
+	files    http.Handler // the repositories
+	mutex    sync.Mutex
+	requests []string // the keys of all requests so far
+}
+
+// apiVersion is the start of the path of most requests.
+var apiVersion = regexp.MustCompile(`^/v[0-9.]+/`)
+
+// ServeHTTP records the request and answers it.
+func (daemon *fakeDaemon) ServeHTTP(response http.ResponseWriter, request *http.Request) {
+	if strings.HasPrefix(request.URL.Path, "/git/") {
+		daemon.files.ServeHTTP(response, request)
+		return
+	}
+	key := request.Method + " " + apiVersion.ReplaceAllString(request.URL.Path, "/")
+	daemon.mutex.Lock()
+	daemon.requests = append(daemon.requests, key)
+	daemon.mutex.Unlock()
+	if answer := daemon.answers[key]; answer != nil {
+		answer(response, request)
+		return
+	}
+	reply(http.StatusOK, "{}")(response, request)
+}
+
+// count returns how often the agent has sent a request.
+func (daemon *fakeDaemon) count(key string) int {
+	daemon.mutex.Lock()
+	defer daemon.mutex.Unlock()
+	number := 0
+	for _, request := range daemon.requests {
+		if request == key {
+			number++
+		}
+	}
+	return number
+}
+
+// reply reads the whole request and always gives the same answer.
+func reply(status int, body string) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		io.Copy(io.Discard, request.Body)
+		response.Header().Set("Content-Type", "application/json")
+		response.WriteHeader(status)
+		io.WriteString(response, body)
+	}
+}
+
+// startDaemon returns a daemon with the given answers, a runner that uses it and a job whose
+// repository the runner can clone.
+func startDaemon(t *testing.T, answers map[string]http.HandlerFunc) (*fakeDaemon, *Runner, model.Job) {
+	t.Helper()
+	// The runner would use the certificates of a remote Docker for the fake daemon as well.
+	t.Setenv("DOCKER_CERT_PATH", "")
+	root := t.TempDir()
+	// Git can also clone static files if update-server-info has listed them.
+	for _, args := range [][]string{
+		{"init", "--quiet", "-b", "main", "work"},
+		{"-C", "work", "commit", "--quiet", "--allow-empty", "-m", "first"},
+		{"clone", "--quiet", "--bare", "work", "git/P/p-sub.git"},
+		{"-C", "git/P/p-sub.git", "update-server-info"},
+	} {
+		command := exec.Command("git", args...)
+		command.Dir = root
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=test@example.org", "GIT_COMMITTER_NAME=Fixture", "GIT_COMMITTER_EMAIL=test@example.org")
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, output)
+		}
+	}
+	daemon := &fakeDaemon{answers: answers, files: http.FileServer(http.Dir(root))}
+	server := httptest.NewServer(daemon)
+	t.Cleanup(server.Close)
+	origin, _ := url.Parse(server.URL)
+	runner, err := New(t.Context(), config.Config{Name: "agent", LogLines: 100, LogChars: 1024,
+		Git:    config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
+		Docker: config.Docker{URI: "tcp://" + origin.Host, Prefix: "test-", Architecture: "amd64", PullTimeout: time.Minute, StallTimeout: time.Minute}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { runner.Close() })
+	job := exampleJob()
+	job.RepositoryInfo.TestRepositoryURI = nil
+	return daemon, runner, job
+}
+
+// The requests of a build that several tests look at.
+const (
+	createRequest = "POST /containers/create"
+	copyRequest   = "PUT /containers/created/archive"
+	removeRequest = "DELETE /containers/created"
+)
+
+// panicContext panics as soon as the given function asks whether the build has to stop.
+type panicContext struct {
+	context.Context
+	function string
+}
+
+// Err looks for the function in the stack, because other code also calls it.
+func (ctx panicContext) Err() error {
+	if strings.Contains(string(debug.Stack()), "/runner."+ctx.function+"(") {
+		panic("bug in " + ctx.function)
+	}
+	return ctx.Context.Err()
+}
+
+// A panic must neither end the process nor leave the container or the checkouts behind. The
+// first function runs in the goroutine that writes the repositories. The second one runs in
+// the goroutine of the build, where the agent recovers as this test does.
+func TestCleanupAfterPanic(t *testing.T) {
+	for _, function := range []string{"writeRepositories", "retryCopy"} {
+		daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+			createRequest: reply(http.StatusCreated, `{"Id":"created"}`),
+			copyRequest:   reply(http.StatusInternalServerError, `{"message":"copy failed"}`),
+		})
+		var outcome Outcome
+		var reason any
+		func() {
+			defer func() { reason = recover() }()
+			outcome = runner.Run(panicContext{t.Context(), function}, job, &Progress{})
+		}()
+		if function == "writeRepositories" && (reason != nil || outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "panic: bug in writeRepositories")) {
+			t.Errorf("the panic did not become an error: %v, %v", reason, outcome.Err)
+		}
+		if function == "retryCopy" && reason == nil {
+			t.Error("the build did not panic")
+		}
+		if daemon.count(removeRequest) != 1 {
+			t.Errorf("%s: the container is left behind", function)
+		}
+		if checkouts, err := os.ReadDir(runner.jobsDirectory); err != nil || len(checkouts) != 0 {
+			t.Errorf("%s: %d checkouts are left behind: %v", function, len(checkouts), err)
+		}
+	}
+}
+
+// The build log must tell students that they can simply try again, without the technical
+// reason. The agent gets the reason for its own log.
+func TestMessageAfterFailedCopy(t *testing.T) {
+	daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+		createRequest: reply(http.StatusCreated, `{"Id":"created"}`),
+		copyRequest:   reply(http.StatusInternalServerError, `{"message":"no space left on device"}`),
+	})
+	outcome := runner.Run(t.Context(), job, &Progress{})
+	if daemon.count(copyRequest) != 3 || daemon.count(removeRequest) != 1 {
+		t.Fatalf("unexpected requests: %v", daemon.requests)
+	}
+	if outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "no space left on device") {
+		t.Fatalf("the reason is lost: %v", outcome.Err)
+	}
+	var lines strings.Builder
+	for _, entry := range outcome.Logs {
+		lines.WriteString(entry.Log)
+	}
+	const message = "Build failed due to a temporary infrastructure issue while preparing the build environment. This is not caused by your code. Please try rerunning your build.\n"
+	if text := lines.String(); !strings.HasSuffix(text, message) || strings.Contains(text, "no space left") || strings.Contains(text, "Error while executing") {
+		t.Fatalf("wrong build log:\n%s", text)
+	}
+}
+
+// A download may take long as long as it moves on. It ends after some time without progress,
+// and in any case after the total time. The agent stops the clock of the build meanwhile,
+// which it knows from the progress of the build.
+func TestImagePullLimits(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		stall, total time.Duration
+		interval     time.Duration // between two messages of the daemon
+		want         string
+	}{
+		{"no progress", time.Second, time.Hour, time.Hour, "Docker image pull stalled"},
+		{"steady progress", 2 * time.Second, 4 * time.Second, 10 * time.Millisecond, "context deadline exceeded"},
+	} {
+		var progress Progress
+		var fetching atomic.Bool
+		daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+			"GET /images/example:1/json": reply(http.StatusNotFound, `{"message":"No such image"}`),
+			"POST /images/create": func(response http.ResponseWriter, request *http.Request) {
+				fetching.Store(progress.Fetching.Load())
+				for {
+					io.WriteString(response, `{"status":"Downloading"}`+"\n")
+					response.(http.Flusher).Flush()
+					select {
+					case <-request.Context().Done():
+						return
+					case <-time.After(test.interval):
+					}
+				}
+			},
+		})
+		runner.config.Docker.StallTimeout, runner.config.Docker.PullTimeout = test.stall, test.total
+		// Without a working limit the test ends the download itself.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		outcome := runner.Run(ctx, job, &progress)
+		if ctx.Err() != nil || !errors.Is(outcome.Err, ErrImage) || !strings.Contains(outcome.Err.Error(), test.want) || daemon.count(createRequest) != 0 {
+			t.Errorf("%s: ended with %v, stopped by the test: %v", test.name, outcome.Err, ctx.Err())
+		}
+		cancel()
+		if !fetching.Load() || progress.Fetching.Load() {
+			t.Errorf("%s: fetching was %v during the download and is %v after it", test.name, fetching.Load(), progress.Fetching.Load())
+		}
+	}
+}
+
+// An interrupted attempt can leave its container behind, and the retry needs the same name. A
+// container that does not belong to an earlier attempt must stay.
+func TestRetryReplacesContainerWithSameName(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		retries int
+		command string
+		removed int
+	}{
+		{"container of an earlier attempt", 1, waitScript, 1},
+		{"first attempt", 0, waitScript, 0},
+		{"container of another program", 1, "sleep 60", 0},
+	} {
+		existing, err := json.Marshal(map[string]any{"Id": "old", "Name": "/test-sample-42", "Config": map[string]any{"Cmd": []string{"sh", "-c", test.command}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var removed atomic.Bool
+		daemon, runner, job := startDaemon(t, map[string]http.HandlerFunc{
+			createRequest: func(response http.ResponseWriter, request *http.Request) {
+				if removed.Load() {
+					reply(http.StatusCreated, `{"Id":"created"}`)(response, request)
+				} else {
+					reply(http.StatusConflict, `{"message":"name already in use"}`)(response, request)
+				}
+			},
+			"GET /containers/test-sample-42/json": reply(http.StatusOK, string(existing)),
+			"DELETE /containers/old": func(http.ResponseWriter, *http.Request) {
+				removed.Store(true)
+			},
+		})
+		job.RetryCount = test.retries
+		options, err := containerOptions(runner.config.Docker, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		created, err := runner.create(t.Context(), options, job)
+		if daemon.count("DELETE /containers/old") != test.removed {
+			t.Errorf("%s: unexpected requests: %v", test.name, daemon.requests)
+		}
+		if replaced := test.removed == 1; replaced && (err != nil || created.ID != "created") || !replaced && !errdefs.IsConflict(err) {
+			t.Errorf("%s: created %q, %v", test.name, created.ID, err)
+		}
+	}
+}
+
+// fakeUsage plays the core, which knows the jobs that still run.
+type fakeUsage map[string]model.Job
+
+// Processing returns the running jobs.
+func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error) { return usage, nil }
+
+// ImageUsage is not needed to clean up containers.
+func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
+
+// The agent may only remove its own containers, and only those whose job has ended. The fake
+// daemon ignores the filter of the request, so the agent has to check the label itself too. The
+// container of a Gradle preparation belongs to no job, so even the first cleanup keeps a young one.
+func TestContainerCleanup(t *testing.T) {
+	old, now := time.Now().Add(-time.Hour).Unix(), time.Now().Unix()
+	container := func(name string, created int64, labels map[string]string) map[string]any {
+		return map[string]any{"Id": name, "Names": []string{"/test-" + name}, "Created": created, "Labels": labels}
+	}
+	own := map[string]string{agentLabel: "agent"}
+	list, err := json.Marshal([]any{
+		container("finished", old, own), container("young", now, own), container("running", old, own),
+		container("foreign", old, map[string]string{agentLabel: "agent-2"}), container("unlabeled", old, nil),
+		container(gradle.ContainerName+"young", now, own), container(gradle.ContainerName+"old", old, own),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon, runner, _ := startDaemon(t, map[string]http.HandlerFunc{
+		"GET /containers/json": func(response http.ResponseWriter, request *http.Request) {
+			if filters := request.FormValue("filters"); request.FormValue("all") != "1" || !strings.Contains(filters, `"`+agentLabel+`=agent"`) {
+				t.Errorf("asked for the wrong containers: %s", request.URL.RawQuery)
+			}
+			reply(http.StatusOK, string(list))(response, request)
+		},
+	})
+	runner.config.Docker.ContainerExpiry = 5 * time.Minute
+	runner.usage = fakeUsage{"running": {}}
+	for _, first := range []bool{false, true} {
+		if err := runner.cleanupContainers(t.Context(), first); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "foreign": false, "unlabeled": false, gradle.ContainerName + "young": false, gradle.ContainerName + "old": true} {
+			if removed := daemon.count("DELETE /containers/"+name) > 0; removed != want {
+				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
+			}
+		}
+	}
+}

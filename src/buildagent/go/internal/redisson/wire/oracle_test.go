@@ -2,6 +2,8 @@
 
 package wire
 
+// This test compares the Go format with the Java classes that the core uses.
+
 import (
 	"bytes"
 	"errors"
@@ -16,28 +18,31 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// Oracle.java prints messages that Java has written, and it reads the files with messages that
+// this test has written. The bytes have to be the same in both directions.
+//
 // The classpath must point to WEB-INF/classes and WEB-INF/lib/* from
 // bootBuildAgentWar. The JVM only participates in the compatibility test.
 func TestJavaCodec(t *testing.T) {
-	cp := os.Getenv("ARTEMIS_TEST_CLASSPATH")
-	if cp == "" {
+	classpath := os.Getenv("ARTEMIS_TEST_CLASSPATH")
+	if classpath == "" {
 		t.Fatal("set ARTEMIS_TEST_CLASSPATH to the extracted Java build agent")
 	}
-	args := []string{"-cp", cp, "testdata/Oracle.java"}
+	args := []string{"-cp", classpath, "testdata/Oracle.java"}
 	oracle := func() []byte {
-		cmd := exec.Command("java", args...)
-		cmd.Stderr = os.Stderr
-		out, err := cmd.Output()
+		command := exec.Command("java", args...)
+		command.Stderr = os.Stderr
+		output, err := command.Output()
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out
+		return output
 	}
 	output := oracle()
-	gold := messages(t, output)
+	expected := messages(t, output)
 	names := map[string]string{"AgentStatus": "BuildAgentStatus", "Language": "ProgrammingLanguage", "Project": "ProjectType", "Tool": "StaticCodeAnalysisTool"}
-	for typ, values := range enums {
-		name := typ.Name()
+	for enumType, values := range enums {
+		name := enumType.Name()
 		if alias, ok := names[name]; ok {
 			name = alias
 		}
@@ -46,11 +51,11 @@ func TestJavaCodec(t *testing.T) {
 			t.Errorf("Java %s ordinals differ", name)
 		}
 	}
-	if !IsQueueAdd(gold["added"]) || IsQueueAdd(gold["queue"]) {
+	if !IsQueueAdd(expected["added"]) || IsQueueAdd(expected["queue"]) {
 		t.Fatal("did not recognize the Java ADD envelope")
 	}
-	for name, expected := range fixtures(t) {
-		if !bytes.Equal(gold[name], expected) {
+	for name, fixture := range fixtures(t) {
+		if !bytes.Equal(expected[name], fixture) {
 			t.Fatalf("Java format changed for %s", name)
 		}
 	}
@@ -58,15 +63,15 @@ func TestJavaCodec(t *testing.T) {
 	var registration model.Registration
 	var address model.AddressReport
 	var item model.Result
-	for key, v := range map[string]any{"job": &job, "registration": &registration, "address": &address, "result": &item} {
-		if err := Decode(gold[key], v); err != nil {
+	for key, value := range map[string]any{"job": &job, "registration": &registration, "address": &address, "result": &item} {
+		if err := Decode(expected[key], value); err != nil {
 			t.Fatalf("%s: %v", key, err)
 		}
 	}
 	var single, untrusted model.Job
 	for _, format := range []struct{ single, untrusted string }{{"single", "untrusted"}, {"jdkSingle", "jdkUntrusted"}} {
 		single, untrusted = model.Job{}, model.Job{}
-		if err := errors.Join(Decode(gold[format.single], &single), Decode(gold[format.untrusted], &untrusted)); err != nil {
+		if err := errors.Join(Decode(expected[format.single], &single), Decode(expected[format.untrusted], &untrusted)); err != nil {
 			t.Fatal(err)
 		}
 		if single.BuildGroup != nil || untrusted.RepositoryInfo.TestRepositoryURI != nil ||
@@ -75,28 +80,28 @@ func TestJavaCodec(t *testing.T) {
 			t.Fatalf("wrong build group or repositories: %+v, %+v", single.BuildGroup, untrusted)
 		}
 	}
-	checkEvent := func(name string, b []byte, err error) {
+	checkEvent := func(name string, encoded []byte, err error) {
 		t.Helper()
-		if err != nil || !bytes.Equal(gold[name], b) {
-			t.Errorf("%s differs from Java, got %d bytes, want %d: %v", name, len(b), len(gold[name]), err)
+		if err != nil || !bytes.Equal(expected[name], encoded) {
+			t.Errorf("%s differs from Java, got %d bytes, want %d: %v", name, len(encoded), len(expected[name]), err)
 		}
 	}
-	b, err := MapEvent("test-agent", registration, registration)
-	checkEvent("map", b, err)
-	b, err = MapEvent(job.ID, job, nil)
-	checkEvent("remove", b, err)
-	b, err = QueueEvent(false, job)
-	checkEvent("queue", b, err)
-	b, err = QueueEvent(true, job)
-	checkEvent("added", b, err)
+	encoded, err := MapEvent("test-agent", registration, registration)
+	checkEvent("map", encoded, err)
+	encoded, err = MapEvent(job.ID, job, nil)
+	checkEvent("remove", encoded, err)
+	encoded, err = QueueEvent(false, job)
+	checkEvent("queue", encoded, err)
+	encoded, err = QueueEvent(true, job)
+	checkEvent("added", encoded, err)
 	dir := t.TempDir()
-	write := func(name string, v any) {
-		b, err := Encode(v)
+	write := func(name string, value any) {
+		encoded, err := Encode(value)
 		if err != nil {
 			t.Fatal(err)
 		}
 		file := filepath.Join(dir, name)
-		if err = os.WriteFile(file, b, 0600); err != nil {
+		if err = os.WriteFile(file, encoded, 0600); err != nil {
 			t.Fatal(err)
 		}
 		args = append(args, file)
@@ -111,18 +116,18 @@ func TestJavaCodec(t *testing.T) {
 		"timeout": {Status: model.Timeout, Message: "java.util.concurrent.TimeoutException"},
 		"failed":  {Status: model.Failed, Message: "Build failed"},
 	}
-	for name, f := range failures {
-		b, err := Encode(f)
-		if err != nil || !bytes.Equal(gold[name], b) {
+	for name, failure := range failures {
+		encoded, err := Encode(failure)
+		if err != nil || !bytes.Equal(expected[name], encoded) {
 			t.Errorf("exception %s differs from Java: %v", name, err)
 		}
-		item.Exception = &f
+		item.Exception = &failure
 		write(name, item)
 	}
-	out := oracle()
-	for _, msg := range []string{"decoded ok", "decoded CancellationException Build job with id 123 was cancelled.", "decoded TimeoutException java.util.concurrent.TimeoutException", "decoded failed Build failed"} {
-		if !bytes.Contains(out, []byte(msg+"\n")) {
-			t.Errorf("missing %s", msg)
+	decoded := oracle()
+	for _, message := range []string{"decoded ok", "decoded CancellationException Build job with id 123 was cancelled.", "decoded TimeoutException java.util.concurrent.TimeoutException", "decoded failed Build failed"} {
+		if !bytes.Contains(decoded, []byte(message+"\n")) {
+			t.Errorf("missing %s", message)
 		}
 	}
 }

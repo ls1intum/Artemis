@@ -8,6 +8,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// This file finds the operating system that the agent publishes until the
+// Docker daemon has named the system of its host.
+
+// escapedCharacter matches the backslash escapes of a shell inside double quotes.
 var escapedCharacter = regexp.MustCompile("\\\\([\"'$`\\\\])")
 
 // readOperatingSystem follows BuildAgentInformationService. It returns the

@@ -149,7 +149,7 @@ func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 	t.Cleanup(server.Close)
 	origin, _ := url.Parse(server.URL)
 	agent, err := runner.New(t.Context(), config.Config{Name: "agent",
-		Git: config.Git{URL: origin, Path: filepath.Join(exercise.root, "jobs"), Timeout: 10 * time.Second},
+		Git: config.Git{URL: origin, CheckoutPath: filepath.Join(exercise.root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: exercise.run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
 			Prefix: exercise.prefix, Architecture: runtime.GOARCH,
 			PullTimeout: 5 * time.Minute, StallTimeout: time.Minute, ContainerExpiry: 5 * time.Minute, GradleCache: true},

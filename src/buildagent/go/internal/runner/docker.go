@@ -21,108 +21,122 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file creates, starts and removes the build containers and pulls their images.
+
 const (
-	testingDir = "/var/tmp/testing-dir"
-	agentLabel = "de.tum.cit.aet.artemis.build-agent"
-	waitScript = "while [ ! -f /var/tmp/stop_container.txt ]; do sleep 0.5; done"
+	testingDirectory = "/var/tmp/testing-dir"
+	agentLabel       = "de.tum.cit.aet.artemis.build-agent"
+	waitScript       = "while [ ! -f /var/tmp/stop_container.txt ]; do sleep 0.5; done"
 )
 
+// sharedNetwork tells whether a container would use the network of the host or of
+// another container. No setting can allow this. See
+// DockerRunConfig.sharesNetworkNamespace.
 func sharedNetwork(network string) bool {
-	n := strings.ToLower(strings.TrimSpace(network))
-	return n == "host" || strings.HasPrefix(n, "container:")
+	name := strings.ToLower(strings.TrimSpace(network))
+	return name == "host" || strings.HasPrefix(name, "container:")
 }
 
-func containerOptions(c config.Docker, j model.Job) (client.ContainerCreateOptions, error) {
-	run := model.Value(j.BuildConfig.DockerRunConfig)
-	network := strings.TrimSpace(model.Value(run.Network))
+// containerOptions translates the settings of the exercise into the options of the
+// build container and applies the maximums of the administrator. It never mounts a
+// directory of the host.
+func containerOptions(settings config.Docker, job model.Job) (client.ContainerCreateOptions, error) {
+	runConfig := model.Value(job.BuildConfig.DockerRunConfig)
+	network := strings.TrimSpace(model.Value(runConfig.Network))
 	if network == "" {
 		network = "bridge"
 	}
-	if sharedNetwork(network) || len(c.AllowedNetworks) != 0 && network != "none" && !slices.Contains(c.AllowedNetworks, network) {
+	if sharedNetwork(network) || len(settings.AllowedNetworks) != 0 && network != "none" && !slices.Contains(settings.AllowedNetworks, network) {
 		return client.ContainerCreateOptions{}, fmt.Errorf("%w: %q", ErrNetwork, network)
 	}
-	defaults := c.Defaults
+	defaults := settings.Defaults
 	if defaults == (config.Limits{}) {
 		defaults = config.DefaultLimits()
 	}
-	size := func(n, limit int, unit, fallback int64) int64 {
-		if n <= 0 {
+	// size returns the requested value in its unit, but at most the limit, or the
+	// fallback if the exercise requests nothing.
+	size := func(requested, limit int, unit, fallback int64) int64 {
+		if requested <= 0 {
 			return fallback
 		}
 		if limit > 0 {
-			n = min(n, limit)
+			requested = min(requested, limit)
 		}
-		return int64(n) * unit
+		return int64(requested) * unit
 	}
-	memory, swap := size(run.Memory, c.MaxMemory, 1<<20, defaults.Memory), size(run.MemorySwap, c.MaxSwap, 1<<20, defaults.Swap)
+	memory, swap := size(runConfig.Memory, settings.MaxMemory, 1<<20, defaults.Memory), size(runConfig.MemorySwap, settings.MaxSwap, 1<<20, defaults.Swap)
 	// Docker reads the swap limit as the total of memory and swap and refuses a
 	// container whose total is below its memory. A job that sets only its memory
 	// inherits the default total, so it runs without swap. Neither maximum of the
 	// administrator is exceeded. Same rule as BuildJobContainerService.
 	if memory > 0 && swap > 0 && swap < memory {
-		if total := int64(c.MaxSwap) << 20; total > 0 {
+		if total := int64(settings.MaxSwap) << 20; total > 0 {
 			memory = min(memory, total)
 		}
-		slog.Warn("container runs without swap because its swap limit is below its memory limit", "job", j.ID, "memory", memory, "swap", swap)
+		slog.Warn("container runs without swap because its swap limit is below its memory limit", "job", job.ID, "memory", memory, "swap", swap)
 		swap = memory
 	}
-	host := &container.HostConfig{
+	hostConfig := &container.HostConfig{
 		AutoRemove: true, NetworkMode: container.NetworkMode(network),
 		CapDrop: []string{"MKNOD", "SYS_CHROOT", "SETFCAP"},
 		Resources: container.Resources{
-			CPUPeriod: 100000, CPUQuota: 100000 * size(run.CPUCount, c.MaxCPU, 1, defaults.CPUs),
+			CPUPeriod: 100000, CPUQuota: 100000 * size(runConfig.CPUCount, settings.MaxCPU, 1, defaults.CPUs),
 			Memory: memory, MemorySwap: swap,
 			PidsLimit: &defaults.Pids,
 		},
 	}
-	if !c.AllowEscalation {
-		host.CapDrop = append(host.CapDrop, "AUDIT_WRITE")
-		host.SecurityOpt = []string{"no-new-privileges"}
+	if !settings.AllowEscalation {
+		hostConfig.CapDrop = append(hostConfig.CapDrop, "AUDIT_WRITE")
+		hostConfig.SecurityOpt = []string{"no-new-privileges"}
 	}
-	if c.StorageLimit != "" {
-		host.StorageOpt = map[string]string{"size": c.StorageLimit}
+	if settings.StorageLimit != "" {
+		hostConfig.StorageOpt = map[string]string{"size": settings.StorageLimit}
 	}
-	env := append(slices.Clone(c.Proxy), "SCRIPT="+j.BuildConfig.BuildScript)
+	// Clone the list first. append can write into the memory of its first argument,
+	// which all jobs share.
+	environment := append(slices.Clone(settings.Proxy), "SCRIPT="+job.BuildConfig.BuildScript)
 	return client.ContainerCreateOptions{
-		Name: c.Prefix + j.ID,
-		Config: &container.Config{Image: strings.TrimSpace(j.BuildConfig.DockerImage), Env: append(env, run.Env...),
+		Name: settings.Prefix + job.ID,
+		Config: &container.Config{Image: strings.TrimSpace(job.BuildConfig.DockerImage), Env: append(environment, runConfig.Env...),
 			Entrypoint: []string{""}, Cmd: []string{"sh", "-c", waitScript},
-			Labels: map[string]string{agentLabel: model.Value(j.BuildAgent.Name)}},
-		HostConfig: host,
+			Labels: map[string]string{agentLabel: model.Value(job.BuildAgent.Name)}},
+		HostConfig: hostConfig,
 	}, nil
 }
 
-func (r *Runner) ensureImage(ctx context.Context, image string, logs *buildLogs) error {
-	cfg := r.c.Docker
+// ensureImage pulls the image if it is missing and checks its architecture.
+func (runner *Runner) ensureImage(ctx context.Context, image string, logs *buildLogs) error {
+	settings := runner.config.Docker
 	logs.stage("Inspecting docker image %s", image)
 	// The clock of the job stands still while the image is fetched.
 	inspect := func() (client.ImageInspectResult, error) {
 		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
-		return r.docker.ImageInspect(ctx, image)
+		return runner.docker.ImageInspect(ctx, image)
 	}
 	info, err := inspect()
 	if errdefs.IsNotFound(err) || errdefs.IsInvalidArgument(err) {
 		// Avoid pulling the same missing image concurrently. Jobs waiting for
-		// this slot are cancellable, including during graceful pause.
+		// this slot are cancellable, including during graceful pause. The channel
+		// has room for one value: sending takes the slot and receiving frees it.
 		select {
-		case r.pull <- struct{}{}:
+		case runner.pullSlot <- struct{}{}:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		defer func() { <-r.pull }()
+		defer func() { <-runner.pullSlot }()
 		info, err = inspect()
 		if errdefs.IsNotFound(err) || errdefs.IsInvalidArgument(err) {
 			cleanCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			err = r.cleanupImages(cleanCtx, true)
+			err = runner.cleanupImages(cleanCtx, true)
 			cancel()
 			if err != nil {
 				slog.Warn("image cleanup skipped", "error", err)
 			}
 			logs.stage("Pulling docker image %s", image)
-			err = r.pullImage(ctx, image, cfg.Architecture)
-			if err != nil && runtime.GOOS == "darwin" && cfg.Architecture == "arm64" && strings.Contains(err.Error(), "no matching manifest") {
-				err = r.pullImage(ctx, image, "amd64")
+			err = runner.pullImage(ctx, image, settings.Architecture)
+			if err != nil && runtime.GOOS == "darwin" && settings.Architecture == "arm64" && strings.Contains(err.Error(), "no matching manifest") {
+				err = runner.pullImage(ctx, image, "amd64")
 			}
 			if err != nil {
 				return err
@@ -133,90 +147,100 @@ func (r *Runner) ensureImage(ctx context.Context, image string, logs *buildLogs)
 	if err != nil {
 		return err
 	}
-	arch := info.Architecture
-	if arch != "" && arch != cfg.Architecture && !(runtime.GOOS == "darwin" && cfg.Architecture == "arm64" && arch == "amd64") {
-		return fmt.Errorf("image architecture %s does not match linux/%s", arch, cfg.Architecture)
+	architecture := info.Architecture
+	if architecture != "" && architecture != settings.Architecture && !(runtime.GOOS == "darwin" && settings.Architecture == "arm64" && architecture == "amd64") {
+		return fmt.Errorf("image architecture %s does not match linux/%s", architecture, settings.Architecture)
 	}
 	return nil
 }
 
-func (r *Runner) pullImage(ctx context.Context, image, arch string) error {
-	ctx, stop := context.WithTimeout(ctx, r.c.Docker.PullTimeout)
+// pullImage downloads an image. Two limits stop it: one for the whole time, and one for
+// the time without any progress, which starts again with every message of Docker.
+func (runner *Runner) pullImage(ctx context.Context, image, architecture string) error {
+	ctx, stop := context.WithTimeout(ctx, runner.config.Docker.PullTimeout)
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	timer := time.AfterFunc(r.c.Docker.StallTimeout, func() { cancel(errors.New("Docker image pull stalled")) })
+	timer := time.AfterFunc(runner.config.Docker.StallTimeout, func() { cancel(errors.New("Docker image pull stalled")) })
 	defer timer.Stop()
-	options := client.ImagePullOptions{RegistryAuth: registryAuth(image), Platforms: []ocispec.Platform{{OS: "linux", Architecture: arch}}}
-	stream, err := r.docker.ImagePull(ctx, image, options)
+	options := client.ImagePullOptions{RegistryAuth: registryAuth(image), Platforms: []ocispec.Platform{{OS: "linux", Architecture: architecture}}}
+	stream, err := runner.docker.ImagePull(ctx, image, options)
 	if err != nil {
 		return err
 	}
-	for msg, err := range stream.JSONMessages(ctx) {
+	for update, err := range stream.JSONMessages(ctx) {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
 		if err != nil {
 			return err
 		}
-		if msg.Error != nil {
-			return msg.Error
+		if update.Error != nil {
+			return update.Error
 		}
-		timer.Reset(r.c.Docker.StallTimeout)
+		timer.Reset(runner.config.Docker.StallTimeout)
 	}
 	return context.Cause(ctx)
 }
 
-func (r *Runner) create(ctx context.Context, opts client.ContainerCreateOptions, j model.Job) (client.ContainerCreateResult, error) {
-	created, err := r.docker.ContainerCreate(ctx, opts)
-	if errdefs.IsConflict(err) && j.RetryCount > 0 {
+// create creates the container of a job without starting it.
+func (runner *Runner) create(ctx context.Context, options client.ContainerCreateOptions, job model.Job) (client.ContainerCreateResult, error) {
+	created, err := runner.docker.ContainerCreate(ctx, options)
+	if errdefs.IsConflict(err) && job.RetryCount > 0 {
 		// A previously interrupted attempt can still own the name. Never
 		// remove an unrelated container on a shared daemon.
-		old, lookup := r.docker.ContainerInspect(ctx, opts.Name, client.ContainerInspectOptions{})
-		if lookup == nil && old.Container.Config != nil && slices.Equal(old.Container.Config.Cmd, opts.Config.Cmd) && old.Container.Name == "/"+opts.Name {
-			r.remove(old.Container.ID)
-			return r.docker.ContainerCreate(ctx, opts)
+		existing, lookupErr := runner.docker.ContainerInspect(ctx, options.Name, client.ContainerInspectOptions{})
+		if lookupErr == nil && existing.Container.Config != nil && slices.Equal(existing.Container.Config.Cmd, options.Config.Cmd) && existing.Container.Name == "/"+options.Name {
+			runner.remove(existing.Container.ID)
+			return runner.docker.ContainerCreate(ctx, options)
 		}
 	}
 	return created, err
 }
 
-func (r *Runner) remove(id string) {
+// remove kills and deletes a container. It uses its own context, because the one of the
+// build is often canceled already.
+func (runner *Runner) remove(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	_, err := r.docker.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	_, err := runner.docker.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 	if err != nil && !errdefs.IsNotFound(err) && !errdefs.IsConflict(err) {
 		slog.Warn("Docker cleanup failed", "container", id, "error", err)
 	}
 }
 
+// stop ends the container of a finished build.
+//
 // The happy path tells the container's entrypoint to exit, leaving deletion
 // to Docker AutoRemove as in DockerBuildJobRunner. Failed attempts are killed.
-func (r *Runner) stop(id string) {
+func (runner *Runner) stop(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	start, err := r.docker.ExecCreate(ctx, id, client.ExecCreateOptions{User: "root", Cmd: []string{"touch", "/var/tmp/stop_container.txt"}})
+	command, err := runner.docker.ExecCreate(ctx, id, client.ExecCreateOptions{User: "root", Cmd: []string{"touch", "/var/tmp/stop_container.txt"}})
 	if err == nil {
-		_, err = r.docker.ExecStart(ctx, start.ID, client.ExecStartOptions{Detach: true})
+		_, err = runner.docker.ExecStart(ctx, command.ID, client.ExecStartOptions{Detach: true})
 	}
 	if err != nil && !errdefs.IsNotFound(err) {
-		r.remove(id)
+		runner.remove(id)
 	}
 }
 
-func (r *Runner) exec(ctx context.Context, id string, logs *buildLogs, cmd ...string) (int, error) {
-	options := client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: cmd}
-	var dest io.Writer = io.Discard
+// exec runs a command in a container and returns its exit code. With logs it runs as the
+// user of the image and its output goes there. Without logs it runs as root and its
+// output is dropped.
+func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, command ...string) (int, error) {
+	options := client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command}
+	var output io.Writer = io.Discard
 	if logs == nil {
 		options.User = "root"
 	} else {
-		dest = logs
+		output = logs
 	}
-	exec, err := r.docker.ExecCreate(ctx, id, options)
+	execution, err := runner.docker.ExecCreate(ctx, id, options)
 	if err != nil {
 		return -1, err
 	}
-	stream, err := r.docker.ExecAttach(ctx, exec.ID, client.ExecAttachOptions{})
+	stream, err := runner.docker.ExecAttach(ctx, execution.ID, client.ExecAttachOptions{})
 	if err != nil {
 		return -1, err
 	}
@@ -224,11 +248,12 @@ func (r *Runner) exec(ctx context.Context, id string, logs *buildLogs, cmd ...st
 	// The hijacked stream is no longer managed by net/http cancellation.
 	stop := context.AfterFunc(ctx, stream.Close)
 	defer stop()
-	if _, err = stdcopy.StdCopy(dest, dest, stream.Reader); err != nil {
+	if _, err = stdcopy.StdCopy(output, output, stream.Reader); err != nil {
 		return -1, err
 	}
+	// The output can end shortly before Docker knows the exit code.
 	for {
-		status, err := r.docker.ExecInspect(ctx, exec.ID, client.ExecInspectOptions{})
+		status, err := runner.docker.ExecInspect(ctx, execution.ID, client.ExecInspectOptions{})
 		if err != nil {
 			return -1, err
 		}
@@ -241,13 +266,14 @@ func (r *Runner) exec(ctx context.Context, id string, logs *buildLogs, cmd ...st
 	}
 }
 
-func (r *Runner) setup(ctx context.Context, id string, args ...string) error {
-	code, err := r.exec(ctx, id, nil, args...)
+// setup runs a command of the agent, not of the exercise, which has to succeed.
+func (runner *Runner) setup(ctx context.Context, id string, args ...string) error {
+	exitCode, err := runner.exec(ctx, id, nil, args...)
 	if err != nil {
 		return err
 	}
-	if code != 0 {
-		return fmt.Errorf("Docker preparation failed with exit code %d", code)
+	if exitCode != 0 {
+		return fmt.Errorf("Docker preparation failed with exit code %d", exitCode)
 	}
 	return nil
 }

@@ -6,7 +6,7 @@ import "testing"
 func TestGradleCacheSwitch(t *testing.T) {
 	const name = "ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED"
 	for value, want := range map[string]bool{"": true, "true": true, "false": false} {
-		environment := map[string]string{}
+		environment := map[string]string{"ARTEMIS_VERSIONCONTROL_URL": "https://core"}
 		if value != "" {
 			environment[name] = value
 		}
@@ -15,7 +15,7 @@ func TestGradleCacheSwitch(t *testing.T) {
 			t.Errorf("%q: enabled %v, %v", value, settings.Docker.GradleCache, err)
 		}
 	}
-	if _, err := fromEnv(map[string]string{name: "maybe"}, "test"); err == nil {
+	if _, err := fromEnv(map[string]string{"ARTEMIS_VERSIONCONTROL_URL": "https://core", name: "maybe"}, "test"); err == nil {
 		t.Error("accepted an invalid value")
 	}
 }

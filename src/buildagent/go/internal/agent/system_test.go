@@ -14,8 +14,10 @@ import (
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
+	"github.com/ls1intum/Artemis/buildagent/internal/runner"
 )
 
+// The file os-release allows the quotes and escapes of a shell.
 func TestReadOperatingSystem(t *testing.T) {
 	out, err := exec.Command("uname", "-sr").Output()
 	if err != nil {
@@ -52,26 +54,32 @@ func TestReadOperatingSystem(t *testing.T) {
 	}
 }
 
-// host is a Docker daemon whose answers change while the agent runs.
-type host struct {
-	*lab
+// dockerHost is a Docker daemon whose answers change while the agent runs.
+type dockerHost struct {
+	*testLab
 	atomic.Pointer[answers]
 }
 
+// answers holds what the daemon returns, and the system that the agent should publish then.
 type answers struct {
 	down, infoErr error
 	system, want  string
 }
 
-func (h *host) Version(context.Context) (string, error) { return "29", h.Load().down }
-func (h *host) OperatingSystem(context.Context) (string, error) {
-	return h.Load().system, h.Load().infoErr
+// Version fails while the daemon is down.
+func (host *dockerHost) Version(context.Context) (string, error) { return "29", host.Load().down }
+
+// OperatingSystem can also fail while the daemon answers other requests.
+func (host *dockerHost) OperatingSystem(context.Context) (string, error) {
+	return host.Load().system, host.Load().infoErr
 }
 
+// The agent asks Docker every minute and keeps the last known system. In a synctest the time
+// jumps ahead as soon as all goroutines wait, so the minutes pass at once.
 func TestPublishedOperatingSystem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := &host{lab: newLab()}
-		a := New(config.Config{Name: "local", Slots: 1, FailureLimit: 2}, h, h)
+		host := &dockerHost{testLab: newLab()}
+		agent := New(config.Config{Name: "local", Slots: 1, FailureLimit: 2}, host, host)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
 		for i, step := range []answers{
@@ -83,21 +91,62 @@ func TestPublishedOperatingSystem(t *testing.T) {
 			{down: errors.New("Docker is unavailable"), system: "third", want: "second"},
 			{system: "third", want: "third"},
 		} {
-			h.Store(&step)
+			host.Store(&step)
 			if i == 0 {
-				go func() { stopped <- a.Run(ctx) }()
+				go func() { stopped <- agent.Run(ctx) }()
 			} else {
 				time.Sleep(time.Minute)
 			}
 			synctest.Wait()
 			var last model.Registration
-			for len(h.registrations) > 0 {
-				last = <-h.registrations
+			for len(host.registrations) > 0 {
+				last = <-host.registrations
 			}
-			if got := model.Value(last.BuildAgentDetails.OperatingSystem); got != step.want || a.Ready() != (step.down == nil) {
-				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, a.Ready(), step.want)
+			if got := model.Value(last.BuildAgentDetails.OperatingSystem); got != step.want || agent.Ready() != (step.down == nil) {
+				t.Fatalf("step %d: published %q, ready %v, want %q", i, got, agent.Ready(), step.want)
 			}
 		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// Without Docker every build would fail. The agent leaves the jobs in the queue until Docker is
+// back, and the health endpoint reports the outage.
+func TestDockerOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := &dockerHost{testLab: newLab()}
+		agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute, FailureLimit: 2}, host, host)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		host.Store(&answers{})
+		go func() { stopped <- agent.Run(ctx) }()
+		// check waits until the agent has asked Docker again.
+		check := func(ready bool, queued int) {
+			t.Helper()
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			for len(host.registrations) > 0 {
+				<-host.registrations
+			}
+			if agent.Ready() != ready || len(host.pending) != queued {
+				t.Fatalf("ready %v with %d queued jobs", agent.Ready(), len(host.pending))
+			}
+		}
+		check(true, 0)
+		host.Store(&answers{down: errors.New("Docker is unavailable")})
+		check(false, 0)
+		host.submit("job")
+		check(false, 1)
+		host.Store(&answers{})
+		check(true, 0)
+		if receive(t, host.started) != "job" {
+			t.Fatal("wrong job")
+		}
+		host.returns <- runner.Outcome{}
+		receive(t, host.completed)
 		cancel()
 		if err := receive(t, stopped); err != nil {
 			t.Fatal(err)

@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"time"
 
@@ -127,24 +130,32 @@ func (plan *exercisePlan) probeOptions(current stage, lifetime time.Duration) cl
 }
 
 // prepare creates the state in one container, proves it in a second one and returns the
-// file with the archive and its size.
+// file with the archive and its size. The files of the first container come from code of
+// the exercise. So a panic only fails this preparation, like a panic in a build, and the
+// containers and the archive are removed as after any other failure.
 func (cache *Cache) prepare(ctx context.Context, plan *exercisePlan) (archive string, size int64, err error) {
 	file, err := os.CreateTemp(cache.settings.Directory, "gradle-*.tar")
 	if err != nil {
 		return "", 0, err
 	}
-	defer file.Close()
+	defer func() {
+		if reason := recover(); reason != nil {
+			slog.Error("Gradle preparation panicked", "panic", reason, "stack", string(debug.Stack()))
+			err = fmt.Errorf("panic: %v", reason)
+		}
+		file.Close()
+		if err != nil {
+			os.Remove(file.Name())
+			archive, size = "", 0
+		}
+	}()
 	if err = cache.runProbe(ctx, plan, seed, file); err == nil {
 		err = cache.runProbe(ctx, plan, verify, file)
 	}
 	if err == nil {
 		size, err = file.Seek(0, io.SeekEnd)
 	}
-	if err != nil {
-		os.Remove(file.Name())
-		return "", 0, err
-	}
-	return file.Name(), size, nil
+	return file.Name(), size, err
 }
 
 // runProbe runs the probe script in a new container and removes the container in any

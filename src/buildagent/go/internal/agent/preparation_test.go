@@ -12,14 +12,14 @@ import (
 )
 
 // PrepareWhenIdle ignores the offer, because most tests are not about preparations.
-func (*lab) PrepareWhenIdle() {}
+func (*testLab) PrepareWhenIdle() {}
 
 // InterruptPreparation has nothing to stop.
-func (*lab) InterruptPreparation() {}
+func (*testLab) InterruptPreparation() {}
 
 // preparingLab counts how often the agent offers its free slot and takes it back.
 type preparingLab struct {
-	*lab
+	*testLab
 	offered, interrupted int
 }
 
@@ -33,7 +33,7 @@ func (counter *preparingLab) InterruptPreparation() { counter.interrupted++ }
 // for the last slot, a pause and the end.
 func TestPreparationOnlyUsesAFreeSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		counter := &preparingLab{lab: newLab()}
+		counter := &preparingLab{testLab: newLab()}
 		agent := New(config.Config{Name: "local", Slots: 2, Timeout: time.Hour, FailureLimit: 2}, counter, counter)
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)

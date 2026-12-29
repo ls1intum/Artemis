@@ -12,6 +12,7 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// fixtures returns the messages that Java has written, by their name.
 func fixtures(t *testing.T) map[string][]byte {
 	t.Helper()
 	data, err := os.ReadFile("testdata/messages.txt")
@@ -21,27 +22,30 @@ func fixtures(t *testing.T) map[string][]byte {
 	return messages(t, data)
 }
 
+// messages parses lines that consist of a name and a message in hexadecimal digits. It skips
+// the other lines of the output of Oracle.java.
 func messages(t *testing.T, data []byte) map[string][]byte {
 	t.Helper()
-	out := map[string][]byte{}
+	payloads := map[string][]byte{}
 	for line := range strings.Lines(string(data)) {
 		key, text, _ := strings.Cut(strings.TrimSpace(line), " ")
 		if key == "decoded" || key == "enum" {
 			continue
 		}
-		b, err := hex.DecodeString(text)
+		payload, err := hex.DecodeString(text)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out[key] = b
+		payloads[key] = payload
 	}
-	return out
+	return payloads
 }
 
+// Both formats lead to the same values, and a value survives encoding and decoding.
 func TestJavaMessages(t *testing.T) {
-	f := fixtures(t)
+	payloads := fixtures(t)
 	var job model.Job
-	if err := Decode(f["job"], &job); err != nil {
+	if err := Decode(payloads["job"], &job); err != nil {
 		t.Fatal(err)
 	}
 	if job.ID != "123" || job.Name != "title" || job.BuildConfig.ProjectType != "PLAIN_GRADLE" ||
@@ -51,7 +55,7 @@ func TestJavaMessages(t *testing.T) {
 		t.Fatal("corrupt job")
 	}
 	var registration model.Registration
-	if err := Decode(f["jdkRegistration"], &registration); err != nil {
+	if err := Decode(payloads["jdkRegistration"], &registration); err != nil {
 		t.Fatal(err)
 	}
 	if len(registration.RunningBuildJobs) != 1 || !reflect.DeepEqual(job, registration.RunningBuildJobs[0]) {
@@ -61,70 +65,74 @@ func TestJavaMessages(t *testing.T) {
 		t.Fatal("wrong operating system")
 	}
 	var address model.AddressReport
-	if err := Decode(f["jdkAddress"], &address); err != nil {
+	if err := Decode(payloads["jdkAddress"], &address); err != nil {
 		t.Fatal(err)
 	}
 	if len(address.Addresses) != 1 || address.Addresses[0] != "10.0.0.1" {
 		t.Fatal("wrong address")
 	}
 	var date time.Time
-	if err := Decode(f["jdkTime"], &date); err != nil {
+	if err := Decode(payloads["jdkTime"], &date); err != nil {
 		t.Fatal(err)
 	}
 	if !date.Equal(job.JobTimingInfo.SubmissionDate) {
 		t.Fatal("wrong date")
 	}
-	for _, v := range []any{job, registration, address, date} {
-		raw, err := Encode(v)
+	for _, value := range []any{job, registration, address, date} {
+		raw, err := Encode(value)
 		if err != nil {
 			t.Fatal(err)
 		}
-		x := reflect.New(reflect.TypeOf(v))
-		if err = Decode(raw, x.Interface()); err != nil {
+		copied := reflect.New(reflect.TypeOf(value))
+		if err = Decode(raw, copied.Interface()); err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(v, x.Elem().Interface()) {
-			t.Fatalf("round trip differs for %T", v)
+		if !reflect.DeepEqual(value, copied.Elem().Interface()) {
+			t.Fatalf("round trip differs for %T", value)
 		}
 	}
 }
 
+// A message that is cut anywhere, has a byte too many or names another class is refused.
 func TestCorruptInput(t *testing.T) {
-	f := fixtures(t)
-	for _, b := range [][]byte{f["job"], f["jdkRegistration"]} {
-		for n := 0; n < len(b); n++ {
-			var out model.Job
-			if err := Decode(b[:n], &out); err == nil {
+	payloads := fixtures(t)
+	for _, payload := range [][]byte{payloads["job"], payloads["jdkRegistration"]} {
+		for length := 0; length < len(payload); length++ {
+			var job model.Job
+			if err := Decode(payload[:length], &job); err == nil {
 				t.Fatal("accepted truncated payload")
 			}
 		}
 	}
-	var out model.Job
-	for _, b := range [][]byte{append(bytes.Clone(f["job"]), 0), bytes.ReplaceAll(f["job"], []byte("ArrayLis"), []byte("OtherLis"))} {
-		if err := Decode(b, &out); err == nil {
+	var job model.Job
+	for _, payload := range [][]byte{append(bytes.Clone(payloads["job"]), 0), bytes.ReplaceAll(payloads["job"], []byte("ArrayLis"), []byte("OtherLis"))} {
+		if err := Decode(payload, &job); err == nil {
 			t.Fatal("accepted unrelated schema")
 		}
 	}
 }
 
-func FuzzDecode(f *testing.F) {
+// Go changes the fixtures at random. No input may let Decode panic. In a normal test run only
+// the fixtures themselves are used.
+func FuzzDecode(fuzz *testing.F) {
 	data, err := os.ReadFile("testdata/messages.txt")
 	if err != nil {
-		f.Fatal(err)
+		fuzz.Fatal(err)
 	}
 	for line := range strings.Lines(string(data)) {
 		_, text, _ := strings.Cut(strings.TrimSpace(line), " ")
-		b, _ := hex.DecodeString(text)
-		f.Add(b)
+		payload, _ := hex.DecodeString(text)
+		fuzz.Add(payload)
 	}
-	f.Fuzz(func(t *testing.T, b []byte) {
+	fuzz.Fuzz(func(t *testing.T, payload []byte) {
 		var job model.Job
 		var registration model.Registration
-		_ = Decode(b, &job)
-		_ = Decode(b, &registration)
+		_ = Decode(payload, &job)
+		_ = Decode(payload, &registration)
 	})
 }
 
+// A job that a Java node adds to the queue has to wake up the agent.
 func TestQueueWakeup(t *testing.T) {
 	// QueueItemEvent is longer than Kryo's 32-character fast path for
 	// ordinary strings. Java still uses its ASCII class-name encoding.

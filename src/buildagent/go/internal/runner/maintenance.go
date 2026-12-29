@@ -20,34 +20,45 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// This file runs the regular work besides the builds: the removal of old containers and
+// images, and the network check.
+
+// Usage tells which containers and images are still needed.
 type Usage interface {
+	// Processing returns the claimed jobs of all agents by their ID.
 	Processing(context.Context) (map[string]model.Job, error)
+	// ImageUsage returns when each image was last used.
 	ImageUsage(context.Context) (map[string]time.Time, error)
 }
 
+// StartMaintenance starts a goroutine for the maintenance and returns a function that
+// stops it and waits for its end.
+//
 // StartMaintenance schedules only agent-owned work. Container cleanup must
 // not stop a sibling agent's job when two agents share one Docker daemon.
-func (r *Runner) StartMaintenance(parent context.Context, usage Usage) (func(), error) {
+func (runner *Runner) StartMaintenance(parent context.Context, usage Usage) (func(), error) {
 	ctx, cancel := context.WithCancel(parent)
-	cfg := r.c.Docker
+	settings := runner.config.Docker
 	var schedule cron.Schedule
-	if cfg.ImageCleanup {
+	if settings.ImageCleanup {
 		var err error
-		schedule, err = cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow).Parse(cfg.CleanupSchedule)
+		schedule, err = cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow).Parse(settings.CleanupSchedule)
 		if err != nil {
 			cancel()
 			return nil, err
 		}
 	}
-	r.usage = usage
-	var wg sync.WaitGroup
-	wg.Go(func() {
+	runner.usage = usage
+	var running sync.WaitGroup
+	running.Go(func() {
+		// Each channel fires when its work is due. The ones that stay nil never fire,
+		// which switches off work that is not configured.
 		var scheduled, disk, probe <-chan time.Time
 		if schedule != nil {
 			scheduled = time.After(time.Until(schedule.Next(time.Now())))
-			disk = time.After(cfg.DiskCheck)
+			disk = time.After(settings.DiskCheck)
 		}
-		if cfg.Probe {
+		if settings.Probe {
 			probe = time.After(time.Minute)
 		}
 		cleanup := time.After(10 * time.Second)
@@ -58,121 +69,130 @@ func (r *Runner) StartMaintenance(parent context.Context, usage Usage) (func(), 
 			case <-ctx.Done():
 				return
 			case <-cleanup:
-				if err = r.cleanupContainers(ctx, first); err != nil {
+				if err = runner.cleanupContainers(ctx, first); err != nil {
 					cleanup = time.After(time.Minute)
 				} else {
 					first = false
-					cleanup = time.After(cfg.ContainerCleanup)
+					cleanup = time.After(settings.ContainerCleanup)
 				}
 			case <-probe:
-				err = r.checkIsolation(ctx)
+				err = runner.checkIsolation(ctx)
 				probe = nil
 			case <-scheduled:
-				err = r.cleanupImages(ctx, false)
+				err = runner.cleanupImages(ctx, false)
 				scheduled = time.After(time.Until(schedule.Next(time.Now())))
 			case <-disk:
-				err = r.cleanupImages(ctx, true)
-				disk = time.After(cfg.DiskCheck)
+				err = runner.cleanupImages(ctx, true)
+				disk = time.After(settings.DiskCheck)
 			}
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("Docker maintenance failed", "error", err)
 			}
 		}
 	})
-	return func() { cancel(); wg.Wait() }, nil
+	return func() { cancel(); running.Wait() }, nil
 }
 
-func (r *Runner) cleanupContainers(ctx context.Context, first bool) error {
-	items, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", agentLabel+"="+r.c.Name)})
-	if err != nil || len(items.Items) == 0 {
+// cleanupContainers removes the containers of this agent that belong to no running job.
+// The first run ignores their age, so that the containers of an earlier process are gone
+// soon after a restart.
+func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
+	containers, err := runner.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", agentLabel+"="+runner.config.Name)})
+	if err != nil || len(containers.Items) == 0 {
 		return err
 	}
-	active, err := r.usage.Processing(ctx)
+	active, err := runner.usage.Processing(ctx)
 	if err != nil {
 		return err
 	}
-	prefix := "/" + r.c.Docker.Prefix
-	for _, c := range items.Items {
-		if len(c.Names) == 0 || !strings.HasPrefix(c.Names[0], prefix) || c.Labels[agentLabel] != r.c.Name {
+	prefix := "/" + runner.config.Docker.Prefix
+	for _, container := range containers.Items {
+		if len(container.Names) == 0 || !strings.HasPrefix(container.Names[0], prefix) || container.Labels[agentLabel] != runner.config.Name {
 			continue
 		}
 		// The running preparation of an exercise belongs to no job. It ends by itself, so
 		// only its age counts, also in the first run.
-		preparation := strings.HasPrefix(c.Names[0], prefix+gradle.ContainerName)
-		if (!first || preparation) && time.Since(time.Unix(c.Created, 0)) < r.c.Docker.ContainerExpiry {
+		preparation := strings.HasPrefix(container.Names[0], prefix+gradle.ContainerName)
+		if (!first || preparation) && time.Since(time.Unix(container.Created, 0)) < runner.config.Docker.ContainerExpiry {
 			continue
 		}
-		id := strings.TrimPrefix(c.Names[0], prefix)
-		if _, ok := active[id]; !ok {
-			r.remove(c.ID)
+		jobID := strings.TrimPrefix(container.Names[0], prefix)
+		if _, ok := active[jobID]; !ok {
+			runner.remove(container.ID)
 		}
 	}
 	return nil
 }
 
-func (r *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
-	cfg := r.c.Docker
-	if !cfg.ImageCleanup || r.usage == nil {
+// cleanupImages removes images that no running container uses. With lowSpace it removes up
+// to five images, the least recently used first, until enough space is free. Otherwise it
+// removes all images that have not been used for the configured time. An image that is not
+// in the usage map of the core is never removed.
+func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
+	settings := runner.config.Docker
+	if !settings.ImageCleanup || runner.usage == nil {
 		return nil
 	}
-	r.cleanMu.Lock()
-	defer r.cleanMu.Unlock()
+	runner.cleanupMutex.Lock()
+	defer runner.cleanupMutex.Unlock()
 	var root string
 	if lowSpace {
-		info, err := r.docker.Info(ctx, client.InfoOptions{})
+		info, err := runner.docker.Info(ctx, client.InfoOptions{})
 		if err != nil {
 			return err
 		}
 		root = info.Info.DockerRootDir
 	}
+	// spaceOK tells whether enough disk space is free. Without lowSpace the answer is always
+	// no, so that the cleanup goes on.
 	spaceOK := func() (bool, error) {
 		if !lowSpace {
 			return false, nil
 		}
-		var stat syscall.Statfs_t
-		if err := syscall.Statfs(root, &stat); err != nil {
+		var fileSystem syscall.Statfs_t
+		if err := syscall.Statfs(root, &fileSystem); err != nil {
 			return false, err
 		}
-		return uint64(stat.Bavail)*uint64(stat.Bsize) >= uint64(cfg.DiskThreshold)<<20, nil
+		return uint64(fileSystem.Bavail)*uint64(fileSystem.Bsize) >= uint64(settings.DiskThreshold)<<20, nil
 	}
 	if ok, err := spaceOK(); err != nil || ok {
 		return err
 	}
-	history, err := r.usage.ImageUsage(ctx)
+	history, err := runner.usage.ImageUsage(ctx)
 	if err != nil {
 		return err
 	}
-	containers, err := r.docker.ContainerList(ctx, client.ContainerListOptions{})
+	containers, err := runner.docker.ContainerList(ctx, client.ContainerListOptions{})
 	if err != nil {
 		return err
 	}
 	inUse := map[string]bool{}
-	for _, c := range containers.Items {
-		inUse[c.ImageID] = true
+	for _, container := range containers.Items {
+		inUse[container.ImageID] = true
 	}
-	images, err := r.docker.ImageList(ctx, client.ImageListOptions{})
+	images, err := runner.docker.ImageList(ctx, client.ImageListOptions{})
 	if err != nil {
 		return err
 	}
 	unused := map[string]bool{}
-	for _, img := range images.Items {
-		if !inUse[img.ID] {
-			for _, tag := range img.RepoTags {
+	for _, image := range images.Items {
+		if !inUse[image.ID] {
+			for _, tag := range image.RepoTags {
 				unused[tag] = true
 			}
 		}
 	}
-	keys := slices.SortedFunc(maps.Keys(history), func(a, b string) int { return history[a].Compare(history[b]) })
+	keys := slices.SortedFunc(maps.Keys(history), func(first, second string) int { return history[first].Compare(history[second]) })
 	removed := 0
 	var problems error
 	for _, tag := range keys {
-		if !unused[tag] || !lowSpace && time.Since(history[tag]) <= cfg.ImageExpiry {
+		if !unused[tag] || !lowSpace && time.Since(history[tag]) <= settings.ImageExpiry {
 			continue
 		}
 		if ok, err := spaceOK(); err != nil || ok {
 			return errors.Join(problems, err)
 		}
-		if _, err := r.docker.ImageRemove(ctx, tag, client.ImageRemoveOptions{}); err != nil {
+		if _, err := runner.docker.ImageRemove(ctx, tag, client.ImageRemoveOptions{}); err != nil {
 			if !errdefs.IsNotFound(err) {
 				problems = errors.Join(problems, fmt.Errorf("remove unused image: %w", err))
 			}

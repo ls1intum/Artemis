@@ -1,6 +1,10 @@
 // Package wire implements the closed subset of Redisson's Kryo5Codec used by
 // Artemis distributed data schema 3. Java map values use ObjectOutputStream.
 // See BackwardCompatibleSerializationCodec and the executable Java oracle.
+//
+// Both formats are read, but only Kryo is written. The files encoding.go and
+// decoding.go handle Kryo, java.go reads the Java format, and exception.go writes a
+// Java exception inside of a Kryo message. This file lists the types that can occur.
 package wire
 
 import (
@@ -12,55 +16,62 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
+// The Java packages and classes whose names are part of the messages.
 const (
-	base        = "de.tum.cit.aet.artemis."
-	agent       = base + "buildagent.dto."
-	programming = base + "programming.dto."
-	exercise    = base + "exercise.dto."
-	events      = base + "core.service.distributed.redisson."
-	stringClass = "java.lang.String"
-	immutable   = "java.util.ImmutableCollections$"
-	arrayList   = "java.util.ArrayList"
+	artemisPackage       = "de.tum.cit.aet.artemis."
+	agentPackage         = artemisPackage + "buildagent.dto."
+	programmingPackage   = artemisPackage + "programming.dto."
+	exercisePackage      = artemisPackage + "exercise.dto."
+	eventPackage         = artemisPackage + "core.service.distributed.redisson."
+	stringClass          = "java.lang.String"
+	immutableCollections = "java.util.ImmutableCollections$"
+	arrayList            = "java.util.ArrayList"
 )
 
+// The Go types that are not written like the other values of their kind. A
+// reflect.Type is what a Class object is in Java.
 var (
-	timeType    = reflect.TypeFor[time.Time]()
-	arrayType   = reflect.TypeFor[model.StringArray]()
-	setType     = reflect.TypeFor[model.Addresses]()
-	failureType = reflect.TypeFor[model.Failure]()
+	timeType        = reflect.TypeFor[time.Time]()
+	stringArrayType = reflect.TypeFor[model.StringArray]()
+	addressesType   = reflect.TypeFor[model.Addresses]()
+	failureType     = reflect.TypeFor[model.Failure]()
 )
 
+// classes maps a Go type to the Java class that it stands for. The enums are listed
+// separately, and the class of a list depends on the message.
 var classes = map[reflect.Type]string{
 	reflect.TypeFor[string]():                stringClass,
 	timeType:                                 "java.time.ZonedDateTime",
 	failureType:                              "java.lang.RuntimeException",
-	reflect.TypeFor[model.Job]():             agent + "BuildJobQueueItem",
-	reflect.TypeFor[model.BuildGroup]():      agent + "BuildJobQueueItem$BuildGroupMembership",
-	reflect.TypeFor[model.BuildConfig]():     agent + "BuildConfig",
-	reflect.TypeFor[model.DockerRunConfig](): agent + "DockerRunConfig",
-	reflect.TypeFor[model.Timing]():          agent + "JobTimingInfo",
-	reflect.TypeFor[model.RepositoryInfo]():  agent + "RepositoryInfo",
-	reflect.TypeFor[model.Agent]():           agent + "BuildAgentDTO",
-	reflect.TypeFor[model.Registration]():    agent + "BuildAgentInformation",
-	reflect.TypeFor[model.Details]():         agent + "BuildAgentDetailsDTO",
-	reflect.TypeFor[model.AddressReport]():   agent + "BuildAgentAddressInfo",
-	reflect.TypeFor[model.Result]():          agent + "ResultQueueItem",
-	reflect.TypeFor[model.BuildResult]():     agent + "BuildResult",
-	reflect.TypeFor[model.Log]():             agent + "BuildLogDTO",
-	reflect.TypeFor[model.Tests]():           agent + "LocalCIJobDTO",
-	reflect.TypeFor[model.Test]():            agent + "LocalCITestJobDTO",
-	reflect.TypeFor[model.Report]():          programming + "StaticCodeAnalysisReportDTO",
-	reflect.TypeFor[model.Issue]():           programming + "StaticCodeAnalysisIssue",
-	reflect.TypeFor[model.ResultDTO]():       programming + "ResultDTO",
-	reflect.TypeFor[model.Feedback]():        programming + "ResultDTO$FeedbackDTO",
-	reflect.TypeFor[model.TestCase]():        programming + "ResultDTO$TestCaseDTO",
-	reflect.TypeFor[model.Submission]():      exercise + "SubmissionDTO",
-	reflect.TypeFor[model.Participation]():   exercise + "ParticipationDTO",
-	reflect.TypeFor[model.Exercise]():        exercise + "ParticipationDTO$ParticipationExerciseDTO",
-	reflect.TypeFor[model.Course]():          exercise + "ParticipationDTO$CourseDTO",
+	reflect.TypeFor[model.Job]():             agentPackage + "BuildJobQueueItem",
+	reflect.TypeFor[model.BuildGroup]():      agentPackage + "BuildJobQueueItem$BuildGroupMembership",
+	reflect.TypeFor[model.BuildConfig]():     agentPackage + "BuildConfig",
+	reflect.TypeFor[model.DockerRunConfig](): agentPackage + "DockerRunConfig",
+	reflect.TypeFor[model.Timing]():          agentPackage + "JobTimingInfo",
+	reflect.TypeFor[model.RepositoryInfo]():  agentPackage + "RepositoryInfo",
+	reflect.TypeFor[model.Agent]():           agentPackage + "BuildAgentDTO",
+	reflect.TypeFor[model.Registration]():    agentPackage + "BuildAgentInformation",
+	reflect.TypeFor[model.Details]():         agentPackage + "BuildAgentDetailsDTO",
+	reflect.TypeFor[model.AddressReport]():   agentPackage + "BuildAgentAddressInfo",
+	reflect.TypeFor[model.Result]():          agentPackage + "ResultQueueItem",
+	reflect.TypeFor[model.BuildResult]():     agentPackage + "BuildResult",
+	reflect.TypeFor[model.Log]():             agentPackage + "BuildLogDTO",
+	reflect.TypeFor[model.Tests]():           agentPackage + "LocalCIJobDTO",
+	reflect.TypeFor[model.Test]():            agentPackage + "LocalCITestJobDTO",
+	reflect.TypeFor[model.Report]():          programmingPackage + "StaticCodeAnalysisReportDTO",
+	reflect.TypeFor[model.Issue]():           programmingPackage + "StaticCodeAnalysisIssue",
+	reflect.TypeFor[model.ResultDTO]():       programmingPackage + "ResultDTO",
+	reflect.TypeFor[model.Feedback]():        programmingPackage + "ResultDTO$FeedbackDTO",
+	reflect.TypeFor[model.TestCase]():        programmingPackage + "ResultDTO$TestCaseDTO",
+	reflect.TypeFor[model.Submission]():      exercisePackage + "SubmissionDTO",
+	reflect.TypeFor[model.Participation]():   exercisePackage + "ParticipationDTO",
+	reflect.TypeFor[model.Exercise]():        exercisePackage + "ParticipationDTO$ParticipationExerciseDTO",
+	reflect.TypeFor[model.Course]():          exercisePackage + "ParticipationDTO$CourseDTO",
 }
 
-// Kryo's enum serializer uses ordinal + 1 and reserves zero for null.
+// enums lists the constants of the Java enums in the order of their declaration.
+// Kryo's enum serializer uses ordinal + 1 and reserves zero for null, so a changed
+// order here would silently produce another constant.
 var enums = map[reflect.Type][]string{
 	reflect.TypeFor[model.RepositoryType]():      strings.Fields("TEMPLATE SOLUTION TESTS AUXILIARY USER"),
 	reflect.TypeFor[model.Language]():            strings.Fields("EMPTY JAVA PYTHON C HASKELL KOTLIN VHDL ASSEMBLER SWIFT OCAML JAVASCRIPT C_SHARP C_PLUS_PLUS SQL R TYPESCRIPT RUST GO MATLAB BASH RUBY POWERSHELL ADA DART PHP"),
@@ -76,27 +87,32 @@ var enums = map[reflect.Type][]string{
 	reflect.TypeFor[model.ExerciseType]():        strings.Fields("TEXT PROGRAMMING MODELING FILE_UPLOAD QUIZ"),
 }
 
+// component is one component of a Java record.
 type component struct {
-	index int
-	name  string
+	index int    // the position of the field in the Go struct
+	name  string // the name in Java
 }
 
+// records lists the components of every record in the order in which Kryo writes them.
+//
 // RecordSerializer sorts by Java component name, independently of the
-// declaration/constructor order. Resolve Go's initialisms once at startup.
+// declaration/constructor order. Resolve Go's initialisms once at startup: the
+// parentheses at the end call the function, and records holds its result.
 var records = func() map[reflect.Type][]component {
 	result := map[reflect.Type][]component{}
-	names := strings.NewReplacer("ID", "Id", "URI", "Uri", "CPU", "Cpu", "SSH", "Ssh")
-	for t := range classes {
-		if t.Kind() != reflect.Struct || t == timeType || t == failureType {
+	// Go writes abbreviations in capitals, so the field ID is the component id.
+	javaSpelling := strings.NewReplacer("ID", "Id", "URI", "Uri", "CPU", "Cpu", "SSH", "Ssh")
+	for recordType := range classes {
+		if recordType.Kind() != reflect.Struct || recordType == timeType || recordType == failureType {
 			continue
 		}
-		fields := make([]component, t.NumField())
+		fields := make([]component, recordType.NumField())
 		for i := range fields {
-			name := names.Replace(t.Field(i).Name)
+			name := javaSpelling.Replace(recordType.Field(i).Name)
 			fields[i] = component{i, strings.ToLower(name[:1]) + name[1:]}
 		}
-		slices.SortFunc(fields, func(a, b component) int { return strings.Compare(a.name, b.name) })
-		result[t] = fields
+		slices.SortFunc(fields, func(first, second component) int { return strings.Compare(first.name, second.name) })
+		result[recordType] = fields
 	}
 	return result
 }()

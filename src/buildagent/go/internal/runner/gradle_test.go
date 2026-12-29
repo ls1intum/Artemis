@@ -56,7 +56,7 @@ func TestGradleCacheSettings(t *testing.T) {
 		"off":   {config.Docker{}, false},
 		"proxy": {config.Docker{GradleCache: true, Proxy: []string{"HTTP_PROXY=http://proxy"}}, false},
 	} {
-		if got := (&Runner{c: config.Config{Docker: test.settings}}).gradleSettings().Enabled; got != test.want {
+		if got := (&Runner{config: config.Config{Docker: test.settings}}).gradleSettings().Enabled; got != test.want {
 			t.Errorf("%s: enabled %v", name, got)
 		}
 	}

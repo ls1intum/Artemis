@@ -13,10 +13,10 @@ import (
 // to the checkouts, so the first job also deletes what a killed process left behind.
 // Containers that use a proxy are not supported.
 func (runner *Runner) gradleSettings() gradle.Settings {
-	settings := runner.c.Docker
+	settings := runner.config.Docker
 	return gradle.Settings{
 		Enabled: settings.GradleCache && len(settings.Proxy) == 0, Docker: runner.docker,
-		Directory: runner.jobs, ContainerExpiry: settings.ContainerExpiry,
+		Directory: runner.jobsDirectory, ContainerExpiry: settings.ContainerExpiry,
 		Execute: runner.setup, Remove: runner.remove,
 	}
 }
@@ -42,7 +42,7 @@ func (runner *Runner) createPrepared(
 	if !hasStandardLayout(repositories) {
 		return create(ctx, options)
 	}
-	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].dir, create, logs.line)
+	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].directory, create, logs.line)
 }
 
 // hasStandardLayout tells whether the job has exactly one assignment and one test
@@ -52,6 +52,6 @@ func hasStandardLayout(repositories []repository) bool {
 		return false
 	}
 	assignment, tests := repositories[0], repositories[1]
-	return assignment.role == assignmentRole && assignment.checkout == testingDir+"/assignment" &&
-		tests.role == testRole && tests.checkout == testingDir && assignment.slug != tests.slug
+	return assignment.role == assignmentRole && assignment.checkout == testingDirectory+"/assignment" &&
+		tests.role == testRole && tests.checkout == testingDirectory && assignment.slug != tests.slug
 }
