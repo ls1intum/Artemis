@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -1216,14 +1217,26 @@ describe('SandboxPolicyEditorComponent', () => {
 
             element('sandbox-policies-suggest')!.click();
             fixture.detectChanges();
-            const suggestion = comp as unknown as { suggestionOpen: () => boolean; suggestionRequested: () => boolean; onSuggestionClosed: (visible: boolean) => void };
+            const suggestion = comp as unknown as {
+                suggestionOpen: WritableSignal<boolean>;
+                suggestionRequested: () => boolean;
+                onSuggestionClosed: (visible: boolean) => void;
+                onSuggestionSaveSettled: () => void;
+            };
             expect(suggestion.suggestionOpen()).toBe(true);
             expect(suggestion.suggestionRequested()).toBe(true);
 
             suggestion.onSuggestionClosed(true);
             expect(reloads).toBe(0);
+            // A save that settles while the dialog is open is read once the dialog closes.
+            suggestion.onSuggestionSaveSettled();
+            expect(reloads).toBe(0);
+            suggestion.suggestionOpen.set(false);
             suggestion.onSuggestionClosed(false);
             expect(reloads).toBe(1);
+            // A save that settles after the dialog closed may have committed after that reload.
+            suggestion.onSuggestionSaveSettled();
+            expect(reloads).toBe(2);
         });
     });
 

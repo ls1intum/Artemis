@@ -301,7 +301,12 @@
     (assignmentsRetry)="requestStructure()"
 />
 @defer (when suggestionRequested()) {
-    <jhi-sandbox-policy-suggestion-dialog [(visible)]="suggestionOpen" (visibleChange)="onSuggestionClosed($event)" [exerciseId]="programmingExercise().id!" />
+    <jhi-sandbox-policy-suggestion-dialog
+        [(visible)]="suggestionOpen"
+        (visibleChange)="onSuggestionClosed($event)"
+        (saveSettled)="onSuggestionSaveSettled()"
+        [exerciseId]="programmingExercise().id!"
+    />
 }
 <jhi-sandbox-scan-dialog [(visible)]="scanDialogOpen" [scanning]="pendingScan() ?? true" (confirmed)="switchScanning()" (cancelled)="cancelScan()" />
 <jhi-sandbox-confirm-dialog

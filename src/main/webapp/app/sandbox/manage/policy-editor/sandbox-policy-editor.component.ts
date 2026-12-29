@@ -632,6 +632,13 @@ export class SandboxPolicyEditorComponent {
         }
     }
 
+    /** A save of the suggestion that settles after its dialog closed may have committed after the page read the policies, so the page reads them again. */
+    protected onSuggestionSaveSettled(): void {
+        if (!this.suggestionOpen()) {
+            this.reloadRequested.emit();
+        }
+    }
+
     /**
      * Reads the newer policies after a conflict. The unsaved changes stay if the policies they change are the same in the newer commit, e.g. after a commit
      * that changed something else; otherwise the instructor confirms that they are discarded.
