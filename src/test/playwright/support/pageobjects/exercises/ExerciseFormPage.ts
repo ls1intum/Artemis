@@ -33,14 +33,25 @@ export class ExerciseFormPage {
         return this.page.getByRole('heading', { name, exact: true, level: 3 });
     }
 
+    private getSectionLink(name: string): Locator {
+        return this.page.getByTestId('form-section-link').filter({ has: this.page.getByText(name, { exact: true }) });
+    }
+
+    /** How much of the line below a section is filled, from 0 to 1, measured on the pseudo element that the stylesheet draws. */
+    async getFilledPart(name: string): Promise<number> {
+        return this.getSectionLink(name)
+            .getByTestId('form-section-progress')
+            .evaluate((line) => {
+                const { width, transform } = getComputedStyle(line, '::before');
+                return (parseFloat(width) * new DOMMatrix(transform).a) / line.clientWidth;
+            });
+    }
+
     /**
      * Opens a section through the bar above the form. The page may still be scrolling afterwards, see {@link expectSectionInView}.
      */
     async openSection(name: string): Promise<void> {
-        await this.page
-            .getByTestId('form-section-link')
-            .filter({ has: this.page.getByText(name, { exact: true }) })
-            .click();
+        await this.getSectionLink(name).click();
         await expect(this.getSectionHeading(name)).toBeFocused();
     }
 

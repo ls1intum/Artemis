@@ -88,7 +88,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await expectExerciseFormLayout(page, page.locator('#jhi-programming-exercise-heading-create'));
         });
 
-        test('Scrolls the other sections out of view when a section is opened', async ({ login, exerciseForm }) => {
+        test('Scrolls the other sections out of view when a section is opened', async ({ login, page, exerciseForm }) => {
             await login(admin, `/course-management/${course.id}/programming-exercises/new`);
             await exerciseForm.switchMode('Advanced');
 
@@ -101,6 +101,14 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await exerciseForm.openSection('General');
             await exerciseForm.expectSectionInView('General');
             await expect(exerciseForm.getSectionHeading('Grading')).not.toBeInViewport();
+
+            // The line below a section fills while the page scrolls through it.
+            await expect.poll(() => exerciseForm.getFilledPart('General')).toBe(0);
+            await exerciseForm.getSectionHeading('General').hover();
+            await page.mouse.wheel(0, 100);
+            await expect.poll(() => exerciseForm.getFilledPart('General')).toBeGreaterThan(0.1);
+            expect(await exerciseForm.getFilledPart('General')).toBeLessThan(0.9);
+            expect(await exerciseForm.getFilledPart('Problem statement')).toBe(0);
         });
     });
 
