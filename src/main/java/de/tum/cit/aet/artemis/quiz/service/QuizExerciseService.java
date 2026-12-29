@@ -199,12 +199,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     private static boolean applyBaseQuizQuestionData(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
         boolean recalculationNecessary = false;
-        originalQuizExercise.setTitle(reEvaluateDTO.title());
-        if (!originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
+        if (reEvaluateDTO.title() != null) {
+            originalQuizExercise.setTitle(reEvaluateDTO.title());
+        }
+        if (reEvaluateDTO.includedInOverallScore() != null && !originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
             recalculationNecessary = true;
             originalQuizExercise.setIncludedInOverallScore(reEvaluateDTO.includedInOverallScore());
         }
-        originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        if (reEvaluateDTO.randomizeQuestionOrder() != null) {
+            originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        }
         // Categories only label the exercise and do not affect scores or statistics. They are not offered for exam quizzes.
         if (reEvaluateDTO.categories() != null && originalQuizExercise.isCourseExercise()) {
             originalQuizExercise.setCategories(new HashSet<>(reEvaluateDTO.categories()));
@@ -569,6 +573,9 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     private static boolean applyQuizQuestionsFromDTOAndCheckIfChanged(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
+        if (reEvaluateDTO.quizQuestions() == null) {
+            return false;
+        }
         List<QuizQuestion> newQuestions = new ArrayList<>();
         boolean questionsChanged = false;
         var originalQuestions = originalQuizExercise.getQuizQuestions();

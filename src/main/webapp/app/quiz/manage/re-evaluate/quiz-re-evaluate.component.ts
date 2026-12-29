@@ -37,7 +37,6 @@ import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-ev
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
-import { toQuizExerciseReEvaluate } from 'app/quiz/shared/util/quiz-exercise-reevaluate-request.util';
 import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -209,12 +208,13 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     }
 
     /**
-     * Saves the quiz without a confirmation. The server keeps all results, because nothing that affects them has changed.
+     * Saves only the categories, without a confirmation. The server keeps everything that is not sent, so corrections another
+     * instructor made in the meantime stay.
      */
     private saveCategories(): void {
         this.isSaving.set(true);
         const sentQuizExercise = deepClone(this.quizExercise());
-        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(sentQuizExercise.id!, toQuizExerciseReEvaluate(sentQuizExercise, true)).subscribe({
+        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(sentQuizExercise.id!, { categories: toCategoryStrings(sentQuizExercise.categories) ?? [] }).subscribe({
             next: () => {
                 this.isSaving.set(false);
                 this.savedEntity = sentQuizExercise;

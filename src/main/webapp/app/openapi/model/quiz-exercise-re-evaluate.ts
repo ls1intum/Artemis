@@ -12,9 +12,9 @@ import type { IncludedInOverallScore } from './included-in-overall-score';
 import type { QuizQuestionReEvaluate } from './quiz-question-re-evaluate';
 
 export interface QuizExerciseReEvaluate {
-    title: string;
-    includedInOverallScore: IncludedInOverallScore;
-    randomizeQuestionOrder: boolean;
-    quizQuestions: Array<QuizQuestionReEvaluate>;
+    title?: string;
+    includedInOverallScore?: IncludedInOverallScore;
+    randomizeQuestionOrder?: boolean;
+    quizQuestions?: Array<QuizQuestionReEvaluate>;
     categories?: Array<string>;
 }

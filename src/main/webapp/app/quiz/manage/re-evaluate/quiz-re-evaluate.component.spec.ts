@@ -411,7 +411,7 @@ describe('QuizExercise Re-evaluate Component', () => {
             expect(comp.onlyCategoriesChanged()).toBe(true);
             comp.save();
 
-            expect(save).toHaveBeenCalledExactlyOnceWith(456, expect.objectContaining({ title: 'Quiz with categories', categories: [JSON.stringify(newCategories[0])] }));
+            expect(save).toHaveBeenCalledExactlyOnceWith(456, { categories: [JSON.stringify(newCategories[0])] });
             expect(open).not.toHaveBeenCalled();
             expect(comp.pendingChanges()).toBe(false);
             expect(comp.isSaving()).toBe(false);

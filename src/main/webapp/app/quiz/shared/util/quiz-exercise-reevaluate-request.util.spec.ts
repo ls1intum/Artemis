@@ -12,7 +12,7 @@ describe('toQuizExerciseReEvaluate', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.quizQuestions = [question];
 
-        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions[0].randomizeOrder).toBe(true);
+        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions![0].randomizeOrder).toBe(true);
     });
 
     it('should keep a question unshuffled when the instructor turned shuffling off', () => {
@@ -22,7 +22,7 @@ describe('toQuizExerciseReEvaluate', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.quizQuestions = [question];
 
-        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions[0].randomizeOrder).toBe(false);
+        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions![0].randomizeOrder).toBe(false);
     });
 
     it('should send the categories only when asked to, so unchanged ones keep the stored categories', () => {

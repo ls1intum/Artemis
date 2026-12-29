@@ -124,7 +124,6 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
@@ -2936,13 +2935,39 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).containsExactly("Week 1");
 
         // The DTO leaves an empty set out of its JSON, which keeps the categories. The client sends an empty array to remove them.
-        String json = objectMapper.writeValueAsString(QuizExerciseReEvaluateDTO.of(quizExercise)).replace("[\"Week 1\"]", "[]");
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExercise.getId() + "/re-evaluate")
-                .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
-        request.performMvcRequest(builder).andExpect(status().isOk());
-        request.restoreSecurityContext();
+        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[]}", OK);
 
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateOnlyCategories_keepsCorrectionsOfAnotherInstructor() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        boolean correctedValue = !firstAnswerOption(quizExercise).isIsCorrect();
+        firstAnswerOption(quizExercise).setIsCorrect(correctedValue);
+        quizExercise.setTitle("Corrected title");
+        quizExercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_AS_BONUS);
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+        List<Double> correctedScores = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).stream().map(Result::getScore).toList();
+
+        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[\"Week 1\"]}", OK);
+
+        QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
+        assertThat(updatedQuizExercise.getCategories()).containsExactly("Week 1");
+        assertThat(updatedQuizExercise.getTitle()).isEqualTo("Corrected title");
+        assertThat(updatedQuizExercise.getIncludedInOverallScore()).isEqualTo(IncludedInOverallScore.INCLUDED_AS_BONUS);
+        assertThat(updatedQuizExercise.getQuizQuestions()).hasSize(3);
+        assertThat(firstAnswerOption(updatedQuizExercise).isIsCorrect()).isEqualTo(correctedValue);
+        assertThat(resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId())).extracting(Result::getScore).containsExactlyElementsOf(correctedScores);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"title\":\" \"}", "{\"quizQuestions\":[]}" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateWithBlankTitleOrWithoutQuestions_badRequest(String json) throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        reevalQuizExercise(quizExercise.getId(), json, BAD_REQUEST);
     }
 
     @Test
@@ -2966,6 +2991,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
 
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).doesNotContain("Week 1");
+    }
+
+    private void reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId + "/re-evaluate")
+                .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
+        request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
+        request.restoreSecurityContext();
     }
 
     private QuizExercise createEndedQuizWithResult(double score) {
