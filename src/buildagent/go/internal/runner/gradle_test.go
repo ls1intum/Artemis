@@ -27,7 +27,8 @@ func TestStandardLayoutForGradle(t *testing.T) {
 			job.RepositoryInfo.SolutionRepositoryURI, job.BuildConfig.SolutionCheckoutPath = new("https://core/git/P/p-solution.git"), new("solution")
 		}, false},
 		"auxiliary repository": {func(job *model.Job) {
-			job.RepositoryInfo.AuxiliaryRepositoryURIs, job.RepositoryInfo.AuxiliaryRepositoryCheckoutDirectories = []string{"https://core/git/P/p-aux.git"}, []string{"aux"}
+			job.RepositoryInfo.AuxiliaryRepositoryURIs = []string{"https://core/git/P/p-aux.git"}
+			job.RepositoryInfo.AuxiliaryRepositoryCheckoutDirectories = []string{"aux"}
 		}, false},
 		"same name": {func(job *model.Job) {
 			job.RepositoryInfo.TestRepositoryURI = &job.RepositoryInfo.AssignmentRepositoryURI

@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"io"
 	"os"
-	"slices"
 	"strconv"
 	"time"
 
@@ -25,13 +24,17 @@ const (
 
 const (
 	startupOptions = "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
-	virtualMachine = startupOptions + " --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED" +
+	virtualMachine = startupOptions + " --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED" +
+		" --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED" +
 		" --enable-native-access=ALL-UNNAMED -Xms128m -Xmx512m -XX:MaxMetaspaceSize=384m"
 )
 
-// probeScript runs the phases of the exercise and checks that each one did what a build needs: Gradle stored or reused its configuration, the empty test ran, the reserved packages
-// were checked and the analysis wrote its reports. The arguments are the version of Gradle, the stage and the phases of a known launcher. After a seed run it collects the new
-// files. The start marker separates them from the files in the image, which have several hundred megabytes.
+// probeScript runs the phases of the exercise and checks that each one did what a build
+// needs: Gradle stored or reused its configuration, the empty test ran, the reserved
+// packages were checked and the analysis wrote its reports. The arguments are the
+// version of Gradle, the stage and the phases of a known launcher. After a seed run it
+// collects the new files. The start marker separates them from the files in the image,
+// which have several hundred megabytes.
 const probeScript = `
 set -euo pipefail
 cd /var/tmp/testing-dir
@@ -87,14 +90,19 @@ if [ "$mode" = seed ]; then
     cp --parents -p -t ` + stagingDirectory + ` root/.gradle/caches/"$version"/cc-keystore/cc-keystore.lock
 fi`
 
-// environment returns the variable with the options of Gradle. Only Gradle reads it. JAVA_TOOL_OPTIONS and the JVM that runs the tests stay under the control of the exercise.
+// environment returns the variable with the options of Gradle. Only Gradle reads it.
+// JAVA_TOOL_OPTIONS and the JVM that runs the tests stay under the control of the
+// exercise.
 func (plan *exercisePlan) environment(current stage) string {
-	// Several phases share a daemon inside of their container, so that Gradle does not start from scratch for each one. A single phase runs in the JVM of the Gradle client.
+	// Several phases share a daemon inside of their container, so that Gradle does not
+	// start from scratch for each one. A single phase runs in the JVM of the Gradle client.
 	runtime := "-Dorg.gradle.daemon=true"
 	if plan.script.singlePhase() {
-		runtime = virtualMachine + " -javaagent:/root/.gradle/caches/" + plan.version + "/localci/gradle-instrumentation-agent-" + plan.version + ".jar -Dorg.gradle.daemon=false"
+		runtime = virtualMachine + " -javaagent:/root/.gradle/caches/" + plan.version +
+			"/localci/gradle-instrumentation-agent-" + plan.version + ".jar -Dorg.gradle.daemon=false"
 	}
-	options := "GRADLE_OPTS=" + runtime + " -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=1 -Dorg.gradle.caching=false -Dorg.gradle.configuration-cache=true" +
+	options := "GRADLE_OPTS=" + runtime + " -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=1" +
+		" -Dorg.gradle.caching=false -Dorg.gradle.configuration-cache=true" +
 		" '-Dorg.gradle.jvmargs=" + virtualMachine + "'"
 	if current != seed {
 		options += " -Dorg.gradle.configuration-cache.read-only=true -Dorg.gradle.configuration-cache.problems=warn"
@@ -102,21 +110,24 @@ func (plan *exercisePlan) environment(current stage) string {
 	return options
 }
 
-// probeOptions describes a container for a preparation. It has the limits of the job, but neither its script nor its name. The container ends by itself if the agent goes away.
+// probeOptions describes a container for a preparation. It has the limits of the job,
+// but neither its script nor its name. The container ends by itself if the agent goes
+// away.
 func (plan *exercisePlan) probeOptions(current stage, lifetime time.Duration) client.ContainerCreateOptions {
 	host := plan.host
 	if current == verify {
 		host.NetworkMode = "none"
 	}
 	return client.ContainerCreateOptions{
-		Name: plan.prefix + "gradle-" + rand.Text(),
+		Name: plan.prefix + ContainerName + rand.Text(),
 		Config: &container.Config{Image: plan.image, Env: []string{plan.environment(current)}, Labels: plan.labels,
 			Entrypoint: []string{""}, Cmd: []string{"sleep", strconv.Itoa(int(lifetime.Seconds()))}},
 		HostConfig: &host,
 	}
 }
 
-// prepare creates the state in one container, proves it in a second one and returns the file with the archive and its size.
+// prepare creates the state in one container, proves it in a second one and returns the
+// file with the archive and its size.
 func (cache *Cache) prepare(ctx context.Context, plan *exercisePlan) (archive string, size int64, err error) {
 	file, err := os.CreateTemp(cache.settings.Directory, "gradle-*.tar")
 	if err != nil {
@@ -136,7 +147,8 @@ func (cache *Cache) prepare(ctx context.Context, plan *exercisePlan) (archive st
 	return file.Name(), size, nil
 }
 
-// runProbe runs the probe script in a new container and removes the container in any case. A seed run writes the archive, a verify run reads it.
+// runProbe runs the probe script in a new container and removes the container in any
+// case. A seed run writes the archive, a verify run reads it.
 func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current stage, archive *os.File) error {
 	ctx, cancel := context.WithTimeout(ctx, cache.lifetime)
 	defer cancel()
@@ -145,8 +157,9 @@ func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current st
 	}
 	docker := cache.settings.Docker
 	options := plan.probeOptions(current, cache.lifetime)
-	// Docker can create the container although the request is canceled, and then nobody knows its ID. So this short request always runs to its end, and the unique name replaces
-	// the ID if the answer is lost.
+	// Docker can create the container although the request is canceled, and then nobody
+	// knows its ID. So this short request always runs to its end, and the unique name
+	// replaces the ID if the answer is lost.
 	request, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer stop()
 	id := options.Name
@@ -171,14 +184,16 @@ func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current st
 	if err != nil {
 		return err
 	}
-	if _, err = docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/", Content: bytes.NewReader(project)}); err != nil {
+	upload := client.CopyToContainerOptions{DestinationPath: "/", Content: bytes.NewReader(project)}
+	if _, err = docker.CopyToContainer(ctx, id, upload); err != nil {
 		return err
 	}
 	mode := "verify"
 	if current == seed {
 		mode = "seed"
 	}
-	command := slices.Concat([]string{"bash", "-c", probeScript, "prepare", plan.version, mode}, plan.script.phases)
+	command := append([]string{"bash", "-c", probeScript, "prepare", plan.version, mode},
+		plan.script.phases...)
 	err = cache.settings.Execute(ctx, id, command...)
 	if ctx.Err() != nil {
 		return ctx.Err() // says more than the closed connection
@@ -186,7 +201,8 @@ func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current st
 	if err != nil || current == verify {
 		return err
 	}
-	state, err := docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: stagingDirectory})
+	state, err := docker.CopyFromContainer(ctx, id,
+		client.CopyFromContainerOptions{SourcePath: stagingDirectory})
 	if err != nil {
 		return err
 	}
@@ -202,6 +218,7 @@ func (cache *Cache) upload(ctx context.Context, id, archive string) error {
 	}
 	defer file.Close()
 	// The client must not see the file itself, because it would close it.
-	_, err = cache.settings.Docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/", Content: io.NopCloser(file)})
+	options := client.CopyToContainerOptions{DestinationPath: "/", Content: io.NopCloser(file)}
+	_, err = cache.settings.Docker.CopyToContainer(ctx, id, options)
 	return err
 }

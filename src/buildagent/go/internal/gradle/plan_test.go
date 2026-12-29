@@ -17,7 +17,8 @@ import (
 // resources are the templates of Artemis in the same repository.
 const resources = "../../../../main/resources/templates/"
 
-// GeneratedScript reads a script that LocalCIBuildConfigurationService generated from a template.
+// GeneratedScript reads a script that LocalCIBuildConfigurationService generated from a
+// template.
 func GeneratedScript(t *testing.T, name string) string {
 	t.Helper()
 	content, err := os.ReadFile("testdata/" + name + ".sh")
@@ -27,7 +28,8 @@ func GeneratedScript(t *testing.T, name string) string {
 	return string(content)
 }
 
-// CopyTestTemplate writes the current test repository of a plain Gradle exercise as Artemis creates it, without the tests.
+// CopyTestTemplate writes the current test repository of a plain Gradle exercise as
+// Artemis creates it, without the tests.
 func CopyTestTemplate(t *testing.T, directory string, analysis bool) {
 	t.Helper()
 	if err := os.CopyFS(directory, os.DirFS(resources+"java/test/gradle/projectTemplate")); err != nil {
@@ -35,7 +37,10 @@ func CopyTestTemplate(t *testing.T, directory string, analysis bool) {
 	}
 	for _, name := range []string{"build.gradle", "settings.gradle", "SecurityPolicy.yaml"} {
 		content := readFile(t, directory, name)
-		for section, keep := range map[string]bool{"static-code-analysis": analysis, "non-sequential": true, "sequential": false, "maven-central-mirror": false} {
+		for section, keep := range map[string]bool{
+			"static-code-analysis": analysis, "non-sequential": true, "sequential": false,
+			"maven-central-mirror": false,
+		} {
 			block := regexp.MustCompile(`(?ms)^[^\n]*%` + section + `-start%[^\n]*\n(.*?)^[^\n]*%` + section + `-stop%[^\n]*\n`)
 			replacement := ""
 			if keep {
@@ -75,18 +80,35 @@ func writeFile(t *testing.T, directory, name, content string) {
 	}
 }
 
-// exampleJob returns a job with the given script and the container options that the runner creates for it.
+// currentGradleVersion reads the version of Gradle in the template.
+func currentGradleVersion(t *testing.T) string {
+	t.Helper()
+	properties := readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties)
+	match := regexp.MustCompile(`gradle-([0-9.]+)-bin`).FindStringSubmatch(properties)
+	if match == nil {
+		t.Fatal("the template has no version of Gradle")
+	}
+	return match[1]
+}
+
+// exampleJob returns a job with the given script and the container options that the
+// runner creates for it.
 func exampleJob(t *testing.T, script string) (model.Job, client.ContainerCreateOptions) {
-	job := model.Job{ID: "job-1", CourseID: 1, ExerciseID: 2, BuildConfig: model.BuildConfig{BuildScript: GeneratedScript(t, script), DockerImage: "ls1tum/artemis-maven-template:java25-9",
+	job := model.Job{ID: "job-1", CourseID: 1, ExerciseID: 2, BuildConfig: model.BuildConfig{
+		BuildScript: GeneratedScript(t, script), DockerImage: "ls1tum/artemis-maven-template:java25-9",
 		ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: strings.HasSuffix(script, "analysis")}}
 	return job, client.ContainerCreateOptions{
-		Name:       "agent-job-1",
-		Config:     &container.Config{Image: job.BuildConfig.DockerImage, Env: []string{"SCRIPT=" + job.BuildConfig.BuildScript}, Cmd: []string{"wait"}, Labels: map[string]string{"agent": "one"}},
-		HostConfig: &container.HostConfig{NetworkMode: "builds", AutoRemove: true, Resources: container.Resources{Memory: 2 << 30, PidsLimit: new(int64(1000))}},
+		Name: "agent-job-1",
+		Config: &container.Config{Image: job.BuildConfig.DockerImage,
+			Env: []string{"SCRIPT=" + job.BuildConfig.BuildScript}, Cmd: []string{"wait"},
+			Labels: map[string]string{"agent": "one"}},
+		HostConfig: &container.HostConfig{NetworkMode: "builds", AutoRemove: true,
+			Resources: container.Resources{Memory: 2 << 30, PidsLimit: new(int64(1000))}},
 	}
 }
 
-// The agent knows exactly the four scripts that Artemis generates. A single other character makes a script unknown.
+// The agent knows exactly the four scripts that Artemis generates. A single other
+// character makes a script unknown.
 func TestGeneratedScripts(t *testing.T) {
 	t.Parallel()
 	for name, phases := range map[string][]string{
@@ -97,7 +119,9 @@ func TestGeneratedScripts(t *testing.T) {
 	} {
 		script := GeneratedScript(t, name)
 		found, ok := findLauncher(script)
-		if !ok || !slices.Equal(found.phases, phases) || found.singlePhase() != strings.HasPrefix(name, "legacy") || (len(found.analysisFiles) > 0) != strings.HasSuffix(name, "analysis") {
+		if !ok || !slices.Equal(found.phases, phases) ||
+			found.singlePhase() != strings.HasPrefix(name, "legacy") ||
+			(len(found.analysisFiles) > 0) != strings.HasSuffix(name, "analysis") {
 			t.Errorf("%s: unexpected launcher %+v", name, found)
 		}
 		for _, changed := range []string{script + "\necho extra", strings.Replace(script, "./gradlew clean", "./gradlew otherTask clean", 1), ""} {
@@ -108,7 +132,10 @@ func TestGeneratedScripts(t *testing.T) {
 	}
 }
 
-// TestScriptsMatchCurrentTemplates compares the scripts with the build phases in the templates. If it fails, Artemis generates other scripts than the ones in testdata, and the agent does not prepare new exercises any more. Add the new script and its fingerprint.
+// TestScriptsMatchCurrentTemplates compares the scripts with the build phases in the
+// templates. If it fails, Artemis generates other scripts than the ones in testdata, and
+// the agent does not prepare new exercises any more. Add the new script and its
+// fingerprint.
 func TestScriptsMatchCurrentTemplates(t *testing.T) {
 	t.Parallel()
 	for file, script := range map[string]string{"plain_gradle.yaml": "standard", "plain_gradle_static.yaml": "standard-analysis"} {
@@ -137,10 +164,76 @@ func TestScriptsMatchCurrentTemplates(t *testing.T) {
 	}
 }
 
-// The current test repository of Artemis can be prepared with every script, and each stage gets its own options.
+// The build files with all optional sections at once stand for every variant of the
+// template, because the search looks at single lines. If the fingerprint of
+// AresReservedPackages.gradle fails, add the one of the new content.
+func TestCurrentBuildFilesAreAccepted(t *testing.T) {
+	t.Parallel()
+	template := resources + "java/test/gradle/projectTemplate"
+	for _, name := range []string{"build.gradle", "settings.gradle"} {
+		if hasCustomLogic(readFile(t, template, name)) {
+			t.Errorf("the current %s of the template is refused", name)
+		}
+	}
+	if check := fingerprint(readFile(t, template, reservedPackages)); !reservedPackageChecks[check] {
+		t.Errorf("the current %s with the fingerprint %s is unknown", reservedPackages, check)
+	}
+	for _, line := range []string{
+		"implementation 'org.json:json:20260814'",
+		"testImplementation 'org.mockito:mockito-core:5.24.0'",
+		"    timestampedReports = false",
+		"'--add-opens', 'java.base/java.util=ALL-UNNAMED', 'java.base/java.net=ALL-UNNAMED',",
+		"        url = uri('https://example.org/releases')",
+	} {
+		if hasCustomLogic(line) {
+			t.Errorf("refused %q", line)
+		}
+	}
+}
+
+// A decision that depends on the time, on chance or on the network must never come from
+// the configuration cache.
+func TestChangingValuesAreRefused(t *testing.T) {
+	t.Parallel()
+	for kind, lines := range map[string][]string{
+		"time": {
+			"if (Date.parse('yyyy-MM-dd', '2026-12-31').before(today)) { exclude '**/Hidden*' }",
+			"def open = java.time.Instant.now().isBefore(deadline)",
+			"import static java.time.LocalDate.now as today",
+			"def hour = Calendar.instance.get(Calendar.HOUR)",
+			"def start = Clock.systemUTC().millis()",
+			"def changed = file('build.gradle').lastModified()",
+			"def changed = Files.getLastModifiedTime(path)",
+			"def start = ManagementFactory.runtimeMXBean.startTime",
+			"def start = ProcessHandle.current().info()",
+		},
+		"random value": {
+			"def seed = Math.random()", "def seed = ThreadLocalRandom.current().nextInt()",
+			"def id = UUID.randomUUID()", "Collections.shuffle(tests)", "tests.shuffled().first()",
+		},
+		"new object": {"if (new Date() > deadline) { exclude '**/Hidden*' }", "def seed = new Foo()"},
+		"network": {"def text = 'https://example.org'.toURL().text",
+			"URL address = ['https://example.org']",
+			"InetAddress.localHost", "HttpClient.newHttpClient()",
+			"resources.text.fromUri('https://example.org')",
+			"ant.get(src: 'https://example.org')", "Socket socket = ['host', 80]",
+			"NetworkInterface.networkInterfaces",
+		},
+		"own program": {"'date'.execute().text", "providers.exec { args 'date' }", "evaluate(file('other.txt'))"},
+	} {
+		for _, line := range lines {
+			if !hasCustomLogic("plugins { id 'java' }\n" + line + "\n") {
+				t.Errorf("accepted %s: %s", kind, line)
+			}
+		}
+	}
+}
+
+// The current test repository of Artemis can be prepared with every script, and each
+// stage gets its own options.
 func TestSnapshotOfCurrentTemplate(t *testing.T) {
 	t.Parallel()
-	version := regexp.MustCompile(`gradle-([0-9.]+)-bin`).FindStringSubmatch(readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties))[1]
+	version := currentGradleVersion(t)
 	for script, files := range map[string]int{"legacy": 6, "standard": 6, "legacy-analysis": 8, "standard-analysis": 9} {
 		job, options := exampleJob(t, script)
 		if !supported(job.BuildConfig, options.Config.Image) {
@@ -152,7 +245,8 @@ func TestSnapshotOfCurrentTemplate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", script, err)
 		}
-		if plan.version != version || plan.sourceDirectory != "assignment/src" || len(plan.files) != files || plan.prefix != "agent-" || plan.image != "sha256:one" {
+		if plan.version != version || plan.sourceDirectory != "assignment/src" || len(plan.files) != files ||
+			plan.prefix != "agent-" || plan.image != "sha256:one" {
 			t.Errorf("%s: unexpected plan with version %s, %d files and prefix %s", script, plan.version, len(plan.files), plan.prefix)
 		}
 		for _, current := range []stage{seed, verify, grading} {
@@ -171,7 +265,8 @@ func TestSnapshotOfCurrentTemplate(t *testing.T) {
 	}
 }
 
-// Everything that can change the result of the preparation changes the key, and nothing else does.
+// Everything that can change the result of the preparation changes the key, and nothing
+// else does.
 func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 	t.Parallel()
 	tests := t.TempDir()
@@ -185,7 +280,8 @@ func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 		return plan.key
 	}
 	first := key("sha256:one")
-	// Another submission and hidden test do not matter. New pointers to equal limits do not matter either.
+	// Another submission and hidden test do not matter. New pointers to equal limits do not
+	// matter either.
 	writeFile(t, tests, "test/ExampleTest.java", "hidden test")
 	job.ID, options.Name, options.HostConfig.PidsLimit = "job-2", "agent-job-2", new(int64(1000))
 	if key("sha256:one") != first {
@@ -219,7 +315,11 @@ func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range plan.files {
-		writeFile(t, tests, file.path, string(file.content)+"\n")
+		changed := string(file.content) + "\n"
+		if file.path == reservedPackages {
+			continue // only known contents are allowed, and every file is read the same way
+		}
+		writeFile(t, tests, file.path, changed)
 		expectNew(file.path, key("sha256:one"))
 		writeFile(t, tests, file.path, string(file.content))
 	}
@@ -250,7 +350,10 @@ func TestUnsupportedJobs(t *testing.T) {
 			t.Errorf("accepted a job with another %s", name)
 		}
 	}
-	for environment, want := range map[string]bool{"PATH=/bin": true, "JAVA_HOME=/opt": true, "GRADLE_OPTS=-Xmx4g": false, "JAVA_TOOL_OPTIONS=": false, "JAVA_OPTS=x": false} {
+	for environment, want := range map[string]bool{
+		"PATH=/bin": true, "JAVA_HOME=/opt": true, "GRADLE_OPTS=-Xmx4g": false,
+		"JAVA_TOOL_OPTIONS=": false, "JAVA_OPTS=x": false,
+	} {
 		if hasPlainEnvironment("", []string{environment}) != want {
 			t.Errorf("unexpected decision for an image with %s", environment)
 		}
@@ -260,7 +363,8 @@ func TestUnsupportedJobs(t *testing.T) {
 	}
 }
 
-// Additional build inputs, own logic and links in the test repository lead to a normal build.
+// Additional build inputs, own logic and links in the test repository lead to a normal
+// build.
 func TestUnsupportedTestRepositories(t *testing.T) {
 	t.Parallel()
 	refuse := func(name string, change func(tests string, job *model.Job)) {
@@ -275,18 +379,23 @@ func TestUnsupportedTestRepositories(t *testing.T) {
 	add := func(name, content string) {
 		refuse(name+" with "+content, func(tests string, _ *model.Job) { writeFile(t, tests, name, content) })
 	}
-	for _, name := range []string{".gradle/file", ".gradle", "gradle.properties", "gradle.lockfile", "custom.gradle", "init.d", "buildSrc", "build-logic", "settings.gradle.kts",
+	for _, name := range []string{".gradle/file", ".gradle", "gradle.properties", "gradle.lockfile", "custom.gradle",
+		"init.d", "buildSrc", "build-logic", "settings.gradle.kts",
 		"gradle/libs.versions.toml", "gradle/init.gradle", "gradle/wrapper/custom", "assignment"} {
 		add(name, "")
 	}
-	for _, line := range []string{"includeBuild('extra')", "apply from: 'config.gradle'", "apply from: 'gradle/AresReservedPackages.gradle'; apply plugin: 'x'", "implementation 'a:b:1.+'",
-		"implementation 'a:b:1-SNAPSHOT'", "def opt = System.getenv('OPTION')", "def home = providers.environmentVariable('HOME')", "test.doFirst { println 1 }",
+	for _, line := range []string{"includeBuild('extra')", "apply from: 'config.gradle'",
+		"apply from: 'gradle/AresReservedPackages.gradle'; apply plugin: 'x'", "implementation 'a:b:1.+'",
+		"implementation 'a:b:1-SNAPSHOT'", "def opt = System.getenv('OPTION')",
+		"def home = providers.environmentVariable('HOME')", "test.doFirst { println 1 }",
 		"implementation 'a:b:[1.0,2.0)'", "// comment\rincludeBuild('extra')"} {
 		add("settings.gradle", line)
 	}
 	add("build.gradle", "plugins { id 'java' }")
+	add("settings.gradle", "if (new Date() > deadline) { include 'x' }")
 	add("settings.gradle", strings.Repeat("\n", maxInputBytes+1))
-	add(reservedPackages, "// version 3")
+	check := readFile(t, resources+"java/test/gradle/projectTemplate", reservedPackages)
+	add(reservedPackages, check+"println 'verifyAresReservedPackagesV2'\n")
 	properties := readFile(t, resources+"java/test/gradle/projectTemplate", wrapperProperties)
 	add(wrapperProperties, strings.Replace(properties, "gradle-9.", "gradle-8.", 1))
 	add(wrapperProperties, properties+"\ndistributionUrl=https\\://example.org/gradle-9.9.4-bin.zip\n")

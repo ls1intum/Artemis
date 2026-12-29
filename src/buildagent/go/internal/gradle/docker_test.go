@@ -29,7 +29,8 @@ import (
 // templates are the Java templates of Artemis in the same repository.
 const templates = "../../../../main/resources/templates/java/"
 
-// agentLog keeps the log of the agent, because only there it says when a preparation is ready.
+// agentLog keeps the log of the agent, because only there it says when a preparation is
+// ready.
 type agentLog struct {
 	mutex   sync.Mutex
 	content bytes.Buffer
@@ -49,7 +50,8 @@ func (log *agentLog) contains(text string) bool {
 	return strings.Contains(log.content.String(), text)
 }
 
-// exercise is the current Java template of Artemis in real Git repositories, with a build agent of its own.
+// exercise is the current Java template of Artemis in real Git repositories, with a
+// build agent of its own.
 type exercise struct {
 	*testing.T
 	root   string
@@ -64,7 +66,8 @@ func (exercise *exercise) run(name string, arguments ...string) string {
 	exercise.Helper()
 	command := exec.CommandContext(exercise.Context(), name, arguments...)
 	command.Dir = exercise.root
-	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=test@example.org", "GIT_COMMITTER_NAME=Fixture",
+	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=test@example.org", "GIT_COMMITTER_NAME=Fixture",
 		"GIT_COMMITTER_EMAIL=test@example.org")
 	output, err := command.CombinedOutput()
 	if err != nil {
@@ -122,7 +125,8 @@ func (exercise *exercise) copyTemplate(source, target string) {
 	}
 }
 
-// newExercise creates the repositories with the solution as the submission and starts a runner that prepares exercises.
+// newExercise creates the repositories with the solution as the submission and starts a
+// runner that prepares exercises.
 func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 	t.Helper()
 	exercise := &exercise{T: t, root: t.TempDir(), prefix: fmt.Sprintf("artemis-gradle-it-%s-%d-", script, time.Now().UnixNano()), log: log}
@@ -144,8 +148,10 @@ func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 		Env: []string{"GIT_PROJECT_ROOT=" + filepath.Join(exercise.root, "git"), "GIT_HTTP_EXPORT_ALL=1"}})
 	t.Cleanup(server.Close)
 	origin, _ := url.Parse(server.URL)
-	agent, err := runner.New(t.Context(), config.Config{Name: "agent", Git: config.Git{URL: origin, Path: filepath.Join(exercise.root, "jobs"), Timeout: 10 * time.Second},
-		Docker: config.Docker{URI: exercise.run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"), Prefix: exercise.prefix, Architecture: runtime.GOARCH,
+	agent, err := runner.New(t.Context(), config.Config{Name: "agent",
+		Git: config.Git{URL: origin, Path: filepath.Join(exercise.root, "jobs"), Timeout: 10 * time.Second},
+		Docker: config.Docker{URI: exercise.run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
+			Prefix: exercise.prefix, Architecture: runtime.GOARCH,
 			PullTimeout: 5 * time.Minute, StallTimeout: time.Minute, ContainerExpiry: 5 * time.Minute, GradleCache: true},
 		LogLines: 10000, LogChars: 1024, FeedbackChars: 20000})
 	if err != nil {
@@ -170,8 +176,10 @@ func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 		}
 	})
 	exercise.job = model.Job{BuildAgent: model.NewAgent("agent", "member", "agent"), CloneToken: new("synthetic"), CourseID: 1, ExerciseID: 2,
-		RepositoryInfo: model.RepositoryInfo{AssignmentRepositoryURI: server.URL + "/git/P/p-assignment.git", TestRepositoryURI: new(server.URL + "/git/P/p-tests.git")},
-		BuildConfig: model.BuildConfig{BuildScript: gradle.GeneratedScript(t, script), DockerImage: currentImage(t), ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: analysis,
+		RepositoryInfo: model.RepositoryInfo{AssignmentRepositoryURI: server.URL + "/git/P/p-assignment.git",
+			TestRepositoryURI: new(server.URL + "/git/P/p-tests.git")},
+		BuildConfig: model.BuildConfig{BuildScript: gradle.GeneratedScript(t, script), DockerImage: currentImage(t),
+			ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: analysis,
 			ResultPaths: []string{"**/test-results/test/*.xml", "target/spotbugsXml.xml", "target/checkstyle-result.xml", "target/pmd.xml"}}}
 	return exercise
 }
@@ -190,7 +198,8 @@ func currentImage(t *testing.T) string {
 	return string(image)
 }
 
-// build runs one job. It checks how often Gradle reused its configuration and returns the log, the number of passed and failed tests and the number of analysis findings.
+// build runs one job. It checks how often Gradle reused its configuration and returns
+// the log, the number of passed and failed tests and the number of analysis findings.
 func (exercise *exercise) build(reused int) (log string, results [3]int) {
 	exercise.Helper()
 	exercise.job.ID = fmt.Sprintf("fixture-%d", time.Now().UnixNano())
@@ -243,7 +252,8 @@ func (exercise *exercise) prepare(name string) {
 	}
 }
 
-// TestPreparedExercise builds the current Java template with real containers, once for each way in which the agent starts Gradle.
+// TestPreparedExercise builds the current Java template with real containers, once for
+// each way in which the agent starts Gradle.
 func TestPreparedExercise(t *testing.T) {
 	log := &agentLog{}
 	previous := slog.Default()
@@ -257,7 +267,8 @@ func TestPreparedExercise(t *testing.T) {
 		if normal[0] == 0 || normal[1] != 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
 		}
-		// A job needs the slot while Gradle runs. The exercise waits and the container disappears.
+		// A job needs the slot while Gradle runs. The exercise waits and the container
+		// disappears.
 		exercise.agent.PrepareWhenIdle()
 		running := func() bool {
 			return exercise.run("docker", "ps", "--quiet", "--filter", "name="+exercise.prefix+"gradle-") != ""

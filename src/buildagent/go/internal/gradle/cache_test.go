@@ -31,7 +31,8 @@ type createdContainer struct {
 	started    bool
 }
 
-// lab is a cache with a fake Docker API. Tests replace the functions before they use the cache.
+// lab is a cache with a fake Docker API. Tests replace the functions before they use the
+// cache.
 type lab struct {
 	*Cache
 	t       *testing.T
@@ -51,10 +52,11 @@ type lab struct {
 	state      []byte
 }
 
-// newLab creates a cache for a prepared test repository and a successful Docker. The function can change the settings.
+// newLab creates a cache for a prepared test repository and a successful Docker. The
+// function can change the settings.
 func newLab(t *testing.T, change func(*Settings)) *lab {
 	t.Helper()
-	lab := &lab{t: t, tests: filepath.Join(t.TempDir(), "tests"), imageEnv: "PATH=/bin", state: validState(t)}
+	lab := &lab{t: t, tests: filepath.Join(t.TempDir(), "tests"), imageEnv: "PATH=/bin", state: validState(t, currentGradleVersion(t))}
 	lab.execute = func(context.Context, string) error { return nil }
 	lab.onCreate = func(string) error { return nil }
 	lab.onUpload = func(string) error { return nil }
@@ -136,9 +138,9 @@ func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
 // build creates the container of a job like the runner and returns its ID.
 func (lab *lab) build(ctx context.Context) (string, error) {
 	lab.logs = nil
-	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.tests, func(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
-		return lab.settings.Docker.ContainerCreate(ctx, options)
-	}, func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) })
+	log := func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) }
+	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.tests,
+		lab.settings.Docker.ContainerCreate, log)
 	return created.ID, err
 }
 
@@ -149,7 +151,8 @@ func (lab *lab) expectNormalBuild(logs ...string) {
 		lab.t.Fatal(err)
 	}
 	created := lab.containers[len(lab.containers)-1]
-	if created.Image != lab.options.Config.Image || !slices.Equal(created.Env, lab.options.Config.Env) || len(created.uploads) != 0 || created.name != lab.options.Name {
+	if created.Image != lab.options.Config.Image || !slices.Equal(created.Env, lab.options.Config.Env) ||
+		len(created.uploads) != 0 || created.name != lab.options.Name {
 		lab.t.Fatalf("not a normal container: %+v", created)
 	}
 	if len(lab.logs) != len(logs) {
@@ -189,7 +192,8 @@ func (lab *lab) archives() int {
 	return len(entries)
 }
 
-// The first build is normal, a free slot leads to two disposable containers, and the next build starts with the state.
+// The first build is normal, a free slot leads to two disposable containers, and the
+// next build starts with the state.
 func TestPreparedBuild(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -206,12 +210,16 @@ func TestPreparedBuild(t *testing.T) {
 	}
 	for i, probe := range lab.containers[2:] {
 		network := []container.NetworkMode{"builds", "none"}[i]
-		if !strings.HasPrefix(probe.name, "agent-gradle-") || probe.Image != "sha256:base" || !probe.started || probe.HostConfig.NetworkMode != network || probe.HostConfig.Memory != 2<<30 ||
-			!probe.HostConfig.AutoRemove || probe.Labels["agent"] != "one" || !slices.Equal(probe.Cmd, []string{"sleep", "235"}) || len(probe.Env) != 1 || !strings.HasPrefix(probe.Env[0], "GRADLE_OPTS=") {
+		if !strings.HasPrefix(probe.name, "agent-gradle-") || probe.Image != "sha256:base" ||
+			!probe.started || probe.HostConfig.NetworkMode != network || probe.HostConfig.Memory != 2<<30 ||
+			!probe.HostConfig.AutoRemove || probe.Labels["agent"] != "one" ||
+			!slices.Equal(probe.Cmd, []string{"sleep", "235"}) || len(probe.Env) != 1 || !strings.HasPrefix(probe.Env[0], "GRADLE_OPTS=") {
 			t.Errorf("unexpected container for the preparation: %+v", probe)
 		}
-		if command := lab.commands[i]; !slices.Equal(command[4:], []string{"9.9.4", []string{"seed", "verify"}[i], "clean compileJava compileTestJava", "test"}) {
-			t.Errorf("unexpected command %q", command[4:])
+		arguments := lab.commands[i][4:]
+		if !slices.Equal(arguments, []string{currentGradleVersion(t), []string{"seed", "verify"}[i],
+			"clean compileJava compileTestJava", "test"}) {
+			t.Errorf("unexpected command %q", arguments)
 		}
 	}
 	if len(lab.containers[2].uploads) != 1 || len(lab.containers[3].uploads) != 2 {
@@ -223,7 +231,8 @@ func TestPreparedBuild(t *testing.T) {
 		t.Fatalf("not prepared: %v, %v", lab.logs, err)
 	}
 	graded := lab.containers[4]
-	if graded.started || len(graded.uploads) != 1 || graded.Image != "sha256:base" || graded.name != "agent-job-1" || graded.HostConfig.NetworkMode != "builds" || !slices.Equal(graded.Cmd, []string{"wait"}) ||
+	if graded.started || len(graded.uploads) != 1 || graded.Image != "sha256:base" ||
+		graded.name != "agent-job-1" || graded.HostConfig.NetworkMode != "builds" || !slices.Equal(graded.Cmd, []string{"wait"}) ||
 		len(graded.Env) != 2 || graded.Env[0] != lab.options.Config.Env[0] || !strings.Contains(graded.Env[1], "read-only=true") {
 		t.Errorf("unexpected container for the build: %+v", graded)
 	}
@@ -239,7 +248,8 @@ func TestPreparedBuild(t *testing.T) {
 	}
 }
 
-// A changed build file never uses the old state, but the old state stays valid for the old file.
+// A changed build file never uses the old state, but the old state stays valid for the
+// old file.
 func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -253,7 +263,8 @@ func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {
 	}
 }
 
-// The switch, an unknown script, a special image and additional build files all lead to a normal build.
+// The switch, an unknown script, a special image and additional build files all lead to
+// a normal build.
 func TestNoPreparation(t *testing.T) {
 	t.Parallel()
 	disabled := newLab(t, func(settings *Settings) { settings.Enabled = false })
@@ -274,7 +285,8 @@ func TestNoPreparation(t *testing.T) {
 	}
 }
 
-// A failed second container means that the state is not used, and the agent waits before it tries again.
+// A failed second container means that the state is not used, and the agent waits before
+// it tries again.
 func TestFailedVerificationIsNotUsed(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -363,7 +375,8 @@ func TestCloseDuringAPreparation(t *testing.T) {
 	}
 }
 
-// Docker can create a container although the agent has already lost its interest. The agent must still learn the ID.
+// Docker can create a container although the agent has already lost its interest. The
+// agent must still learn the ID.
 func TestInterruptWhileDockerCreatesAContainer(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)
@@ -426,6 +439,35 @@ func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
 	}
 }
 
+// If Docker does not answer during the copy, the job still gets a normal container in
+// time.
+func TestHangingRestoreLeadsToANormalBuild(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	if lab.restoreLimit != 30*time.Second {
+		t.Errorf("unexpected limit %s", lab.restoreLimit)
+	}
+	lab.prepare()
+	lab.restoreLimit = 50 * time.Millisecond
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	lab.onUpload = func(string) error {
+		<-release
+		return nil
+	}
+	// The time of the job is much longer than the limit, but not endless.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := lab.build(ctx); err != nil {
+		t.Fatalf("the hanging copy used the time of the job: %v", err)
+	}
+	normal := lab.containers[len(lab.containers)-1]
+	if len(lab.containers) != 5 || normal.Image != lab.options.Config.Image || lab.removed[len(lab.removed)-1] != "3" ||
+		!strings.HasPrefix(lab.logs[0], "Gradle preparation unavailable") {
+		t.Fatalf("not a normal build: %q", lab.logs)
+	}
+}
+
 // A cancellation is not an error of the state.
 func TestCanceledJobDoesNotStartAgain(t *testing.T) {
 	t.Parallel()
@@ -469,7 +511,8 @@ func TestLimitsOfTheCache(t *testing.T) {
 	add := func(key string, size int64) string {
 		archive := filepath.Join(directory, key)
 		writeFile(t, directory, key, "")
-		cache.remember(&preparedState{plan: &exercisePlan{key: key + strings.Repeat("0", 16)}, archive: archive, size: size, used: time.Now(), expires: time.Now().Add(time.Hour)})
+		cache.remember(&preparedState{plan: &exercisePlan{key: key + strings.Repeat("0", 16)}, archive: archive,
+			size: size, used: time.Now(), expires: time.Now().Add(time.Hour)})
 		return archive
 	}
 	exists := func(archive string) bool {

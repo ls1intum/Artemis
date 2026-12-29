@@ -35,10 +35,13 @@ func stateArchive(t *testing.T, headers ...tar.Header) []byte {
 	return content.Bytes()
 }
 
-// validState is the smallest state that the agent accepts.
-func validState(t *testing.T) []byte {
-	return stateArchive(t, tar.Header{Typeflag: tar.TypeDir, Name: ""}, tar.Header{Name: configurationEntry, Size: 3, Mode: 0777, Uid: 1000, Uname: "student", ModTime: time.Unix(100, 5),
-		PAXRecords: map[string]string{"SCHILY.xattr.user.test": "value"}}, tar.Header{Name: keystoreMarker})
+// validState is the smallest state that the agent accepts for a version of Gradle.
+func validState(t *testing.T, version string) []byte {
+	return stateArchive(t, tar.Header{Typeflag: tar.TypeDir, Name: ""},
+		tar.Header{Name: configurationEntry, Size: 3, Mode: 0777, Uid: 1000, Uname: "student",
+			ModTime:    time.Unix(100, 5),
+			PAXRecords: map[string]string{"SCHILY.xattr.user.test": "value"}},
+		tar.Header{Name: gradleCaches + version + "/cc-keystore/cc-keystore.lock"})
 }
 
 // readArchive returns the headers and the contents of an archive.
@@ -63,14 +66,15 @@ func readArchive(t *testing.T, content []byte) (headers []*tar.Header, contents 
 
 // examplePlan is a plan with two build files and the given phases.
 func examplePlan(phases ...string) *exercisePlan {
-	return &exercisePlan{version: "9.9.4", script: launcher{phases: phases}, sourceDirectory: "assignment/src", files: []buildFile{{"build.gradle", []byte("build")}, {"gradlew", []byte("wrapper")}}}
+	return &exercisePlan{version: "9.9.4", script: launcher{phases: phases}, sourceDirectory: "assignment/src",
+		files: []buildFile{{"build.gradle", []byte("build")}, {"gradlew", []byte("wrapper")}}}
 }
 
 // Only the name, the size, the time and the content of a file survive.
 func TestCopyStateRewritesHeaders(t *testing.T) {
 	t.Parallel()
 	var output bytes.Buffer
-	if err := copyState(&output, bytes.NewReader(validState(t)), examplePlan("one", "two")); err != nil {
+	if err := copyState(&output, bytes.NewReader(validState(t, "9.9.4")), examplePlan("one", "two")); err != nil {
 		t.Fatal(err)
 	}
 	headers, contents := readArchive(t, output.Bytes())
@@ -106,11 +110,12 @@ func TestCopyStateRefusesUnexpectedEntries(t *testing.T) {
 		"named pipe":             {Name: configurationEntry + "2", Typeflag: tar.TypeFifo},
 		"directory outside only": {Name: "../escape"},
 	} {
-		if err := copyState(io.Discard, bytes.NewReader(stateArchive(t, entry, extra)), examplePlan("one", "two")); err == nil || !strings.Contains(err.Error(), "unexpected entry") {
+		err := copyState(io.Discard, bytes.NewReader(stateArchive(t, entry, extra)), examplePlan("one", "two"))
+		if err == nil || !strings.Contains(err.Error(), "unexpected entry") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	complete := validState(t)
+	complete := validState(t, "9.9.4")
 	for name, content := range map[string][]byte{
 		"no configuration cache": stateArchive(t, tar.Header{Name: keystoreMarker}),
 		"truncated":              complete[:len(complete)/3],
@@ -126,9 +131,11 @@ func TestCopyStateRefusesUnexpectedEntries(t *testing.T) {
 func TestCopyStateLimits(t *testing.T) {
 	t.Parallel()
 	entry := tar.Header{Name: configurationEntry}
-	// Only the header of the large file is there, because the agent must refuse it before it reads the content.
+	// Only the header of the large file is there, because the agent must refuse it before
+	// it reads the content.
 	var content bytes.Buffer
-	if err := tar.NewWriter(&content).WriteHeader(&tar.Header{Name: "artemis-gradle-state/" + configurationEntry, Size: maxArchiveBytes + 1}); err != nil {
+	large := &tar.Header{Name: "artemis-gradle-state/" + configurationEntry, Size: maxArchiveBytes + 1}
+	if err := tar.NewWriter(&content).WriteHeader(large); err != nil {
 		t.Fatal(err)
 	}
 	if err := copyState(io.Discard, &content, examplePlan("one", "two")); err == nil || !strings.Contains(err.Error(), "too large") {
@@ -138,16 +145,19 @@ func TestCopyStateLimits(t *testing.T) {
 	for len(many) <= maxArchiveFiles {
 		many = append(many, tar.Header{Typeflag: tar.TypeDir, Name: "directory/"})
 	}
-	if err := copyState(io.Discard, bytes.NewReader(stateArchive(t, many...)), examplePlan("one", "two")); err == nil || !strings.Contains(err.Error(), "too many") {
+	err := copyState(io.Discard, bytes.NewReader(stateArchive(t, many...)), examplePlan("one", "two"))
+	if err == nil || !strings.Contains(err.Error(), "too many") {
 		t.Errorf("many files: %v", err)
 	}
 }
 
-// The disposable containers see the build files and two empty classes, and nothing from a submission or a real test.
+// The disposable containers see the build files and two empty classes, and nothing from
+// a submission or a real test.
 func TestProbeProjectHasOnlyBuildFilesAndSamples(t *testing.T) {
 	t.Parallel()
 	const initScript = "root/.gradle/init.d/artemis-compile.gradle"
-	project := []string{"var/tmp/testing-dir/assignment/src/GradleProbe.java", "var/tmp/testing-dir/test/GradleProbeTest.java", "var/tmp/testing-dir/build.gradle", "var/tmp/testing-dir/gradlew"}
+	project := []string{"var/tmp/testing-dir/assignment/src/GradleProbe.java", "var/tmp/testing-dir/test/GradleProbeTest.java",
+		"var/tmp/testing-dir/build.gradle", "var/tmp/testing-dir/gradlew"}
 	for _, test := range []struct {
 		current stage
 		phases  []string
@@ -174,9 +184,10 @@ func TestProbeProjectHasOnlyBuildFilesAndSamples(t *testing.T) {
 		}
 	}
 
-	// The later containers get the same init script, from the agent and not from the seed container.
+	// The later containers get the same init script, from the agent and not from the seed
+	// container.
 	var output bytes.Buffer
-	if err := copyState(&output, bytes.NewReader(validState(t)), examplePlan("one")); err != nil {
+	if err := copyState(&output, bytes.NewReader(validState(t, "9.9.4")), examplePlan("one")); err != nil {
 		t.Fatal(err)
 	}
 	headers, contents := readArchive(t, output.Bytes())
