@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -346,7 +347,7 @@ func (agent *Agent) fill(ctx context.Context) {
 				<-previous.ended
 			}
 			go attempt.enforceTimeout(attempt.ended)
-			outcome := agent.runner.Run(buildContext, *job, &attempt.progress)
+			outcome := agent.execute(attempt)
 			close(attempt.ended)
 			agent.finished <- completion{attempt: attempt, outcome: outcome}
 		}()
@@ -354,6 +355,22 @@ func (agent *Agent) fill(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// execute runs the build of an attempt. Go ends the whole process if a panic leaves a
+// goroutine, and the core would give the same job to the next agent. So a panic only fails
+// this build. The runner has removed the container and the checkouts by then, because its
+// deferred functions also run after a panic.
+func (agent *Agent) execute(attempt *buildAttempt) (outcome runner.Outcome) {
+	job := attempt.job
+	defer func() {
+		if reason := recover(); reason != nil {
+			slog.Error("build panicked", "id", job.ID, "panic", reason, "stack", string(debug.Stack()))
+			outcome.Err = fmt.Errorf("panic: %v", reason)
+			outcome.Logs = []model.Log{{Time: time.Now().UTC(), Log: "Error while executing build job " + job.ID + ": internal error of the build agent\n"}}
+		}
+	}()
+	return agent.runner.Run(attempt.ctx, job, &attempt.progress)
 }
 
 // control handles a command of the core. It returns true if the status of the

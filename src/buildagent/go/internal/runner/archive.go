@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -108,8 +110,8 @@ func retryCopy(ctx context.Context, logs *buildLogs, operation func() error) err
 }
 
 // populate copies the repositories into the container and then to their directories. It
-// also writes the build script there.
-func (runner *Runner) populate(ctx context.Context, id string, repos []repository, logs *buildLogs) error {
+// also writes the build script there. The id is the one of the container.
+func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, logs *buildLogs) error {
 	// Copy tests first so an assignment checkout nested below the test
 	// project wins collisions. Paths are arguments, never shell source.
 	repos = slices.Clone(repos)
@@ -122,9 +124,18 @@ func (runner *Runner) populate(ctx context.Context, id string, repos []repositor
 		reader, writer := io.Pipe()
 		done := make(chan error, 1)
 		go func() {
-			err := writeRepositories(ctx, writer, repos)
-			writer.CloseWithError(err)
-			done <- err
+			var err error
+			defer func() {
+				// A panic can only be stopped in its own goroutine. It would end the
+				// agent with all its builds otherwise.
+				if reason := recover(); reason != nil {
+					slog.Error("writing the repositories panicked", "job", jobID, "panic", reason, "stack", string(debug.Stack()))
+					err = fmt.Errorf("panic: %v", reason)
+				}
+				writer.CloseWithError(err)
+				done <- err
+			}()
+			err = writeRepositories(ctx, writer, repos)
 		}()
 		_, err := runner.docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/var/tmp", Content: reader})
 		reader.Close()

@@ -324,6 +324,53 @@ func TestReasonOfFailedBuildIsLoggedOnce(t *testing.T) {
 	}
 }
 
+// panicRunner has a bug that only the job with the ID "broken" triggers.
+type panicRunner struct{ *testLab }
+
+// Run panics for this job and plays a normal build for all others.
+func (broken *panicRunner) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	if job.ID == "broken" {
+		panic("bug in the runner")
+	}
+	return broken.testLab.Run(ctx, job, progress)
+}
+
+// A panic fails its own build. The other build goes on, and the slot takes the next job.
+func TestPanicFailsOnlyItsBuild(t *testing.T) {
+	text := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		lab := newLab()
+		agent := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute, FailureLimit: 2, LogLines: 100}, lab, &panicRunner{lab})
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan error, 1)
+		go func() { stopped <- agent.Run(ctx) }()
+		lab.submit("other")
+		receive(t, lab.started)
+		lab.submit("broken")
+		result := receive(t, lab.completed)
+		if result.BuildJobQueueItem.ID != "broken" || result.BuildJobQueueItem.Status != model.Failed || len(result.BuildLogs) != 1 || !strings.Contains(result.BuildLogs[0].Log, "Error while executing build job broken") {
+			t.Fatalf("wrong result of the panic: %+v", result)
+		}
+		lab.submit("next")
+		if receive(t, lab.started) != "next" {
+			t.Fatal("slot not reused")
+		}
+		for range 2 {
+			lab.returns <- runner.Outcome{}
+			if result := receive(t, lab.completed); result.BuildJobQueueItem.Status != model.Successful {
+				t.Fatal("the panic has affected another build")
+			}
+		}
+		cancel()
+		if err := receive(t, stopped); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(text.String(), `msg="build panicked" id=broken panic="bug in the runner"`) || !strings.Contains(text.String(), "(*panicRunner).Run") {
+		t.Fatalf("missing job ID or stack:\n%s", text)
+	}
+}
+
 // A build that takes too long gets a result, but one that a shutdown stops is queued again.
 func TestTimeoutAndShutdown(t *testing.T) {
 	lab, cancel := startLab(t, 1, 100*time.Millisecond)

@@ -231,7 +231,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 	progress.Container.Store(&id)
 	logs.stage("Started Docker execution")
 	logs.stage("Populating build environment with repositories and build script")
-	if err = runner.populate(ctx, id, repos, logs); err != nil {
+	if err = runner.populate(ctx, id, job.ID, repos, logs); err != nil {
 		return result, err
 	}
 	logs.stage("Executing build script for build job %s", job.ID)
