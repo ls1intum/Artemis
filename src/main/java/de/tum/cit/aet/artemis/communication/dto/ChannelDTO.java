@@ -7,8 +7,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.ChannelSubType;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
+@SchemaProperty(name = "type", schema = @Schema(type = "string", allowableValues = { "channel" }, description = "Always channel. The server refuses a request without it."))
 // TODO: convert to record
 public class ChannelDTO extends ConversationDTO {
 

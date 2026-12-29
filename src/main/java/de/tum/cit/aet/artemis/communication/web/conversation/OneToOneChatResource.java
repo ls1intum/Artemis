@@ -33,6 +33,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -75,9 +79,14 @@ public class OneToOneChatResource extends ConversationManagementResource {
      * @param chatPartner the other participant (by {@code userId} or {@code login}), set when the canonical path with a request body is used
      * @return ResponseEntity according to createOneToOneChat function
      */
+    @Operation(summary = "Start a one-to-one chat", description = "Returns the existing chat if the two users already have one in this course.")
+    @ApiResponse(responseCode = "201", description = "The one-to-one chat")
+    @ApiResponse(responseCode = "400", description = "The request names no partner, the caller as the partner, or a login outside the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course, has too many chats, or messaging is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist, or the user ID does not belong to a member of the course.", content = @Content)
     @PostMapping({ "{courseId}/one-to-one-chats", "{courseId}/one-to-one-chats/{userId}" })
     @EnforceAtLeastStudent
-    public ResponseEntity<OneToOneChatDTO> startOneToOneChat(@PathVariable Long courseId, @PathVariable(name = "userId", required = false) Long userId,
+    public ResponseEntity<OneToOneChatDTO> startOneToOneChat(@PathVariable Long courseId, @Parameter(hidden = true) @PathVariable(name = "userId", required = false) Long userId,
             @RequestBody(required = false) OneToOneChatCreationDTO chatPartner) throws URISyntaxException {
         var requestingUser = userRepository.getUserWithAuthorities();
         var course = courseRepository.findByIdElseThrow(courseId);
