@@ -710,6 +710,29 @@ class ExamRoomIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsRoomFileThatUnpacksToMoreThanTheLimit() throws Exception {
+        int limit = 10 * 1024 * 1024;
+        expectUploadRejected(ExamRoomZipFiles.zipFileOfBlankFiles("rooms.zip", limit + 1, "1.json"), "room.unpackedFileTooLarge");
+        // A file of exactly the allowed size is read, and only its content is rejected
+        expectUploadRejected(ExamRoomZipFiles.zipFileOfBlankFiles("rooms.zip", limit, "1.json"), "room.invalidJson");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testUploadRejectsZipFilesThatTogetherUnpackToMoreThanTheLimit() throws Exception {
+        // The files are no room files, but skipping them unpacks them as well
+        int size = 51 * 1024 * 1024;
+        var firstFile = ExamRoomZipFiles.zipFileOfBlankFiles("first.zip", size, "plan.pdf");
+        var secondFile = ExamRoomZipFiles.zipFileOfBlankFiles("second.zip", size, "plan.pdf");
+
+        expectUploadRejected(firstFile, "room.noRoomFiles");
+        request.performMvcRequest(multipart(UPLOAD_URL).file(firstFile).file(secondFile)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("room.unpackedUploadTooLarge")).andExpect(jsonPath("$.params.maxSize").value("100 MB"));
+        assertThat(examRoomRepository.count()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
     void testUploadSavesNothingIfOneFileIsInvalid() throws Exception {
         request.performMvcRequest(multipart(UPLOAD_URL).file(ExamRoomZipFiles.zipFileFourExamRooms).file(ExamRoomZipFiles.jsonFile("1.json", "{ \"name\": ")))
                 .andExpect(status().isBadRequest());

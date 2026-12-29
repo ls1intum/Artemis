@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 
 import tools.jackson.core.JacksonException;
@@ -50,6 +51,12 @@ public class ExamRoomFileService {
     private static final String JSON_EXTENSION = ".json";
 
     private static final String ZIP_EXTENSION = ".zip";
+
+    /** The largest size of one room file inside a ZIP file. The upload limit only covers the compressed size, and a small ZIP file can unpack to many gigabytes. */
+    private static final DataSize MAX_UNPACKED_FILE_SIZE = DataSize.ofMegabytes(10);
+
+    /** The largest unpacked size of all ZIP files of one upload together. */
+    private static final DataSize MAX_UNPACKED_UPLOAD_SIZE = DataSize.ofMegabytes(100);
 
     /** Seat names are stored as {@code "<row label>, <seat label>"}, or as the seat label alone if the row has no label. */
     private static final String ROW_AND_SEAT_LABEL_SEPARATOR = ", ";
@@ -99,9 +106,43 @@ public class ExamRoomFileService {
         }
     }
 
+    /** Counts how much the ZIP files of one upload unpack to and stops reading them as soon as they exceed a limit. */
+    private static final class UnpackedSizeBudget {
+
+        private long remainingBytes = MAX_UNPACKED_UPLOAD_SIZE.toBytes();
+
+        /** Reads the current entry, but never more than one byte beyond the limits. */
+        private byte[] readEntry(ZipInputStream zipInputStream, String displayName) throws IOException {
+            long maxFileBytes = MAX_UNPACKED_FILE_SIZE.toBytes();
+            byte[] content = zipInputStream.readNBytes(Math.toIntExact(Math.min(maxFileBytes, remainingBytes) + 1));
+            if (content.length > maxFileBytes) {
+                throw new InvalidRoomFileException("room.unpackedFileTooLarge", Map.of("fileName", displayName, "maxSize", format(MAX_UNPACKED_FILE_SIZE)));
+            }
+            use(content.length);
+            return content;
+        }
+
+        /** Skips the current entry. It counts as well, because skipping an entry unpacks it. */
+        private void skipEntry(ZipInputStream zipInputStream) throws IOException {
+            use(zipInputStream.skip(remainingBytes + 1));
+        }
+
+        private void use(long bytes) {
+            if (bytes > remainingBytes) {
+                throw new InvalidRoomFileException("room.unpackedUploadTooLarge", Map.of("maxSize", format(MAX_UNPACKED_UPLOAD_SIZE)));
+            }
+            remainingBytes -= bytes;
+        }
+
+        private static String format(DataSize size) {
+            return size.toMegabytes() + " MB";
+        }
+    }
+
     /**
      * Reads the rooms of uploaded files. Each file is a room file ending in {@code .json} or a ZIP file, whose room files are read at any depth and whose other files are
-     * ignored. Reading continues after an invalid file, so that all problems are reported at once.
+     * ignored. Reading continues after an invalid file, so that all problems are reported at once. Only a ZIP file that
+     * unpacks to more than the allowed size is not read any further.
      *
      * @param files the uploaded files
      * @return the rooms that were read and the problems that were found
@@ -109,6 +150,7 @@ public class ExamRoomFileService {
     public ReadExamRoomFiles readRoomFiles(List<MultipartFile> files) {
         List<ReadExamRoom> rooms = new ArrayList<>();
         List<ExamRoomFileErrorDTO> errors = new ArrayList<>();
+        UnpackedSizeBudget unpackedSizeBudget = new UnpackedSizeBudget();
 
         for (MultipartFile file : files) {
             String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
@@ -120,7 +162,7 @@ public class ExamRoomFileService {
                 readRoomFile(fileName, fileName, () -> file.getInputStream().readAllBytes(), rooms, errors);
             }
             else if (lowerCaseFileName.endsWith(ZIP_EXTENSION)) {
-                readZipFile(file, fileName, rooms, errors);
+                readZipFile(file, fileName, unpackedSizeBudget, rooms, errors);
             }
             else {
                 errors.add(new ExamRoomFileErrorDTO(fileName, "room.unsupportedFileType", Map.of("fileName", fileName)));
@@ -134,7 +176,7 @@ public class ExamRoomFileService {
         return new ReadExamRoomFiles(rooms, errors);
     }
 
-    private void readZipFile(MultipartFile zipFile, String zipFileName, List<ReadExamRoom> rooms, List<ExamRoomFileErrorDTO> errors) {
+    private void readZipFile(MultipartFile zipFile, String zipFileName, UnpackedSizeBudget unpackedSizeBudget, List<ReadExamRoom> rooms, List<ExamRoomFileErrorDTO> errors) {
         try (ZipInputStream zipInputStream = new ZipInputStream(zipFile.getInputStream())) {
             ZipEntry entry;
             boolean isZipFile = false;
@@ -144,13 +186,21 @@ public class ExamRoomFileService {
                 String baseName = entryName.substring(entryName.lastIndexOf('/') + 1);
                 // Skip folders, other files, and hidden files such as the ones macOS adds when it creates an archive
                 if (!entry.isDirectory() && entryName.toLowerCase(Locale.ROOT).endsWith(JSON_EXTENSION) && !baseName.startsWith(".")) {
-                    readRoomFile(zipFileName + "/" + entryName, entryName, zipInputStream::readAllBytes, rooms, errors);
+                    String displayName = zipFileName + "/" + entryName;
+                    byte[] content = unpackedSizeBudget.readEntry(zipInputStream, displayName);
+                    readRoomFile(displayName, entryName, () -> content, rooms, errors);
+                }
+                else {
+                    unpackedSizeBudget.skipEntry(zipInputStream);
                 }
                 zipInputStream.closeEntry();
             }
             if (!isZipFile) {
                 errors.add(new ExamRoomFileErrorDTO(zipFileName, "room.invalidZipFile", Map.of("fileName", zipFileName)));
             }
+        }
+        catch (InvalidRoomFileException e) {
+            errors.add(new ExamRoomFileErrorDTO(zipFileName, e.errorKey, e.params));
         }
         catch (IOException | IllegalArgumentException e) {
             errors.add(new ExamRoomFileErrorDTO(zipFileName, "room.invalidZipFile", Map.of("fileName", zipFileName)));

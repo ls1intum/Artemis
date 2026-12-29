@@ -1,10 +1,12 @@
 package de.tum.cit.aet.artemis.exam.util;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -101,6 +103,30 @@ public class ExamRoomZipFiles {
      */
     public static MockMultipartFile jsonFile(String fileName, String content) {
         return new MockMultipartFile("files", fileName, "application/json", content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Creates a ZIP file whose files contain only spaces, so that it is much smaller than its unpacked content.
+     *
+     * @param zipFileName the name of the ZIP file
+     * @param sizeOfFile  the unpacked size of each file in bytes
+     * @param fileNames   the names of the files in the ZIP file
+     * @return the ZIP file, as uploaded
+     */
+    public static MockMultipartFile zipFileOfBlankFiles(String zipFileName, int sizeOfFile, String... fileNames) {
+        byte[] content = " ".repeat(sizeOfFile).getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        try (ZipOutputStream zipOutputStream = new ZipOutputStream(outputStream)) {
+            for (String fileName : fileNames) {
+                zipOutputStream.putNextEntry(new ZipEntry(fileName));
+                zipOutputStream.write(content);
+                zipOutputStream.closeEntry();
+            }
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new MockMultipartFile("files", zipFileName, "application/zip", outputStream.toByteArray());
     }
 
     /**

@@ -297,6 +297,8 @@
             "negativeSeatPosition": "Room {{ roomNumber }} has a seat with a negative coordinate",
             "unsupportedFileType": "{{ fileName }} is neither a JSON file nor a ZIP file",
             "invalidZipFile": "{{ fileName }} is not a valid ZIP file",
+            "unpackedFileTooLarge": "{{ fileName }} is larger than {{ maxSize }}, the maximum size of a room file in a ZIP file",
+            "unpackedUploadTooLarge": "The ZIP files of an upload may contain at most {{ maxSize }} once they are unpacked",
             "noRoomFiles": "The upload contains no room files",
             "inUse": "The room {{ roomNumber }} is used by {{ numberOfExams }} exam(s) and cannot be deleted"
         },
