@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO.ParticipationExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO representing the REST response for a student participation.
@@ -42,8 +43,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param branch                the programming repository branch, if applicable
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentParticipationDTO(Long id, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
-        @Nullable ZonedDateTime individualDueDate, @Nullable Double presentationScore, boolean testRun, String type, @Nullable String participantName,
+public record StudentParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable InitializationState initializationState,
+        @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Nullable Double presentationScore,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type, @Nullable String participantName,
         @Nullable String participantIdentifier, @Nullable UserPublicInfoDTO student, @Nullable TeamDTO team, @Nullable ParticipationExerciseDTO exercise,
         @Nullable List<ParticipationSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch) {
 

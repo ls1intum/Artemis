@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A result nested in a submission of the exercise details or the participation submissions.
@@ -31,9 +32,10 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
  * @param exerciseId          the id of the exercise the result belongs to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DetailedResultDTO(Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful, @Nullable Double score, boolean rated,
-        @Nullable ParticipantUserDTO assessor, @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint,
-        @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, long exerciseId) {
+public record DetailedResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful,
+        @Nullable Double score, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean rated, @Nullable ParticipantUserDTO assessor, @Nullable AssessmentType assessmentType,
+        @Nullable Integer correctionRound, @Nullable Boolean hasComplaint, @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long exerciseId) {
 
     /**
      * Maps an already filtered result.

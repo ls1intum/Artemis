@@ -8,13 +8,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO used by the participation management view to display paginated participations together with the newest result of their latest submission.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipationManagementDTO(long participationId, InitializationState initializationState, ZonedDateTime initializationDate, int submissionCount,
-        String participantName, String participantIdentifier, Long studentId, String studentLogin, Long teamId, List<UserNameAndLoginDTO> teamStudents, boolean testRun,
+public record ParticipationManagementDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long participationId, InitializationState initializationState,
+        ZonedDateTime initializationDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int submissionCount, String participantName, String participantIdentifier,
+        Long studentId, String studentLogin, Long teamId, List<UserNameAndLoginDTO> teamStudents, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun,
         Double presentationScore, ZonedDateTime individualDueDate, String buildPlanId, String repositoryUri, Boolean buildFailed, Boolean lastResultIsManual, Long submissionId,
         Long resultId, Double score, Boolean successful, ZonedDateTime completionDate, AssessmentType assessmentType, String assessmentNote, Long durationInSeconds,
         Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, List<CorrectionRoundResultDTO> correctionRoundResults) {
