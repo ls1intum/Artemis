@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -401,5 +402,19 @@ class AresTestCasesTest {
 
         assertThat(AresTestCases.testCases(source, "SortingTest", shadowing)).containsExactly("sorts");
         assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("helper", "sorts");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAMethodWithVeryManyTestAnnotationsQuickly() {
+        // All annotations before a declaration lead to the same method, so the declaration is read once, not again for each of them.
+        String annotations = "@Test ".repeat(70_000);
+        String source = "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass SortingTest {\n\n" + annotations + "    void sorts() {\n    }\n\n" + annotations
+                + "    class Nested {\n    }\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
+        assertThat(AresTestCases.overloadedTestCases(source, "SortingTest")).isEmpty();
+        assertThat(signatures(source).values()).extracting(AresTestCases.TestSignature::text).containsExactly("sorts()");
     }
 }

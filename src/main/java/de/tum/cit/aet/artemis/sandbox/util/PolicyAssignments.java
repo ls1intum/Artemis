@@ -12,7 +12,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -171,7 +170,6 @@ public final class PolicyAssignments {
         List<AresTestSources.TypeDeclaration> testClassTypes = TestRepositoryFiles.testClasses(summaries);
         Map<String, TestClass> testClasses = read(javaSources, summaries, testClassTypes);
         Set<String> testClassNames = testClassTypes.stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
-        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
         Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new TreeMap<>();
         for (AresTestSources.Summary summary : summaries) {
             for (AresTestSources.TypeDeclaration type : summary.topLevelTypes()) {
@@ -189,7 +187,7 @@ public final class PolicyAssignments {
                 else {
                     // A test class whose annotations the Security Framework cannot assign, e.g. one without a @Policy yet, is listed with its tests all the same,
                     // as a class that cannot be assigned.
-                    List<String> testCases = AresTestCases.testCases(javaSources.get(summary.path()), type.simpleName(), repositoryTypes);
+                    List<String> testCases = type.testSignatures().stream().map(AresTestCases.TestSignature::name).distinct().toList();
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, testCases, false, false, List.of(), List.of(), List.of()));
                 }
             }
@@ -228,9 +226,9 @@ public final class PolicyAssignments {
         AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
         AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(testClassTypes, typesByName);
         Map<String, AresTestSources.TypeDeclaration> types = new TreeMap<>();
-        for (Map.Entry<String, String> testClassPath : testClassPaths.entrySet()) {
-            Optional<AresTestSources.TypeDeclaration> type = AresTestSources.relevantType(summariesByPath.get(testClassPath.getValue()));
-            type.filter(candidate -> candidate.qualifiedName().equals(testClassPath.getKey())).ifPresent(candidate -> types.put(testClassPath.getKey(), candidate));
+        for (String path : Set.copyOf(testClassPaths.values())) {
+            AresTestSources.relevantType(summariesByPath.get(path)).filter(type -> path.equals(testClassPaths.get(type.qualifiedName())))
+                    .ifPresent(type -> types.put(type.qualifiedName(), type));
         }
         types.forEach((qualifiedName, type) -> {
             if (type.policies().size() != 1 || !type.policies().getFirst().isEvaluable()) {
