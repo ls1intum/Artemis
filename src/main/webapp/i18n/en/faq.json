@@ -41,7 +41,9 @@
                 "question": "Question",
                 "answer": "Answer",
                 "questionRequired": "Enter a question.",
-                "answerRequired": "Enter an answer."
+                "answerRequired": "Enter an answer.",
+                "questionTooLong": "The question must not exceed {{ max }} characters.",
+                "answerTooLong": "The answer must not exceed {{ max }} characters."
             },
             "noExisting": "Currently, there is no FAQ available for this course.",
             "noMatching": "There is no FAQ that matches the combination of filter and search criteria.",
@@ -67,6 +69,14 @@
                     "semester": "Semester"
                 }
             }
+        },
+        "createFaq": {
+            "questionTitle": "Question",
+            "questionAnswer": "Answer"
+        },
+        "updateFaq": {
+            "questionTitle": "Question",
+            "questionAnswer": "Answer"
         }
     }
 }

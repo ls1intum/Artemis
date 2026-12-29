@@ -15,8 +15,8 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService.LLMTokenUsageBuilder;
 import de.tum.cit.aet.artemis.aiworker.api.LLMResponseCost;
@@ -132,7 +132,7 @@ public class GenerationTokenUsageService {
             GenerationUsage request = reportedCost != null
                     ? new GenerationUsage(model, promptTokens, completionTokens, pipelineId, metadata.getId(), cachedInputTokens, true, reportedCost)
                     : buildLLMRequest(LlmClientService.presetOf(metadata), model, promptTokens, completionTokens, pipelineId, metadata.getId(), cachedInputTokens);
-            LLMRequest persisted = new LLMRequest(model, promptTokens, completionTokens, pipelineId, cachedInputTokens == null ? 0 : cachedInputTokens.intValue(), 0,
+            LLMRequestDTO persisted = new LLMRequestDTO(model, promptTokens, completionTokens, pipelineId, cachedInputTokens == null ? 0 : cachedInputTokens.intValue(), 0,
                     request.costUsdComplete() ? request.costUsd() : null);
             tokenUsageService.saveLLMTokenUsage(List.of(persisted), serviceType, builderFunction);
             recordedUsageSink.accept(request);

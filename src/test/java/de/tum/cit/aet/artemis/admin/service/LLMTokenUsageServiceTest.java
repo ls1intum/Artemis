@@ -30,9 +30,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
 import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
@@ -92,14 +92,14 @@ class LLMTokenUsageServiceTest {
         var usage = new DefaultUsage(100, 20, 120, Map.of("prompt_tokens", 100, "completion_tokens", 20, "cost", 0.0001, "cost_currency", "USD"));
         var response = LlmTestCatalog.tagged(new ChatResponse(List.of(), ChatResponseMetadata.builder().model("gpt-5-mini").usage(usage).build()), LlmTestCatalog.PRESET);
 
-        LLMRequest request = service.buildLLMRequest(response, "PIPE");
+        LLMRequestDTO request = service.buildLLMRequest(response, "PIPE");
         assertThat(request).isNotNull();
         assertThat(request.totalCostUsd()).isEqualTo(0.0001);
     }
 
     @Test
     void missingProviderCostUsesThePriceOfThePresetsEndpoint() {
-        LLMRequest estimated = service(1.0, null, null, 2.0).buildLLMRequest(response("gpt-5-mini", 1_000_000, 500_000), "PIPE");
+        LLMRequestDTO estimated = service(1.0, null, null, 2.0).buildLLMRequest(response("gpt-5-mini", 1_000_000, 500_000), "PIPE");
         assertThat(estimated.totalCostUsd()).isEqualTo(2);
         var unpriced = new LLMTokenUsageService(llmTokenUsageTraceRepository, llmTokenUsageRequestRepository, LlmTestCatalog.priced("gpt-5-mini", null));
         assertThat(unpriced.buildLLMRequest(response("gpt-5-mini", 100, 20), "PIPE").totalCostUsd()).isNull();
@@ -144,7 +144,7 @@ class LLMTokenUsageServiceTest {
     @ParameterizedTest
     @ValueSource(doubles = { Double.NaN, Double.POSITIVE_INFINITY, -1 })
     void persistenceDiscardsInvalidUsdAmounts(double amount) {
-        var incoming = new LLMRequest("test", 12, 3, "PIPE", 0, 0, amount);
+        var incoming = new LLMRequestDTO("test", 12, 3, "PIPE", 0, 0, amount);
         llmTokenUsageService.saveLLMTokenUsage(List.of(incoming), LLMServiceType.IRIS, builder -> builder);
         var saved = ArgumentCaptor.forClass(LLMTokenUsageTrace.class);
         verify(llmTokenUsageTraceRepository).save(saved.capture());
@@ -156,14 +156,14 @@ class LLMTokenUsageServiceTest {
 
     @Test
     void malformedExternalCostMetadataDoesNotRejectTokenPersistence() {
-        var incoming = JsonObjectMapper.get().readValue("{\"numInputTokens\":12,\"totalCostUsd\":{}}", LLMRequest.class);
+        var incoming = JsonObjectMapper.get().readValue("{\"numInputTokens\":12,\"totalCostUsd\":{}}", LLMRequestDTO.class);
         llmTokenUsageService.saveLLMTokenUsage(List.of(incoming), LLMServiceType.IRIS, builder -> builder);
         verify(llmTokenUsageTraceRepository).save(any());
     }
 
     @Test
     void persistenceKeepsReportedZero() {
-        var incoming = new LLMRequest("test", 12, 3, "PIPE", 0, 0, 0d);
+        var incoming = new LLMRequestDTO("test", 12, 3, "PIPE", 0, 0, 0d);
         llmTokenUsageService.saveLLMTokenUsage(List.of(incoming), LLMServiceType.IRIS, builder -> builder);
         var saved = ArgumentCaptor.forClass(LLMTokenUsageTrace.class);
         verify(llmTokenUsageTraceRepository).save(saved.capture());
@@ -185,7 +185,7 @@ class LLMTokenUsageServiceTest {
     @Test
     void buildLLMRequest_withDatedModelName_usesThePriceOfThePreset() {
         // the provider answers with a dated snapshot name; the price is the one of the preset that made the call, not a lookup by that name
-        LLMRequest request = llmTokenUsageService.buildLLMRequest(response("gpt-5-mini-2025-08-07", 11, 7), "PIPE");
+        LLMRequestDTO request = llmTokenUsageService.buildLLMRequest(response("gpt-5-mini-2025-08-07", 11, 7), "PIPE");
 
         assertThat(request.model()).isEqualTo("gpt-5-mini-2025-08-07");
         assertThat(request.numInputTokens()).isEqualTo(11);
